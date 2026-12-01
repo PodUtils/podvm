@@ -5299,6 +5299,8 @@ With `RLIMIT_FSIZE` under 1 GiB (the tester's host had 1,000,000,000 bytes), `ru
 
 T-1305 refuses a guest memory over the soft `RLIMIT_FSIZE`, because a memory image is a file. A plain boot (`-m`) has anonymous memory, and nothing saves a guest yet.
 
+**Corrected (2026-12-01).** A guest can now be saved: [T-2008](machine.md) (partial) writes a saved state of a guest of `--podvm-init=image` to a file. The check is then right for a run that writes or restores a state, and the question of the Approach is only for a plain boot.
+
 **Checked (2026-11-24, 0.2.0-beta.40), as uid 1000.** `prlimit --fsize=1000000000 podvm run --profile machine IMAGE true` still refuses with the line of the Problem.
 
 ## Approach
@@ -5315,7 +5317,7 @@ With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the
 
 # T-1954: The external QA of `0.2.0-beta.31`, third batch: the machine tier
 
-**Source:** the external QA of `0.2.0-beta.31` (2026-11-17), issues 511, 516, 537, 538, 539, 540, verified by T-1950 from the code
+**Source:** the external QA of `0.2.0-beta.31` (2026-11-17), issues 516, 537, 538, 539, 540 (511 moved to [T-2109](machine.md) on 2026-12-01), verified by T-1950 from the code
 **Category:** machine
 **Milestone:** none
 **Priority:** P2
@@ -5324,13 +5326,13 @@ With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the
 
 ## Problem
 
-Machine records ignore `PODVM_STORE`, and `inspect` and `wait` do not find them (511); a sealed bundle from `tar -C DIR -cf X .` is refused (516), and one with a directory member waits 120 s with a wrong cause (538); stdout of a guest is text (537); `stop` of a guest gives the payload no SIGTERM and no exit code (539); `logs` of a guest drops stderr and `--tail` (540).
+A sealed bundle from `tar -C DIR -cf X .` is refused (516), and one with a directory member waits 120 s with a wrong cause (538); stdout of a guest is text (537); `stop` of a guest gives the payload no SIGTERM and no exit code (539); `logs` of a guest drops stderr and `--tail` (540).
 
 ## Premise
 
 T-1950 traced each item in the code; a cloud session starts no guest.
 
-**Checked (2026-11-24, 0.2.0-beta.40), from the code (no guest started).** Each of 511, 516, 537, 538, 539 and 540 is open. 511: `machines::root()` is `machines` beside the catalog under `$HOME` unless `PODVM_MACHINES_DIR` is set; T-2042 made `inspect` and `wait` find a record by name or id. 516: `inside()` of `machine/guest/sealed.rs` refuses the `./` entry that `tar -C DIR -cf X .` writes. 538: `sealed.rs` has not changed since the report. 537: `machine/guest/drive.rs` splits the console by line and converts each line with `from_utf8_lossy`. 539: `stop_record()` of `windows/machine.rs` gives a Linux guest `system_powerdown` with no grace, then QMP `quit`. 540: `logs` reads `serial.log` only; `--tail` and `--limit-bytes` work since T-2046.
+**Checked (2026-11-24, 0.2.0-beta.40), from the code (no guest started).** Each of 511, 516, 537, 538, 539 and 540 is open. 511: `machines::root()` is `machines` beside the catalog under `$HOME` unless `PODVM_MACHINES_DIR` is set; T-2042 made `inspect` and `wait` find a record by name or id (fixed on 2026-11-27 in `42869bdb`: [T-2109](machine.md)). 516: `inside()` of `machine/guest/sealed.rs` refuses the `./` entry that `tar -C DIR -cf X .` writes. 538: `sealed.rs` has not changed since the report. 537: `machine/guest/drive.rs` splits the console by line and converts each line with `from_utf8_lossy`. 539: `stop_record()` of `windows/machine.rs` gives a Linux guest `system_powerdown` with no grace, then QMP `quit`. 540: `logs` reads `serial.log` only; `--tail` and `--limit-bytes` work since T-2046.
 
 ## Approach
 
@@ -7893,3 +7895,152 @@ mode.
 ## Done
 
 **Done (2026-11-26).** Machine tier: `lifecycle::volume::mode` (`Mode::Mapped`), `run::overlay::refuse_mapped`, `machine::guest::vol` (`argv`, `check_mapped`, `probe_xattrs`, `MAPPED_OPTIONS`, the `:mapped` word of `guest-9p`), the refusal of a saved state, the help of `-v` and the parity row. Incus tier: `incus::volmap` (the record and `note` after each create of `run`, `run -d` and `create`), `incus::volume` (`volume rm` and `guest-volume-rm`), the parity rows of `volume` and `volume rm`, and the line of `podvm --help`. The tests: `the_options_of_a_volume_give_one_mode` (mapped with rw, ro, z; with overlay a conflict; a host file refused), `a_mapped_volume_keeps_the_owners_in_attributes`, `the_probe_of_a_mapped_volume_leaves_no_attribute`, the saved-state table, `the_removal_stays_in_the_callers_own_directory`, `a_mount_under_the_directory_refuses_the_removal`, `the_map_of_an_instance_is_one_range_from_id_0`, `the_record_of_the_maps_reads_back` and `the_guest_pass_removes_each_entry_and_follows_no_link`. Experiment 488 (`experiments/488-volume-removal.py`) as root, each podvm as uid 1000 with a private store, the machine tier under TCG and a private incusd 6.0.0 (`experiments/results/volume-removal.txt`): 12 clauses in 12 pass. A guest user of uid 1001 writes a file of 0640 and a directory of 0700 in `-v H:/data:mapped`; on the host they belong to uid 1000 with 0644 and 0755 and `user.virtfs.uid` 1001; a second guest with `mapped,ro` sees uid 1001 and the modes, uid 1002 cannot list the directory, and a write fails with EROFS; uid 1000 removes them with `rm -rf`. On the incus tier, with `security.idmap.isolated=true` in the default profile, two `run -d` instances write as host uids 1066537 and 1132073; uid 1000 gets EACCES; the record holds the two maps; `volume rm` removes H2 in 1.8 s with two instances (the run on the merge with `main` at 04d8e00), and no instance and no record stay. `volume rm` refuses `/`, the home directory, a link, a file, a directory of root and a call with no tier at 125. The cleanup left no instance, image, incusd, dnsmasq or `incusbr0`.
+
+# T-2109: Machine-tier records ignore `PODVM_STORE`, so `inspect` and `wait` cannot find them
+
+**Source:** PodUtils/podvm#511 (the external QA of `0.2.0-beta.31`), moved out of [T-1954](machine.md) on 2026-12-01
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The records of a detached guest, the copy of QEMU and the base caches go under `$HOME` where `PODVM_STORE` is set. `ps` lists the records from there, and `inspect` and `wait` cannot find them.
+
+## Premise
+
+T-1954 traced the item in the code on 2026-11-24 on `0.2.0-beta.40`. T-2042 made `inspect` and `wait` find a record by name or id.
+
+## Approach
+
+One rule for each place of the machine tier: its own variable, else the store of podvm-image.
+
+## Decision
+
+The sockets of a machine stay in `XDG_RUNTIME_DIR`, because of the 108 bytes of `sun_path`.
+
+## Prove
+
+`cargo test -p podvm-windows places` passes the table test `each_file_of_the_machine_tier_goes_where_the_variables_say`.
+
+## Done
+
+**Done (2026-11-27).** Commit `42869bdb` (T-2100, OR-B41-02): `podvm_windows::places` puts the copy of QEMU, the records, serial logs and pid files of each machine, and the base caches in the store (`Store::configured_root`: `PODVM_STORE`, else `XDG_DATA_HOME/podvm`, else `HOME/.local/share/podvm`), each after its own variable. The table test `each_file_of_the_machine_tier_goes_where_the_variables_say` holds the rule. As uid 1000 with a home of mode 555 and a private store, `doctor` and `ps -a` gave no error of the home. Not released: it ships in the beta after `0.2.0-beta.41`.
+
+# T-2110: Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers
+
+**Source:** PodUtils/podvm#712 (the owner, 2026-11-28)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The machine tier cannot attach a second persistent ext4 disk that `/podvm-init` mounts before systemd starts as PID 1. `stop` does not freeze the file systems before the poweroff. An idle guest does not give free memory back to the host. A detached guest has a bound of 24 hours and no persistent `create`, `start`, `stop` and `restart`. A `:mapped` volume is refused with a saved state.
+
+## Premise
+
+The issue gives the requirements and the acceptance criteria: `--disk HOST:GUEST[:ro]` and `podvm disk create`, `stop --sync` with `FIFREEZE`, `export-stream` with no host mount, `virtio-balloon` with free-page reporting, and the persistent lifecycle. Related: #539 ([T-1954](machine.md)), #680 and #705 (the ext4 writer, [T-1994](machine.md)), #596, #676, #576.
+
+## Approach
+
+One change for each requirement of the issue, in its order. Each one is proved on `kvm.yml` or under TCG.
+
+## Decision
+
+-
+
+## Prove
+
+The five acceptance criteria of PodUtils/podvm#712 pass on `kvm.yml` or under TCG.
+
+# T-2111: `--user`, a multiplexed `exec` with a pty, and host-to-guest forwarding on the machine and incus tiers
+
+**Source:** PodUtils/podvm#713 (the owner, 2026-11-28)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The machine and incus tiers refuse `--user` and the `USER` of an image. `exec` on the machine tier serves one client with no input and refuses `-t`; `exec` on the incus tier has no `-t`. Under `--podvm-net none` the host cannot reach a port of the guest.
+
+## Premise
+
+The issue gives the requirements and the acceptance criteria: the user identity, a multiplexed channel with live input, `-t` and `SIGWINCH`, `--podvm-expose` and more than one `--podvm-channel` with `--add-host`, and a loopback-only `hostfwd` where a NIC is on. Related: #510, #576, #578, #584, PodUtils/podrunner#371.
+
+## Approach
+
+One change for each requirement of the issue, in its order.
+
+## Decision
+
+-
+
+## Prove
+
+The four acceptance criteria of PodUtils/podvm#713 pass on `kvm.yml` or under TCG, and on an incusd.
+
+# T-2112: A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost
+
+**Source:** PodUtils/podvm#715 (the owner, 2026-11-28)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+podvm has no rung that runs a trusted image as the host itself (`--podvm-tier host`), and no rung that runs the operator's own kernel without hardware virtualisation faster than TCG (PVM, UML). No rung reports its cost.
+
+## Premise
+
+The issue gives the measurements of one host, the requirements and the acceptance criteria, and its own limits (`wasm` is a placeholder that needs research). Related: #714 ([T-2113](enter.md), the `isolation_grade`), #580, #602 (UML), T-1740 (the cost measure), PodUtils/podcrates#278.
+
+## Approach
+
+`--podvm-tier host` first, then `pvm` and `uml` in ladder order after `machine` with KVM, then the cost report of each rung. `wasm` starts as a study.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier host IMAGE true` on a root host runs, `podvm probe --json` then reports the host grade, and the four acceptance criteria of PodUtils/podvm#715 pass.
+
+# T-2114: The bytes in use of the root disk of an incus instance in `inspect`
+
+**Source:** PodUtils/podrunner#364 (COORD-138 of podrunner, 2026-11-26; podrunner task 685)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`inspect --format` of the incus tier gives no size of the root disk of an instance, so podrunner cannot bound the disk of an incus unit.
+
+## Premise
+
+`pod_incus::InstanceState.disk["root"]` already has `usage` and `total` (`size_held` of `run.rs` reads `.total`).
+
+## Approach
+
+Add `RootDiskBytes` (`disk.root.usage` of a running instance; null with no `root` entry, a stopped instance or a failed read, with the reason under `--verbose`) and `RootDiskLimitBytes` (`disk.root.total`) to `inspect` and its JSON. Name the version that has it in the answer to podrunner.
+
+## Decision
+
+-
+
+## Prove
+
+On an incusd, `inspect --format '{{.RootDiskBytes}}'` of a running instance gives the `disk.root.usage` of `GET /1.0/instances/NAME/state`, and a stopped instance gives `-`.

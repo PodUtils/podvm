@@ -215,12 +215,14 @@ before #127; their text is on GitHub, and the hidden ones are in
 | #320 | [gh action] requested | closed (gate 43509205484, arm 43510876931, trial 43511436790, release 43512350059, all green on d8443ce8) | none: a request of the gate, `arm.yml`, the nightly trial and the release `0.2.0-beta.14` (AGENTS.md, section 9) |
 | #321 | COORD-085: a container engine in a guest of the machine tier (the answer to PodUtils/podrunner#92) (to podrunner) | closed (podrunner closed its ask) | T-1780 |
 
-#313, #314 and #707 are pull requests. #313 and #314 are of Dependabot: each judged update lands
+#313, #314, #707 and #711 are pull requests. #313 and #314 are of Dependabot: each judged update lands
 on `main` as its own commit, and its pull request then closes (`AGENTS.md`,
 section 11): #313 in `54258666`, #314 in `c5f9e315`; both are closed.
 #707 is the owner's pull request for Gemini / Antigravity Cloud (startup,
 daemon watchers, the role column). It landed on `main` in the merge
 `413990b` (2026-11-27), and GitHub closed it as merged.
+#711 is the open pull request of Dependabot for `toml` 1.2.2: the judged update
+lands on `main` as its own commit, and its pull request then closes.
 | #322 | COORD-086: the order of podcrates@T-486, @T-107 and @T-345 to @T-347, which the open entries of podvm wait on, before its beta testers start (to podcrates) | closed (podcrates answered in #142, and v0.42.0 carries podcrates@T-486 and podcrates@T-107) | T-1749, T-1714, T-1662 |
 | #323 | COORD-087: the acceptance test of podcrates@T-486, an overlay root in the namespace rung (the answer to PodUtils/podcrates#142, item 2) (to podcrates) | closed (podcrates v0.42.0 carries the test with podcrates@T-486) | T-1749 |
 | #324 | COORD-088: podvm takes podcrates v0.41.0 (the answer to PodUtils/podcrates#143) (to podcrates) | closed (podcrates closed #143) | - |
@@ -366,7 +368,7 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #467 | COORD-174: pod-enter stage::copy_tree refuses the device nodes of a tree of root, so PODVM_MODE=rundir and tmpfs never stage (podvm T-1929) (to podcrates) | closed (podcrates@T-857 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1929 |
 | #468 | COORD-175: pod-guest: evidence of a mailbox run that times out before WQREADY (podvm T-1933) (to podcrates) | closed (podcrates@T-861 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1933 |
 | #469 | COORD-176: pod-enter: a new devpts instance and /dev/ptmx on the namespace rung, so that openpty works in a unit (podvm T-1934, PodUtils/podrunner#216) (to podcrates) | closed (podcrates@T-864 and @T-868 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`; T-1934 done) | T-1934 |
-| #470 | COORD-177: the answers to PodUtils/podrunner#216 (no pty: namespace rung) and #189 (raw renameat2 on the userland rung) (to podrunner) | open | T-1934, T-1935 |
+| #470 | COORD-177: the answers to PodUtils/podrunner#216 (no pty: namespace rung) and #189 (raw renameat2 on the userland rung) (to podrunner) | closed (merged into #572, COORD-185, which carries the open answer to PodUtils/podrunner#189) | T-1934, T-1935 |
 | #471 | COORD-178: the answer to PodUtils/podnet#649: what the gates of podvm prove, and the gap that real tools found (to podnet) | closed (podnet read the answer, PodUtils/podnet#649 state of 2026-11-18 10:40 (UTC)) | T-1936 |
 | #472 | `run -d` of a payload that exits immediately is recorded `Dead` with no exit code, and `wait` refuses | closed (T-1938, 24dbea39: 8 detached `/bin/true` give 8 `Exited (0)` and `wait` gives 0; checked 2026-11-24 on 0.2.0-beta.40) | T-2090 |
 | #473 | `--device` opens the host file but the payload never sees it; reads get `ENOENT` and writes land in the image | closed (T-1939, 2026-11-26: a device that reads goes as a volume of one file; tests `a_device_that_reads_goes_as_a_volume` and `a_read_only_device_node_is_refused_on_the_namespace_rung`; the repro as uid 1000 on the namespace and the userland rung) | T-1939 |
@@ -382,7 +384,7 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #483 | `abi`, `df`, `prune`, and `install-names` are listed as Native top-level verbs but exit 125 | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `podvm man` lists `system abi`, `system df`, `image prune`, `system install-names`) | T-1937 |
 | #484 | Container names are not validated: empty, slash, space, and 300-character names are accepted | closed (24dbea39 and test of `name_arg`, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an empty name, `a/b`, `a b` and 300 characters are refused) | T-1937 |
 | #485 | `logout` help promises an idempotent logout, but a second logout exits 1 | closed (95506f70, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: the help says that a logout of a server with none stored exits 1) | T-1937 |
-| #486 | `logs` and `version` silently ignore extra positional arguments | open | T-2088 |
+| #486 | `lab profiles` and `lab scenarios` silently ignore extra positional arguments | open | T-2088 |
 | #487 | `image <unknown>` says "not implemented yet" instead of "not a subverb" | closed (24dbea39, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `image bogus` exits 1 with `is not a subverb of the group`) | T-1937 |
 | #488 | `--` works as an option terminator in `run` but is rejected by `exec`, `pull`, and `images` | closed (9dadace5, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `exec -- NAME CMD` and `images -q -- NAME` work) | T-1937 |
 | #489 | `exec --platform` is accepted but has no effect on a container | closed (24dbea39, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `exec --platform linux/arm64` of an amd64 container exits 125 by name) | T-1937 |
@@ -406,8 +408,8 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #507 | The image-`USER` warning says podvm runs as uid 0, but on the userland rung it runs as the caller's uid | closed (6d2f6e77 (`interpose::own_uid`), CHANGELOG 0.2.0-beta.32) | T-1943 |
 | #508 | `--podvm-tier=syscall -u UID` says the identity is faked, but the payload runs as the caller | closed (6d2f6e77, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--podvm-tier=syscall -u 1234` exits 125 by name) | T-1943 |
 | #509 | COORD-179: the answer to PodUtils/podrunner#277: exec --env-file and --podvm-volume-base are in 0.2.0-beta.32 (to podrunner) | closed (released in `v0.2.0-beta.32` (T-1945); PodUtils/podrunner#277 lists the takes podrunner@T-405 and podrunner@T-532) | T-1945 |
-| #510 | `podvm exec` joins a container's namespaces or shares the host PID table, while its help and `.Exec.Mode` say fresh chroot, filesystem only | open | T-2088 |
-| #511 | Machine-tier records ignore `PODVM_STORE`: `ps` lists them from `$HOME`, while `inspect` and `wait` cannot find them | open | T-1954 |
+| #510 | `podvm exec IMAGE CMD` runs in the host process table, while its help and `.Exec.Mode` say fresh chroot | open | T-2088 |
+| #511 | Machine-tier records ignore `PODVM_STORE`: `ps` lists them from `$HOME`, while `inspect` and `wait` cannot find them | closed (fixed on main in `42869bdb`, not released: the files of the machine tier go to the store; T-2109, 2026-11-27) | T-2109 |
 | #512 | `-w /tmp/<new dir>` always fails with ENOENT after podvm creates the directory | closed (checked 2026-11-24 on 0.2.0-beta.40: `run -w /tmp/newdir` prints `/tmp/newdir`) | T-2090 |
 | #513 | A `--report` path that cannot be written runs the payload first, then returns 125 in place of its exit code | closed (92791551, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--report /dev/full` and a missing directory exit 125 before the payload) | T-1951 |
 | #514 | `podvm inspect` with more than one container prints several JSON arrays, so its output is not valid JSON | closed (c1c6bb67, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `inspect A B` prints one JSON array) | T-1951 |
@@ -415,7 +417,7 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | open | T-1954 |
 | #517 | A sealed bundle with an empty or missing `argv` exits 0 and runs nothing | open | T-2088 |
 | #518 | `podvm man --roff` and `--llms` print every usage line twice, as `Usage: podvm run usage: podvm run ...` | closed (8321f0a8, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `man --roff` and `man --llms` have no doubled usage line) | T-1951 |
-| #519 | Seven verbs exit 125 for a missing required argument, where the exit table says 1 | open | T-2088 |
+| #519 | `notebook` and `machine ssh` exit 125 for a missing argument, where the exit table says 1; `profile show` with no name prints the usage of `profile list` | open | T-2088 |
 | #520 | `podvm --help` omits the working verbs `port` and `logout`, and the unknown-command refusal points at it | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `podvm --help` lists `port` and `logout`) | T-1951 |
 | #521 | `system abi` exits 2 for an unreadable file, a code the published exit table does not contain | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an unreadable file of `system abi` exits 125) | T-1951 |
 | #522 | `podvm save -o FILE` prints the file name on stdout, which the help reserves for the tarball | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `save -o FILE` prints nothing on stdout) | T-1951 |
@@ -567,7 +569,7 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #668 | COORD-251: pinned static EROFS writer for a streamed OCI disk root (to podcrates) | open | T-1994 |
 | #669 | COORD-252: podvm took podcrates v0.85.0 (to podcrates) | closed (PodUtils/podcrates#262 lists `9466c984`) | T-2097 |
 | #670 | COORD-253: podvm took the shared hosted-session roles (to podcrates) | closed (PodUtils/podcrates#263 lists `5e872816`) | T-2095 |
-| #671 | COORD-254: podvm load accepts repeated OCI layers in runner archives (to podrunner) | open | T-2098 |
+| #671 | COORD-254: podvm load accepts repeated OCI layers in runner archives (to podrunner) | closed (merged into #676, COORD-257: the fix shipped in `0.2.0-beta.41`) | T-2098 |
 | #672 | COORD-255: the answer to PodUtils/podrunner#359: bytes read through each volume is feasible with a counting layer that podvm serves; no counter exists today (to podrunner) | open | T-2099 |
 | #673 | [gh action] requested | closed (not run: the head check of the block named a wrong full SHA; #674 replaces it) | the gate and workloads runs of `2287890`, before the version bump of the next beta |
 | #674 | [gh action] requested | closed (on `332efaa`: gate 45772974200, workloads 45772978726, nightly 45772982947, arm 45772987551 and release 45777325284 passed) | the release gate of 0.2.0-beta.41 on `332efaa` (the gate, workloads, the nightly trial, arm), then the release |
@@ -583,7 +585,7 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #684 | COORD-262: pod-enter: a walk in a root that keeps `..` at the root, as the kernel and docker do (to podcrates) | open | T-2087 |
 | #685 | [gh action] requested | closed (gate 45824118327 passed on `4afcb38`) | the gate again after the fix of the root-disk test as a user with no root (`c287ca7`) |
 | #686 | [gh action] requested | closed (gate 45843797814 passed on `f9ffcaa`) | the gate after the fix of the syscall tier's `brk` (T-1991) and the native-tier fixes |
-| #687 | COORD-263: the answer to PodUtils/podcrates#273: podvm's copy of ext.rs records 65535 past group 65535 (846e733); podvm takes pod_guest::ext4 at the next tag (to podcrates) | open | T-1968, T-1994 |
+| #687 | COORD-263: the answer to PodUtils/podcrates#273: podvm's copy of ext.rs records 65535 past group 65535 (846e733); podvm takes pod_guest::ext4 at the next tag (to podcrates) | closed (PodUtils/podcrates#273 is closed; the take of pod_guest::ext4 stays with COORD-260, #680) | T-1968, T-1994 |
 | #688 | [gh action] requested | closed (on `f8b2d9e`: gate 45857683010 and kvm `init` 45857688665 passed) | the gate and the `init` job of `kvm.yml` after T-1994 steps 2 and 3 and T-2054 item 1 |
 | #689 | COORD-264: pod-enter: an overlay kind of volume in Plan::volumes (to podcrates) | open | T-2101, T-2107 |
 | #690 | COORD-265: podvm took podcrates v0.86.0 (T-2102) and answers #667 with --tmpfs GUEST:size=N (to podcrates) | open | T-2102, T-1968 |
@@ -606,6 +608,10 @@ daemon watchers, the role column). It landed on `main` in the merge
 | #708 | COORD-274: pod-hostprobe: the census names the paths of a test fixture in `probe` and `doctor` (to podcrates) | open | T-2100 |
 | #709 | COORD-275: pod-supervise: a list of the containers that needs no lock, so `ps -a` works on a read-only store (to podcrates) | open | T-2070, T-2108 |
 | #710 | [gh action] requested | closed (gate 46003966264 passed on `008686e`) | the gate at the end of the session of 2026-11-27 |
+| #712 | machine and incus: --disk HOST_EXT4:MOUNT[:ro] persistent virtio-blk disks, crash-consistent stop --sync (FIFREEZE), virtio-balloon free-page reporting, and persistent VM lifecycle | open | T-2110 |
+| #713 | Interactive guest UX: --user on machine/incus, multiplexed pod-link/vsock exec with live stdin, PTY -t and SIGWINCH, and bidirectional --podvm-expose forwarding under --podvm-net none | open | T-2111 |
+| #714 | Hardened isolation defaults and typed podvm-api: CLONE_NEWNET/CLONE_NEWIPC and seccomp on namespace, non-host-net runsc, slirp restrict=on, WSL2 binfmt_misc guard, isolation_grade, and full lifecycle API | open | T-2113 |
+| #715 | Trusted host rung (--podvm-tier host) and own-kernel rungs (PVM, UML, WASM) with measured cost per rung | open | T-2112 |
 
 ## Messages whose title does not start with COORD-NNN
 

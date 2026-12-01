@@ -7,16 +7,12 @@ start.
 
 ## State
 
-679 entries: 18 open, 41 partial, 6 blocked, 614 done.
+686 entries: 24 open, 41 partial, 6 blocked, 615 done.
 
 * The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
-  holds what each release ships, with its known gaps.
-* Open first: the asks of podrunner (`docs/HANDOFF.md`, "Next steps").
-* `v0.2.0-beta.41` carries the saved-state channel and process limits
-  (T-2094, experiment 473 under TCG; PodUtils/podrunner#355) and the live
-  memory, CPU and process update of an incus instance (T-2093,
-  experiment 479 on a hosted runner; PodUtils/podrunner#354). COORD-257
-  (#676) asks podrunner to take the beta.
+  holds what each release ships, with its known gaps. COORD-257 (#676) asks
+  podrunner to take it.
+* Open first: the asks of podrunner (the work order, item 1).
 * podvm takes the crates of PodUtils/podcrates at `v0.86.0`. A change of
   moved code goes to podcrates as a COORD issue.
 * KVM is free (the owner, 2026-11-09). Probe `/dev/kvm` on the current host.
@@ -26,8 +22,9 @@ start.
   cannot dispatch one: each run goes through a NEW issue `[gh action]
   requested` (`docs/decisions.md`, 2026-11-13, "Workflow fallback";
   `AGENTS.md`, section 9). The scheduled `issue-sync` runs each day.
-* `0.2.0-beta.42` waits for podcrates' fix of T-2105 and T-2106
-  (COORD-268, #695; the owner's ruling "P1 before the beta").
+* `0.2.0-beta.42` waits for the podcrates tag that carries the fix of T-2105
+  and T-2106 in pod-enter (COORD-268, #695; the owner's ruling "P1 before
+  the beta"). The fix is on podcrates `main`, with no tag.
 
 Each partial entry names its remaining clauses. Each blocked entry names
 its blocker and the condition that clears it.
@@ -43,13 +40,13 @@ status with `podvm-count` in the same commit as the work.
 
 1. Asks of peer sessions come first (the watcher of `AGENTS.md`, section
    9; the owner's ruling "podrunner first", 2026-11-18,
-   `docs/decisions.md`): each new COORD issue `(to podvm)` of podrunner,
-   then PodUtils/podrunner#277, #216, #189, #168, #110, #296, and #313
-   and #316 (the hosted snapshot: [T-1996](machine.md), T-1999, which
-   needs the machine-tier xattr proof, [T-1994](machine.md) and
-   [T-1998](machine.md)). Then the asks of githome and cfb for their CI,
-   then the items below. A quality item that a podrunner unit meets counts
-   as an ask of podrunner.
+   `docs/decisions.md`): each open COORD issue `(to podvm)` of podrunner,
+   among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
+   snapshot: [T-1996](machine.md), T-1999, which needs the machine-tier
+   xattr proof, [T-1994](machine.md) and [T-1998](machine.md)). Then the
+   asks of githome and cfb for their CI, then the items below. A quality
+   item that a podrunner unit meets counts as an ask of podrunner.
+   PodUtils/podrunner#363 is [T-2115](probe.md) and #364 is [T-2114](machine.md).
 2. The open findings of the outside passes: [T-2070](cli.md),
    [T-2054](enter.md), [T-2044](cli.md).
 3. Quality first (the owner's ruling, 2026-11-17;
@@ -75,13 +72,3 @@ status with `podvm-count` in the same commit as the work.
    [T-1350](gate.md) (partial: the wrapper of the parked Windows lane).
 8. Low priority: [T-1749](enter.md) (partial: podvm wires the overlay root
    of podcrates@T-486 with the completion of podcrates@T-567).
-
-## History
-
-The layers of this page before 2026-11-10 (the CI remainder of
-2026-10-01, the host failure of 2026-09-30, the publication of beta.10 to
-beta.12, the reconciliation, the standing decisions and the session tables
-of 2026-10-02) are in
-[progress-before-2026-11-10.txt](../docs/history/progress-before-2026-11-10.txt).
-The per-release state of beta.31 to beta.39 is in
-[progress-state-before-2026-11-24.md](../docs/history/progress-state-before-2026-11-24.md).

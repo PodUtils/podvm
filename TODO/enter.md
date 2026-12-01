@@ -6258,3 +6258,32 @@ and the listing equals that of a run with no volume. Experiments 485 and
 (489 rows 7, 8, 9, 10, 11, 13 stay OPEN as T-2105 has them; row 14 needs
 the binary of `6a8d7f7` and fails as before).
 
+
+# T-2113: Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api`
+
+**Source:** PodUtils/podvm#714 (the owner, 2026-11-28)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The namespace rung opens no network and no IPC namespace and has no seccomp filter. `runsc` runs with `--network=host --ignore-cgroups`. A brokered slirp NIC reaches the loopback of the host. A comma in a QEMU option value adds an option (#576). A WSL2 guest can run Windows binaries through `binfmt_misc`. No report gives an `isolation_grade`. `podvm-api` covers a part of the lifecycle only.
+
+## Premise
+
+The issue gives the requirements and the acceptance criteria. Related: #695 ([T-2105](enter.md), [T-2106](enter.md)), #576 ([T-1959](machine.md)), #602, #604, PodUtils/podrunner#308, #363 ([T-2115](probe.md)), #378.
+
+## Approach
+
+One change for each requirement of the issue, in its order. A change of pod-enter goes to podcrates as a COORD issue.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm probe --json` gives the `isolation_grade` of the active tier, and the five acceptance criteria of PodUtils/podvm#714 pass.

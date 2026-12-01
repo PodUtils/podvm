@@ -359,7 +359,7 @@
 467 issue closed
 468 issue closed
 469 issue closed
-470 issue open
+470 issue closed
 471 issue closed
 472 issue closed
 473 issue closed
@@ -400,7 +400,7 @@
 508 issue closed
 509 issue closed
 510 issue open
-511 issue open
+511 issue closed
 512 issue closed
 513 issue closed
 514 issue closed
@@ -560,7 +560,7 @@
 668 issue open
 669 issue closed
 670 issue closed
-671 issue open
+671 issue closed
 672 issue open
 673 issue closed
 674 issue closed
@@ -576,7 +576,7 @@
 684 issue open
 685 issue closed
 686 issue closed
-687 issue open
+687 issue closed
 688 issue closed
 689 issue open
 690 issue open
@@ -600,3 +600,8 @@
 708 issue open
 709 issue open
 710 issue closed
+711 pull open
+712 issue open
+713 issue open
+714 issue open
+715 issue open

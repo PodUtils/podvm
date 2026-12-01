@@ -2106,3 +2106,32 @@ Re-verify each claim in `pod-hostprobe` first. Ask podcrates by COORD issue.
 ## Prove
 
 On a rung that denies user namespaces, `probe` states that a nested Landlock works and a nested user namespace does not, with one line for each.
+
+# T-2115: The cgroup leg of `podvm probe --json`: the delegated path and its controllers
+
+**Source:** PodUtils/podrunner#363 (COORD-137 of podrunner, 2026-11-26; podrunner task 521)
+**Category:** probe
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podrunner decides "delegated" with a copy of podvm's rule. podvm's own choice (`pod-hostprobe` `nearest`, with a write test) can refuse where the copy says yes, and the unit then exits 125.
+
+## Premise
+
+podvm makes the leaf of a run where the host delegates a cgroup v2 subtree ([T-1747](cli.md)).
+
+## Approach
+
+Give `probe --json` a field `cgroup` with `delegated` (the path, or null), `controllers` and `why` (the reason when no leaf can be made: cgroup v1, a parent of another owner, a parent with a process, no write), from the same decision that a run takes. Name the version that has it in the answer to podrunner.
+
+## Decision
+
+-
+
+## Prove
+
+A table test of the field for each case of `why`, and `probe --json` on a host that delegates gives the path and the controllers.

@@ -745,10 +745,17 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2106](enter.md) | P1 | M | none | enter | blocked | On the namespace rung, a payload of uid 0 leaves the chroot of the tree and reaches host files |
 | [T-2107](enter.md) | P2 | S | none | enter | done | `run -d` with an `:overlay` volume has no device nodes |
 | [T-2108](cli.md) | P1 | M | none | cli | partial | The faults of the eleventh outside pass (2026-11-27, the gate of 0.2.0-beta.42) |
+| [T-2109](machine.md) | P2 | S | none | machine | done | Machine-tier records ignore `PODVM_STORE`, so `inspect` and `wait` cannot find them |
+| [T-2110](machine.md) | P2 | L | none | machine | open | Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers |
+| [T-2111](machine.md) | P2 | L | none | machine | open | `--user`, a multiplexed `exec` with a pty, and host-to-guest forwarding on the machine and incus tiers |
+| [T-2112](machine.md) | P2 | L | none | machine | open | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
+| [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
+| [T-2114](machine.md) | P2 | S | none | machine | open | The bytes in use of the root disk of an incus instance in `inspect` |
+| [T-2115](probe.md) | P2 | S | none | probe | open | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 
 ## Counts
 
-679 entries: 18 open, 41 partial, 6 blocked, 614 done.
+686 entries: 24 open, 41 partial, 6 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -759,9 +766,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 20 | 1 | 278 | 299 |
-| P2 | 13 | 16 | 4 | 216 | 249 |
+| P2 | 19 | 16 | 4 | 217 | 256 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 18 | 41 | 6 | 614 | 679 |
+| **All** | 24 | 41 | 6 | 615 | 686 |
 
 ## Work order
 
