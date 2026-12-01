@@ -157,14 +157,8 @@ ruling since 2026-11-06 is there, not here.
 
 ### Superseded
 
-The table "Superseded" of `docs/decisions.md` records each replacement.
-
-| Decision of 2026-10-02 or before | Replaced by |
-| --- | --- |
-| Windows route is wsl-toolkit, instance podvm (`containers.md`). | Cloud sessions (2026-11-06); the parked lane uses the instance `podvm` (C4). |
-| Tracked source corpus (`reference-map.md`). | References (2026-11-06): each reference is a GitHub issue with the label `reference`. |
-| KVM and Windows-guest work is deferred; no session starts a KVM guest. | KVM (2026-11-09). |
-| An unattended KVM guest run is permitted on this host only, with a watchdog outside the guest that removes an emulator that outlives its bound. | KVM (2026-11-09): a session can start a KVM guest where `/dev/kvm` exists, with a timeout and no emulator left after the run. |
+The table "Superseded" of `docs/decisions.md` records each replacement of
+a decision above.
 
 ## 12. Subagents and parallel work
 
@@ -202,8 +196,7 @@ closing two entries at once is how a count line and a row disagree.
 **Never `git add -A` while a tool is writing the tree.** `podvm-plant`
 and the `--script` family plant defects into tracked files and restore
 them at the end. Staging during that window commits a defect. Stage
-explicit paths. This happened once on 2026-10-02 and `246b462` reverted
-it.
+explicit paths.
 
 **One cargo build at a time.** A build can use all the memory of the
 machine (`AGENTS.md`, section 7). This holds for subagents too.

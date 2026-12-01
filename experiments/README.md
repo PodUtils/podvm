@@ -32,7 +32,7 @@ Later scripts test podvm behavior. Their owning task gives the acceptance.
 
 | Script | Required conditions and result |
 | --- | --- |
-| `392-kvm-guest.sh` | Windows host of the parked lane (`py`), Windows toolkit base, explicit Linux binary, pinned operator disk; guest version, exit 42, run path, and cleanup. NOT PASSING: the 2026-09-30 KVM runs failed; T-1350 and T-1112 own the next guarded run |
+| `392-kvm-guest.sh` | Windows host of the parked lane (`py`), Windows toolkit base, explicit Linux binary, pinned operator disk; guest version, exit 42, run path, and cleanup. NOT PASSING: the KVM runs of 2026-09-30 failed, and the lane has no later run; T-1350 owns the next one. On a hosted runner, `kvm.yml` job `windows` runs the Linux half of this experiment |
 | `393-build-freshness.py` | Python; fixed fixture changes with equal size and time, changed output, and missing output |
 | `395-reconcile-repository.py` | Git refs; patch identity, range comparison, and optional deleted-branch check |
 | `396-audit-linux.sh` | Copied toolkit job; full Linux check, clean snapshot, full plants, and exported artifacts |

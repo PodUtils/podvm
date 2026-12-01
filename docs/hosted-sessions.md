@@ -37,9 +37,9 @@ shallow, unshallow it before you read a history range.
 
 Select the model and reasoning effort for each assignment. Use a fresh
 brief for each worker. Ask podcrates for changes to the table in a COORD
-issue `(to podcrates)`; PodUtils/podnet#799 (COORD-141) requests the
-`Gemini / Antigravity` column in the
-[shared role table](https://github.com/PodUtils/podcrates/blob/v0.86.0/docs/hosted-sessions.md#lead-and-workers).
+issue `(to podcrates)`; the
+[shared role table](https://github.com/PodUtils/podcrates/blob/main/docs/hosted-sessions.md#lead-and-workers)
+is its source.
 
 | Role | Assignment | Claude Code | Codex | Gemini / Antigravity |
 | --- | --- | --- | --- | --- |

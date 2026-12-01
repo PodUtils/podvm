@@ -3,7 +3,7 @@
 //!
 //! ⛔ Not under `TMPDIR`: a long `TMPDIR` makes a socket path longer than
 //! `sun_path`, and the bind fails as uid 1000 with the `TMPDIR` of the
-//! method of `docs/HANDOFF.md`.
+//! method of `docs/maintenance.md`, "Releases", step 3.
 
 use std::path::PathBuf;
 

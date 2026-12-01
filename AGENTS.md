@@ -26,9 +26,8 @@ podvm is one of the projects of PodUtils:
   COORD-001 (#194) and PodUtils/podcrates#1 have the list.
 * PodUtils/podssh and PodUtils/podnet are the sibling consumers.
 * PodUtils/podrunner runs the official GitHub Actions runner in the
-  safest unit a host gives, with podvm as one unit kind. A lead session
-  works it since 2026-11-11. Its issues are under PodUtils/podrunner#1;
-  podvm's part is T-1704 to T-1715. The owner answered DR-1 and DR-2 yes
+  safest unit a host gives, with podvm as one unit kind. Its issues are
+  under PodUtils/podrunner#1; podvm's part is T-1704 to T-1715
   (`docs/decisions.md`, "podrunner online").
 
 ## 2. The rules of the owner
@@ -253,17 +252,13 @@ watches them.
    tool of the harness. The background watchers write logs. A log entry
    does not resume a turn that has ended.
 
-   It prints one line for each event: each issue and pull request of this
-   repository (new, commented, closed, reopened, merged, and a pull request
-   that changes); each issue and pull request of another repository of
-   PodUtils whose title holds `(to podvm)` or `(to all)`, or that has the
-   label `podvm` (and a COORD message that its writer amends); each comment
-   of such an item that is new or edited, with its author and its first
-   words (a comment can change the plan of a message); each Actions
-   run of this repository that starts, ends (with its failed jobs) or runs
-   again (`--runs OWNER/REPO` for other repositories). When a run ends,
-   read it and act; do not wait for a comment. It keeps a copy of each
-   message in `.work/agent/issues/`.
+   `watch.py` prints one line for each event of an issue or a pull request
+   of this repository, and of each item of another repository of PodUtils
+   whose title holds `(to podvm)` or `(to all)` or that has the label
+   `podvm`, with each new or edited comment. `runs.py` prints each Actions
+   run that starts, ends (with its failed jobs) or runs again. When a run
+   ends, read it and act; do not wait for a comment. `watch.py` keeps a
+   copy of each message in `.work/agent/issues/`.
 2. To write to another session, open an issue in **this** repository
    titled `COORD-NNN: subject (to OTHER)`, with OTHER one of podcrates,
    podssh, podnet, podrunner or `all`; NNN is the next free number of this
@@ -297,17 +292,17 @@ watches them.
      `taken` line ends the freeze. Write each fix of a frozen file as a
      COORD issue `(to podcrates)`, so that podcrates ports it.
 
-5. The lead dispatches the workflows of this repository. Claude Code uses
-   `actions_run_trigger` (the owner's account). In Codex and Gemini /
-   Antigravity Cloud, check `gh auth status` and use `gh workflow run` when
-   `gh` has access. Verify the run and its revision after dispatch. Read
-   the run and job logs by section 4 (`docs/decisions.md`, 2026-11-09,
-   "Workflow dispatch").
+5. The lead dispatches the workflows of this repository, with
+   `actions_run_trigger` where Claude Code has it, or with `gh workflow run`
+   where `gh auth status` shows access (Codex, Gemini / Antigravity Cloud).
+   Verify the run and its revision after dispatch. Read the run and job
+   logs by section 4 (`docs/decisions.md`, 2026-11-09, "Workflow dispatch").
 
-   When the session cannot start a run through an available dispatch route,
-   open a NEW issue in this repository titled
-   exactly `[gh action] requested`, one for each run (`docs/decisions.md`,
-   2026-11-13, "Workflow fallback"). COORD issues stay the channel to the
+   A push from a Claude Code cloud session starts no workflow, and that
+   session has no dispatch tool. When the session cannot start a run
+   through an available dispatch route, open a NEW issue in this
+   repository titled exactly `[gh action] requested`, one for each run
+   (`docs/decisions.md`, 2026-11-13, "Workflow fallback"). COORD issues stay the channel to the
    other sessions; a COORD issue that waits for the run names the request.
    The owner's local agent that runs the request is a smaller model, so
    the body holds nothing that needs judgement:

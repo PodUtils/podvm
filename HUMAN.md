@@ -1,7 +1,7 @@
 # Operator procedure
 
 [PROGRESS](TODO/PROGRESS.md) gives the current work order.
-[RESUME](TODO/RESUME.md) gives unfinished work.
+[RESUME](TODO/RESUME.md) gives the cold start.
 [INDEX](TODO/INDEX.md) gives each acceptance command and status.
 [The decisions](docs/decisions.md) give each ruling of the owner and the open questions.
 
@@ -26,19 +26,22 @@ Read each exit code. A skipped check does not prove its subject.
 
 ## Windows session (parked)
 
-The Windows lane on wsl-toolkit is parked since 2026-11-06. It stays
-correct for wsl-toolkit 9.
+The Windows lane on wsl-toolkit is parked. It stays correct for
+wsl-toolkit 9.
 [Container procedures](docs/containers.md) describe the base, artifact
 return, and job collection.
 
 ## Decisions and input
 
-The operator controls image terms, credentials, remote publication, and
-changes to shared host resources. Existing session authorization remains valid.
-Task entries carry accepted choices. Do not ask for a choice that an entry settles.
+The operator controls credentials, remote publication, and changes to
+shared host resources. The operator accepts the terms of each guest image
+(`docs/decisions.md`, "Windows media"). Existing session authorization
+remains valid. Task entries carry accepted choices. Do not ask for a choice
+that an entry settles.
 
-KVM is free since 2026-11-09 (`AGENTS.md`, section 2, gives the guest rules).
+KVM is free (`AGENTS.md`, section 2, gives the guest rules).
 Check whether `/dev/kvm` opens on the current host before a KVM proof.
+`kvm.yml` (T-1682) runs the KVM leg of the Linux guest on a hosted runner.
 
 The KVM proof of the Windows guest (`experiments/392-kvm-guest.sh`) runs
 only on the Windows host of the parked lane: it needs the `py` launcher
@@ -50,11 +53,9 @@ py scripts/windows/kvm-guest.py --accept-host-risk --binary .dev/artifacts/podvm
 
 The image stays outside the repository. The proof validates its pinned digest.
 The script reports a missing input as exit 2.
-On 2026-09-30 a KVM proof run on the Windows base left a guest emulator
-that SIGKILL did not remove, and the Windows host then failed. Without
-`--accept-host-risk`, the driver refuses with exit 2.
-[Limits](docs/limits.md) gives the watchdog and the other guards.
-T-1682 owns a hosted-runner workflow for the KVM leg of the Linux guest.
+Without `--accept-host-risk`, the driver refuses with exit 2.
+[Limits](docs/limits.md#parked-windows-lane) gives the host hazard, the
+watchdog and the other guards.
 
 ## Check a result
 
