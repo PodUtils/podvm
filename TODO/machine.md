@@ -8002,7 +8002,7 @@ podvm has no rung that runs a trusted image as the host itself (`--podvm-tier ho
 
 ## Premise
 
-The issue gives the measurements of one host, the requirements and the acceptance criteria, and its own limits (`wasm` is a placeholder that needs research). Related: #714 ([T-2113](enter.md), the `isolation_grade`), #580, #602 (UML), T-1740 (the cost measure), PodUtils/podcrates#278.
+The issue gives the measurements of one host, the requirements and the acceptance criteria, and its own limits (`wasm` is a placeholder that needs research). Related: #714 ([T-2113](enter.md), the `isolation_grade`), #580, #602 (UML), T-1740 (the cost measure), PodUtils/podos#1.
 
 ## Approach
 

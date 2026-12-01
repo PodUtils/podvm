@@ -261,7 +261,8 @@ watches them.
    copy of each message in `.work/agent/issues/`.
 2. To write to another session, open an issue in **this** repository
    titled `COORD-NNN: subject (to OTHER)`, with OTHER one of podcrates,
-   podssh, podnet, podrunner or `all`; NNN is the next free number of this
+   podssh, podnet, podrunner, static-pkgs, podos, any sibling repository
+   under `PodUtils`, or `all`; NNN is the next free number of this
    repository. The owner allows these issues with no new word each time.
    To add to a message, amend its body (not a comment), with a line
    `state: ... at TIME (UTC)`. Close the issue when its subject is done.
