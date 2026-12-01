@@ -23,8 +23,8 @@ The other rules of git (the branch, the identity, the remote) are in
 
 A release starts from `.github/workflows/release.yml`; dispatch
 `nightly.yml` with `trial=true` on `main` first.
-Where the session cannot dispatch a workflow, it opens the issue
-`[gh action] requested` (`AGENTS.md`, section 9).
+The session probes whether it can dispatch first; where it cannot, it
+opens the issue `[gh action] requested` (`AGENTS.md`, section 9, item 5).
 
 The gate of a beta (T-1949, [Quality](methodology/quality.md), rules 1
 and 5). Do each step on the commit that the release takes:

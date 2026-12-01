@@ -7,21 +7,23 @@ start.
 
 ## State
 
-686 entries: 24 open, 41 partial, 6 blocked, 615 done.
+687 entries: 24 open, 41 partial, 7 blocked, 615 done.
 
 * The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-257 (#676) asks
   podrunner to take it.
-* Open first: the asks of podrunner (the work order, item 1).
 * podvm takes the crates of PodUtils/podcrates at `v0.86.0`. A change of
   moved code goes to podcrates as a COORD issue.
 * KVM is free (the owner, 2026-11-09). Probe `/dev/kvm` on the current host.
   `kvm.yml` (T-1682) gives a hosted runner with it, and `arm.yml` a hosted
   arm64 runner (T-1721).
-* A push from a Claude Code session starts no workflow, and the session
-  cannot dispatch one: each run goes through a NEW issue `[gh action]
-  requested` (`docs/decisions.md`, 2026-11-13, "Workflow fallback";
-  `AGENTS.md`, section 9). The scheduled `issue-sync` runs each day.
+* Whether a session can dispatch a workflow depends on the account that
+  started it. Each session probes it first (`AGENTS.md`, section 9, item 5;
+  `docs/decisions.md`, 2026-12-01, "Workflow dispatch"); only a session
+  that cannot dispatch opens a NEW issue `[gh action] requested`. The
+  scheduled `issue-sync` runs each day.
+* The record stays whole until podcrates gives `todo archive`
+  ([T-2116](gate.md); `docs/decisions.md`, 2026-12-01, "Record archive").
 * `0.2.0-beta.42` waits for the podcrates tag that carries the fix of T-2105
   and T-2106 in pod-enter (COORD-268, #695; the owner's ruling "P1 before
   the beta"). The fix is on podcrates `main`, with no tag.
@@ -38,15 +40,16 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. Asks of peer sessions come first (the watcher of `AGENTS.md`, section
-   9; the owner's ruling "podrunner first", 2026-11-18,
-   `docs/decisions.md`): each open COORD issue `(to podvm)` of podrunner,
+1. The open asks of peer sessions (the watcher of `AGENTS.md`, section
+   9). podvm follows its own order; no project goes first by rule
+   (`docs/decisions.md`, 2026-12-01, "Work order"). They stay first here
+   on their merit: each is a fault or a gap of podvm that a consumer meets
+   now. The open COORD issues `(to podvm)` of podrunner,
    among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
    snapshot: [T-1996](machine.md), T-1999, which needs the machine-tier
-   xattr proof, [T-1994](machine.md) and [T-1998](machine.md)). Then the
-   asks of githome and cfb for their CI, then the items below. A quality
-   item that a podrunner unit meets counts as an ask of podrunner.
-   PodUtils/podrunner#363 is [T-2115](probe.md) and #364 is [T-2114](machine.md).
+   xattr proof, [T-1994](machine.md) and [T-1998](machine.md)), and the
+   asks of githome and cfb for their CI. PodUtils/podrunner#363 is
+   [T-2115](probe.md) and #364 is [T-2114](machine.md).
 2. The open findings of the outside passes: [T-2070](cli.md),
    [T-2054](enter.md), [T-2044](cli.md).
 3. Quality first (the owner's ruling, 2026-11-17;

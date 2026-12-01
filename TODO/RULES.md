@@ -24,8 +24,9 @@ check. The protection of `main` is removed (`docs/decisions.md`,
 
 ⭐ 2026-10-02. The owner grants read and write on this repository. That
 covers `git tag`, `git push` of a version tag, the GitHub release it
-publishes, and the dispatch of the workflows of this repository
-(`docs/decisions.md`, 2026-11-09, "Workflow dispatch"). An agent does not
+publishes, and the dispatch of the workflows of this repository where
+the session's account can dispatch them (`docs/decisions.md`, 2026-12-01,
+"Workflow dispatch"; else `AGENTS.md`, section 9, item 5). An agent does not
 stop to ask about those. The grant does not cover a force-push, a history
 rewrite, or a deleted tag or release. A beta release is permitted when it
 fits; a crates.io release is not (`docs/decisions.md`, 2026-11-09,

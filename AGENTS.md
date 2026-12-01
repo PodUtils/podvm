@@ -292,18 +292,25 @@ watches them.
      `taken` line ends the freeze. Write each fix of a frozen file as a
      COORD issue `(to podcrates)`, so that podcrates ports it.
 
-5. The lead dispatches the workflows of this repository, with
-   `actions_run_trigger` where Claude Code has it, or with `gh workflow run`
-   where `gh auth status` shows access (Codex, Gemini / Antigravity Cloud).
-   Verify the run and its revision after dispatch. Read the run and job
-   logs by section 4 (`docs/decisions.md`, 2026-11-09, "Workflow dispatch").
+5. The right to dispatch a workflow depends on the account that started
+   the session (`docs/decisions.md`, 2026-12-01, "Workflow dispatch").
+   At the start of the session, or before its first dispatch, probe it:
 
-   A push from a Claude Code cloud session starts no workflow, and that
-   session has no dispatch tool. When the session cannot start a run
-   through an available dispatch route, open a NEW issue in this
-   repository titled exactly `[gh action] requested`, one for each run
-   (`docs/decisions.md`, 2026-11-13, "Workflow fallback"). COORD issues stay the channel to the
-   other sessions; a COORD issue that waits for the run names the request.
+   ```sh
+   gh workflow run issue-sync.yml -R PodUtils/podvm --ref main
+   ```
+
+   or `actions_run_trigger` of the same workflow (a dispatch of
+   `issue-sync.yml` is a dry run). If the run starts, the lead dispatches
+   each workflow of this repository itself, with the route that worked.
+   Verify the run and its revision after dispatch. Read the run and job
+   logs by section 4.
+
+   Only if the probe fails (a push of such a session can start no
+   workflow either), open a NEW issue in this repository titled
+   exactly `[gh action] requested`, one for each run. COORD issues stay
+   the channel to the other sessions; a COORD issue that waits for the run
+   names the request.
    The owner's local agent that runs the request is a smaller model, so
    the body holds nothing that needs judgement:
 
@@ -315,8 +322,9 @@ watches them.
      error."
 
    Never amend the block of an open request, and never add a second block
-   in a comment: close the issue and open a new one. If the block checks
-   the head of `main`, push nothing to `main` until it ran. Example block:
+   in a comment: close the issue and open a new one. While a request whose
+   block checks the head of `main` is open, push nothing to `main` until
+   it ran; the rule ends with the request. Example block:
 
    ```sh
    set -e

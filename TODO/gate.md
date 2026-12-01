@@ -6057,3 +6057,48 @@ shared four-role table and nine-item worker brief. The startup and
 watcher procedures still use the tested paths. The owner assigned
 GPT-6 Luna with medium reasoning to the CI monitor in this session.
 PodUtils/podcrates#263 lists the take from #670.
+
+# T-2116: Adopt `todo archive` of pod-todo, so the area files hold the working entries
+
+**Source:** the owner, 2026-12-01, "Record archive" (`docs/decisions.md`)
+**Category:** gate
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+The area files of `TODO/` keep each done entry, and they grow with each
+session: 615 of 687 entries are done, and a session reads past them.
+
+## Premise
+
+The `pod-todo` crate of podcrates gets a command `todo archive` that moves
+done entries into an archive that its checker still reads, so each id and
+citation stays valid (the owner's ruling "Record archive", 2026-12-01).
+`podvm-todo` is a wrapper of `pod-todo` with the facts of `TODO/todo.toml`.
+`podvm-gate` and `podvm-count` read the area files with their own reader.
+
+## Approach
+
+Take the podcrates tag that has `todo archive`. Run `podvm-todo archive`.
+Make `podvm-gate` and `podvm-count` read the archive as the checker does,
+or mirror its layout in them, so the counts, links and citations of the
+moved entries stay checked. `TODO/RULES.md`, section 4, names the command.
+
+## Decision
+
+-
+
+## Prove
+
+`./target/x86_64-unknown-linux-musl/release/podvm-todo check` and
+`./target/x86_64-unknown-linux-musl/release/podvm-gate` pass after
+`podvm-todo archive`, and a link to a moved entry resolves.
+
+## Blocker
+
+**Blocked (2026-12-01).** pod-todo has no `todo archive` yet. It clears
+with the podcrates tag that ships the command. Until then the record
+stays whole (the ruling).

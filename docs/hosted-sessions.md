@@ -62,9 +62,9 @@ publication, and follow-up checks.
 
 The lead reads `.work/watch.log` for organization activity and COORD
 messages, and `.work/runs.log` for Actions. Check the logs between steps
-and after each push or dispatch. Restart a watcher that stops. Follow the
-fallback in `AGENTS.md`, section 9, when the session cannot dispatch a
-workflow. When work waits for a known Actions run, keep the turn active
+and after each push or dispatch. Restart a watcher that stops. Probe the
+dispatch right at the start (`AGENTS.md`, section 9, item 5), and follow
+its fallback only when the probe fails. When work waits for a known Actions run, keep the turn active
 and use `gh run watch RUN_ID --repo PodUtils/podvm --exit-status`. The
 watcher logs are available to a later turn while the host is available.
 

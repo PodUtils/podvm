@@ -27,8 +27,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-1. Request the gate after each merge to `main`.
-2. T-1998: request `kvm.yml` with `-f only=incusvm`, read the `--verbose`
+1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
+   the gate after each merge to `main`, or request it where the probe
+   fails.
+2. T-1998: dispatch `kvm.yml` with `-f only=incusvm`, read the `--verbose`
    lines in the result file (the artifact `incus-vm`), find the stage that
    takes the time (the disk, the qcow2 write or the import), and give it a
    bound of its own with one line.
