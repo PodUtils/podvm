@@ -753,10 +753,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2114](machine.md) | P2 | S | none | machine | open | The bytes in use of the root disk of an incus instance in `inspect` |
 | [T-2115](probe.md) | P2 | S | none | probe | open | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
+| [T-2117](machine.md) | P2 | M | none | machine | open | Guests of riscv64, loong64, ppc64le and s390x, and the speed of a guest under TCG |
 
 ## Counts
 
-687 entries: 24 open, 41 partial, 7 blocked, 615 done.
+688 entries: 25 open, 41 partial, 7 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -767,9 +768,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 20 | 1 | 278 | 299 |
-| P2 | 19 | 16 | 5 | 217 | 257 |
+| P2 | 20 | 16 | 5 | 217 | 258 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 24 | 41 | 7 | 615 | 687 |
+| **All** | 25 | 41 | 7 | 615 | 688 |
 
 ## Work order
 

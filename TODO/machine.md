@@ -8044,3 +8044,32 @@ Add `RootDiskBytes` (`disk.root.usage` of a running instance; null with no `root
 ## Prove
 
 On an incusd, `inspect --format '{{.RootDiskBytes}}'` of a running instance gives the `disk.root.usage` of `GET /1.0/instances/NAME/state`, and a stopped instance gives `-`.
+
+# T-2117: Guests of riscv64, loong64, ppc64le and s390x, and the speed of a guest under TCG
+
+**Source:** the owner, 2026-12-02 (a foreign image runs fast); PodUtils/podvm#715 (the TCG figures)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The machine tier boots a guest of amd64 or arm64 only (T-1890), so an image of riscv64, loong64, ppc64le or s390x has no guest. A guest under TCG is slow: issue 715 measured a build at 23.9 times the native time under QEMU TCG.
+
+## Premise
+
+QEMU boots each of the four with a machine of its own (`virt`, `virt`, `pseries`, `s390-ccw-virtio`) and a kernel of a distribution. Under TCG, pointer authentication of arm64 with the architected QARMA algorithm is slow, and `pauth-impdef=on` takes an implementation-defined algorithm. The translation cache size (`tb-size`) changes the time of a run.
+
+## Approach
+
+One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the emulator and its package, the machine, the console, the CPU under TCG, the kernel variable (`PODVM_MACHINE_KERNEL_<ARCH>` until podos pins kernels, COORD-276), the virtio bus and the balloon device. A refusal by name where the emulator or the kernel is absent. Measure the CPU, the kernel line and `tb-size` of an arm64 guest with a fork and exec storm and a small C compile, interleaved, and set the defaults that win.
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm --bin podvm machine_arch` passes, and a run of an image of each of the four architectures with its kernel variable prints `uname -m` of the architecture and exits 0, with no emulator after the run.

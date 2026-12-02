@@ -197,6 +197,43 @@ pub const USER: &[Group] = &[
                 "Names the kernel of a linux/arm64 guest.",
             ),
             v(
+                "PODVM_MACHINE_KERNEL_RISCV64",
+                "a file",
+                "Names the kernel of a linux/riscv64 guest (an uncompressed Image). podvm pins \
+                 no kernel of riscv64 yet; with no value such a guest exits 125 (T-2117).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_LOONG64",
+                "a file",
+                "Names the kernel of a linux/loong64 guest; with no value it exits 125 (T-2117).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_PPC64LE",
+                "a file",
+                "Names the kernel of a linux/ppc64le guest (pseries). podvm pins no kernel of \
+                 ppc64le yet; with no value such a guest exits 125 (T-2117).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_S390X",
+                "a file",
+                "Names the kernel of a linux/s390x guest; with no value it exits 125 (T-2117).",
+            ),
+            v(
+                "PODVM_MACHINE_QBOOT",
+                "a file",
+                "Names the qboot image of a guest under PVM (a /dev/kvm of kvm_pvm, T-2112). \
+                 With no value, podvm looks in PODVM_QEMU_SHARE, beside the emulator and in \
+                 /usr/share/qemu. Under PVM a guest never boots SeaBIOS: with no qboot, or \
+                 with the pinned kernel, which is not a PVM guest, the run exits 125.",
+            ),
+            v(
+                "PODVM_MACHINE_BALLOON",
+                "on, off",
+                "Controls the virtio balloon of a guest with free-page reporting (T-2110). With \
+                 no value or on, the guest gives the host the memory that it frees; off \
+                 attaches no balloon. Another value exits 125.",
+            ),
+            v(
                 "PODVM_MACHINE_SSH_LOG",
                 "an ssh LogLevel, such as DEBUG1",
                 "Puts the diagnosis of the ssh client of a machine on stderr.",

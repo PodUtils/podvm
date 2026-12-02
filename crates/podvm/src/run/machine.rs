@@ -324,23 +324,14 @@ pub(super) fn machine_tier(
     code
 }
 
-/// The flags of `o` that the guest of the machine tier does not honour
-/// (TODO/machine.md T-1808), in the order of the help.
-/// TODO/machine.md T-1889: the refusal of an image of another
-/// architecture than the guest kernel (`amd64`), or None.
+/// TODO/machine.md T-1889: the refusal of an image of an architecture
+/// with no guest, or None.
 pub(super) fn foreign_guest(platform: &Platform) -> Option<String> {
-    crate::machine::guest::arch::Arch::of(&platform.arch)
-        .is_none()
-        .then(|| {
-            format!(
-                "the guest of the machine tier is linux/amd64 or linux/arm64 \
-                 (TODO/machine.md T-1890), and --platform asks for linux/{}: no guest of that \
-                 architecture is planned",
-                platform.arch
-            )
-        })
+    crate::machine::guest::arch::refusal(&platform.arch)
 }
 
+/// The flags of `o` that the guest of the machine tier does not honour
+/// (TODO/machine.md T-1808), in the order of the help.
 pub(super) fn unhonoured_flags(o: &Opts) -> Vec<&'static str> {
     let h = &o.hardening;
     [

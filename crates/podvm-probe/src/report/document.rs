@@ -212,6 +212,13 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
             });
             m.opt_str("refusal", refusal.as_deref());
             m.opt_str("profile", profile);
+            // TODO/machine.md T-2112: the module of /dev/kvm, and the grade
+            // of a guest of the profile (null where no profile runs).
+            let kvm = crate::kvm::backend();
+            let full = matches!(mach.profile, Some(crate::machine::Profile::Full));
+            m.opt_str("kvm_backend", full.then(|| kvm.word()));
+            m.opt_str("kvm_module", full.then(|| kvm.module()).flatten());
+            m.opt_str("grade", mach.profile.map(|_| crate::kvm::grade(full, kvm)));
         });
         t.obj("supervise", |m| {
             m.arr("legs", |a| {

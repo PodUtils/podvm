@@ -55,6 +55,9 @@ pub struct Report {
     /// Each `--tmpfs` with a limit, `GUEST:size=BYTES (memory)`
     /// (TODO/machine.md T-1968).
     pub tmpfs: Vec<String>,
+    /// The accelerator and the grade of a guest of the machine tier
+    /// (TODO/machine.md T-2112).
+    pub vm: Option<Vm>,
     clock: Option<Instant>,
     /// The payload was entered (or, detached, started): its code is its
     /// own. False is a refusal of podvm.
@@ -94,6 +97,7 @@ impl Report {
             labels: Vec::new(),
             degradations: Vec::new(),
             tmpfs: Vec::new(),
+            vm: None,
             clock: Some(Instant::now()),
             ran: false,
         }
@@ -123,6 +127,7 @@ impl Report {
         self.timeout_s = g.timeout_s;
         self.limits = g.limits;
         self.timed_out = code == 137 && g.timeout_s.is_some();
+        self.vm = VM.with(|v| v.borrow_mut().take());
         self.ran = true;
     }
 
@@ -201,6 +206,14 @@ impl Report {
         if !self.tmpfs.is_empty() {
             j["tmpfs"] = self.tmpfs.clone().into();
         }
+        // T-2112: an added optional field, as `oom_kills`.
+        if let Some(v) = &self.vm {
+            j["machine"] = serde_json::json!({
+                "accel": v.accel,
+                "kvm_backend": v.kvm_backend,
+                "grade": v.grade,
+            });
+        }
         j
     }
 
@@ -272,6 +285,25 @@ pub(crate) fn note_guest(g: Guest) {
 /// What the guest tier noted, once.
 pub fn take_guest() -> Option<Guest> {
     GUEST.with(|s| s.borrow_mut().take())
+}
+
+/// The accelerator of a guest of the machine tier, the module of its
+/// `/dev/kvm` and its grade (TODO/machine.md T-2112: a PVM guest is
+/// `pvm_vm`, never `hardware_vm`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Vm {
+    pub accel: &'static str,
+    pub kvm_backend: Option<&'static str>,
+    pub grade: &'static str,
+}
+
+thread_local! {
+    static VM: std::cell::RefCell<Option<Vm>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The machine tier notes its accelerator when the guest starts.
+pub(crate) fn note_vm(v: Vm) {
+    VM.with(|s| *s.borrow_mut() = Some(v));
 }
 
 /// The PATH that the parser noted, once. A refusal before the parser read

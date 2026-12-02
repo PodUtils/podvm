@@ -130,9 +130,14 @@ fn machine_foreign_guest_refuses_another_architecture() {
         variant: None,
     };
     assert!(super::machine::foreign_guest(&p("amd64")).is_none());
-    assert!(super::machine::foreign_guest(&p("arm64")).is_none());
-    let e = super::machine::foreign_guest(&p("riscv64")).unwrap();
-    assert!(e.contains("linux/riscv64") && e.contains("T-1890"), "{e}");
+    for a in ["arm64", "riscv64", "loong64", "ppc64le", "s390x"] {
+        assert!(super::machine::foreign_guest(&p(a)).is_none(), "{a}");
+    }
+    let e = super::machine::foreign_guest(&p("mips64le")).unwrap();
+    assert!(
+        e.contains("linux/mips64le") && e.contains("linux/s390x"),
+        "{e}"
+    );
 }
 
 /// TODO/enter.md T-1908: `--hostname` takes a host name, in both spellings.

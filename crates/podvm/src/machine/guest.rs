@@ -33,6 +33,7 @@ mod line;
 mod mem; // TODO/machine.md T-1922
 pub(crate) mod net;
 pub(crate) mod pid1; // TODO/machine.md T-1994, steps 2 and 3
+pub(crate) mod pvm; // TODO/machine.md T-2112
 mod rundir; // TODO/machine.md T-1906
 pub(crate) mod sealed;
 pub(crate) mod signals; // TODO/machine.md T-2041
@@ -55,8 +56,8 @@ use archive::tools;
 pub use archive::{base_archive, run_archive};
 use drive::drive;
 pub use input::{read_stdin, MAX_STDIN};
-pub use line::notice;
-use line::{no_nic, with_broker, with_cpus};
+pub use line::{accel, qemu_argv};
+use line::{no_nic, with_balloon, with_broker, with_cpus};
 
 /// The version of the base archive format; a change of [`cpio`] bumps it,
 /// so an old cached archive is not reused. 2 keeps the hard links; 3 the
@@ -124,69 +125,6 @@ pub struct Request<'a> {
     pub disk: Option<u64>,
 }
 
-/// The accelerator: `Err` where KVM was asked for and does not open.
-pub fn accel(want: Option<&str>, kvm_opens: bool) -> Result<Accel, String> {
-    match want {
-        Some("kvm") if kvm_opens => Ok(Accel::Kvm),
-        Some("kvm") => Err("PODVM_MACHINE_ACCEL=kvm asks for KVM, and /dev/kvm does not open \
-                            or runs no guest of this arch (T-1907): podvm does not fall back to TCG (TODO/machine.md T-1656)"
-            .to_string()),
-        Some("tcg") => Ok(Accel::Tcg),
-        Some(other) => Err(format!("PODVM_MACHINE_ACCEL={other}: the values are kvm and tcg")),
-        None if kvm_opens => Ok(Accel::Kvm),
-        None => Ok(Accel::Tcg),
-    }
-}
-
-/// The emulator's arguments.
-pub fn qemu_argv(
-    accel: Accel,
-    mem: u64,
-    kernel: &Path,
-    initrd: &Path,
-    extra: &[String],
-) -> Vec<String> {
-    let mut v: Vec<String> = [
-        "-M",
-        "pc,acpi=off",
-        "-nodefaults",
-        "-no-user-config",
-        "-display",
-        "none",
-        "-serial",
-        "stdio",
-        "-no-reboot",
-        "-smp",
-        "1",
-        "-nic",
-        "user,model=virtio-net-pci",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    v.push("-accel".to_string());
-    v.push(match accel {
-        Accel::Kvm => "kvm".to_string(),
-        // TODO/enter.md T-2010: a translation cache of 512 MiB, where QEMU
-        // takes 1 GiB. Measured with experiment 468 under TCG: the peak
-        // memory of a run goes from 3,670 MiB to 3,300 MiB, and its time
-        // stays in the difference between two runs.
-        Accel::Tcg => "tcg,thread=multi,tb-size=512".to_string(),
-    });
-    v.push("-cpu".to_string());
-    v.push(accel.cpu().to_string());
-    v.push("-m".to_string());
-    v.push(format!("{}M", mem.div_ceil(1 << 20)));
-    v.push("-kernel".to_string());
-    v.push(kernel.display().to_string());
-    v.push("-initrd".to_string());
-    v.push(initrd.display().to_string());
-    v.push("-append".to_string());
-    v.push("console=ttyS0 quiet loglevel=0 panic=-1 rdinit=/podvm-init".to_string());
-    v.extend(extra.iter().cloned());
-    v
-}
-
 /// Boot the guest, run the command, and give its exit code.
 pub fn boot(r: &Request) -> i32 {
     let fail = |what: String| {
@@ -211,6 +149,16 @@ pub fn boot(r: &Request) -> i32 {
     let (assets, own) = match kernel_image::of_run(r) {
         Ok(k) => k,
         Err(e) => return fail(format!("the guest kernel: {e}")),
+    };
+    // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal.
+    let pinned_kernel = own.is_none() && !assets.modules.is_empty();
+    let firmware = match pvm::of_run(accel, &qemu, pinned_kernel, &r.qemu_args) {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    let balloon = match line::balloon_wanted(std::env::var(line::BALLOON).ok().as_deref()) {
+        Ok(b) => b, // TODO/machine.md T-2110
+        Err(e) => return fail(e),
     };
     // TODO/machine.md T-1723: a volume is a 9p mount where the kernel has
     // the modules (the pin, or the kernel of the image); a kernel of
@@ -248,6 +196,21 @@ pub fn boot(r: &Request) -> i32 {
                 modules.extend(m);
             }
             Err(e) => return fail(e),
+        }
+    }
+    // TODO/machine.md T-2110: the balloon driver of the pinned kernel is a
+    // module of its modloop; without it the device stays idle.
+    if balloon && pinned_kernel && r.arch == arch::Arch::Amd64 {
+        match engine::set(r.store_root, "balloon", &["virtio_balloon"], "") {
+            Ok(m) => {
+                engine_names.extend(m.iter().map(|(n, _)| n.clone()));
+                modules.extend(m);
+            }
+            Err(e) => eprintln!(
+                "podvm {}: machine tier: the guest has no balloon driver: {e} \
+                 (TODO/machine.md T-2110)",
+                r.verb
+            ),
         }
     }
     // TODO/machine.md T-1994: the root on the disk of the image.
@@ -398,7 +361,13 @@ pub fn boot(r: &Request) -> i32 {
     if let Some(o) = &own {
         source.push_str(&format!(", the kernel {} of the image", o.release));
     }
-    if let Some(line) = notice(r, accel, &source) {
+    let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
+    crate::run::report::note_vm(crate::run::report::Vm {
+        accel: if accel == Accel::Kvm { "kvm" } else { "tcg" },
+        kvm_backend: (accel == Accel::Kvm).then(|| kvm.word()),
+        grade: podvm_probe::kvm::grade(accel == Accel::Kvm, kvm),
+    });
+    if let Some(line) = line::notice_of(r, accel, kvm, &source) {
         eprintln!("{line}");
     }
     vol::notices(r.verb, &r.volumes, &r.mapped, nine, r.disk.is_some());
@@ -432,6 +401,7 @@ pub fn boot(r: &Request) -> i32 {
     }
     extra.extend(disk_file.iter().flat_map(|d| disk::argv(d)));
     extra.extend(root.iter().flat_map(|(p, _)| disk::root::argv(p))); // T-1994
+    extra.extend(firmware);
     extra.extend(r.qemu_args.iter().cloned());
     let mut argv = qemu_argv(
         accel,
@@ -457,6 +427,7 @@ pub fn boot(r: &Request) -> i32 {
     }
     with_broker(&mut argv, r.broker);
     with_cpus(&mut argv, r.cpus);
+    with_balloon(&mut argv, r.arch, balloon);
     // TODO/machine.md T-2016: one more boot where the emulator crashed
     // before the command ran.
     let mut again = true;
