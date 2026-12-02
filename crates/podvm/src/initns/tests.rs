@@ -73,6 +73,7 @@ fn plan_of(
         pid_namespace: false,
         relay_title: None,
         tmpfs: Vec::new(),
+        read_only_root: false, // podcrates `v0.87.0` (T-2128)
     }
 }
 
@@ -83,6 +84,7 @@ fn the_arguments_of_the_supervisor_come_back_as_they_went() {
         guest: guest.into(),
         read_only,
         host_base: None,
+        overlay: None,
     };
     let nofile = podvm_enter::ulimit("nofile=64:128").unwrap();
     let nproc = podvm_enter::ulimit("nproc=unlimited").unwrap();

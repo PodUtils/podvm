@@ -23,7 +23,8 @@
 
 #![forbid(unsafe_op_in_unsafe_fn)]
 
-mod keep; // TODO/cli.md T-2079
+#[cfg(test)]
+mod keep_tests; // TODO/cli.md T-2079, TODO/deps.md T-2128
 pub mod reach;
 pub mod shm;
 
@@ -298,6 +299,12 @@ pub fn settings(rootfs: &str, opts: &Options) -> pod_rootfs::Settings {
         host: podvm_probe::settings(),
         container_name: opts.container_name.clone(),
         add_hosts: opts.add_hosts.clone(),
+        // podcrates `v0.87.0` (T-2128, call C997): the completion of an
+        // `exec` leaves a regular `/etc/hosts` of the run as it is
+        // (TODO/cli.md T-2079). Before, podvm read the file, the crate
+        // replaced it and podvm wrote it back, so for a short time the file
+        // held the generated lines. Each other completion writes the file.
+        keep_existing_hosts: opts.keep_hosts,
         source_fixup: opts.source_fixup,
         host_cas: opts.host_cas,
         steps: opts.steps,
@@ -336,16 +343,9 @@ pub fn settings(rootfs: &str, opts: &Options) -> pod_rootfs::Settings {
 /// caller turns it into a refusal.
 pub fn complete(rootfs: &str, opts: &Options) -> Result<Report> {
     let mut probe = reach::cached(opts.reach_cache.clone());
-    let held = opts
-        .keep_hosts
-        .then(|| keep::Held::take(Path::new(rootfs)))
-        .flatten();
     let mut r = pod_rootfs::complete(Path::new(rootfs), &settings(rootfs, opts), &mut probe)
         .map(Report::from)
         .map_err(|e| Error::Complete(e.to_string()))?;
-    if let Some(h) = held {
-        h.put_back(Path::new(rootfs), &mut r.fixups);
-    }
     r.fixups.push(shm::dev_shm(Path::new(rootfs)));
     r.fixups.push(shm::dev_pts(Path::new(rootfs)));
     Ok(r)

@@ -2724,7 +2724,7 @@ second commit gives `--tmpfs GUEST:size=N` on the namespace rung with
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2750,7 +2750,52 @@ the checks of T-2102.
 
 ## Decision
 
--
+`adoption/podvm` of the tag holds `commit` and `repo` alone; the take
+follows the section "podvm" of the release notes of the tag. Each new field
+keeps podvm's behaviour, except where it fixes a defect of podvm:
+
+* `pod_hostprobe::Settings::emulator`: `None`. The machine legs search
+  `PATH` for QEMU, as before. The QEMU of the store
+  (`Settings::with_emulator`) waits for the ruling on `doctor` (OR-B41-01
+  of T-2087, COORD-256).
+* `pod_rootfs::Settings::keep_existing_hosts`: `Options::keep_hosts`
+  (`true` for the completion of an `exec`, else `false`). It fixes a
+  defect of podvm: `keep.rs` read `/etc/hosts`, the crate replaced it and
+  podvm wrote it back, so for a short time the file held the generated
+  lines. `keep.rs` goes; its table test moves to `lib.rs`.
+* `pod_enter::Plan::read_only_root`: `false` in each literal. podvm's own
+  seal (`podvm_enter::read_only::seal`, T-2108) stays; its take is T-2105.
+* `pod_enter::VolumeBind::overlay`: `None`. podvm mounts each overlay
+  volume itself (T-2101); the take is T-2105 and T-2107.
+* `pod_enter::TmpfsMount::mode`: `None` (the kernel's 1777). The record
+  `PODVM_TMPFS` holds no mode, and `run` still refuses a `mode=` other
+  than 1777 with a size (T-2070).
+* `pod_proxy::blocking::Stream::Tls`: refused in
+  `podvm-ssh/src/transport/egress.rs`, as `Exec` is. The dialer has no TLS
+  context for a proxy, so `pod-proxy` refuses an `https://` proxy before a
+  stream exists.
+* `pod_supervise::start` has a third type parameter: the test
+  `restart_clears_end.rs` names `<table::Detail, _, _>`. podvm's
+  `CODE_MARK` still rides in the text of `err`.
+
+Changed behaviour with no field: the security fix of the namespace rung
+(`pivot_root`, the nested namespace of a payload of uid 0, the masks of
+`/proc`, the ambient set) holds for each podvm entry with no change of
+code. pod-enter no longer falls back to chroot for an image with no
+`/tmp` (it makes the directory) and refuses a `/tmp` that is a link or a
+file. `run/fallback.rs` took the same decision before the entry, so the
+banner and the record named chroot while pod-enter entered the namespace
+rung: it now refuses a link or a file with pod-enter's words and 125, and
+keeps the rung for a missing `/tmp`; `entry_banner` loses its `downgraded`
+parameter, and `podvm_enter::ns_fallback_line` goes. The seal of
+`--read-only` makes a missing `/tmp` first, as pod-enter cannot make it on
+the sealed root. The clause ns-4 of `experiments/366-namespace-base.sh`
+now expects the namespace rung. `docs/limits.md` names the refused
+fallback of a payload of uid 0. No unit test or experiment of podvm pins
+another changed text: the search of `crates/` and `experiments/` for the
+texts of the section "Error texts" finds only the `(os error N)` lines of
+`podvm-dispatch/tests/dispatch.rs`, which `std::io::Error` writes, not a
+crate.
 
 ## Prove
 
@@ -2761,7 +2806,29 @@ uid 1000, and `cargo check --target aarch64-unknown-linux-musl
 
 ## Done
 
-**Partial (2026-12-02).** `a79c9da9` moves `podvm-gate` and `podvm-todo`
-to `pod-todo` `v0.87.0` (it has no other dependency) and `issue-sync.yml`
-to the workflow of `v0.87.0`, so that the record knows the kind `request`
-of a test machine (COORD-161). Remaining: the other crates.
+**Done (2026-12-02).** `a79c9da9` moved `podvm-gate` and `podvm-todo` to
+`pod-todo` `v0.87.0` and `issue-sync.yml` to the workflow of `v0.87.0`
+(COORD-161). The commit "Take podcrates v0.87.0 in each crate (T-2128)"
+moves each other `pod-*` dependency, `Cargo.lock`, the lock of
+`podvm-interpose`, `docs/code-map.md` and `docs/runtime-state.md` to
+`v0.87.0` (`59a87c9`), and sets each new field as the Decision says:
+`emulator: None`, `keep_existing_hosts: opts.keep_hosts` (with `keep.rs`
+removed), `read_only_root: false` in ten literals of `Plan`, `overlay:
+None` in four literals of `VolumeBind`, `mode: None` in five literals of
+`TmpfsMount`, a refusal of `Stream::Tls`, and `start::<_, _, _>`.
+`run/fallback.rs` refuses a `/tmp` link or file and keeps the namespace
+rung for a missing `/tmp`; the seal of `--read-only` makes `/tmp`; the
+unit test `the_refusal_of_a_pid_namespace_is_known_by_its_words` reads
+the refusal of the chroot rung, as a root with no `/tmp` no longer falls
+back. Proof: `cargo check --workspace --all-targets` 0, `cargo check
+--target aarch64-unknown-linux-musl --workspace` 0, the tests of
+`podvm-enter`, `podvm-supervise`, `podvm-complete`, `podvm-probe` and
+`podvm-ssh` as root (236 passed, 0 failed), the 699 unit tests of podvm
+as uid 1000 (`setpriv`, 0 failed), and `sh scripts/dev/checks.sh` 0. A
+smoke run of the release binary as root and as uid 1000, with a static
+payload in an image with no `/tmp`: `run --rm`, `run --rm --read-only`
+and `run -d` exit 0 on the rung `namespace` (`system info`, `inspect`),
+the payload writes `/tmp`, and an image whose `/tmp` is a link is refused
+with 125 and pod-enter's words. The security fix (PodUtils/podvm#695) is
+in the binary now; the measurement of experiments 489 and 490 against it
+stays with T-2105 and T-2106.

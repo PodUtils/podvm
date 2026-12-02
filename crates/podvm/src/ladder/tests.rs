@@ -25,10 +25,11 @@ fn plan_of(program: &str) -> Plan {
         confine: None,
         hostname: None,
         volumes: Vec::new(),
-        userns_ids: None,     // podcrates `v0.62.0`; T-1927 fills it for `run -d`
-        pid_namespace: false, // podcrates `v0.65.0`; T-1930 sets it for `run -d`
-        relay_title: None,    // podcrates `v0.82.1`: no init and no relay here
-        tmpfs: Vec::new(),    // podcrates `v0.86.0` (T-2102)
+        userns_ids: None,      // podcrates `v0.62.0`; T-1927 fills it for `run -d`
+        pid_namespace: false,  // podcrates `v0.65.0`; T-1930 sets it for `run -d`
+        relay_title: None,     // podcrates `v0.82.1`: no init and no relay here
+        tmpfs: Vec::new(),     // podcrates `v0.86.0` (T-2102)
+        read_only_root: false, // podcrates `v0.87.0` (T-2128)
     }
 }
 

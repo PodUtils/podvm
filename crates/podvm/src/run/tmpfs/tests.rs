@@ -75,6 +75,7 @@ fn each_entry_but_the_namespace_rung_refuses_a_tmpfs_by_name() {
     let m = vec![TmpfsMount {
         guest: "/w".into(),
         bytes: NonZeroU64::new(64 << 20).unwrap(),
+        mode: None,
     }];
     let rows: &[Entry] = &[
         ("namespace", false, None, false, None),

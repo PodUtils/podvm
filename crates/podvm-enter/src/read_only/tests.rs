@@ -10,10 +10,12 @@ fn read_only_points_of_each_mount() {
         guest: guest.to_string(),
         read_only: false,
         host_base: None,
+        overlay: None,
     };
     let tmp = |guest: &str| TmpfsMount {
         guest: guest.to_string(),
         bytes: std::num::NonZeroU64::new(1 << 20).unwrap(),
+        mode: None,
     };
     let is_dir = |h: &str| match h {
         "/d" => Some(true),

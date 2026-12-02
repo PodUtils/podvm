@@ -141,9 +141,12 @@ pub(super) fn take(verb: &str, syscall: bool, o: &mut Opts) -> Result<Vec<TmpfsM
         let Some(bytes) = NonZeroU64::new(*n) else {
             continue; // parse_mem gives no 0
         };
+        // podcrates `v0.87.0` (T-2128): no mode, so the mount has the
+        // kernel's 1777; a `mode=` other than 1777 is refused above.
         out.push(TmpfsMount {
             guest: guest.clone(),
             bytes,
+            mode: None,
         });
     }
     o.tmpfs.retain(|t| !out.iter().any(|m| &m.guest == t));

@@ -50,6 +50,11 @@ pub fn settings() -> Settings {
         // podcrates `v0.61.0` (podcrates@T-751): the rows that send a packet
         // out stay off; podvm's probe sends nothing past the host.
         network: None,
+        // podcrates `v0.87.0` (T-2128): the machine legs search PATH for
+        // `qemu-system-x86_64`, as before. The QEMU of the store
+        // (`Settings::with_emulator`) waits for the ruling on `doctor`
+        // (OR-B41-01, COORD-256).
+        emulator: None,
     }
 }
 
