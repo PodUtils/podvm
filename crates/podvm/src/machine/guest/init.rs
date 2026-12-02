@@ -428,4 +428,4 @@ const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev
      [ \"$(cat $p/name 2>/dev/null)\" = podvm.err ] && E=/dev/${p##*/}; done";
 
 use edit::early_exit;
-pub use edit::{with_image_init, with_pids};
+pub use edit::{early_exit_with, with_image_init, with_pids};

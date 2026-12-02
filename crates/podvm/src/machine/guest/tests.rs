@@ -44,6 +44,7 @@ fn the_run_archive_carries_init_and_the_console_nodes() {
             modules: vec![("virtio_net".to_string(), b"KO".to_vec())],
             engine: vec!["veth".to_string()],
             image_kernel: Some("6.12.1-test".to_string()),
+            pvm: false,
         }),
         &[],
         None,

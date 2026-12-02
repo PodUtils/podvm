@@ -56,7 +56,7 @@ pub fn exec(args: &[String]) -> i32 {
     if let Err(c) = crate::lifecycle::ensure_linux_guest("exec", &platform.os, &platform.arch) {
         return c;
     };
-    if tier == crate::tier::Tier::Machine {
+    if matches!(tier, crate::tier::Tier::Machine | crate::tier::Tier::Pvm) {
         return crate::tier::enter_machine("exec", o.mem);
     }
     // TODO/machine.md T-1722: exec in an instance of the incus tier.

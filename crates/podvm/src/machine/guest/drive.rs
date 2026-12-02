@@ -127,6 +127,10 @@ pub(super) fn drive(
             Ok(line) => match console.line(&line) {
                 init::Line::Before => {
                     let l = line.trim_end_matches('\r').trim();
+                    // TODO/machine.md T-2112: the marker of the pvm tier.
+                    if r.pvm && super::pvm_host::marker(nonce, l) {
+                        continue;
+                    }
                     if fwd.line(l) {
                         continue;
                     }

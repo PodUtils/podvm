@@ -34,6 +34,7 @@ mod mem; // TODO/machine.md T-1922
 pub(crate) mod net;
 pub(crate) mod pid1; // TODO/machine.md T-1994, steps 2 and 3
 pub(crate) mod pvm; // TODO/machine.md T-2112
+pub(crate) mod pvm_host; // TODO/machine.md T-2112, --podvm-tier=pvm
 mod rundir; // TODO/machine.md T-1906
 pub(crate) mod sealed;
 pub(crate) mod signals; // TODO/machine.md T-2041
@@ -69,6 +70,8 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 /// One guest run.
 pub struct Request<'a> {
     pub verb: &'a str,
+    /// `--podvm-tier=pvm`: a PVM host kernel under TCG ([`pvm_host`]).
+    pub pvm: bool,
     /// `run -d`: the files of the keeper (TODO/machine.md T-1750).
     pub keeper: Option<exec::Keeper>,
     /// The architecture of the image (TODO/machine.md T-1890).
@@ -133,7 +136,11 @@ pub fn boot(r: &Request) -> i32 {
     };
     let want = std::env::var("PODVM_MACHINE_ACCEL").ok();
     // TODO/machine.md T-1890: the architecture of the image.
-    let accel = match arch::accel(r.arch, want.as_deref(), crate::machine::ssh::kvm_opens()) {
+    let accel = match if r.pvm {
+        pvm_host::accel(want.as_deref()) // T-2112
+    } else {
+        arch::accel(r.arch, want.as_deref(), crate::machine::ssh::kvm_opens())
+    } {
         Ok(a) => a,
         Err(e) => return fail(e),
     };
@@ -146,12 +153,16 @@ pub fn boot(r: &Request) -> i32 {
         return fail("the image has no /bin/sh, which runs /podvm-init in the guest".to_string());
     }
     // T-1994 part 2: the kernel of the image (`own`) where the variable asks.
-    let (assets, own) = match kernel_image::of_run(r) {
+    let (assets, own) = match if r.pvm {
+        pvm_host::assets(r).map(|a| (a, None)) // T-2112
+    } else {
+        kernel_image::of_run(r)
+    } {
         Ok(k) => k,
         Err(e) => return fail(format!("the guest kernel: {e}")),
     };
     // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal.
-    let pinned_kernel = own.is_none() && !assets.modules.is_empty();
+    let pinned_kernel = !r.pvm && own.is_none() && !assets.modules.is_empty();
     let firmware = match pvm::of_run(accel, &qemu, pinned_kernel, &r.qemu_args) {
         Ok(v) => v,
         Err(e) => return fail(e),
@@ -216,7 +227,7 @@ pub fn boot(r: &Request) -> i32 {
     // TODO/machine.md T-1994: the root on the disk of the image.
     let set = !assets.modules.is_empty() || own.is_some();
     let on_disk = match disk::root_wanted(r, set) {
-        Ok(b) => b,
+        Ok(b) => b && !r.pvm, // T-2112: the pvm guest keeps its root in the initramfs
         Err(e) => return fail(e),
     };
     let own_load = own.as_ref().map(|o| o.load.as_slice());
@@ -229,16 +240,17 @@ pub fn boot(r: &Request) -> i32 {
         engine_names,
         own.as_ref().map(|o| o.release.clone()),
     ) {
-        Ok(t) => t,
+        Ok(t) => t.map(|t| archive::Tools { pvm: r.pvm, ..t }),
         Err(e) => return fail(e),
     };
+    let pvm_names: Vec<&str> = assets.modules.iter().map(|(n, _)| *n).collect();
     let kernel = assets.kernel;
     let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
     let pinned = !assets.volume_modules.is_empty() && !assets.modules.is_empty();
     // The saved state first where it serves the run (call C27, T-2008);
     // on the root disk its guest has systemd as PID 1, as each other run of
     // such an image (T-1994).
-    let by_state = init_image && state::serves(r, pinned);
+    let by_state = !r.pvm && init_image && state::serves(r, pinned);
     let pid1 = match pid1::of(r.rootfs, init_image, on_disk) {
         Ok(b) => b,
         Err(e) => return fail(e),
@@ -329,6 +341,11 @@ pub fn boot(r: &Request) -> i32 {
                 }),
             );
             let script = init::with_pids(script, r.pids.as_deref(), &nonce);
+            let script = if r.pvm {
+                pvm_host::with_loader(script, &pvm_names, &nonce).map_err(std::io::Error::other)?
+            } else {
+                script
+            };
             let script = init::with_image_init(script, init_image && pid1.is_none()); // T-2002
             let script = exec::with_server_if(script, r.keeper.is_some());
             let (script, more) = match &root {
@@ -361,11 +378,15 @@ pub fn boot(r: &Request) -> i32 {
     if let Some(o) = &own {
         source.push_str(&format!(", the kernel {} of the image", o.release));
     }
+    if r.pvm {
+        source.push_str(&format!(", the PVM host kernel {}", kernel.display()));
+    }
     let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
     crate::run::report::note_vm(crate::run::report::Vm {
         accel: if accel == Accel::Kvm { "kvm" } else { "tcg" },
         kvm_backend: (accel == Accel::Kvm).then(|| kvm.word()),
         grade: podvm_probe::kvm::grade(accel == Accel::Kvm, kvm),
+        guest_kvm: None,
     });
     if let Some(line) = line::notice_of(r, accel, kvm, &source) {
         eprintln!("{line}");
@@ -428,10 +449,15 @@ pub fn boot(r: &Request) -> i32 {
     with_broker(&mut argv, r.broker);
     with_cpus(&mut argv, r.cpus);
     with_balloon(&mut argv, r.arch, balloon);
+    if let Err(e) = r.pvm.then(|| pvm_host::adjust_argv(&mut argv)).transpose() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return fail(e);
+    }
+    pvm_host::reset();
     // TODO/machine.md T-2016: one more boot where the emulator crashed
     // before the command ran.
     let mut again = true;
-    let code = loop {
+    let mut code = loop {
         match drive(r, &qemu, &argv, &nonce, &dir, &sock, None) {
             state::Driven::Code(code) => break code,
             state::Driven::Again(why) if again => {
@@ -451,6 +477,9 @@ pub fn boot(r: &Request) -> i32 {
             state::Driven::Cold(why) | state::Driven::Again(why) => break fail(why),
         }
     };
+    if r.pvm {
+        pvm_host::report(r, &mut code); // T-2112: no marker, no exit 0
+    }
     let _ = std::fs::remove_file(&sock);
     let _ = std::fs::remove_file(tty::socket_path(&sock));
     if let Some(d) = channel::socket_path(&sock).parent() {

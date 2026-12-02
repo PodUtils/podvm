@@ -23,8 +23,10 @@ file of the run (`--podvm-sealed`, T-1751), and a container engine
 `--podvm-tier` also selects `incus` (an incusd over its REST API,
 T-1718; `tier = incus` in `$store/config` selects it with no flag,
 T-1722), `runsc` (gVisor, rootless, T-1729), `emulate` (a static
-qemu-user, T-1651) and `syscall` (each system call through podvm's
-handler, T-1657, T-1731). `run --podvm-init=image` boots the init of the
+qemu-user, T-1651), `syscall` (each system call through podvm's
+handler, T-1657, T-1731) and `pvm` (a guest of TCG on a PVM host kernel,
+so that the payload has a `/dev/kvm` of `kvm_pvm` on a host with no
+`/dev/kvm`; T-2112, [the limits](docs/limits.md#guests)). `run --podvm-init=image` boots the init of the
 image (systemd) as PID 1 on the namespace rung, the runsc tier, the
 machine tier or the incus tier (T-1993, T-2002, T-2007; [the
 limits](docs/limits.md#the-init-of-an-image) state each). `podvm lab` plans

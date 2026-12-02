@@ -10,7 +10,7 @@
 
 use super::*;
 
-mod checks;
+pub(super) mod checks;
 
 pub(super) use checks::{foreign_guest, incus_unhonoured, unhonoured_flags};
 
@@ -20,6 +20,7 @@ type Guest = fn(&str, &podvm_image::Store, &Opts, &Platform, &Policy) -> i32;
 pub(super) fn guest_tier(tier: crate::tier::Tier) -> Option<Guest> {
     match tier {
         crate::tier::Tier::Machine => Some(machine_tier),
+        crate::tier::Tier::Pvm => Some(pvm_tier), // TODO/machine.md T-2112
         crate::tier::Tier::Incus => Some(incus_tier),
         crate::tier::Tier::Runsc => Some(super::runsc::runsc_tier),
         crate::tier::Tier::Unkernel => Some(super::unkernel::unkernel_tier),
@@ -98,7 +99,7 @@ pub(super) fn prepare_image(
     // TODO/machine.md T-1885: with -t the guest's terminal takes stdin
     // live (`machine/guest/tty.rs`); a read here left the pump nothing but
     // the end of input.
-    let stdin = if o.tty && tier == "machine" {
+    let stdin = if o.tty && matches!(tier, "machine" | "pvm") {
         None
     } else {
         crate::machine::guest::read_stdin().map_err(|e| {
@@ -128,9 +129,37 @@ pub(super) fn machine_tier(
     platform: &Platform,
     policy: &Policy,
 ) -> i32 {
+    machine_tier_of(verb, store, o, platform, policy, false)
+}
+
+/// TODO/machine.md T-2112: `run --podvm-tier=pvm`, the machine tier on a
+/// PVM host kernel under TCG.
+pub(super) fn pvm_tier(
+    verb: &str,
+    store: &podvm_image::Store,
+    o: &Opts,
+    platform: &Platform,
+    policy: &Policy,
+) -> i32 {
+    machine_tier_of(verb, store, o, platform, policy, true)
+}
+
+fn machine_tier_of(
+    verb: &str,
+    store: &podvm_image::Store,
+    o: &Opts,
+    platform: &Platform,
+    policy: &Policy,
+    pvm: bool,
+) -> i32 {
     if verb != "run" {
         return crate::tier::enter_machine(verb, o.mem);
     }
+    if pvm && let Some(why) = checks::pvm(o, platform) {
+        eprintln!("podvm {verb}: pvm tier refused: {why} (TODO/machine.md T-2112)");
+        return EXIT_FLAG_ERROR;
+    }
+    let word = if pvm { "pvm" } else { "machine" };
     if let Some(m) = o.mem
         && let Ok((cur, _)) = podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE)
         && crate::tier::mem_over_ceiling(m, cur)
@@ -201,7 +230,7 @@ pub(super) fn machine_tier(
         let image = o.image.as_deref().unwrap_or_default();
         return crate::machine::detach::start(verb, o.name.as_deref(), image, o.mem, o.timeout);
     }
-    let mut p = match prepare_image(verb, store, o, platform, policy, "machine") {
+    let mut p = match prepare_image(verb, store, o, platform, policy, word) {
         Ok(p) => p,
         Err(c) => return c,
     };
@@ -281,11 +310,12 @@ pub(super) fn machine_tier(
     };
     // T-1803: from here the guest runs the payload; a refusal before this
     // line stays a refusal in the report.
-    note_guest_run("machine", o, &p);
+    note_guest_run(word, o, &p);
     let loud = crate::complete::banner_loud(store, &o.ask);
     let detached = keeper.is_some();
     let code = crate::machine::guest::boot(&crate::machine::guest::Request {
         verb,
+        pvm,
         keeper,
         arch: crate::machine::guest::arch::Arch::of(&platform.arch)
             .unwrap_or(crate::machine::guest::arch::Arch::Amd64),

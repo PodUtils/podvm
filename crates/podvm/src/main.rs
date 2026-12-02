@@ -147,6 +147,7 @@ fn main() -> std::process::ExitCode {
         Some("doctor") => exit(doctor::doctor("doctor", rest)),
         Some("machine") => exit(machine::machine(rest)),
         Some("guest-net") => exit(machine::guest::net::main(rest)), // in a guest, T-1656
+        Some("guest-pvm") => exit(machine::guest::pvm_host::guest_main(rest)), // T-2112
         Some("guest-channel") => exit(machine::guest::channel::guest_main(rest)), // T-1751
         Some("guest-hold") => exit(incus::hold(rest)),              // an incus init, T-1718
         Some(incus::guest_exec::VERB) => exit(incus::guest_exec::main(rest)), // T-2080
@@ -377,6 +378,8 @@ fn probe(args: &[String]) -> i32 {
             "{}",
             report::evidence_of(&findings, &selection, opened)
         );
+        let pvm = podvm_probe::pvm_host::line(&podvm_probe::pvm_host::route()); // T-2112
+        let _ = writeln!(err, "{pvm}");
     }
 
     let code = selection.exit_code(strictness);

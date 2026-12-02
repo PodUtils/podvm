@@ -194,6 +194,7 @@ mod tests {
         let p = Path::new("/x");
         let mut r = Request {
             verb: "run",
+            pvm: false,
             keeper: None,
             pids: None,
             disk: None,

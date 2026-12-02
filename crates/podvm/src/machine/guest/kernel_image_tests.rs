@@ -15,6 +15,7 @@ fn scratch(name: &str) -> PathBuf {
 fn request() -> Request<'static> {
     Request {
         verb: "run",
+        pvm: false,
         keeper: None,
         pids: None,
         disk: None,

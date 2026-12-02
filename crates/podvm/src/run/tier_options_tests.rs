@@ -166,6 +166,7 @@ fn where_the_init_of_the_image_holds() {
     for (verb, flags, holds) in [
         ("run", &[][..], true),
         ("run", &["--podvm-tier=machine"][..], true),
+        ("run", &["--podvm-tier=pvm"][..], true), // T-2112
         // T-2002: a container that stays takes the namespace rung.
         ("run", &["-d"][..], true),
         ("run", &["-d", "--podvm-tier=machine"][..], true),
@@ -177,6 +178,7 @@ fn where_the_init_of_the_image_holds() {
         ("run", &["-d", "--podvm-tier=runsc"][..], false),
         ("create", &[][..], true),
         ("create", &["--podvm-tier=machine"][..], false),
+        ("create", &["--podvm-tier=pvm"][..], false),
         ("create", &["--podvm-tier=runsc"][..], false),
         ("create", &["--podvm-tier=incus"][..], true),
     ] {
@@ -200,4 +202,50 @@ fn where_the_init_of_the_image_holds() {
         parse::parse("run", &v(&["--podvm-init=runit", "img"])).err(),
         Some(EXIT_FLAG_ERROR)
     );
+}
+
+/// TODO/machine.md T-2112: the refusals of the pvm tier before the pull,
+/// one table: a host KVM, another architecture, and each flag or variable
+/// that needs the pinned kernel.
+#[test]
+fn the_pvm_tier_refuses_what_its_guest_cannot_hold() {
+    use super::machine::checks::pvm_of;
+    // (engine, arch, size, accel, root, a word of the refusal)
+    type Case = (
+        bool,
+        &'static str,
+        bool,
+        Option<&'static str>,
+        Option<&'static str>,
+    );
+    let cases: [(Case, Option<&str>); 8] = [
+        ((false, "amd64", false, None, None), None),
+        (
+            (false, "amd64", false, Some("tcg"), Some("initramfs")),
+            None,
+        ),
+        ((false, "amd64", false, Some("kvm"), None), Some("TCG only")),
+        (
+            (false, "amd64", false, Some("hvf"), None),
+            Some("kvm and tcg"),
+        ),
+        ((false, "arm64", false, None, None), Some("linux/arm64")),
+        ((true, "amd64", false, None, None), Some("--podvm-engine")),
+        (
+            (false, "amd64", true, None, None),
+            Some("--storage-opt size="),
+        ),
+        (
+            (false, "amd64", false, None, Some("disk")),
+            Some("PODVM_MACHINE_ROOT=disk"),
+        ),
+    ];
+    for (i, ((engine, arch, size, accel, root), want)) in cases.into_iter().enumerate() {
+        let got = pvm_of(engine, arch, size, accel, root);
+        match (want, &got) {
+            (None, None) => {}
+            (Some(w), Some(g)) => assert!(g.contains(w), "case {i}: {g}"),
+            _ => panic!("case {i}: want {want:?}, got {got:?}"),
+        }
+    }
 }

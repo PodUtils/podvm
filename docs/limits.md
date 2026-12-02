@@ -506,6 +506,51 @@ kernel is not a PVM guest kernel, so under PVM a run needs
 `PODVM_MACHINE_KERNEL` (a PVM guest kernel), else it exits 125 by name
 (T-2112). No PVM host ran this code; unit tests over a fake `/sys` prove
 the choice.
+
+`run --podvm-tier=pvm IMAGE CMD` (T-2112) gives the payload a `/dev/kvm`
+of `kvm_pvm` on a host with no `/dev/kvm` and no root. podvm boots a PVM
+host kernel in a guest under QEMU TCG (`-M pc`, `-cpu max`, and `no5lvl
+pti=off` on the kernel command line). Before the payload, `podvm
+guest-pvm` in the guest loads `kvm_pvm` and the modules that its
+`modules.dep` names first (`irqbypass`, `kvm`), checks that `/dev/kvm`
+makes a VM and that `/sys/module/kvm_pvm` is there, and prints a marker
+with the nonce of the run. A guest that gives no marker exits 125 with the
+error of the loader, and a run that ends with no marker never exits 0.
+`PODVM_PVM_KERNEL` and `PODVM_PVM_MODULES` name the kernel and its
+modules (an unpacked `linux-image-*-podos-pvm` package of a PodUtils/podos
+kernels release); with neither, the kernel of the image with `kvm_pvm`
+boots. podvm fetches neither. These limits hold:
+
+- The grade of the run is `emulated_vm`: the emulator process is the
+  boundary between the payload and the host, as on each TCG guest. The
+  report of `--report` has `machine.grade` `emulated_vm` and
+  `machine.guest_kvm` `kvm_pvm`. A guest that the payload starts on that
+  `/dev/kvm` is a PVM guest, `pvm_vm`, never `hardware_vm`.
+- That inner boundary is fit for trusted code only. Neither `virt-pvm/linux`
+  `pvm-612` (the cocoonstack 6.12.33 kernel) nor `kholia/linux` `pvm-730`
+  (the podos 7.3.6 kernel) clears the CPU buffers or flushes the L1D cache on the PVM
+  guest entry, which VMX does (found by grep, not confirmed with the PVM
+  authors; PodUtils/podvm#715). The podos 7.3.6 `pvm-host` kernel sets
+  `CONFIG_MITIGATION_TSA` and `CONFIG_MITIGATION_VMSCAPE`, and whether
+  they cover the PVM entry and exit is open; the cocoonstack 6.12.33
+  kernel sets neither. `pvm-730` lacks later `virt-pvm` fixes, two of
+  them for a host oops that a guest controls (`virt-pvm/linux#37`).
+  PodUtils/podos `kernels/linux/PVM-SECURITY.md` holds these questions.
+- `pti=off` turns off the isolation of the page tables of the guest
+  kernel, because `kvm_pvm` does not load with it on. The payload is root
+  in the guest, so it guards no boundary of the payload.
+- The tier runs TCG only: `PODVM_MACHINE_ACCEL=kvm` exits 125. The image
+  root stays in the initramfs: `PODVM_MACHINE_ROOT=disk`, `--storage-opt
+  size=` and `--podvm-engine` exit 125, a `-v` volume is a copy, and no
+  state is saved. The image is linux/amd64.
+- Not measured on this tier: `run -d`, `exec`, `-t`, `--podvm-channel`,
+  `--podvm-sealed`, `--podvm-init=image` and the network of the guest
+  (the PVM host kernel must have its NIC built in). An outside proof of
+  concept measured its own version of this tier on one host on 2026-12-02
+  (cocoonstack 6.12.33 kernel, medians of three runs): against the same
+  work in the TCG guest, a PVM guest took 50 times as long for `getppid`,
+  12 times for `fork` and `exec`, and 2.7 times for a CPU loop, because
+  TCG has no PCID. This port has not booted on a host yet.
 The RAM of a guest is anonymous private memory (`memory-backend-ram`,
 `share=off`), which QEMU advises for transparent huge pages (T-2110;
 measured by the operator under nested KVM: a first touch of 4.5 to 5.0 us

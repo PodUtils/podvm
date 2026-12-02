@@ -18,6 +18,9 @@ use podvm_image::error::EXIT_RUNTIME_ERROR;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Want {
     Machine,
+    /// TODO/machine.md T-2112: the machine tier on a PVM host kernel under
+    /// TCG, so that the payload has a `/dev/kvm` of `kvm_pvm`.
+    Pvm,
     /// TODO/machine.md T-1718: an incusd, over its REST API.
     Incus,
     /// TODO/enter.md T-1651: a static qemu-user on the native-static rung.
@@ -37,6 +40,7 @@ pub enum Want {
 pub fn want(s: &str) -> Option<Want> {
     match s {
         "machine" => Some(Want::Machine),
+        "pvm" => Some(Want::Pvm),
         "incus" => Some(Want::Incus),
         "emulate" => Some(Want::Emulate),
         "syscall" => Some(Want::Syscall),
@@ -52,7 +56,7 @@ pub fn want(s: &str) -> Option<Want> {
 /// value that selected nothing gave a caller another mechanism with exit 0.
 pub fn refusal(verb: &str, value: &str) -> String {
     format!(
-        "podvm {verb}: --podvm-tier takes machine, incus, emulate, syscall, runsc or unkernel, not {value:?}: with no flag the \
+        "podvm {verb}: --podvm-tier takes machine, pvm, incus, emulate, syscall, runsc or unkernel, not {value:?}: with no flag the \
          ladder selects the rung, and `podvm system info --format \
          '{{{{.EnteredRung}}}}'` names the rung that a run enters (TODO/cli.md T-1712)"
     )
@@ -73,6 +77,9 @@ pub enum Tier {
     /// `--podvm-tier=machine`: the legs are assessed and the tier is
     /// refused naming every missing one.
     Machine,
+    /// `--podvm-tier=pvm`: the machine tier on a PVM host kernel under TCG,
+    /// with a `/dev/kvm` of `kvm_pvm` in the guest (TODO/machine.md T-2112).
+    Pvm,
     /// `--podvm-tier=incus`: `run` drives an incusd (T-1718).
     Incus,
     /// `--podvm-tier=emulate`: `run` runs the payload under a static
@@ -95,7 +102,7 @@ impl Tier {
     pub fn guest(self) -> bool {
         matches!(
             self,
-            Tier::Machine | Tier::Incus | Tier::Runsc | Tier::Unkernel
+            Tier::Machine | Tier::Pvm | Tier::Incus | Tier::Runsc | Tier::Unkernel
         )
     }
 }
@@ -109,6 +116,7 @@ pub fn resolve(flag: Option<Want>) -> Tier {
     match flag {
         None => Tier::Ladder,
         Some(Want::Machine) => Tier::Machine,
+        Some(Want::Pvm) => Tier::Pvm,
         Some(Want::Incus) => Tier::Incus,
         Some(Want::Emulate) => Tier::Emulate,
         Some(Want::Syscall) => Tier::Syscall,
@@ -228,6 +236,9 @@ mod tests {
     #[test]
     fn the_flag_spells_machine_or_incus_and_nothing_else() {
         assert_eq!(want("machine"), Some(Want::Machine));
+        assert_eq!(want("pvm"), Some(Want::Pvm));
+        assert_eq!(resolve(Some(Want::Pvm)), Tier::Pvm);
+        assert!(Tier::Pvm.guest());
         assert_eq!(want("incus"), Some(Want::Incus));
         assert_eq!(want("emulate"), Some(Want::Emulate));
         assert_eq!(want("syscall"), Some(Want::Syscall));
@@ -243,7 +254,7 @@ mod tests {
         let r = refusal("run", "chroot");
         assert!(
             r.starts_with(
-                "podvm run: --podvm-tier takes machine, incus, emulate, syscall, runsc or unkernel, not \"chroot\""
+                "podvm run: --podvm-tier takes machine, pvm, incus, emulate, syscall, runsc or unkernel, not \"chroot\""
             ),
             "{r}"
         );

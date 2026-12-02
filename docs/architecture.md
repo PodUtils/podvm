@@ -85,6 +85,7 @@ The runtime checks payload and object architecture before use.
 ## Machine execution
 
 `--podvm-tier=machine` selects the machine tier.
+`--podvm-tier=pvm` boots the machine tier under TCG on a PVM host kernel, so that the payload has a `/dev/kvm` of `kvm_pvm` ([limits](limits.md#guests), T-2112).
 `--podvm-tier=incus` runs the image in an incusd ([incus](incus.md), T-1718).
 `--podvm-tier=emulate` runs the image under a static qemu-user on the native-static rung (T-1651).
 `--podvm-tier=syscall` runs a static program on the native-static rung, with a fixed `uname` release and a capped `/tmp` (T-1657).

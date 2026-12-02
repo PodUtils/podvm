@@ -748,7 +748,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2109](machine.md) | P2 | S | none | machine | done | Machine-tier records ignore `PODVM_STORE`, so `inspect` and `wait` cannot find them |
 | [T-2110](machine.md) | P2 | L | none | machine | open | Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers |
 | [T-2111](machine.md) | P2 | L | none | machine | open | `--user`, a multiplexed `exec` with a pty, and host-to-guest forwarding on the machine and incus tiers |
-| [T-2112](machine.md) | P2 | L | none | machine | open | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
+| [T-2112](machine.md) | P2 | L | none | machine | partial | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
 | [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
 | [T-2114](machine.md) | P2 | S | none | machine | open | The bytes in use of the root disk of an incus instance in `inspect` |
 | [T-2115](probe.md) | P2 | S | none | probe | open | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
@@ -766,7 +766,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-697 entries: 28 open, 47 partial, 7 blocked, 615 done.
+697 entries: 27 open, 48 partial, 7 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -777,9 +777,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 1 | 24 | 1 | 278 | 304 |
-| P2 | 22 | 18 | 5 | 217 | 262 |
+| P2 | 21 | 19 | 5 | 217 | 262 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 28 | 47 | 7 | 615 | 697 |
+| **All** | 27 | 48 | 7 | 615 | 697 |
 
 ## Work order
 

@@ -32,8 +32,9 @@ use super::pid1::resolve;
 mod files;
 #[cfg(test)]
 use files::read_module_within;
-use files::{check_bzimage, kernel_file, text};
+pub(crate) use files::{check_bzimage, read_bounded};
 pub use files::{initrd_file, pick, read_module, releases};
+use files::{kernel_file, text};
 
 /// The variable of the choice.
 pub const VAR: &str = "PODVM_MACHINE_IMAGE_KERNEL";

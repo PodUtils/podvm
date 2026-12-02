@@ -8,13 +8,24 @@ use super::*;
 /// marker with 125, so that the host names the reason and not a missing
 /// marker.
 pub(super) fn early_exit(nonce: &str, why: &str) -> String {
+    early_exit_with(nonce, why, None)
+}
+
+/// [`early_exit`], and after the reason the text of the guest file
+/// `file`, where a step of the guest wrote its own error there
+/// (TODO/machine.md T-2112: the loader of the PVM modules).
+pub fn early_exit_with(nonce: &str, why: &str, file: Option<&str>) -> String {
     let line = sh_quote(&format!(
         "podvm: machine tier: {why} (TODO/machine.md T-1823)"
     ));
+    let (to_port, to_err) = match file.map(sh_quote) {
+        Some(f) => (format!(" cat {f} >\"$E\";"), format!(" cat {f} >&2;")),
+        None => (String::new(), String::new()),
+    };
     format!(
-        "{{ echo PODVM-READY-{nonce}; {ERR_PORT}; if [ -c \"$E\" ]; then echo {line} >\"$E\"; \
-         else echo {line} >&2; fi; echo; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
-         echo b > /proc/sysrq-trigger; }}"
+        "{{ echo PODVM-READY-{nonce}; {ERR_PORT}; if [ -c \"$E\" ]; then echo {line} >\"$E\";\
+         {to_port} else echo {line} >&2;{to_err} fi; echo; echo PODVM-EXIT-{nonce} 125; sync; \
+         reboot -f; echo b > /proc/sysrq-trigger; }}"
     )
 }
 

@@ -1,5 +1,5 @@
-//! The refusals of the machine and incus tiers before the pull,
-//! TODO/machine.md T-1808, T-1889, TODO/gate.md T-1854.
+//! The refusals of the machine, pvm and incus tiers before the pull,
+//! TODO/machine.md T-1808, T-1889, T-2112, TODO/gate.md T-1854.
 
 use super::super::*;
 
@@ -51,4 +51,52 @@ pub(crate) fn incus_unhonoured(o: &Opts) -> Vec<&'static str> {
         }
     }
     u
+}
+
+/// TODO/machine.md T-2112: why `--podvm-tier=pvm` refuses the run before
+/// the pull and the boot, or `None`. The guest boots a PVM host kernel
+/// under TCG with its root in the initramfs, so nothing of the pinned
+/// kernel or of a host KVM serves it.
+pub(crate) fn pvm(o: &Opts, platform: &Platform) -> Option<String> {
+    let accel = std::env::var("PODVM_MACHINE_ACCEL").ok();
+    let root = std::env::var(crate::machine::guest::disk::ROOT_VAR).ok();
+    let size = o
+        .limits
+        .iter()
+        .any(|l| l.1 == super::super::parse::limits::ROOT_SIZE);
+    pvm_of(
+        o.engine,
+        &platform.arch,
+        size,
+        accel.as_deref(),
+        root.as_deref(),
+    )
+}
+
+/// [`pvm`] of its facts, for the table of the tests.
+pub(crate) fn pvm_of(
+    engine: bool,
+    arch: &str,
+    size: bool,
+    accel: Option<&str>,
+    root: Option<&str>,
+) -> Option<String> {
+    if let Err(e) = crate::machine::guest::pvm_host::accel(accel) {
+        return Some(e);
+    }
+    if arch != "amd64" {
+        return Some(format!(
+            "the PVM host kernel is x86_64, and --platform asks for linux/{arch}"
+        ));
+    }
+    let why = if engine {
+        "--podvm-engine loads modules of the pinned kernel"
+    } else if size {
+        "--storage-opt size= needs the disk modules of the pinned kernel"
+    } else if root == Some("disk") {
+        "PODVM_MACHINE_ROOT=disk needs the disk modules of the pinned kernel"
+    } else {
+        return None;
+    };
+    Some(format!("{why}, and the pvm tier boots a PVM host kernel"))
 }
