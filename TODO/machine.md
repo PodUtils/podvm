@@ -8308,7 +8308,7 @@ On an arm64 runner, `podvm run --rm --platform linux/amd64 IMAGE` under r64m bui
 **Milestone:** none
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8329,6 +8329,10 @@ On QEMU 11.1.3, `riscv64-linux-user` first: keep translations across processes, 
 ## Prove
 
 `sh experiments/501-riscv-build-profile.sh` with the patched qemu-riscv64 builds xz 5.8.4 with the same `make check` result as stock qemu-riscv64 11.1.3, its `make` takes at most 0.67 times the stock time (interleaved medians), and a program changed in place never runs an old translation.
+
+## Done
+
+**Partial (2026-12-02).** A series of 10 patches on QEMU 11.1.3 (branch `wip/qemu-patches`, `patches/qemu-11.1.3/warm/`; sent to static-pkgs as COORD-282, #727): a persistent translation cache of qemu-user (`QEMU_PCACHE=DIR`), whose entry a process uses only when each guest byte that the translator read equals its own memory after the pages are write-protected; the code is relocated at load, so the static-pie qemu with ASLR works; the guest layout is stable under the cache; a jump cache of 64K entries and no `can_do_io` stores in user mode. The riscv64 xz 5.8.4 build (configure, make, make check; `make -j2` on 2 CPUs of an AMD EPYC-Milan test machine of the fleet, 3 interleaved runs, medians): stock 724.9 s (configure 209.2, make 351.2, check 164.7), an empty cache 421.0 s (1.72 times as fast), a warm cache 370.2 s (1.96 times; make 1.77, configure 2.42). A compile of 30 files of zstd with `gcc -O2 -c`: 218.5 s against 192.4 s warm (1.14 times), because each compile runs for seconds. 98.9% of blocks came from the cache in an empty-cache build and 99.8% warm (14,889 processes for each build); the cache holds 236 MB for xz. `make check` passed 22 of 22 in each of the 9 runs, the 30 zstd objects are byte-equal, `QEMU_PCACHE_VERIFY=1` found 0 differences in 22.5 M blocks, and a program changed in place (same path, size, mtime and inode) ran its new code. Remaining: the Prove (`make` at 1.77 times is 0.56 of the stock time, under the 0.67 bound, but the run is on a test machine, not the script of experiment 501), x86_64 hosts only, no eviction or compression, a key by guest address and not by file and offset, the variables visible to the guest, `QEMU_PCACHE` in podvm's binfmt rungs, a build of static-pkgs, and the GitHub runner with `actions/cache`.
 
 # T-2129: QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces
 

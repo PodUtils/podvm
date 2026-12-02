@@ -763,13 +763,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
 | [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
-| [T-2127](machine.md) | P1 | L | none | machine | open | qemu-user: translations kept warm across processes |
+| [T-2127](machine.md) | P1 | L | none | machine | partial | qemu-user: translations kept warm across processes |
 | [T-2128](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | partial | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
 
 ## Counts
 
-700 entries: 27 open, 51 partial, 7 blocked, 615 done.
+700 entries: 26 open, 52 partial, 7 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -779,10 +779,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 1 | 25 | 1 | 278 | 305 |
+| P1 | 0 | 26 | 1 | 278 | 305 |
 | P2 | 21 | 21 | 5 | 217 | 264 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 27 | 51 | 7 | 615 | 700 |
+| **All** | 26 | 52 | 7 | 615 | 700 |
 
 ## Work order
 

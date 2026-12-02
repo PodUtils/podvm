@@ -268,6 +268,27 @@ next block remove; the guest's own code is 5 to 14% of it. That makes a
 change of the translator, not of podvm's plumbing, the lever for foreign
 builds ([T-2125](../TODO/machine.md)).
 
+## qemu-user with translations kept on disk (measured 2026-12-02)
+
+By the owner's criteria of 2026-12-02, podvm patched qemu-user first
+([T-2127](../TODO/machine.md)). A cache file keeps the translated code of
+each block; a process uses an entry only when the guest bytes match its
+own memory. The riscv64 xz 5.8.4 build on 2 CPUs of a test machine (AMD
+EPYC-Milan, 3 interleaved runs):
+
+| Phase | stock qemu-riscv64 11.1.3 | empty cache | warm cache |
+| --- | ---: | ---: | ---: |
+| configure | 209.2 s | 109.0 s | 86.3 s |
+| make | 351.2 s | 213.2 s | 198.6 s |
+| make check | 164.7 s | 98.8 s | 85.8 s |
+| total | 724.9 s | 421.0 s (1.72 times as fast) | 370.2 s (1.96 times) |
+
+A build of long compiles gains less (30 files of zstd, `-O2`: 1.14 times),
+as translation is a small share of a compile that runs for seconds. An
+estimate for experiment 501's runner: `make` from about 22 times native to
+about 12.5 with a cache that `actions/cache` restores. The cache is plain
+data, so a podos image or a CI cache can carry it.
+
 ## Other projects studied
 
 Read on 2026-12-02 (code and documents; none was run in this session).
