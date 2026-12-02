@@ -1,0 +1,61 @@
+# Where the time of a riscv64 package build goes under qemu-user, on a
+# hosted x86_64 runner.
+#
+# Experiment 501 builds a pinned autotools package in an Arch Linux RISC-V
+# root through binfmt_misc (flag F) and chroot, as the Arch package builds
+# of pkgforge-dev do with qemu-user-static and `docker --platform`, and in
+# a native Arch Linux x86_64 root. It records the wall time of each phase,
+# the count of exec, `perf stat` totals and a system-wide `perf record -g`
+# of configure and make, sorted into buckets (translated code, the
+# translator, the helpers, the start-up of qemu, the host kernel). The
+# owner's choice between an own user-mode translator and patches to TCG
+# rests on this split. Dispatched by hand (AGENTS.md, section 9, item 5).
+name: xarch-profile
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "The package to build: xz (configure and make) or zstd (make only)"
+        required: false
+        default: "xz"
+      scale:
+        description: "full (three builds in each root) or smoke (set-up, start-up and one configure)"
+        required: false
+        default: "full"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xarch-profile
+  cancel-in-progress: false
+
+jobs:
+  profile:
+    name: riscv64 build profile under qemu-user (experiment 501)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: experiment 501
+        env:
+          PODVM_501_PKG: ${{ inputs.package }}
+          PODVM_501_SCALE: ${{ inputs.scale }}
+          PODVM_501_INSTALL: "1"
+          PODVM_501_ARTIFACTS: ${{ runner.temp }}/xarch-profile
+        run: |
+          rc=0
+          timeout -k 60 110m sh experiments/501-riscv-build-profile.sh || rc=$?
+          exit "$rc"
+
+      - name: keep the result and the perf summaries
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xarch-profile-${{ inputs.package }}-${{ inputs.scale }}
+          path: |
+            experiments/results/riscv-build-profile.txt
+            ${{ runner.temp }}/xarch-profile/
+          if-no-files-found: warn
