@@ -1,0 +1,134 @@
+# A riscv64 package build under qemu-user with a persistent translation
+# cache, on a hosted x86_64 runner (experiment 502, T-2127).
+#
+# The job builds qemu-riscv64 11.1.3 twice from its pinned tarball (stock,
+# and with the series patches/qemu-11.1.3/warm/ of the input ref), then
+# builds xz 5.8.4 in an Arch Linux RISC-V root through binfmt_misc, as
+# experiment 501 does, three ways in interleaved rounds: stock, patched
+# with an empty cache, and patched with a cache that actions/cache
+# restored from an earlier run of this workflow. The key of that cache is
+# the SHA-256 of the patched qemu and the host CPU model, because the cache
+# file depends on the host CPU features. The first run on a key has no
+# restored cache: its warm builds take the cache of its own first
+# empty-cache build, and it saves that cache for the next run. So dispatch
+# it twice; the concurrency group runs the second after the first.
+# Dispatched by hand (AGENTS.md, section 9, item 5).
+name: xarch-pcache
+
+on:
+  workflow_dispatch:
+    inputs:
+      patches:
+        description: "The ref of PodUtils/podvm that holds patches/qemu-11.1.3/warm/"
+        required: false
+        default: "wip/qemu-patches"
+      scale:
+        description: "full (configure, make and make check in each round) or smoke (one round of configure)"
+        required: false
+        default: "full"
+      rounds:
+        description: "The interleaved rounds of stock, empty cache and warm cache (1 to 9)"
+        required: false
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xarch-pcache
+  cancel-in-progress: false
+
+jobs:
+  pcache:
+    name: riscv64 build under qemu-user with a translation cache (experiment 502)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: the patch series
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.patches }}
+          path: .work/qemu-patches
+          sparse-checkout: patches/qemu-11.1.3/warm
+          persist-credentials: false
+
+      - name: restore the qemu builds
+        id: qemu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pcache-qemu
+          key: xarch-pcache-qemu-v1-${{ hashFiles('.work/qemu-patches/patches/qemu-11.1.3/warm/*.patch') }}
+
+      - name: experiment 502, step qemu
+        id: qemu
+        env:
+          PODVM_502_STEP: qemu
+          PODVM_502_PATCHES: ${{ github.workspace }}/.work/qemu-patches/patches/qemu-11.1.3/warm
+          PODVM_502_QEMU_DIR: ${{ runner.temp }}/pcache-qemu
+          PODVM_502_INSTALL: "1"
+          PODVM_502_ARTIFACTS: ${{ runner.temp }}/xarch-pcache
+        run: |
+          rc=0
+          timeout -k 60 30m sh experiments/502-riscv-pcache.sh || rc=$?
+          [ "$rc" -eq 0 ] || exit "$rc"
+          key=$(cat "$PODVM_502_QEMU_DIR/pcache-key")
+          case $key in
+          *[!A-Za-z0-9-]* | '') echo "502: bad cache key '$key'" >&2; exit 1 ;;
+          esac
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
+      - name: keep the qemu builds
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pcache-qemu
+          key: xarch-pcache-qemu-v1-${{ hashFiles('.work/qemu-patches/patches/qemu-11.1.3/warm/*.patch') }}
+
+      - name: restore the translation cache
+        id: tb-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pcache-in
+          key: xarch-pcache-tb-v1-${{ steps.qemu.outputs.key }}
+
+      - name: experiment 502, step run
+        id: run
+        env:
+          PODVM_502_STEP: run
+          PODVM_502_QEMU_DIR: ${{ runner.temp }}/pcache-qemu
+          PODVM_502_CACHE_IN: ${{ runner.temp }}/pcache-in
+          PODVM_502_CACHE_OUT: ${{ runner.temp }}/pcache-out
+          PODVM_502_SCALE: ${{ inputs.scale }}
+          PODVM_502_ROUNDS: ${{ inputs.rounds }}
+          PODVM_502_ARTIFACTS: ${{ runner.temp }}/xarch-pcache
+          TB_CACHE_HIT: ${{ steps.tb-cache.outputs.cache-hit }}
+        run: |
+          echo "actions/cache of the translation cache: hit '${TB_CACHE_HIT:-}'" | tee -a experiments/results/riscv-pcache.txt
+          rc=0
+          timeout -k 60 140m sh experiments/502-riscv-pcache.sh || rc=$?
+          for f in "$PODVM_502_CACHE_OUT"/qemu-tb-*.cache; do
+            [ -f "$f" ] && echo "saved=1" >>"$GITHUB_OUTPUT"
+            break
+          done
+          exit "$rc"
+
+      - name: keep the translation cache
+        if: always() && steps.tb-cache.outputs.cache-hit != 'true' && steps.run.outputs.saved == '1'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pcache-out
+          key: xarch-pcache-tb-v1-${{ steps.qemu.outputs.key }}
+
+      - name: keep the result and the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xarch-pcache-${{ inputs.scale }}-${{ github.run_attempt }}
+          path: |
+            experiments/results/riscv-pcache.txt
+            ${{ runner.temp }}/xarch-pcache/
+          if-no-files-found: warn

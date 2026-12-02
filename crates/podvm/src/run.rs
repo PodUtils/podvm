@@ -454,6 +454,7 @@ pub(crate) mod pty;
 mod foreign;
 mod incus_tree; // TODO/machine.md T-2085
 mod machine;
+mod pcache;
 // TODO/enter.md T-1729: gVisor's runsc.
 mod runsc;
 mod unkernel; // --podvm-tier=unkernel: unkernel-oci

@@ -172,7 +172,7 @@ pub(crate) fn prepare(
 
     // ---------------------------------------------------- the foreign platform
     let detached = o.detach || verb == "create";
-    let (native, emulate) =
+    let (native, emulate, qemu) =
         super::foreign::support(verb, &image, &record, &rootfs, tier, detached)?;
     let mut err = std::io::stderr().lock();
 
@@ -203,8 +203,9 @@ pub(crate) fn prepare(
     let tmp_cap = o.tmp_size.unwrap_or(crate::lifecycle::syscall::TMP_CAP);
     let sized = super::tmpfs::take(verb, syscall, &mut o)?; // TODO/machine.md T-1968
     add_tmpfs(verb, store, &mut o)?; // TODO/cli.md T-1655
-    let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;
     let mut env = Plan::env_for(&podvm_enter::NAMES, &cfg.config.env, &o.env);
+    super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
+    let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;
     env.extend(crate::sandprobe::host_env(store.root())); // T-1666
     super::home::tty_term(o.tty, &mut env); // TODO/cli.md T-2061
     crate::profile::check_needs(verb, &rootfs, &env, &o.needs)?; // T-1659
