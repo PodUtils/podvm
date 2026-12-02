@@ -1,0 +1,111 @@
+//! `run --podvm-tier=unkernel`: the image in the store, a copy of it for
+//! the container (TODO/image.md T-1709), and `unkernel-oci`
+//! ([`crate::unkernel`]). The run makes no container record: the copy goes
+//! at the end, as under `--rm`.
+
+use super::*;
+
+/// The unkernel tier: a foreground `run` of a linux/arm64 image; each flag
+/// that the tier does not serve refuses by name.
+pub(super) fn unkernel_tier(
+    verb: &str,
+    store: &podvm_image::Store,
+    o: &Opts,
+    platform: &Platform,
+    policy: &Policy,
+) -> i32 {
+    let refuse = |what: &str| {
+        eprintln!("podvm {verb}: --podvm-tier=unkernel {what}");
+        EXIT_FLAG_ERROR
+    };
+    if verb != "run" || o.detach {
+        return refuse("serves a foreground run only: the bundle goes at its end");
+    }
+    if o.tty {
+        return refuse("takes no -t: unkernel-oci gives the payload no terminal");
+    }
+    if !o.qemu_args.is_empty()
+        || o.broker
+        || o.confine.is_some()
+        || o.timeout.is_some()
+        || !o.tmpfs.is_empty()
+        || o.net_none
+        || o.channel.is_some()
+        || o.sealed
+        || o.engine
+        || o.init
+        || o.init_image
+    {
+        return refuse(
+            "takes no --podvm-qemu-arg, --podvm-net, --podvm-channel, --podvm-sealed, \
+             --podvm-engine, --network broker, --podvm-confine, --timeout, --tmpfs, --init or \
+             --podvm-init yet",
+        );
+    }
+    let user = match crate::runsc::numeric_user(o.user.as_deref()) {
+        Ok(u) => u,
+        Err(e) => return refuse(&e.replace("runsc tier", "unkernel tier")),
+    };
+    let mem = match crate::unkernel::mem_mib(o.mem) {
+        Ok(m) => m,
+        Err(e) => return refuse(&e),
+    };
+    // unkernel runs aarch64: with no --platform the image is linux/arm64,
+    // and each other platform is refused by name, never run on another
+    // machine than the one asked for.
+    let arm64 = Platform {
+        os: platform.os.clone(),
+        arch: "arm64".into(),
+        variant: None,
+    };
+    let platform = match o.platform.as_deref() {
+        None => &arm64,
+        Some(_) if platform.arch == "arm64" => platform,
+        Some(p) => {
+            return refuse(&format!(
+                "runs linux/arm64 only, not {p}: podvm runs other machines with qemu-user \
+                 (the ladder, or --podvm-tier=emulate)"
+            ))
+        }
+    };
+    // The check of the host comes before the pull.
+    if let Err(e) = crate::unkernel::binary() {
+        eprintln!("podvm {verb}: --podvm-tier=unkernel: {e}");
+        return podvm_image::error::EXIT_RUNTIME_ERROR;
+    }
+    let p = match super::machine::prepare_image(verb, store, o, platform, policy, "unkernel") {
+        Ok(p) => p,
+        Err(c) => return c,
+    };
+    if p.record.architecture != "arm64" {
+        eprintln!(
+            "podvm {verb}: --podvm-tier=unkernel: the image is {}/{}, and unkernel runs \
+             linux/arm64 only",
+            p.record.os, p.record.architecture
+        );
+        return podvm_image::error::EXIT_RUNTIME_ERROR;
+    }
+    let tree = match super::tree::Tree::fill(verb, store, &p.digest) {
+        Ok(t) => t,
+        Err(c) => return c,
+    };
+    let rootfs = std::path::PathBuf::from(tree.rootfs());
+    crate::unkernel::run(
+        &crate::runsc::Job {
+            verb,
+            store_root: store.root(),
+            rootfs: &rootfs,
+            argv: p.argv,
+            env: p.env,
+            workdir: p.workdir,
+            stdin: p.stdin,
+            volumes: &o.volumes,
+            ro: &o.ro_volumes,
+            read_only: o.read_only,
+            user,
+            init: None,
+        },
+        mem,
+        o.cpus,
+    )
+}

@@ -27,6 +27,9 @@ pub enum Want {
     /// TODO/enter.md T-1729: gVisor's runsc, where the host grants user
     /// namespaces.
     Runsc,
+    /// A linux/arm64 image in unkernel (Linux on WebAssembly) through
+    /// `unkernel-oci` (`crate::unkernel`).
+    Unkernel,
 }
 
 /// The validated value of one `--podvm-tier` spelling, or `None` where the
@@ -38,6 +41,7 @@ pub fn want(s: &str) -> Option<Want> {
         "emulate" => Some(Want::Emulate),
         "syscall" => Some(Want::Syscall),
         "runsc" => Some(Want::Runsc),
+        "unkernel" => Some(Want::Unkernel),
         _ => None,
     }
 }
@@ -48,7 +52,7 @@ pub fn want(s: &str) -> Option<Want> {
 /// value that selected nothing gave a caller another mechanism with exit 0.
 pub fn refusal(verb: &str, value: &str) -> String {
     format!(
-        "podvm {verb}: --podvm-tier takes machine, incus, emulate, syscall or runsc, not {value:?}: with no flag the \
+        "podvm {verb}: --podvm-tier takes machine, incus, emulate, syscall, runsc or unkernel, not {value:?}: with no flag the \
          ladder selects the rung, and `podvm system info --format \
          '{{{{.EnteredRung}}}}'` names the rung that a run enters (TODO/cli.md T-1712)"
     )
@@ -80,6 +84,20 @@ pub enum Tier {
     /// `--podvm-tier=runsc`: `run` runs the payload under gVisor's runsc
     /// (T-1729).
     Runsc,
+    /// `--podvm-tier=unkernel`: `run` runs a linux/arm64 payload in a warm
+    /// unkernel daemon (`crate::unkernel`). The ladder never selects it.
+    Unkernel,
+}
+
+impl Tier {
+    /// True for a tier that runs the image in a guest or a sandbox of its
+    /// own, not on a rung of this host.
+    pub fn guest(self) -> bool {
+        matches!(
+            self,
+            Tier::Machine | Tier::Incus | Tier::Runsc | Tier::Unkernel
+        )
+    }
 }
 
 /// Resolve the flag to the tier that runs.
@@ -95,6 +113,7 @@ pub fn resolve(flag: Option<Want>) -> Tier {
         Some(Want::Emulate) => Tier::Emulate,
         Some(Want::Syscall) => Tier::Syscall,
         Some(Want::Runsc) => Tier::Runsc,
+        Some(Want::Unkernel) => Tier::Unkernel,
     }
 }
 
@@ -214,6 +233,9 @@ mod tests {
         assert_eq!(want("syscall"), Some(Want::Syscall));
         assert_eq!(want("runsc"), Some(Want::Runsc));
         assert_eq!(resolve(Some(Want::Runsc)), Tier::Runsc);
+        assert_eq!(want("unkernel"), Some(Want::Unkernel));
+        assert_eq!(resolve(Some(Want::Unkernel)), Tier::Unkernel);
+        assert!(Tier::Unkernel.guest() && !Tier::Ladder.guest() && !Tier::Emulate.guest());
         assert_eq!(resolve(Some(Want::Syscall)), Tier::Syscall);
         assert_eq!(want("chroot"), None);
         assert_eq!(want("sandbox"), None);
@@ -221,7 +243,7 @@ mod tests {
         let r = refusal("run", "chroot");
         assert!(
             r.starts_with(
-                "podvm run: --podvm-tier takes machine, incus, emulate, syscall or runsc, not \"chroot\""
+                "podvm run: --podvm-tier takes machine, incus, emulate, syscall, runsc or unkernel, not \"chroot\""
             ),
             "{r}"
         );

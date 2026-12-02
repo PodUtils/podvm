@@ -32,6 +32,17 @@ pub fn host_pid(pid: i64) -> Option<i64> {
         .filter(|p: &i64| *p > 0)
 }
 
+/// The `binfmt_misc` directory of the host's `/proc`: under the descriptor
+/// of [`HOST_PROC`] in pid 2, whose own `/proc` has no `binfmt_misc` mount;
+/// the fixed path where podvm entered no namespace.
+pub fn host_binfmt_dir() -> std::path::PathBuf {
+    let host = HOST_PROC.load(Ordering::Relaxed);
+    if active() && host >= 0 {
+        return format!("/proc/self/fd/{host}/sys/fs/binfmt_misc").into();
+    }
+    podvm_enter::binfmt::BINFMT_DIR.into()
+}
+
 /// The device nodes of the host on the tree of a run in the user
 /// namespace: `mknod` is refused there, and the fixups of `pod-rootfs`
 /// would leave a regular file in their place (a `/dev/urandom` that ends

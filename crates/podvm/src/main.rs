@@ -13,6 +13,7 @@
 mod assets;
 mod broker;
 mod complete;
+mod crossarch; // a foreign image: qemu-user and binfmt_misc
 mod diagnose;
 mod doctor;
 mod environ; // TODO/cli.md T-2001 OP-01
@@ -43,6 +44,7 @@ mod system;
 #[cfg(test)]
 mod test_socket; // TODO/gate.md T-2067
 mod tier;
+mod unkernel; // --podvm-tier=unkernel: unkernel-oci
 mod userns; // TODO/probe.md T-1909
 mod version;
 mod width; // TODO/supervise.md T-1858

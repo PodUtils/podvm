@@ -146,7 +146,7 @@ pub(super) fn join_if() {
 /// pidfd of it: the payload of the run where `pid` is the init of a PID
 /// namespace that this process cannot open (`pod_enter::joinable`,
 /// podcrates@T-1113), else `pid` itself. `None` where `pid` does not open.
-pub(crate) fn target(pid: i64) -> Option<(i64, std::os::fd::OwnedFd)> {
+pub fn target(pid: i64) -> Option<(i64, std::os::fd::OwnedFd)> {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     const PIDFD_OPEN: i64 = 434;
     // SAFETY: pidfd_open takes two integers.

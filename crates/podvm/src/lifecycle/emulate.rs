@@ -16,19 +16,10 @@ use super::*;
 /// The rung word of the emulate tier.
 pub const WORD: &str = "emulate";
 
-/// The qemu name and the ELF machine of an OCI architecture.
+/// The qemu name and the ELF machine of an OCI architecture: the row of
+/// `crate::crossarch`, the one table.
 pub fn qemu_arch(arch: &str) -> Option<(&'static str, u16)> {
-    Some(match arch {
-        "amd64" | "x86_64" => ("x86_64", 62),
-        "arm64" | "aarch64" => ("aarch64", 183),
-        "arm" => ("arm", 40),
-        "386" | "i386" => ("i386", 3),
-        "riscv64" => ("riscv64", 243),
-        "ppc64le" => ("ppc64le", 21),
-        "s390x" => ("s390x", 22),
-        "loong64" | "loongarch64" => ("loongarch64", 258),
-        _ => return None,
-    })
+    crate::crossarch::by_name(arch).map(|a| (a.qemu, a.machine))
 }
 
 /// The static qemu-user of `arch` on `PATH`: `qemu-ARCH-static`, then
@@ -53,7 +44,7 @@ pub fn find_qemu(arch: &str, path: &str) -> Result<std::path::PathBuf, String> {
         tried.push(format!("no qemu-{q}-static or qemu-{q} on PATH"));
     }
     Err(format!(
-        "the emulate tier needs a static qemu-user of x86_64 for {arch}: {}",
+        "no static qemu-user of this machine for {arch}: {}",
         tried.join("; ")
     ))
 }

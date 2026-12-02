@@ -41,6 +41,7 @@ pub(super) fn refuse_tier(verb: &str, tier: Tier, o: &Opts) -> Result<(), i32> {
         Tier::Machine => Some("--podvm-tier=machine shares a host directory over 9p"),
         Tier::Incus => Some("--podvm-tier=incus gives a disk device of the instance"),
         Tier::Runsc => Some("--podvm-tier=runsc binds a volume in its sandbox"),
+        Tier::Unkernel => Some("--podvm-tier=unkernel shares a volume over 9p into its guest"),
         Tier::Emulate | Tier::Syscall => Some(
             "the native-static rung of this tier opens a volume as a directory of its \
              handler, which has no copy-up layer",

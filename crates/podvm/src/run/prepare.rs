@@ -19,10 +19,7 @@ pub(crate) fn prepare(
                                             // fetched: a machine-tier refusal names the legs, and there is nothing
                                             // to pull for a tier that cannot run.
     let tier = crate::tier::resolve(o.tier);
-    let guest = matches!(
-        tier,
-        crate::tier::Tier::Machine | crate::tier::Tier::Incus | crate::tier::Tier::Runsc
-    );
+    let guest = tier.guest();
     if tier != crate::tier::Tier::Incus {
         super::cgroup::limits(verb, tier, &o.limits)?; // T-1897, T-1747, T-1967
     }
@@ -174,8 +171,9 @@ pub(crate) fn prepare(
     })?;
 
     // ---------------------------------------------------- the foreign platform
-    let emulate = tier == crate::tier::Tier::Emulate; // T-1651: qemu, not binfmt
-    let support_native = super::foreign::support(verb, &image, &record, &rootfs, emulate)?;
+    let detached = o.detach || verb == "create";
+    let (native, emulate) =
+        super::foreign::support(verb, &image, &record, &rootfs, tier, detached)?;
     let mut err = std::io::stderr().lock();
 
     // --------------------------------------------------------------- the plan
@@ -199,7 +197,6 @@ pub(crate) fn prepare(
     // TODO/enter.md T-1935: a detached container keeps the /tmp of its own
     // tree, which `rm` removes with the tree; the handler caps it by its
     // guest path all the same.
-    let detached = o.detach || verb == "create";
     if syscall && !detached && !super::binds::tmp_is_given(&o) {
         o.tmpfs.push("/tmp".to_string());
     }
@@ -268,7 +265,7 @@ pub(crate) fn prepare(
             &argv,
             &working_dir,
             &env,
-            support_native,
+            native,
             &findings,
             o.unsafe_host_paths,
             o.retry_word(cfg.config.entrypoint.as_deref()),

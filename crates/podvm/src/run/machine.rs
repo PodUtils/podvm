@@ -18,6 +18,7 @@ pub(super) fn guest_tier(tier: crate::tier::Tier) -> Option<Guest> {
         crate::tier::Tier::Machine => Some(machine_tier),
         crate::tier::Tier::Incus => Some(incus_tier),
         crate::tier::Tier::Runsc => Some(super::runsc::runsc_tier),
+        crate::tier::Tier::Unkernel => Some(super::unkernel::unkernel_tier),
         _ => None,
     }
 }

@@ -185,7 +185,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   passes the interposer, as above.
 - Interposition covers cooperative library calls, without a security boundary.
 - The embedded interposer pair is x86_64 and aarch64, and each of those two binaries embeds the objects of its own machine (T-1721). Other payload architectures need another execution path.
-- A foreign architecture needs the host interpreter support required by the selected path.
+- A foreign architecture needs qemu-user. podvm takes, in this order: a
+  `binfmt_misc` registration of the host with the flag `F`; a registration
+  of a static `qemu-ARCH-static` of `PATH` in podvm's own user namespace
+  (Linux 6.7 or later, a foreground `run` of a caller that is not root; the
+  host's registrations do not change); a registration of the host with no
+  `F`, whose interpreter podvm copies into the container's tree; the
+  emulate tier, for a foreground `run`; else a refusal that names each
+  step. One line on stderr names the step that serves the run. Root of the
+  initial user namespace, `run -d` and `create` do not get the registration
+  in the user namespace.
 - A pidfd addresses a direct child. The launcher, and podvm for a foreground
   run, is the child subreaper of the payload's tree and kills each
   descendant at the end (T-1708); a process that reparents above it stays
@@ -238,6 +247,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   in `<store>/runsc/state`; unmount it before you remove the store. With
   `--podvm-init=image` the tier runs the init of the image as PID 1 of the
   sandbox (T-2007; [the init of an image](#the-init-of-an-image)).
+- `--podvm-tier=unkernel` needs `unkernel-oci` (`PODVM_UNKERNEL` or
+  `PATH`; `tools/unkernel-oci/` with its `node_modules` and Node 24). It
+  runs a linux/arm64 image only (the default platform of the tier) in
+  unkernel, a Linux kernel in WebAssembly with a JIT for aarch64, in a warm
+  VM of the user that stays for the next run. `--podvm-mem` (256 MiB or
+  more) and `--podvm-cpus` give the shape of the VM; a VM of another shape
+  is a second daemon. It serves a foreground `run` only, with no terminal,
+  a numeric `--user`, and no `--timeout`, `--tmpfs`, `--network broker`,
+  `--podvm-confine` or `--podvm-init`. A `-v` directory is a 9p mount; a
+  `-v` file is a copy of at most 2 MiB. The ladder never selects the tier.
 - Each container has its own rootfs (T-1709): `run` and `create` copy
   the extracted image into `<store>/trees/<id>/`, and completion and the
   payload write only in that copy. A write in one container is not read

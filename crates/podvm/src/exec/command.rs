@@ -80,9 +80,12 @@ pub fn exec(args: &[String]) -> i32 {
     }
     if matches!(
         tier,
-        crate::tier::Tier::Emulate | crate::tier::Tier::Syscall | crate::tier::Tier::Runsc
+        crate::tier::Tier::Emulate
+            | crate::tier::Tier::Syscall
+            | crate::tier::Tier::Runsc
+            | crate::tier::Tier::Unkernel
     ) {
-        eprintln!("podvm exec: --podvm-tier=emulate, syscall and runsc serve run only (TODO/enter.md T-1651, T-1657, T-1729)");
+        eprintln!("podvm exec: --podvm-tier=emulate, syscall, runsc and unkernel serve run only (TODO/enter.md T-1651, T-1657, T-1729)");
         return EXIT_FLAG_ERROR;
     }
     if !o.qemu_args.is_empty() {

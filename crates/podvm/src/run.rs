@@ -456,6 +456,7 @@ mod incus_tree; // TODO/machine.md T-2085
 mod machine;
 // TODO/enter.md T-1729: gVisor's runsc.
 mod runsc;
+mod unkernel; // --podvm-tier=unkernel: unkernel-oci
 pub(crate) use runsc::unserved as runsc_unserved; // T-2007
 
 // TODO/cli.md T-1706: the reason of a SIGXFSZ death.
