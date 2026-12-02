@@ -31,6 +31,28 @@ pub const MEM_MIN_MIB: u64 = 256;
 pub const MEM_DEFAULT_MIB: u64 = 2048;
 pub const CPUS_DEFAULT: u32 = 2;
 
+/// The variable that keeps guest ASLR on; with no value, the VM boots with
+/// it off (`norandmaps`).
+pub const ASLR_VAR: &str = "PODVM_UNKERNEL_ASLR";
+
+/// Guest ASLR of the VM for the value of [`ASLR_VAR`]: off with no value,
+/// `0` or `off`; on with `1` or `on`; Err for each other value, never a
+/// silent default.
+///
+/// Off is the default because the tier serves builds: with fixed guest
+/// addresses, the shell, make, as, ld, ld.so and the shared libraries map
+/// at the same addresses in each process, and the JIT of unkernel reuses
+/// their translations (a C build: 6 to 40 % less time, measured, T-2120).
+/// Off changes guest-virtual addresses only. The boundary (WebAssembly in
+/// node) and the host's ASLR stay; the payload is root in the VM already.
+pub fn aslr(value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("" | "0" | "off") => Ok(false),
+        Some("1" | "on") => Ok(true),
+        Some(v) => Err(format!("{ASLR_VAR}={v:?} is not 0, off, 1 or on")),
+    }
+}
+
 /// The runner: [`VAR`], else `unkernel-oci` on `PATH`.
 pub fn binary() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os(VAR) {
@@ -98,6 +120,10 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
         Ok(p) => p,
         Err(e) => return fail(e),
     };
+    let aslr_on = match aslr(std::env::var(ASLR_VAR).ok().as_deref()) {
+        Ok(a) => a,
+        Err(e) => return fail(e),
+    };
     let id = run_id();
     let state = job.store_root.join("unkernel").join("state");
     let bundle = job.store_root.join("unkernel").join(&id);
@@ -113,12 +139,17 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
              unkernel, a Linux kernel in WebAssembly in node that runs aarch64 code by its JIT, \
              in a warm VM of {} MiB and {} vCPUs that stays for the next run; no KVM, no user namespace and \
              no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; the network \
-             of the VM goes out through this host; the boundary is the WebAssembly VM, not \
-             hardware",
+             of the VM goes out through this host; guest ASLR is {}; the boundary is the \
+             WebAssembly VM, not hardware",
             job.verb,
             bin.display(),
             mem,
             cpus,
+            if aslr_on {
+                "on"
+            } else {
+                "off (PODVM_UNKERNEL_ASLR=1 keeps it on)"
+            },
         );
         let mut cmd = Command::new(&bin);
         cmd.arg(format!("--root={}", state.display()))
@@ -127,8 +158,11 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             .arg(&id);
         // The shape goes to the runner always, so the banner names the VM
         // that runs: the default of the runner depends on the host.
+        // The setting of guest ASLR too: a VM of the other setting is a
+        // second daemon, and the banner names the one that runs.
         cmd.env("UNKERNEL_OCI_MEM", mem.to_string())
-            .env("UNKERNEL_OCI_CPUS", cpus.to_string());
+            .env("UNKERNEL_OCI_CPUS", cpus.to_string())
+            .env("UNKERNEL_OCI_ASLR", if aslr_on { "1" } else { "0" });
         if job.stdin.is_some() {
             cmd.stdin(Stdio::piped());
         }
@@ -172,5 +206,26 @@ mod tests {
         let st = |raw: i32| std::os::unix::process::ExitStatusExt::from_raw(raw);
         assert_eq!(code_of(st(7 << 8)), 7);
         assert_eq!(code_of(st(9)), 137);
+    }
+
+    #[test]
+    fn guest_aslr_is_off_by_default_and_a_bad_value_is_refused() {
+        for (value, want) in [
+            (None, Ok(false)),
+            (Some(""), Ok(false)),
+            (Some("0"), Ok(false)),
+            (Some("off"), Ok(false)),
+            (Some("1"), Ok(true)),
+            (Some("on"), Ok(true)),
+        ] {
+            assert_eq!(aslr(value), want, "{value:?}");
+        }
+        for bad in ["yes", "2", "ON", " 1"] {
+            let e = aslr(Some(bad)).unwrap_err();
+            assert!(
+                e.contains(ASLR_VAR) && e.contains("not 0, off, 1 or on"),
+                "{e}"
+            );
+        }
     }
 }

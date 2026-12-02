@@ -253,7 +253,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   unkernel, a Linux kernel in WebAssembly with a JIT for aarch64, in a warm
   VM of the user that stays for the next run. `--podvm-mem` (256 MiB or
   more) and `--podvm-cpus` give the shape of the VM; a VM of another shape
-  is a second daemon. It serves a foreground `run` only, with no terminal,
+  is a second daemon. Guest ASLR is off by default (`PODVM_UNKERNEL_ASLR`,
+  T-2120): the JIT then reuses the code of each process of a build in the
+  next one, 6 to 40 % of the time of a C build. It changes guest addresses
+  only; `PODVM_UNKERNEL_ASLR=1` keeps it on, in a second daemon. It serves
+  a foreground `run` only, with no terminal,
   a numeric `--user`, and no `--timeout`, `--tmpfs`, `--network broker`,
   `--podvm-confine` or `--podvm-init`. A `-v` directory is a 9p mount; a
   `-v` file is a copy of at most 2 MiB. The ladder never selects the tier.

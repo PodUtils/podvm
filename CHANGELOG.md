@@ -31,6 +31,24 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
   ` (os error N)`, and an `https://` proxy is named as a proxy over TLS,
   which podvm's dialers do not take.
 
+### Changed: the VM of the unkernel tier turns guest ASLR off, 2026-12-02
+
+Record: T-2120 (lever 1).
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `--podvm-tier=unkernel` boots its VM with guest ASLR off (as
+  `norandmaps` does): the shell, make, as, ld, ld.so and the shared
+  libraries map at the same guest addresses in each process, and the JIT
+  of unkernel reuses their code from one process to the next. Measured
+  on a C build in the guest: 33 to 36 % less time for 200 starts of a
+  shell, 31 to 40 % for 10 `gcc -c` of an empty file, 8 to 15 % for a
+  17-file build on 1 vCPU. It changes guest addresses only: the boundary
+  (WebAssembly in node) and the host's ASLR stay.
+  `PODVM_UNKERNEL_ASLR=1` keeps guest ASLR on, in a second warm VM; a
+  value other than 0, off, 1 or on is an error (exit 125). The banner of
+  the tier says which setting runs, and `unkernel-oci daemon status`
+  shows it (`aslr`).
+
 ### Fixed: the files of the machine tier go to the store; `ps` has docker's order, columns and times, 2026-11-27
 
 Record: T-2100 (OR-B41-02, OR-B41-17), T-2108 (OR-B42-08), T-2079 (OR-B39-19).
