@@ -93,6 +93,7 @@ Each other value is a flag error (T-1712).
 With no flag the ladder selects, under every name the binary answers to.
 `podvm system info --format '{{.EnteredRung}}'` names the rung that a run enters (T-1713).
 `crates/podvm/src/tier.rs` owns the flag.
+[Foreign architectures](cross-arch.md) compares each rung for an image of another architecture, and gives the plan.
 
 For an OCI image, `run` with the machine tier boots a guest
 (`crates/podvm/src/machine/guest.rs`, T-1656): the image's rootfs is a

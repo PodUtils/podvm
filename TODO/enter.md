@@ -6287,3 +6287,61 @@ One change for each requirement of the issue, in its order. A change of pod-ente
 ## Prove
 
 `podvm probe --json` gives the `isolation_grade` of the active tier, and the five acceptance criteria of PodUtils/podvm#714 pass.
+
+# T-2118: Foreign images through binfmt_misc in podvm's own user namespace
+
+**Source:** the owner's session of 2026-12-02 (PodUtils/podvm#715, #716; COORD-277, #718)
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A foreign image runs at the speed of qemu-user only where the host registered qemu-user in binfmt_misc with flag `F` (root, once). Else it takes the emulate tier, where each system call of the emulator goes through podvm's SIGSYS handler, or it is refused. A CI job then needs `sudo` and a host setup.
+
+## Premise
+
+Since Linux 6.7 a binfmt_misc mount in a user namespace is an instance of its own. Measured on 2026-12-02 (Linux 6.18, cloud host): the user `nobody` ran `unshare -Urm`, mounted binfmt_misc, registered `qemu-riscv64-static` with flag `F`, and ran Alpine 3.22 riscv64 in a chroot, nested exec included, with no host registration ([cross-arch](../docs/cross-arch.md)). The entry of the namespace rung is pod-enter of podcrates.
+
+## Approach
+
+After the user and mount namespaces exist and before the root changes, mount binfmt_misc and register the static qemu-user of the image's architecture with flag `F`. Order for a foreign image: a host registration with `F`, then this rung, then the emulate tier, then a refusal by name. One table maps each OCI architecture to its qemu name and its ELF magic and mask. A change of pod-enter goes to podcrates as a COORD issue. static-pkgs gives the static qemu-user of each target (COORD-277).
+
+## Decision
+
+-
+
+## Prove
+
+As a user that is not root, on a host with no registration: `podvm run --rm --platform linux/riscv64 public.ecr.aws/docker/library/alpine:3.20 sh -c 'uname -m; sh -c true'` prints `riscv64` and exits 0, `-v` works, an exit code returns exactly, and the same holds for arm64, loong64, ppc64le and s390x.
+
+# T-2119: `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon
+
+**Source:** the owner's session of 2026-12-02 (the PoC `unkernel-cross` v0.2.0; the ruling "Speed from inside the instance")
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podvm has no rung where the kernel path of a foreign image costs about as much as native. Under qemu-user a fork costs about 7 times native, and a process-heavy build (configure, make, shell) pays it on each process.
+
+## Premise
+
+unkernel runs Linux 7.3 compiled to wasm64 and unmodified arm64 user space on kwemu, a CPU with a JIT in the kernel. Its system calls and fork cost about native, its compute about 2.5 times qemu-user's (upstream's numbers). The PoC's OCI runtime `unkernel-oci` ran arm64 images under `podvm --podvm-tier=runsc` through `PODVM_RUNSC`, and its warm daemon took a launch from 2.74 s to 0.94 s ([cross-arch](../docs/cross-arch.md)). The runtime (Node.js with JSPI, the kernel bundle) is not a podvm binary: podos publishes the kernel (COORD-276, #717) and static-pkgs a static Node.js (COORD-277, #718).
+
+## Approach
+
+A tier of its own: the runner named by `PODVM_UNKERNEL` or `unkernel-oci` on PATH, no user namespace needed, `--platform linux/arm64` by default on another host, `--podvm-mem` and `--podvm-cpus` passed on, volumes as 9p mounts, the exit code exact, an honest banner. The ladder does not select it unasked until T-2120 measures it against the other rungs.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier=unkernel public.ecr.aws/docker/library/alpine:3.20 sh -c 'uname -m'` prints `aarch64` on an x86_64 host; a `-v` round trip, two parallel runs and the warm and cold times are recorded.

@@ -8044,3 +8044,177 @@ Add `RootDiskBytes` (`disk.root.usage` of a running instance; null with no `root
 ## Prove
 
 On an incusd, `inspect --format '{{.RootDiskBytes}}'` of a running instance gives the `disk.root.usage` of `GET /1.0/instances/NAME/state`, and a stopped instance gives `-`.
+
+# T-2117: Throwaway test machines from a podos image on every host, to replace Incus
+
+**Source:** PodUtils/podvm#716 (the owner, 2026-12-01)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The operator's fleet runs Incus to give agents throwaway machines. Incus is a second runtime beside podvm, and it gives no VM on a host without `/dev/kvm`.
+
+## Premise
+
+The issue records the Incus trial: a cached base image per host, one ephemeral tailnet key per machine as a file, egress to the internet only, expiry kept on the instance with a reaper on the host, Docker inside, and what went wrong (a VM with no swap hung for ten minutes; Incus gives a memory-limited container no swap unless `limits.memory.swap` is a byte value; `df` showed the pool, not the quota). Its comment found the page-fault cost of the Incus VM in its shared memfd RAM ([T-2123](machine.md)). Related: PodUtils/podos#1, [T-2112](machine.md), [T-2122](machine.md), [T-2110](machine.md), [T-2111](machine.md).
+
+## Approach
+
+The seven requirements of the issue, in order, on the machine tier and a container rung, with images from podos.
+
+## Decision
+
+-
+
+## Prove
+
+On each host class of the issue, `podvm run -d --podvm-tier=machine IMAGE` of a podos image joins the tailnet and runs `docker run hello-world` inside, and the four acceptance criteria of PodUtils/podvm#716 pass.
+
+# T-2120: The speed of unkernel from inside the instance
+
+**Source:** the owner's session of 2026-12-02 (the ruling "Speed from inside the instance")
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+In unkernel, compiled guest code runs at about 40% of qemu-user's speed (7-Zip: 780 against 1943 MIPS), and a C build in the guest runs at about qemu-user's speed (the PoC: 23.35 s against 21.44 s). The owner ruled that the gain must come from inside the instance, not from host compilers.
+
+## Premise
+
+Upstream's profile and rejected designs are in its `.agents/a64/performance.md` and `.agents/kwemu.md`. Debian's `cc1`, `as` and `ld` are PIE, and a PIE program at a new base decodes again in each process; upstream's test of ASLR off covered only non-PIE programs. podos builds and publishes the patched bundle (COORD-276, #717).
+
+## Approach
+
+Build from source and reproduce the PoC's numbers. Profile a compile workload by tier, process and cause. Take the cheap levers first (guest configuration), then the structural levers by measured share: reuse of compiled code across processes for PIE programs, the data-TLB path, region entries and exits. Each patch goes to podos with its A/B measurement.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier=unkernel` of the PoC's 17-file build, built only in the guest, runs at least as fast as qemu-user on the same host (interleaved medians), and the fork storm stays at least 10 times faster than qemu-user.
+
+# T-2121: riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults
+
+**Source:** the owner's session of 2026-12-02 (PodUtils/podvm#715)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The machine tier boots amd64 and arm64 guests only (T-1890). TCG runs with defaults that were not measured for speed.
+
+## Premise
+
+The CI case of [cross-arch](../docs/cross-arch.md) needs riscv64, loongarch64, ppc64le and ppc64. podos gives TCG guest kernels and static-pkgs the emulators (COORD-276, #717; COORD-277, #718). Under TCG the architected pointer authentication of arm64 is slow, and mitigations in the guest cost with no gain.
+
+## Approach
+
+One table of guest architectures (emulator, `-M`, console, kernel variable). Measure `tb-size`, `-cpu` features and guest command line items with a fork storm and a small compile, and set the defaults that win.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier=machine --platform linux/riscv64 IMAGE uname -m` prints `riscv64`, and the same for the other three; the table of the A/B measurements is recorded.
+
+# T-2122: PVM: the probe, the grade and the firmware rule
+
+**Source:** PodUtils/podvm#715, its three comments (the owner, 2026-12-01)
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On a PVM host the machine tier works, but it reports "a guest under KVM (hardware virtualization)", and its default `-M pc` boots SeaBIOS, which resets under PVM and left a host `WARNING` on one PVM host kernel.
+
+## Premise
+
+`/dev/kvm` of `kvm_pvm` is the same device node as hardware KVM's; `/sys/module/kvm_pvm` tells them apart. A PVM guest boots under qboot or by direct boot. podos gives the `pvm-guest` kernel (COORD-276, #717). Part of [T-2112](machine.md).
+
+## Approach
+
+Read the loaded module in the probe, grade the run `pvm_vm` in `probe --json`, the notice and the report, use qboot or direct boot on PVM, and refuse by name when neither is possible or the kernel is not a PVM guest.
+
+## Decision
+
+-
+
+## Prove
+
+Tests over fake sysfs roots give the grade of each module set; on a PVM host, `podvm run --podvm-tier=machine` reports PVM, boots no SeaBIOS, and returns the exit code.
+
+# T-2123: Guest RAM that THP backs, and a balloon with free-page reporting
+
+**Source:** PodUtils/podvm#716, its first comment; PodUtils/podvm#712, requirement 3 (the owner, 2026-12-01)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Under nested KVM a first touch of a page in a guest whose RAM THP does not back cost 40 to 60 us, against 4.5 to 8 us with anonymous RAM. An idle guest does not give memory back to a small host.
+
+## Premise
+
+QEMU's anonymous `memory-backend-ram` with `share=off` gets THP; a shared memfd does not. Only virtiofs needs shared guest memory.
+
+## Approach
+
+Back guest RAM with `memory-backend-ram,share=off` unless a device needs shared memory, and add `virtio-balloon-pci,free-page-reporting=on` with a switch to turn it off. Part of [T-2110](machine.md) for the balloon.
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm machine` shows the backend and the balloon in the QEMU argv of each guest shape, and on a KVM host the first-touch page fault of a guest is within 2x of native.
+
+# T-2124: Front ends for riscv64 and the other CI targets in kwemu
+
+**Source:** the owner's session of 2026-12-02 ([cross-arch](../docs/cross-arch.md))
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+kwemu runs AArch64 user code only. The CI case also needs riscv64, loongarch64, ppc64le and ppc64. Inside unkernel such a program today needs a qemu-user that kwemu emulates in turn, or a qemu-user of the host.
+
+## Premise
+
+Upstream unkernel started with a riscv64 CPU on the same ISA-neutral core and removed it in commit `a1acf31` ("Remove the riscv64 CPU, reset the kwemu ABI to 2"). Its numbers were close to A64's (apk and shell rows within 6 to 25%).
+
+## Approach
+
+Bring the riscv64 front end back from `a1acf31^` onto the current core and ABI, with the kernel's riscv64 user ABI beside arm64's (selected by the ELF machine), then judge loongarch64 and ppc64 by their cost. podos publishes the bundle.
+
+## Decision
+
+-
+
+## Prove
+
+In one unkernel instance, a riscv64 Alpine image and an arm64 one both run `apk add gcc musl-dev` and compile a C file, with no qemu.

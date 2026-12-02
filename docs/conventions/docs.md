@@ -22,6 +22,7 @@ Source and verified runs establish behavior.
 | `docs/architecture.md` | Runtime paths and invariants |
 | `docs/code-map.md` | Source ownership |
 | `docs/limits.md` | Current constraints and proof gaps |
+| `docs/cross-arch.md` | The rungs for foreign architectures and own kernels, their measured costs, and the plan |
 | `docs/findings.md` | Defects of third-party tools and host traits, observed or inferred, with the host of each row |
 | `docs/development.md` | Code, test and shell rules, in the form of podcrates |
 | `docs/maintenance.md` | Commits, releases and dependencies, in the form of podcrates |
