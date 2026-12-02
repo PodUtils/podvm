@@ -91,5 +91,5 @@ Separate crate: `crates/podvm-interpose`.
 | `sha2` | `0.10.9`, `0.11.1` |
 | `tar` | `0.4.46` |
 | `tokio` | `1.54.1` |
-| `toml` | `1.2.1+spec-1.1.0` |
+| `toml` | `1.2.3+spec-1.1.0` |
 | `xz4rust` | `0.2.3` |
