@@ -8366,3 +8366,32 @@ A patch of QEMU 11.1.3: a generic `tlb_switch_context` with 16 saved TLB context
 ## Done
 
 **Partial (2026-12-02).** A prototype (+399/-11 lines in 9 files, against the source of static-pkgs' `qemu-11.1.3.tar.xz`) built static-pie. With one vCPU in the TCG instance and `-cpu max,svm=on`: `getppid` in the PVM guest from 35.7 us to 1.5 to 2.2 us, the pipe round trip from 136 us to 12 to 13 us (3 runs each); with `pku=off` also the page fault 4.3 times faster, HTTP about 2 times and the boot about 2 times. Against the TCG instance with `pku=off`: `getppid` 3.2 times, pipe 2.8, page fault 5.7, HTTP 4.2. 32 logs of the TCG row complete, with no `general protection`, `BUG` or `Oops`; 522,884 hits of a saved context against 70,894 flushes. The patch went to static-pkgs for a branch and a test build (COORD-281, #726). Remaining: `-smp 4`, the plain TCG guests of the machine tier, and a release of static-pkgs.
+
+# T-2130: The test of the disk of an incus VM fills /tmp and leaves its files
+
+**Source:** the owner's session of 2026-12-02 (two runs of `checks.sh` that failed with no space)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`incus::vm::tests::the_disk_of_a_vm_holds_the_image_the_agent_and_room` (`crates/podvm/src/incus/vm/tests.rs`) reads the whole disk of the qcow2 file into memory (about 6.9 GB) and writes it to `disk.raw` in full, zeros included, in a directory `podvm-t1998-disk-NONCE` of the temporary directory. A failure of the test leaves the directory: on 2026-12-02 two failed runs left 14 GB in `/tmp`, and the next runs failed with "No space left on device" in other tests.
+
+## Premise
+
+The test needs the bytes of the disk for `debugfs` only where the host has `debugfs`. A qcow2 reader can give each cluster in turn, and a hole of the raw file costs no space.
+
+## Approach
+
+Remove the directory in a guard that drops on a panic too. Write `disk.raw` from the clusters that the qcow2 file holds, with holes for the rest, and compare cluster by cluster instead of a vector of the whole disk.
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm --bin podvm incus::vm::tests::the_disk_of_a_vm_holds_the_image_the_agent_and_room` passes with its peak memory under 512 MiB and its files under 64 MiB of allocated blocks (`du`), and a run made to fail leaves no `podvm-t1998-*` directory.

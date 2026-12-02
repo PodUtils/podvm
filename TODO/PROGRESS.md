@@ -7,7 +7,7 @@ start.
 
 ## State
 
-700 entries: 26 open, 51 partial, 7 blocked, 616 done.
+701 entries: 27 open, 51 partial, 7 blocked, 616 done.
 
 * The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-257 (#676) asks
