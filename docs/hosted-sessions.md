@@ -181,9 +181,16 @@ self-test `scripts/test-machine-test.sh` are the files of podcrates at
 [the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.87.0/docs/session-protocol.md)
 gives each field and each reply.
 
+Before each request, read <https://eph.ajam.dev/llms.txt> (the classes,
+the fields and the limits, generated from the fleet's own tables) and
+<https://eph.ajam.dev/status> (`fits_now`). A VM is at most `m` (2 vCPU,
+2.5 GiB); an `l` or `xl` VM becomes `m`. A container goes up to `xl`
+(4 vCPU, 12 GiB), and a container with `kvm: required` gets the host's
+`/dev/kvm`. In a container, binfmt_misc is the host's.
+
 ```sh
 sh scripts/test-machine.sh setup
-sh scripts/test-machine.sh request --size xl --kind vm --kvm required --setup full --repo PodUtils/podvm@main --open PodUtils/podvm "PURPOSE"
+sh scripts/test-machine.sh request --size xl --kind container --setup full --repo PodUtils/podvm@main --open PodUtils/podvm "PURPOSE"
 sh scripts/test-machine.sh wait PodUtils/podvm#N
 sh scripts/test-machine.sh ssh eph-NAME 'uname -a'
 sh scripts/test-machine.sh release PodUtils/podvm#N

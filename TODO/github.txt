@@ -610,5 +610,8 @@
 718 issue open
 719 issue open
 720 issue open
-721 issue open
-722 issue open
+721 issue closed
+722 issue closed
+723 issue open
+724 issue open
+725 issue open

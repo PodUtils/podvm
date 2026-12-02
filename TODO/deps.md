@@ -2716,3 +2716,52 @@ scripts/dev/checks.sh` passed, the 647 unit tests of podvm passed as uid
 1000, and the tests of `podvm-enter` and `podvm-supervise` passed. The
 second commit gives `--tmpfs GUEST:size=N` on the namespace rung with
 `Plan::tmpfs` (T-1968, its Done paragraph of 2026-11-26 has the proof).
+
+# T-2128: Take podcrates `v0.87.0` in each crate
+
+**Source:** PodUtils/podcrates#287 (COORD-161 of podcrates), PodUtils/podvm#723 (COORD-280)
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+podvm depends on podcrates `v0.86.0`, except its record tools. A trial
+move of each crate to `v0.87.0` (`59a87c9`) on 2026-12-02 did not
+compile: struct literals need the new fields
+`pod_hostprobe::Settings::emulator`, `pod_rootfs::Settings::keep_existing_hosts`,
+`pod_enter::TmpfsMount::mode` and `pod_enter::VolumeBind::overlay`, and
+more errors can follow those.
+
+## Premise
+
+Each new field has its meaning in the documentation of its crate at
+`v0.87.0`. podvm sets each one to the value that keeps its behaviour, or
+takes the new behaviour where the field gives a fix.
+
+## Approach
+
+Move each `pod-*` dependency, `Cargo.lock`, the lock of `podvm-interpose`,
+`issue-sync.yml`, `docs/code-map.md` and `docs/runtime-state.md` to
+`v0.87.0`. Read the documentation of each new field and set it. Then run
+the checks of T-2102.
+
+## Decision
+
+-
+
+## Prove
+
+`cargo check --workspace --all-targets`, `sh scripts/dev/checks.sh`, the
+tests of `podvm-enter` and `podvm-supervise`, the unit tests of podvm as
+uid 1000, and `cargo check --target aarch64-unknown-linux-musl
+--workspace`.
+
+## Done
+
+**Partial (2026-12-02).** `a79c9da9` moves `podvm-gate` and `podvm-todo`
+to `pod-todo` `v0.87.0` (it has no other dependency) and `issue-sync.yml`
+to the workflow of `v0.87.0`, so that the record knows the kind `request`
+of a test machine (COORD-161). Remaining: the other crates.
