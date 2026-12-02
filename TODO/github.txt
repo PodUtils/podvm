@@ -614,6 +614,6 @@
 722 issue closed
 723 issue open
 724 issue closed
-725 issue open
+725 issue closed
 726 issue open
 727 issue open
