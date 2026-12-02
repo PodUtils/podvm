@@ -525,7 +525,8 @@ EOF
 				*" FAIL=0 "*) ;;
 				*) fail "$v round $n: make check '$c'" ;;
 				esac
-				p=$(printf '%s' "$c" | sed -n 's/.*PASS=\([0-9]*\).*/\1/p')
+				# " PASS=": not the XPASS of the same line.
+				p=$(printf ' %s' "$c" | sed -n 's/.* PASS=\([0-9]*\).*/\1/p')
 				[ -n "$ref" ] || ref=$p
 				[ "$p" = "$ref" ] || fail "$v round $n: PASS=$p, the first build had PASS=$ref"
 			done
