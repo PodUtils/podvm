@@ -1,0 +1,161 @@
+From 2708fd7c7349cfe0ff5a2aa1ca68728633e64322 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 13:32:38 +0000
+Subject: [PATCH 03/10] linux-user: hooks and a stable guest layout for the
+ translation cache
+
+Init after the prologue (with riscv's CPU config in the key), flush
+before execve and at exit, drop the pending buffer in a fork child.
+With QEMU_PCACHE, non-fixed guest mmaps go through mmap_find_vma with a
+host hint, as with reserved_va, so the guest layout does not follow
+host ASLR and the cache keys (guest pc) repeat across processes.
+---
+ include/user/mmap.h  |  1 +
+ linux-user/exit.c    |  2 ++
+ linux-user/main.c    | 25 +++++++++++++++++++++++++
+ linux-user/mmap.c    | 11 ++++++++++-
+ linux-user/syscall.c |  2 ++
+ 5 files changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/include/user/mmap.h b/include/user/mmap.h
+index 4d5e9aac7..ddf5f253d 100644
+--- a/include/user/mmap.h
++++ b/include/user/mmap.h
+@@ -14,6 +14,7 @@
+  * This is an optimization within QEMU and not part of ADDR_COMPAT_LAYOUT.
+  */
+ extern abi_ulong mmap_next_start;
++extern bool mmap_stable_layout;
+ 
+ int target_mprotect(abi_ulong start, abi_ulong len, int prot);
+ 
+diff --git a/linux-user/exit.c b/linux-user/exit.c
+index 1ff8fe4f0..3e587f827 100644
+--- a/linux-user/exit.c
++++ b/linux-user/exit.c
+@@ -17,6 +17,7 @@
+  *  along with this program; if not, see <http://www.gnu.org/licenses/>.
+  */
+ #include "qemu/osdep.h"
++#include "user/tcg-pcache.h"
+ #include "tcg/perf.h"
+ #include "gdbstub/syscalls.h"
+ #include "qemu.h"
+@@ -33,6 +34,7 @@ void preexit_cleanup(CPUArchState *env, int code)
+         __gcov_dump();
+ #endif
+         gdb_exit(code);
++        tcg_pcache_exit();
+         qemu_plugin_user_exit();
+         perf_exit();
+ }
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 60a695b7c..89d4188bf 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "user/tcg-pcache.h"
+ #include "qemu/help-texts.h"
+ #include "qemu/units.h"
+ #include "qemu/accel.h"
+@@ -159,6 +160,7 @@ void fork_end(pid_t pid)
+     qemu_plugin_user_postfork(child);
+     mmap_fork_end(child);
+     if (child) {
++        tcg_pcache_fork_child();
+         CPUState *cpu, *next_cpu;
+         /* Child processes created by fork() only have a single thread.
+            Discard information about the parent threads.  */
+@@ -878,6 +880,7 @@ int main(int argc, char **argv, char **envp)
+         task_unmapped_base = 0x10000000;
+     }
+     mmap_next_start = task_unmapped_base;
++    mmap_stable_layout = getenv("QEMU_PCACHE") && *getenv("QEMU_PCACHE");
+ 
+     /* Similarly for elf_et_dyn_base. */
+     if (reserved_va) {
+@@ -997,6 +1000,28 @@ int main(int argc, char **argv, char **envp)
+        the real value of GUEST_BASE into account.  */
+     tcg_prologue_init();
+ 
++    {
++        /* The settings that riscv's translator reads beside the flags. */
++        g_autoptr(GByteArray) cfg = g_byte_array_new();
++        const char *type = object_get_typename(OBJECT(cpu));
++        g_byte_array_append(cfg, (const guint8 *)type, strlen(type) + 1);
++#ifdef TARGET_RISCV
++        {
++            RISCVCPU *rcpu = RISCV_CPU(cpu);
++            CPURISCVState *renv = &rcpu->env;
++            g_byte_array_append(cfg, (const guint8 *)&rcpu->cfg,
++                                sizeof(rcpu->cfg));
++            g_byte_array_append(cfg, (const guint8 *)&renv->misa_ext,
++                                sizeof(renv->misa_ext));
++            g_byte_array_append(cfg, (const guint8 *)&renv->priv_ver,
++                                sizeof(renv->priv_ver));
++            g_byte_array_append(cfg, (const guint8 *)&renv->vext_ver,
++                                sizeof(renv->vext_ver));
++        }
++#endif
++        tcg_pcache_init(cpu_model, cfg->data, cfg->len);
++    }
++
+     init_main_thread(cpu, info);
+ 
+     if (gdbstub) {
+diff --git a/linux-user/mmap.c b/linux-user/mmap.c
+index cc0c2ee6c..93770195a 100644
+--- a/linux-user/mmap.c
++++ b/linux-user/mmap.c
+@@ -444,6 +444,13 @@ static abi_ulong mmap_find_vma_reserved(abi_ulong start, abi_ulong size,
+  * It must be called with mmap_lock() held.
+  * Return -1 if error.
+  */
++/*
++ * Place guest mappings from mmap_next_start up, as the guest kernel would,
++ * instead of where host ASLR puts them.  The persistent translation cache
++ * (QEMU_PCACHE) keys translations by guest address.
++ */
++bool mmap_stable_layout;
++
+ abi_ulong mmap_find_vma(abi_ulong start, abi_ulong size, abi_ulong align)
+ {
+     int host_page_size = qemu_real_host_page_size();
+@@ -921,8 +928,10 @@ static abi_long target_mmap__locked(abi_ulong start, abi_ulong len,
+     /*
+      * For reserved_va, we are in full control of the allocation.
+      * Find a suitable hole and convert to MAP_FIXED.
++     * With mmap_stable_layout, do the same with a hint to the host, so that
++     * the guest layout does not follow host ASLR.
+      */
+-    if (reserved_va) {
++    if (reserved_va || mmap_stable_layout) {
+         if (flags & MAP_FIXED_NOREPLACE) {
+             /* Validate that the chosen range is empty. */
+             if (!page_check_range_empty(start, start + len - 1)) {
+diff --git a/linux-user/syscall.c b/linux-user/syscall.c
+index 9f454502c..54b048ffc 100644
+--- a/linux-user/syscall.c
++++ b/linux-user/syscall.c
+@@ -18,6 +18,7 @@
+  */
+ #define _ATFILE_SOURCE
+ #include "qemu/osdep.h"
++#include "user/tcg-pcache.h"
+ #include "qemu/cutils.h"
+ #include "qemu/path.h"
+ #include "qemu/memfd.h"
+@@ -9106,6 +9107,7 @@ static int do_execv(CPUArchState *cpu_env, int dirfd,
+     if (is_proc_myself(p, "exe")) {
+         exe = real_exec_path;
+     }
++    tcg_pcache_flush();     /* the new image starts with an empty buffer */
+     ret = is_execveat
+         ? safe_execveat(dirfd, exe, argp, envp, flags)
+         : safe_execve(exe, argp, envp);
+-- 
+2.43.0
+

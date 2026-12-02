@@ -1,0 +1,50 @@
+From 4dd252ab9c7e81965897e6b3115977b4df4c72b4 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 13:34:46 +0000
+Subject: [PATCH 05/10] accel/tcg: skip the can_do_io stores in user-only
+ builds
+
+Same change as patch 3/9 of the qemu-devel series "accel/tcg: cut
+per-block dispatch overhead" v4 (Matt Turner, 2026-08): nothing reads
+cpu->neg.can_do_io in a user-only build, and each TB stored it twice
+(-4.5% wall clock in the series' measurement).
+---
+ accel/tcg/translator.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/accel/tcg/translator.c b/accel/tcg/translator.c
+index 0bc2399ea..be3c12be6 100644
+--- a/accel/tcg/translator.c
++++ b/accel/tcg/translator.c
+@@ -21,7 +21,7 @@
+ #include "disas/disas.h"
+ #include "tb-internal.h"
+ 
+-static void set_can_do_io(DisasContextBase *db, bool val)
++static void G_GNUC_UNUSED set_can_do_io(DisasContextBase *db, bool val)
+ {
+     QEMU_BUILD_BUG_ON(sizeof_field(CPUState, neg.can_do_io) != 1);
+     tcg_gen_st8_i32(tcg_constant_i32(val), tcg_env,
+@@ -207,9 +207,11 @@ void translator_loop(CPUState *cpu, TranslationBlock *tb, int *max_insns,
+     ops->tb_stop(db, cpu);
+     gen_tb_end(tb, cflags, icount_start_insn, db->num_insns);
+ 
++#ifndef CONFIG_USER_ONLY
+     /*
+      * Manage can_do_io for the translation block: set to false before
+      * the first insn and set to true before the last insn.
++     * Nothing reads can_do_io in user-only builds (no MMIO, no icount).
+      */
+     if (db->num_insns == 1) {
+         tcg_debug_assert(first_insn_start == db->insn_start);
+@@ -221,6 +223,7 @@ void translator_loop(CPUState *cpu, TranslationBlock *tb, int *max_insns,
+     tcg_ctx->emit_before_op = db->insn_start;
+     set_can_do_io(db, true);
+     tcg_ctx->emit_before_op = NULL;
++#endif
+ 
+     /* May be used by disas_log or plugin callbacks. */
+     tb->size = db->pc_next - db->pc_first;
+-- 
+2.43.0
+

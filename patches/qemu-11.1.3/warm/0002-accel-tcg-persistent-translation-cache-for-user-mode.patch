@@ -1,0 +1,939 @@
+From 664b097af28b4df1ed99a6b2f36a0d8547aecacd Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 13:32:38 +0000
+Subject: [PATCH 02/10] accel/tcg: persistent translation cache for user mode
+ (QEMU_PCACHE)
+
+tb_gen_code first looks for the TB in a cache file shared by all
+processes, keyed by (pc, cs_base, flags, cflags) and an environment key
+(build id, host cpuinfo, guest CPU config, guest_base, page size, TB
+layout). An entry is taken only when every guest byte the translator
+read is equal, after the pages are write-protected. The code is copied,
+relocated and linked as a fresh TB. New TBs are buffered and appended
+under flock. QEMU_PCACHE_VERIFY=1 translates each hit again and compares.
+---
+ accel/tcg/meson.build     |   1 +
+ accel/tcg/pcache.c        | 740 ++++++++++++++++++++++++++++++++++++++
+ accel/tcg/pcache.h        |  18 +
+ accel/tcg/translate-all.c |  47 +++
+ include/user/tcg-pcache.h |  22 ++
+ 5 files changed, 828 insertions(+)
+ create mode 100644 accel/tcg/pcache.c
+ create mode 100644 accel/tcg/pcache.h
+ create mode 100644 include/user/tcg-pcache.h
+
+diff --git a/accel/tcg/meson.build b/accel/tcg/meson.build
+index 002aa8f45..38b405427 100644
+--- a/accel/tcg/meson.build
++++ b/accel/tcg/meson.build
+@@ -23,6 +23,7 @@ user_ss.add_all(tcg_ss)
+ system_ss.add_all(tcg_ss)
+ 
+ user_ss.add(files(
++  'pcache.c',
+   'user-exec.c',
+   'user-exec-stub.c',
+ ))
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+new file mode 100644
+index 000000000..665942e68
+--- /dev/null
++++ b/accel/tcg/pcache.c
+@@ -0,0 +1,740 @@
++/*
++ * Persistent translation cache for user-mode emulation.
++ *
++ * Each new guest process translates the same code again: the dynamic
++ * loader, libc, the compiler.  This cache keeps the host code of each
++ * TranslationBlock in a file that all processes share, and a later
++ * process copies it into its own code buffer instead of translating.
++ *
++ * Validity.  An entry is keyed by (guest pc, cs_base, flags, cflags) and
++ * holds a copy of each guest byte that the translator read.  A process
++ * takes an entry only when the guest bytes at that pc are equal, byte for
++ * byte, after the pages are write-protected; the usual self-modifying
++ * code path then invalidates the TB as for a fresh translation.  So a
++ * changed binary at the same path never runs a stale translation.
++ * The file name and its header carry a key of everything else that the
++ * code depends on: the build id of this qemu, the host CPU features that
++ * TCG uses, the guest CPU configuration, guest_base, the page size and
++ * the layout of TranslationBlock.
++ *
++ * Movable code.  With tcg_pcache_enabled, the backend emits no branch
++ * with a 32-bit displacement to outside the TB, and no absolute address
++ * of the TB.  Each host address of the qemu image or the prologue sits
++ * in a pool slot with a relocation record; it is stored relative to its
++ * base and adjusted on load (the image and the code buffer move with
++ * ASLR).  A TB with any other absolute host address is not stored.
++ *
++ * File: a header, a fixed index of 32-byte entries (open addressing),
++ * then the blobs, append only.  Writers take flock(LOCK_EX); readers take
++ * no lock and check the magic, the length, a checksum and the key of each
++ * blob, so a torn or corrupt entry is a miss, never a wrong TB.
++ *
++ * Environment:
++ *   QEMU_PCACHE=DIR          enable, with the cache file in DIR
++ *   QEMU_PCACHE_RO=1         use the cache, add nothing
++ *   QEMU_PCACHE_VERIFY=1     translate each hit again and compare the code
++ *   QEMU_PCACHE_STATS=FILE   append one line of counters for each process
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <link.h>
++#include <sys/file.h>
++#include "qemu/cacheflush.h"
++#include "qemu/cacheinfo.h"
++#include "host/cpuinfo.h"
++#include "exec/target_page.h"
++#include "exec/translation-block.h"
++#include "exec/page-protection.h"
++#include "tcg/tcg.h"
++#include "user/guest-host.h"
++#include "user/page-protection.h"
++#include "user/tcg-pcache.h"
++#include "tb-internal.h"
++#include "pcache.h"
++
++#define PC_MAGIC        "QPCACHE"
++#define PC_VERSION      1
++#define PC_HDR_SIZE     4096
++#define PC_IDX_BITS     20                  /* 1M entries, 32 MiB */
++#define PC_IDX_CAP      (1u << PC_IDX_BITS)
++#define PC_PROBE        16
++#define PC_DATA_MAX     (4ull << 30)        /* 4 GiB of blobs */
++#define PC_BLOB_MAGIC   0x42435051u         /* "QPCB" */
++#define PC_GBYTES_MAX   (2 * 4096)
++#define PC_PEND_FLUSH   (4u << 20)
++
++typedef struct PCHeader {
++    char magic[8];
++    uint32_t version;
++    uint32_t idx_bits;
++    uint64_t envkey;
++    uint64_t data_start;
++    uint64_t data_end;      /* under flock */
++    uint64_t data_max;
++} PCHeader;
++
++typedef struct PCEntry {
++    uint64_t khash;         /* hash of the key */
++    uint64_t ghash;         /* hash of the guest bytes */
++    uint64_t off;           /* 0: empty */
++    uint32_t len;
++    uint16_t glen;
++    uint16_t pad;
++} PCEntry;
++QEMU_BUILD_BUG_ON(sizeof(PCEntry) != 32);
++
++typedef struct PCBlob {
++    uint32_t magic;
++    uint32_t len;           /* the whole blob, padded to 8 */
++    uint64_t csum;          /* of the blob with csum = 0 */
++    uint64_t pc;
++    uint64_t cs_base;
++    uint32_t flags;
++    uint32_t cflags;
++    uint16_t size;
++    uint16_t icount;
++    uint16_t glen;
++    uint16_t nrel;
++    uint32_t code_size;
++    uint32_t search_size;
++    uint16_t jmp_reset_offset[2];
++    uint16_t jmp_insn_offset[2];
++    /* glen guest bytes, pad to 4, nrel relocations, pad to 8, code */
++} PCBlob;
++
++bool pcache_verify_mode;
++
++static bool pc_ro;
++static int pc_fd = -1;
++static dev_t pc_dev;
++static ino_t pc_ino;
++static char *pc_path;
++static char *pc_stats;
++static uint64_t pc_envkey;
++/*
++ * Readers map the file: an index read or a blob read is then a load, not a
++ * system call.  A blob is read only below pc_map_end, a file size that
++ * fstat confirmed, so a short file gives a miss, not SIGBUS.
++ */
++static const uint8_t *pc_map;
++static uint64_t pc_map_end;
++static dev_t pc_map_dev;
++static ino_t pc_map_ino;
++static pthread_mutex_t pc_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint8_t *pc_pend;
++static size_t pc_pend_len, pc_pend_cap;
++
++static struct {
++    uint64_t hit, miss, rec, unmovable, stored, dup, full, vok, vbad, err;
++} pc_n;
++
++static inline uint64_t pc_mix(uint64_t h, uint64_t v)
++{
++    h ^= v;
++    h *= 0x9e3779b97f4a7c15ull;
++    return h ^ (h >> 29);
++}
++
++static uint64_t pc_hash(uint64_t h, const void *p, size_t n)
++{
++    const uint8_t *b = p;
++    uint64_t w;
++
++    while (n >= 8) {
++        memcpy(&w, b, 8);
++        h = pc_mix(h, w);
++        b += 8;
++        n -= 8;
++    }
++    w = 0;
++    memcpy(&w, b, n);
++    return pc_mix(h, w ^ ((uint64_t)n << 56));
++}
++
++static uint64_t pc_key(uint64_t pc, uint64_t cs_base, uint32_t flags,
++                       uint32_t cflags)
++{
++    uint64_t h = pc_mix(pc_envkey, pc);
++    h = pc_mix(h, cs_base);
++    h = pc_mix(h, ((uint64_t)flags << 32) | cflags);
++    return h | 1;           /* never 0 */
++}
++
++static uint64_t pc_rel_base(unsigned kind)
++{
++    return kind == TCG_PCACHE_REL_IMG ? tcg_pcache_img_lo : tcg_pcache_pro_lo;
++}
++
++/* The build id and the address range of the qemu image. */
++typedef struct {
++    uint64_t idhash;
++    bool have_id;
++    uintptr_t lo, hi;
++} PCImage;
++
++static int pc_phdr_cb(struct dl_phdr_info *info, size_t size, void *opaque)
++{
++    PCImage *im = opaque;
++    uintptr_t lo = UINTPTR_MAX, hi = 0;
++
++    for (int i = 0; i < info->dlpi_phnum; i++) {
++        const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
++        uintptr_t a = info->dlpi_addr + ph->p_vaddr;
++
++        if (ph->p_type == PT_LOAD) {
++            lo = MIN(lo, a);
++            hi = MAX(hi, a + ph->p_memsz);
++        } else if (ph->p_type == PT_NOTE) {
++            const uint8_t *n = (const uint8_t *)a;
++            const uint8_t *end = n + ph->p_memsz;
++            while (n + 12 <= end) {
++                uint32_t nsz, dsz, type;
++                memcpy(&nsz, n, 4);
++                memcpy(&dsz, n + 4, 4);
++                memcpy(&type, n + 8, 4);
++                const uint8_t *name = n + 12;
++                const uint8_t *desc = name + ROUND_UP(nsz, 4);
++                if (desc + ROUND_UP(dsz, 4) > end) {
++                    break;
++                }
++                if (type == NT_GNU_BUILD_ID && nsz == 4 &&
++                    memcmp(name, "GNU", 4) == 0 && dsz >= 8) {
++                    im->idhash = pc_hash(0x51504331, desc, dsz);
++                    im->have_id = true;
++                }
++                n = desc + ROUND_UP(dsz, 4);
++            }
++        }
++    }
++    im->lo = lo;
++    im->hi = hi;
++    return 1;               /* the first object is the main program */
++}
++
++static bool pc_fd_ok(void)
++{
++    struct stat st;
++
++    /* The guest can close or reuse any fd: check that ours is ours. */
++    return pc_fd >= 0 && fstat(pc_fd, &st) == 0 &&
++           st.st_dev == pc_dev && st.st_ino == pc_ino;
++}
++
++static bool pc_check_header(int fd)
++{
++    PCHeader h;
++
++    if (pread(fd, &h, sizeof(h), 0) != sizeof(h)) {
++        return false;
++    }
++    return memcmp(h.magic, PC_MAGIC, 8) == 0 && h.version == PC_VERSION &&
++           h.idx_bits == PC_IDX_BITS && h.envkey == pc_envkey &&
++           h.data_start == PC_HDR_SIZE + (uint64_t)PC_IDX_CAP * 32 &&
++           h.data_end >= h.data_start && h.data_end <= h.data_max;
++}
++
++static int pc_open_fd(void)
++{
++    int fd, hi;
++    struct stat st;
++
++    fd = open(pc_path, (pc_ro ? O_RDONLY : O_RDWR) | O_CLOEXEC);
++    if (fd < 0 && errno == ENOENT && !pc_ro) {
++        /* Create under a unique name, then link: no reader sees half. */
++        g_autofree char *tmp = g_strdup_printf("%s.%d.%08x.tmp", pc_path,
++                                               getpid(), g_random_int());
++        PCHeader h = { .version = PC_VERSION, .idx_bits = PC_IDX_BITS,
++                       .envkey = pc_envkey,
++                       .data_start = PC_HDR_SIZE + (uint64_t)PC_IDX_CAP * 32,
++                       .data_max = PC_DATA_MAX };
++        memcpy(h.magic, PC_MAGIC, 8);
++        h.data_end = h.data_start;
++        fd = open(tmp, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
++        if (fd < 0) {
++            return -1;
++        }
++        /* Allocate the index now: a write into a hole costs a block. */
++        if (pwrite(fd, &h, sizeof(h), 0) != sizeof(h) ||
++            (fallocate(fd, 0, 0, h.data_start) != 0 &&
++             ftruncate(fd, h.data_start) != 0) ||
++            (link(tmp, pc_path) != 0 && errno != EEXIST)) {
++            unlink(tmp);
++            close(fd);
++            return -1;
++        }
++        unlink(tmp);
++        close(fd);
++        fd = open(pc_path, O_RDWR | O_CLOEXEC);
++    }
++    if (fd < 0) {
++        return -1;
++    }
++    if (!pc_check_header(fd) || fstat(fd, &st) != 0) {
++        close(fd);
++        return -1;
++    }
++    /*
++     * Keep the fd away from the low numbers that guests use, but inside
++     * the first fd table (64 entries): a larger table costs an RCU grace
++     * period (about 10 ms) in a process with threads.
++     */
++    hi = fcntl(fd, F_DUPFD_CLOEXEC, 48);
++    if (hi >= 0) {
++        close(fd);
++        fd = hi;
++    }
++    pc_dev = st.st_dev;
++    pc_ino = st.st_ino;
++    return fd;
++}
++
++static bool pc_reopen(void)
++{
++    if (pc_fd_ok()) {
++        return true;
++    }
++    /* Not ours any more: never close it, the guest owns that number. */
++    pc_fd = pc_open_fd();
++    if (pc_fd < 0) {
++        pc_n.err++;
++        tcg_pcache_enabled = false;
++        return false;
++    }
++    return true;
++}
++
++void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len)
++{
++    const char *dir = getenv("QEMU_PCACHE");
++    PCImage im = { 0 };
++    uint64_t k;
++
++    if (!dir || !*dir) {
++        return;
++    }
++    pc_ro = getenv("QEMU_PCACHE_RO") && *getenv("QEMU_PCACHE_RO") == '1';
++    pcache_verify_mode = getenv("QEMU_PCACHE_VERIFY") &&
++                         *getenv("QEMU_PCACHE_VERIFY") == '1';
++    if (getenv("QEMU_PCACHE_STATS") && *getenv("QEMU_PCACHE_STATS")) {
++        pc_stats = g_strdup(getenv("QEMU_PCACHE_STATS"));
++    }
++
++    dl_iterate_phdr(pc_phdr_cb, &im);
++    if (!im.have_id || im.lo >= im.hi) {
++        return;             /* no build id: no safe key */
++    }
++    tcg_pcache_img_lo = im.lo;
++    tcg_pcache_img_hi = im.hi;
++
++    k = pc_mix(PC_VERSION, im.idhash);
++    k = pc_mix(k, sizeof(TranslationBlock));
++    k = pc_mix(k, qemu_icache_linesize);
++    k = pc_mix(k, guest_base);
++    k = pc_mix(k, qemu_target_page_bits());
++    k = pc_mix(k, cpuinfo);
++    k = pc_mix(k, tcg_pcache_pro_hi - tcg_pcache_pro_lo);
++    k = pc_hash(k, cfg, cfg_len);
++    k = pc_hash(k, cpu_model ? cpu_model : "", cpu_model ? strlen(cpu_model) : 0);
++    pc_envkey = k;
++
++    pc_path = g_strdup_printf("%s/qemu-tb-%016" PRIx64 ".cache", dir, k);
++    pc_fd = pc_open_fd();
++    if (pc_fd < 0) {
++        g_free(pc_path);
++        pc_path = NULL;
++        return;
++    }
++    pc_map = mmap(NULL, PC_DATA_MAX, PROT_READ, MAP_SHARED, pc_fd, 0);
++    if (pc_map == MAP_FAILED) {
++        pc_map = NULL;
++        g_free(pc_path);
++        pc_path = NULL;
++        return;
++    }
++    pc_map_dev = pc_dev;
++    pc_map_ino = pc_ino;
++    tcg_pcache_enabled = true;
++}
++
++static bool pc_read_window(uint64_t khash, PCEntry *win, uint64_t *slot0)
++{
++    uint64_t s = khash & (PC_IDX_CAP - 1);
++    size_t n = PC_PROBE * sizeof(PCEntry);
++
++    s = MIN(s, PC_IDX_CAP - PC_PROBE);  /* no wrap: one read */
++    *slot0 = s;
++    if (pc_map) {
++        /* The index was allocated at creation; it is inside the file. */
++        memcpy(win, pc_map + PC_HDR_SIZE + s * sizeof(PCEntry), n);
++        return true;
++    }
++    return pread(pc_fd, win, n, PC_HDR_SIZE + s * sizeof(PCEntry)) == n;
++}
++
++/* Is [off, off + len) inside the file? */
++static bool pc_in_file(uint64_t off, uint64_t len)
++{
++    struct stat st;
++
++    if (off < PC_HDR_SIZE + (uint64_t)PC_IDX_CAP * 32 || len > PC_DATA_MAX ||
++        off > PC_DATA_MAX - len) {
++        return false;
++    }
++    if (off + len <= pc_map_end) {
++        return true;
++    }
++    /* The size counts only while pc_fd is still the mapped file. */
++    if (pc_fd < 0 || fstat(pc_fd, &st) != 0 ||
++        st.st_dev != pc_map_dev || st.st_ino != pc_map_ino) {
++        return false;
++    }
++    pc_map_end = MIN((uint64_t)st.st_size, PC_DATA_MAX);
++    return off + len <= pc_map_end;
++}
++
++static uint64_t pc_blob_csum(const PCBlob *b)
++{
++    PCBlob h = *b;
++
++    h.csum = 0;
++    return pc_hash(pc_hash(0x51504342, &h, sizeof(h)), b + 1,
++                   b->len - sizeof(h));
++}
++
++/* Called with mmap_lock held, page 0 of the TB write-protected. */
++bool pcache_adopt(CPUState *cpu, TranslationBlock *tb, void *buf,
++                  int *code_size, int *search_size)
++{
++    const PCEntry *win;
++    uint64_t kh;
++    vaddr pc = tb->pc;
++    int i;
++
++    if ((tb->cflags & CF_PCREL) || !pc_map) {
++        return false;
++    }
++    kh = pc_key(pc, tb->cs_base, tb->flags, tb->cflags);
++    /* Read the index in place; the blob check covers a torn entry. */
++    win = (const PCEntry *)(pc_map + PC_HDR_SIZE +
++                            MIN(kh & (PC_IDX_CAP - 1), PC_IDX_CAP - PC_PROBE)
++                            * sizeof(PCEntry));
++    for (i = 0; i < PC_PROBE; i++) {
++        PCEntry ent, *e = &ent;
++        const PCBlob *b;
++        const uint8_t *g, *rel, *code;
++        vaddr last, p1 = -1;
++        uint8_t *host;
++        size_t clen;
++
++        memcpy(&ent, (const void *)&win[i], sizeof(ent));
++        if (e->off == 0) {
++            break;
++        }
++        if (e->khash != kh || e->glen == 0 || e->len < sizeof(PCBlob)) {
++            continue;
++        }
++        last = pc + e->glen - 1;
++        if (last < pc) {
++            continue;
++        }
++        if ((last & TARGET_PAGE_MASK) != (pc & TARGET_PAGE_MASK)) {
++            p1 = last & TARGET_PAGE_MASK;
++            if ((last - p1) >= TARGET_PAGE_SIZE ||
++                (page_get_flags(p1) & (PAGE_VALID | PAGE_EXEC)) !=
++                (PAGE_VALID | PAGE_EXEC)) {
++                continue;
++            }
++        }
++        host = g2h_untagged_vaddr(pc);
++        if (pc_hash(0x47, host, e->glen) != e->ghash) {
++            continue;
++        }
++        if (!pc_in_file(e->off, e->len)) {
++            pc_n.err++;
++            continue;
++        }
++        b = (const PCBlob *)(pc_map + e->off);
++        if (b->magic != PC_BLOB_MAGIC || b->len != e->len ||
++            b->pc != pc || b->cs_base != tb->cs_base ||
++            b->flags != tb->flags || b->cflags != tb->cflags ||
++            b->glen != e->glen || b->size == 0 || b->size > b->glen ||
++            b->nrel > TCG_PCACHE_MAX_REL || pc_blob_csum(b) != b->csum) {
++            pc_n.err++;
++            continue;
++        }
++        g = (const uint8_t *)(b + 1);
++        rel = g + ROUND_UP(b->glen, 4);
++        code = (const uint8_t *)ROUND_UP((uintptr_t)(rel + 4 * b->nrel), 8);
++        clen = (size_t)b->code_size + b->search_size;
++        if (code + clen > (const uint8_t *)b + b->len ||
++            (uint8_t *)buf + clen > (uint8_t *)tcg_ctx->code_gen_highwater) {
++            continue;
++        }
++        if (p1 != -1) {
++            /* Protect the second page before the bytes are compared. */
++            tb_set_page_addr1(tb, p1);
++            tb_lock_page1(tb_page_addr0(tb), p1);
++        }
++        if (memcmp(host, g, b->glen) != 0) {
++            if (p1 != -1) {
++                tb_unlock_page1(tb_page_addr0(tb), p1);
++                tb_set_page_addr1(tb, -1);
++            }
++            continue;
++        }
++        memcpy(buf, code, clen);
++        for (int r = 0; r < b->nrel; r++) {
++            uint32_t v;
++            uint64_t slot;
++            memcpy(&v, rel + 4 * r, 4);
++            if ((v >> 2) + 8 > b->code_size) {
++                goto bad;   /* the checksum makes this unreachable */
++            }
++            memcpy(&slot, (uint8_t *)buf + (v >> 2), 8);
++            slot += pc_rel_base(v & 3);
++            memcpy((uint8_t *)buf + (v >> 2), &slot, 8);
++        }
++        tb->size = b->size;
++        tb->icount = b->icount;
++        tb->jmp_reset_offset[0] = b->jmp_reset_offset[0];
++        tb->jmp_reset_offset[1] = b->jmp_reset_offset[1];
++        tb->jmp_insn_offset[0] = b->jmp_insn_offset[0];
++        tb->jmp_insn_offset[1] = b->jmp_insn_offset[1];
++        *code_size = b->code_size;
++        *search_size = b->search_size;
++        flush_idcache_range((uintptr_t)tcg_splitwx_to_rx(buf),
++                            (uintptr_t)buf, clen);
++        pc_n.hit++;
++        return true;
++    bad:
++        if (p1 != -1) {
++            tb_unlock_page1(tb_page_addr0(tb), p1);
++            tb_set_page_addr1(tb, -1);
++        }
++        pc_n.err++;
++    }
++    pc_n.miss++;
++    return false;
++}
++
++void pcache_verify(TranslationBlock *tb, const void *adopted, size_t alen,
++                   const void *fresh, size_t flen)
++{
++    if (alen == flen && memcmp(adopted, fresh, flen) == 0) {
++        pc_n.vok++;
++        return;
++    }
++    pc_n.vbad++;
++    if (pc_stats) {
++        size_t i = 0, n = MIN(alen, flen);
++        while (i < n && ((const uint8_t *)adopted)[i] ==
++                        ((const uint8_t *)fresh)[i]) {
++            i++;
++        }
++        FILE *f = fopen(pc_stats, "a");
++        if (f) {
++            fprintf(f, "verify-mismatch pc=0x%" PRIx64 " alen=%zu flen=%zu "
++                    "first_diff=%zu\n", (uint64_t)tb->pc, alen, flen, i);
++            fclose(f);
++        }
++    }
++}
++
++/* Called with mmap_lock held, before the TB is published. */
++void pcache_record(TranslationBlock *tb, const void *buf, int code_size,
++                   int search_size)
++{
++    TCGContext *s = tcg_ctx;
++    uint64_t glen = s->pcache_rd_end - tb->pc;
++    size_t off_rel, off_code, len;
++    PCBlob *b;
++    uint8_t *p;
++
++    if (pc_ro) {
++        return;
++    }
++    if (s->pcache_bad || (tb->cflags & CF_PCREL) || tb_page_addr0(tb) == -1 ||
++        glen < tb->size || glen == 0 || glen > PC_GBYTES_MAX) {
++        pc_n.unmovable++;
++        return;
++    }
++    off_rel = sizeof(PCBlob) + ROUND_UP(glen, 4);
++    off_code = ROUND_UP(off_rel + 4 * s->pcache_nrel, 8);
++    len = ROUND_UP(off_code + code_size + search_size, 8);
++    if (len >= (1u << 24)) {
++        pc_n.unmovable++;
++        return;
++    }
++
++    pthread_mutex_lock(&pc_lock);
++    if (pc_pend_len + len > pc_pend_cap) {
++        pc_pend_cap = MAX(pc_pend_cap * 2, pc_pend_len + len + (1 << 20));
++        pc_pend = g_realloc(pc_pend, pc_pend_cap);
++    }
++    p = pc_pend + pc_pend_len;
++    memset(p, 0, len);
++    b = (PCBlob *)p;
++    b->magic = PC_BLOB_MAGIC;
++    b->len = len;
++    b->pc = tb->pc;
++    b->cs_base = tb->cs_base;
++    b->flags = tb->flags;
++    b->cflags = tb->cflags;
++    b->size = tb->size;
++    b->icount = tb->icount;
++    b->glen = glen;
++    b->nrel = s->pcache_nrel;
++    b->code_size = code_size;
++    b->search_size = search_size;
++    b->jmp_reset_offset[0] = tb->jmp_reset_offset[0];
++    b->jmp_reset_offset[1] = tb->jmp_reset_offset[1];
++    b->jmp_insn_offset[0] = tb->jmp_insn_offset[0];
++    b->jmp_insn_offset[1] = tb->jmp_insn_offset[1];
++    memcpy(p + sizeof(PCBlob), g2h_untagged_vaddr(tb->pc), glen);
++    memcpy(p + off_rel, s->pcache_rel, 4 * s->pcache_nrel);
++    memcpy(p + off_code, buf, code_size + search_size);
++    for (int r = 0; r < s->pcache_nrel; r++) {
++        uint32_t v = s->pcache_rel[r];
++        uint64_t slot, base = pc_rel_base(v & 3);
++        uint64_t hi = (v & 3) == TCG_PCACHE_REL_IMG ? tcg_pcache_img_hi
++                                                     : tcg_pcache_pro_hi;
++        if ((v >> 2) + 8 > (uint32_t)code_size) {
++            goto drop;
++        }
++        memcpy(&slot, p + off_code + (v >> 2), 8);
++        if (slot < base || slot >= hi) {
++            goto drop;
++        }
++        slot -= base;
++        memcpy(p + off_code + (v >> 2), &slot, 8);
++    }
++    b->csum = pc_blob_csum(b);
++    pc_pend_len += len;
++    pc_n.rec++;
++    if (pc_pend_len >= PC_PEND_FLUSH) {
++        pthread_mutex_unlock(&pc_lock);
++        tcg_pcache_flush();
++        return;
++    }
++    pthread_mutex_unlock(&pc_lock);
++    return;
++ drop:
++    pc_n.unmovable++;
++    pthread_mutex_unlock(&pc_lock);
++}
++
++void tcg_pcache_flush(void)
++{
++    PCHeader h;
++    size_t pos;
++
++    pthread_mutex_lock(&pc_lock);
++    if (!pc_pend_len || !tcg_pcache_enabled || pc_ro || !pc_reopen()) {
++        pc_pend_len = 0;
++        pthread_mutex_unlock(&pc_lock);
++        return;
++    }
++    if (flock(pc_fd, LOCK_EX) != 0) {
++        pc_n.err++;
++        goto out;
++    }
++    if (pread(pc_fd, &h, sizeof(h), 0) != sizeof(h) ||
++        memcmp(h.magic, PC_MAGIC, 8) || h.envkey != pc_envkey ||
++        h.data_end < h.data_start || h.data_end > h.data_max) {
++        pc_n.err++;
++        goto unlock;
++    }
++    for (pos = 0; pos < pc_pend_len; ) {
++        PCBlob *b = (PCBlob *)(pc_pend + pos);
++        PCEntry win[PC_PROBE], e;
++        uint64_t slot0;
++        int i, empty = -1;
++        bool dup = false;
++
++        pos += b->len;
++        e.khash = pc_key(b->pc, b->cs_base, b->flags, b->cflags);
++        e.ghash = pc_hash(0x47, b + 1, b->glen);
++        e.len = b->len;
++        e.glen = b->glen;
++        e.pad = 0;
++        if (!pc_read_window(e.khash, win, &slot0)) {
++            pc_n.err++;
++            break;
++        }
++        for (i = 0; i < PC_PROBE; i++) {
++            if (win[i].off == 0) {
++                empty = i;
++                break;
++            }
++            if (win[i].khash == e.khash && win[i].ghash == e.ghash &&
++                win[i].glen == e.glen) {
++                dup = true;
++                break;
++            }
++        }
++        if (dup) {
++            pc_n.dup++;
++            continue;
++        }
++        if (empty < 0 || h.data_end + b->len > h.data_max) {
++            pc_n.full++;
++            continue;
++        }
++        e.off = h.data_end;
++        if (pwrite(pc_fd, b, b->len, e.off) != b->len) {
++            pc_n.err++;
++            break;
++        }
++        if (pwrite(pc_fd, &e, sizeof(e),
++                   PC_HDR_SIZE + (slot0 + empty) * sizeof(PCEntry))
++            != sizeof(e)) {
++            pc_n.err++;
++            break;
++        }
++        h.data_end += b->len;
++        pc_n.stored++;
++    }
++    if (pwrite(pc_fd, &h, sizeof(h), 0) != sizeof(h)) {
++        pc_n.err++;
++    }
++ unlock:
++    flock(pc_fd, LOCK_UN);
++ out:
++    pc_pend_len = 0;
++    pthread_mutex_unlock(&pc_lock);
++}
++
++void tcg_pcache_fork_child(void)
++{
++    /* The parent stores what is pending; the child starts empty. */
++    pc_pend_len = 0;
++    memset(&pc_n, 0, sizeof(pc_n));
++    pthread_mutex_init(&pc_lock, NULL);
++}
++
++void tcg_pcache_exit(void)
++{
++    if (!pc_path) {
++        return;
++    }
++    tcg_pcache_flush();
++    if (pc_stats) {
++        int fd = open(pc_stats, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC,
++                      0644);
++        if (fd >= 0) {
++            g_autofree char *line = g_strdup_printf(
++                "pcache pid=%d hit=%" PRIu64 " miss=%" PRIu64
++                " rec=%" PRIu64 " unmovable=%" PRIu64 " stored=%" PRIu64
++                " dup=%" PRIu64 " full=%" PRIu64 " vok=%" PRIu64
++                " vbad=%" PRIu64 " err=%" PRIu64 "\n", getpid(),
++                pc_n.hit, pc_n.miss, pc_n.rec, pc_n.unmovable, pc_n.stored,
++                pc_n.dup, pc_n.full, pc_n.vok, pc_n.vbad, pc_n.err);
++            if (write(fd, line, strlen(line)) < 0) {
++                /* nothing to do: the counters are a diagnostic */
++            }
++            close(fd);
++        }
++    }
++}
+diff --git a/accel/tcg/pcache.h b/accel/tcg/pcache.h
+new file mode 100644
+index 000000000..07096c914
+--- /dev/null
++++ b/accel/tcg/pcache.h
+@@ -0,0 +1,18 @@
++/*
++ * Persistent translation cache, the interface for tb_gen_code.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef ACCEL_TCG_PCACHE_H
++#define ACCEL_TCG_PCACHE_H
++
++extern bool pcache_verify_mode;
++
++bool pcache_adopt(CPUState *cpu, TranslationBlock *tb, void *buf,
++                  int *code_size, int *search_size);
++void pcache_record(TranslationBlock *tb, const void *buf, int code_size,
++                   int search_size);
++void pcache_verify(TranslationBlock *tb, const void *adopted, size_t alen,
++                   const void *fresh, size_t flen);
++
++#endif
+diff --git a/accel/tcg/translate-all.c b/accel/tcg/translate-all.c
+index 328d96aba..cae4d5b00 100644
+--- a/accel/tcg/translate-all.c
++++ b/accel/tcg/translate-all.c
+@@ -37,6 +37,9 @@
+ #include "internal-common.h"
+ #include "tcg/perf.h"
+ #include "tcg/insn-start-words.h"
++#ifdef CONFIG_USER_ONLY
++#include "pcache.h"
++#endif
+ 
+ TBContext tb_ctx;
+ 
+@@ -267,6 +270,9 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+     int gen_code_size, search_size, max_insns;
+     int64_t ti;
+     void *host_pc;
++    bool adopted = false, from_cache = false;
++    void *vcopy = NULL;
++    size_t vlen = 0;
+ 
+     assert_memory_lock();
+     qemu_thread_jit_write();
+@@ -286,6 +292,9 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+ 
+  buffer_overflow:
+     assert_no_pages_locked();
++    g_free(vcopy);
++    vcopy = NULL;
++    from_cache = false;
+     tb = tcg_tb_alloc(tcg_ctx);
+     if (unlikely(!tb)) {
+         /* flush must be done */
+@@ -318,8 +327,26 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+     tcg_ctx->gen_tb = tb;
+     tcg_ctx->guest_mo = cpu->cc->tcg_ops->guest_default_memory_order;
+ 
++#ifdef CONFIG_USER_ONLY
++    /* Take the code from the persistent cache when the guest bytes match. */
++    if (tcg_pcache_enabled && phys_pc != -1 &&
++        pcache_adopt(cpu, tb, gen_code_buf, &gen_code_size, &search_size)) {
++        from_cache = true;
++        if (!pcache_verify_mode) {
++            tcg_ctx->gen_tb = NULL;
++            adopted = true;
++            goto adopted_code;
++        }
++        /* Verify: translate again below and compare the code. */
++        vlen = gen_code_size + search_size;
++        vcopy = g_memdup2(gen_code_buf, vlen);
++    }
++#endif
++
+  restart_translate:
+     trace_translate_block(tb, s.pc, tb->tc.ptr);
++    tcg_pcache_mark(tcg_ctx);
++    tcg_ctx->pcache_rd_end = s.pc;
+ 
+     gen_code_size = setjmp_gen_code(env, tb, s.pc, host_pc, &max_insns, &ti);
+     if (unlikely(gen_code_size < 0)) {
+@@ -396,6 +423,15 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+     }
+     tb->tc.size = gen_code_size;
+ 
++#ifdef CONFIG_USER_ONLY
++    if (vcopy) {
++        pcache_verify(tb, vcopy, vlen, gen_code_buf,
++                      gen_code_size + search_size);
++        g_free(vcopy);
++        vcopy = NULL;
++    }
++#endif
++
+     /*
+      * For CF_PCREL, attribute all executions of the generated code
+      * to its first mapping.
+@@ -475,6 +511,10 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+         }
+     }
+ 
++ adopted_code: __attribute__((unused));
++    if (adopted) {
++        tb->tc.size = gen_code_size;
++    }
+     qatomic_set(&tcg_ctx->code_gen_ptr, (void *)
+         ROUND_UP((uintptr_t)gen_code_buf + gen_code_size + search_size,
+                  CODE_GEN_ALIGN));
+@@ -500,6 +540,13 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+      * through QHT. Otherwise rewinding happened in the TB might fail to
+      * lookup itself using host PC.
+      */
++#ifdef CONFIG_USER_ONLY
++    /* Store a fresh translation, in its state before any chaining. */
++    if (tcg_pcache_enabled && !from_cache && tb_page_addr0(tb) != -1) {
++        pcache_record(tb, gen_code_buf, gen_code_size, search_size);
++    }
++#endif
++
+     tcg_tb_insert(tb);
+ 
+     /*
+diff --git a/include/user/tcg-pcache.h b/include/user/tcg-pcache.h
+new file mode 100644
+index 000000000..a45185865
+--- /dev/null
++++ b/include/user/tcg-pcache.h
+@@ -0,0 +1,22 @@
++/*
++ * Persistent translation cache: the interface for linux-user.
++ * See accel/tcg/pcache.c.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef USER_TCG_PCACHE_H
++#define USER_TCG_PCACHE_H
++
++/*
++ * After tcg_prologue_init().  cfg holds each guest CPU setting that the
++ * translator reads outside the TB flags.
++ */
++void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len);
++/* Store the pending translations (before execve, at exit). */
++void tcg_pcache_flush(void);
++/* In the child of a fork. */
++void tcg_pcache_fork_child(void);
++/* Flush and write the counters. */
++void tcg_pcache_exit(void);
++
++#endif
+-- 
+2.43.0
+

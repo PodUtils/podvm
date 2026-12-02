@@ -1,0 +1,47 @@
+From 6de6935cb7fdab091a7770158b8d50af4514581a Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 13:50:24 +0000
+Subject: [PATCH 06/10] linux-user, accel/tcg: no translation cache with TCG
+ plugins
+
+Plugin instrumentation puts host pointers (callback data) in the code,
+which have no relocation record. Do not enable the cache when a plugin is
+loaded, and mark an instrumented TB as not movable.
+---
+ accel/tcg/translator.c | 3 +++
+ linux-user/main.c      | 5 ++++-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/accel/tcg/translator.c b/accel/tcg/translator.c
+index be3c12be6..bb0c06133 100644
+--- a/accel/tcg/translator.c
++++ b/accel/tcg/translator.c
+@@ -154,6 +154,9 @@ void translator_loop(CPUState *cpu, TranslationBlock *tb, int *max_insns,
+     tcg_debug_assert(db->is_jmp == DISAS_NEXT);  /* no early exit */
+ 
+     plugin_enabled = plugin_gen_tb_start(cpu, db);
++    if (plugin_enabled) {
++        tcg_ctx->pcache_bad = true;     /* host pointers in the code */
++    }
+     db->plugin_enabled = plugin_enabled;
+ 
+     while (true) {
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 89d4188bf..3152a53a1 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -1019,7 +1019,10 @@ int main(int argc, char **argv, char **envp)
+                                 sizeof(renv->vext_ver));
+         }
+ #endif
+-        tcg_pcache_init(cpu_model, cfg->data, cfg->len);
++        /* A plugin puts host pointers in the code: no cache then. */
++        if (QTAILQ_EMPTY(&plugins)) {
++            tcg_pcache_init(cpu_model, cfg->data, cfg->len);
++        }
+     }
+ 
+     init_main_thread(cpu, info);
+-- 
+2.43.0
+

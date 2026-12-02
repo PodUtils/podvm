@@ -1,0 +1,43 @@
+From 74f1c339594bbc4b32975b08725d73f0051c93b4 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 17:04:03 +0000
+Subject: [PATCH 10/10] accel/tcg/pcache: x86_64 hosts only, and a private
+ cache directory
+
+Only the x86_64 backend emits movable code; other hosts keep the cache
+off. The cache is code that qemu runs, so it is used only from a
+directory that belongs to the effective user and that group and others
+cannot write (as r64m ADR 0021, point 5).
+---
+ accel/tcg/pcache.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+index a2e7a558e..a8a0c8a4a 100644
+--- a/accel/tcg/pcache.c
++++ b/accel/tcg/pcache.c
+@@ -337,6 +337,21 @@ void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len)
+     if (!dir || !*dir) {
+         return;
+     }
++#ifndef __x86_64__
++    /* Only the x86_64 backend emits movable code (tcg_out_branch etc.). */
++    return;
++#endif
++    {
++        /*
++         * The cache is code that qemu runs: use it only from a directory
++         * of this user that nobody else can write (r64m ADR 0021, point 5).
++         */
++        struct stat ds;
++        if (stat(dir, &ds) != 0 || !S_ISDIR(ds.st_mode) ||
++            ds.st_uid != geteuid() || (ds.st_mode & (S_IWGRP | S_IWOTH))) {
++            return;
++        }
++    }
+     pc_ro = getenv("QEMU_PCACHE_RO") && *getenv("QEMU_PCACHE_RO") == '1';
+     pcache_verify_mode = getenv("QEMU_PCACHE_VERIFY") &&
+                          *getenv("QEMU_PCACHE_VERIFY") == '1';
+-- 
+2.43.0
+

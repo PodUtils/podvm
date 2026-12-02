@@ -1,0 +1,56 @@
+From d0e993fb43618a7b04be943e5496e107c97f8202 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 14:53:39 +0000
+Subject: [PATCH 09/10] tcg/x86_64: no pc-relative encoding of a constant with
+ the translation cache
+
+tcg_out_movi_int chose a rip-relative lea for any constant within 2 GiB of
+the code, and an absolute memory operand could become rip-relative too.
+With guest_base 0, a guest address near the host code buffer (a guest
+mapping that host ASLR placed in the mmap area) was then encoded relative
+to the code, and the code was wrong at another address. Found by
+QEMU_PCACHE_VERIFY=1 (10 mismatches in 3.8 M checked hits of a fork
+stress) after rare segfaults. Use movabs, and mark a TB that still needs a
+rip-relative operand as not movable.
+---
+ tcg/x86_64/tcg-target.c.inc | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/tcg/x86_64/tcg-target.c.inc b/tcg/x86_64/tcg-target.c.inc
+index f4b7ae098..6e8447ab9 100644
+--- a/tcg/x86_64/tcg-target.c.inc
++++ b/tcg/x86_64/tcg-target.c.inc
+@@ -722,7 +722,12 @@ static void tcg_out_sib_offset(TCGContext *s, int r, int rm, int index,
+          */
+         intptr_t pc = (intptr_t)s->code_ptr + 5 + ~rm;
+         intptr_t disp = offset - pc;
+-        if (disp == (int32_t)disp) {
++        if (disp == (int32_t)disp &&
++            (!tcg_pcache_enabled || offset != (int32_t)offset)) {
++            /* With the persistent cache, this code cannot move. */
++            if (tcg_pcache_enabled) {
++                s->pcache_bad = true;
++            }
+             tcg_out8(s, (LOWREGMASK(r) << 3) | 5);
+             tcg_out32(s, disp);
+             return;
+@@ -1015,9 +1020,14 @@ static void tcg_out_movi_int(TCGContext *s, TCGType type,
+         return;
+     }
+ 
+-    /* Try a 7 byte pc-relative lea before the 10 byte movq.  */
++    /*
++     * Try a 7 byte pc-relative lea before the 10 byte movq.  Not with the
++     * persistent translation cache: the constant (often a guest address,
++     * which is a host address with guest_base 0) must not depend on where
++     * the code is.
++     */
+     diff = tcg_pcrel_diff(s, (const void *)arg) - 7;
+-    if (diff == (int32_t)diff) {
++    if (diff == (int32_t)diff && !tcg_pcache_enabled) {
+         tcg_out_opc(s, OPC_LEA | P_REXW, ret, 0, 0);
+         tcg_out8(s, (LOWREGMASK(ret) << 3) | 5);
+         tcg_out32(s, diff);
+-- 
+2.43.0
+

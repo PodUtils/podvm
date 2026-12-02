@@ -1,0 +1,253 @@
+From 7df9a1d48fe03811db723dbd75a6d8fd4a3acdb0 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 14:36:05 +0000
+Subject: [PATCH 07/10] accel/tcg/pcache: one writer at a time, and no
+ check-then-use
+
+A fork child shares its parent's open file description, and flock
+belongs to the description, so parent and child could append at the same
+offset at once while a reader copied that blob. Found as a hang in
+qht_insert and segfaults of make and xz under a fork-heavy load (38731
+rejected blobs in one stress run). Now:
+- a fork child opens the cache file again before its first write;
+- a reader copies the blob first, then checks and uses the copy;
+- a flush writes all blobs, then the header, then the index entries, so
+  an entry never points past data_end and no offset is written twice.
+---
+ accel/tcg/pcache.c | 151 +++++++++++++++++++++++++++++++++------------
+ 1 file changed, 113 insertions(+), 38 deletions(-)
+
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+index 665942e68..a2e7a558e 100644
+--- a/accel/tcg/pcache.c
++++ b/accel/tcg/pcache.c
+@@ -290,8 +290,31 @@ static int pc_open_fd(void)
+     return fd;
+ }
+ 
++/*
++ * A fork child shares the open file description of its parent, and flock
++ * belongs to the description: parent and child would both hold the lock.
++ * So a child opens the file again before its first write.
++ */
++static bool pc_forked;
++
+ static bool pc_reopen(void)
+ {
++    if (pc_forked) {
++        int old = pc_fd;
++        bool mine = pc_fd_ok();
++
++        pc_forked = false;
++        pc_fd = pc_open_fd();
++        if (mine) {
++            close(old);
++        }
++        if (pc_fd < 0) {
++            pc_n.err++;
++            tcg_pcache_enabled = false;
++            return false;
++        }
++        return true;
++    }
+     if (pc_fd_ok()) {
+         return true;
+     }
+@@ -358,19 +381,17 @@ void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len)
+     tcg_pcache_enabled = true;
+ }
+ 
+-static bool pc_read_window(uint64_t khash, PCEntry *win, uint64_t *slot0)
++static uint8_t *pc_rbuf;
++static size_t pc_rbuf_cap;
++
++/* Called with mmap_lock held: one buffer for the process. */
++static uint8_t *pc_rbuf_get(size_t n)
+ {
+-    uint64_t s = khash & (PC_IDX_CAP - 1);
+-    size_t n = PC_PROBE * sizeof(PCEntry);
+-
+-    s = MIN(s, PC_IDX_CAP - PC_PROBE);  /* no wrap: one read */
+-    *slot0 = s;
+-    if (pc_map) {
+-        /* The index was allocated at creation; it is inside the file. */
+-        memcpy(win, pc_map + PC_HDR_SIZE + s * sizeof(PCEntry), n);
+-        return true;
++    if (n > pc_rbuf_cap) {
++        pc_rbuf_cap = MAX(n, 64 * 1024);
++        pc_rbuf = g_realloc(pc_rbuf, pc_rbuf_cap);
+     }
+-    return pread(pc_fd, win, n, PC_HDR_SIZE + s * sizeof(PCEntry)) == n;
++    return pc_rbuf;
+ }
+ 
+ /* Is [off, off + len) inside the file? */
+@@ -455,7 +476,13 @@ bool pcache_adopt(CPUState *cpu, TranslationBlock *tb, void *buf,
+             pc_n.err++;
+             continue;
+         }
+-        b = (const PCBlob *)(pc_map + e->off);
++        /*
++         * Copy first, then check and use the copy: a writer that broke
++         * the locking rule cannot change the code between the checksum
++         * and the use.
++         */
++        b = (const PCBlob *)pc_rbuf_get(e->len);
++        memcpy((void *)b, pc_map + e->off, e->len);
+         if (b->magic != PC_BLOB_MAGIC || b->len != e->len ||
+             b->pc != pc || b->cs_base != tb->cs_base ||
+             b->flags != tb->flags || b->cflags != tb->cflags ||
+@@ -625,10 +652,27 @@ void pcache_record(TranslationBlock *tb, const void *buf, int code_size,
+     pthread_mutex_unlock(&pc_lock);
+ }
+ 
++typedef struct PCPick {
++    const PCBlob *b;
++    uint64_t slot;
++    PCEntry e;
++} PCPick;
++
++/*
++ * Append the pending blobs.  Under flock: choose a free index slot for each
++ * blob (or skip a duplicate), write all blobs past data_end, then the
++ * header with the new data_end, then the index entries.  A writer that dies
++ * part way leaves blobs that no entry points to, never an entry that points
++ * past data_end, and no blob is written twice at one offset.
++ */
+ void tcg_pcache_flush(void)
+ {
+     PCHeader h;
+     size_t pos;
++    g_autoptr(GArray) picks = NULL;
++    g_autoptr(GHashTable) taken = NULL;
++    uint64_t end;
++    guint i;
+ 
+     pthread_mutex_lock(&pc_lock);
+     if (!pc_pend_len || !tcg_pcache_enabled || pc_ro || !pc_reopen()) {
+@@ -646,30 +690,48 @@ void tcg_pcache_flush(void)
+         pc_n.err++;
+         goto unlock;
+     }
++    picks = g_array_new(false, false, sizeof(PCPick));
++    taken = g_hash_table_new(NULL, NULL);   /* slot + 1 -> pick + 1 */
++    end = h.data_end;
+     for (pos = 0; pos < pc_pend_len; ) {
+-        PCBlob *b = (PCBlob *)(pc_pend + pos);
+-        PCEntry win[PC_PROBE], e;
+-        uint64_t slot0;
+-        int i, empty = -1;
++        const PCBlob *b = (const PCBlob *)(pc_pend + pos);
++        PCEntry win[PC_PROBE];
++        PCPick pk = { .b = b };
++        uint64_t s0 = 0;
++        int j, empty = -1;
+         bool dup = false;
++        size_t n = sizeof(win);
+ 
+         pos += b->len;
+-        e.khash = pc_key(b->pc, b->cs_base, b->flags, b->cflags);
+-        e.ghash = pc_hash(0x47, b + 1, b->glen);
+-        e.len = b->len;
+-        e.glen = b->glen;
+-        e.pad = 0;
+-        if (!pc_read_window(e.khash, win, &slot0)) {
++        pk.e.khash = pc_key(b->pc, b->cs_base, b->flags, b->cflags);
++        pk.e.ghash = pc_hash(0x47, b + 1, b->glen);
++        pk.e.len = b->len;
++        pk.e.glen = b->glen;
++        pk.e.pad = 0;
++        s0 = MIN(pk.e.khash & (PC_IDX_CAP - 1), PC_IDX_CAP - PC_PROBE);
++        if (pread(pc_fd, win, n, PC_HDR_SIZE + s0 * sizeof(PCEntry)) != n) {
+             pc_n.err++;
+             break;
+         }
+-        for (i = 0; i < PC_PROBE; i++) {
+-            if (win[i].off == 0) {
+-                empty = i;
++        for (j = 0; j < PC_PROBE; j++) {
++            uint64_t sl = s0 + j;
++            gsize t = GPOINTER_TO_SIZE(g_hash_table_lookup(
++                                           taken, GSIZE_TO_POINTER(sl + 1)));
++            if (t) {
++                const PCPick *o = &g_array_index(picks, PCPick, t - 1);
++                if (o->e.khash == pk.e.khash &&
++                    o->e.ghash == pk.e.ghash && o->e.glen == pk.e.glen) {
++                    dup = true;
++                    break;
++                }
++                continue;
++            }
++            if (win[j].off == 0) {
++                empty = j;
+                 break;
+             }
+-            if (win[i].khash == e.khash && win[i].ghash == e.ghash &&
+-                win[i].glen == e.glen) {
++            if (win[j].khash == pk.e.khash && win[j].ghash == pk.e.ghash &&
++                win[j].glen == pk.e.glen) {
+                 dup = true;
+                 break;
+             }
+@@ -678,27 +740,39 @@ void tcg_pcache_flush(void)
+             pc_n.dup++;
+             continue;
+         }
+-        if (empty < 0 || h.data_end + b->len > h.data_max) {
++        if (empty < 0 || end + b->len > h.data_max) {
+             pc_n.full++;
+             continue;
+         }
+-        e.off = h.data_end;
+-        if (pwrite(pc_fd, b, b->len, e.off) != b->len) {
++        pk.slot = s0 + empty;
++        pk.e.off = end;
++        end += b->len;
++        g_array_append_val(picks, pk);
++        g_hash_table_insert(taken, GSIZE_TO_POINTER(pk.slot + 1),
++                            GSIZE_TO_POINTER(picks->len));
++    }
++    for (i = 0; i < picks->len; i++) {
++        const PCPick *pk = &g_array_index(picks, PCPick, i);
++        if (pwrite(pc_fd, pk->b, pk->b->len, pk->e.off) != pk->b->len) {
+             pc_n.err++;
+-            break;
++            goto unlock;    /* no entry and no header points there */
+         }
+-        if (pwrite(pc_fd, &e, sizeof(e),
+-                   PC_HDR_SIZE + (slot0 + empty) * sizeof(PCEntry))
+-            != sizeof(e)) {
++    }
++    h.data_end = end;
++    if (pwrite(pc_fd, &h, sizeof(h), 0) != sizeof(h)) {
++        pc_n.err++;
++        goto unlock;
++    }
++    for (i = 0; i < picks->len; i++) {
++        const PCPick *pk = &g_array_index(picks, PCPick, i);
++        if (pwrite(pc_fd, &pk->e, sizeof(pk->e),
++                   PC_HDR_SIZE + pk->slot * sizeof(PCEntry))
++            != sizeof(pk->e)) {
+             pc_n.err++;
+             break;
+         }
+-        h.data_end += b->len;
+         pc_n.stored++;
+     }
+-    if (pwrite(pc_fd, &h, sizeof(h), 0) != sizeof(h)) {
+-        pc_n.err++;
+-    }
+  unlock:
+     flock(pc_fd, LOCK_UN);
+  out:
+@@ -710,6 +784,7 @@ void tcg_pcache_fork_child(void)
+ {
+     /* The parent stores what is pending; the child starts empty. */
+     pc_pend_len = 0;
++    pc_forked = true;
+     memset(&pc_n, 0, sizeof(pc_n));
+     pthread_mutex_init(&pc_lock, NULL);
+ }
+-- 
+2.43.0
+

@@ -1,0 +1,42 @@
+From c606f0ffdbc61171a182f7a9bb02278cc1d7b020 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 14:36:05 +0000
+Subject: [PATCH 08/10] linux-user/mmap: keep MAP_FIXED_NOREPLACE for the host
+ without reserved_va
+
+With mmap_stable_layout and no reserved_va, host mappings can sit in the
+guest range; the check of guest page flags alone does not see them, so
+the conversion to MAP_FIXED could replace a host mapping. Leave
+MAP_FIXED_NOREPLACE to the host kernel in that case.
+---
+ linux-user/mmap.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/linux-user/mmap.c b/linux-user/mmap.c
+index 93770195a..9fd768e00 100644
+--- a/linux-user/mmap.c
++++ b/linux-user/mmap.c
+@@ -932,14 +932,18 @@ static abi_long target_mmap__locked(abi_ulong start, abi_ulong len,
+      * the guest layout does not follow host ASLR.
+      */
+     if (reserved_va || mmap_stable_layout) {
+-        if (flags & MAP_FIXED_NOREPLACE) {
++        /*
++         * Only with reserved_va is the guest range free of host mappings:
++         * without it, MAP_FIXED_NOREPLACE stays for the host to check.
++         */
++        if ((flags & MAP_FIXED_NOREPLACE) && reserved_va) {
+             /* Validate that the chosen range is empty. */
+             if (!page_check_range_empty(start, start + len - 1)) {
+                 errno = EEXIST;
+                 return -1;
+             }
+             flags = (flags & ~MAP_FIXED_NOREPLACE) | MAP_FIXED;
+-        } else if (!(flags & MAP_FIXED)) {
++        } else if (!(flags & (MAP_FIXED | MAP_FIXED_NOREPLACE))) {
+             abi_ulong real_start = start & -host_page_size;
+             off_t host_offset = offset & -host_page_size;
+             size_t real_len = len + offset - host_offset;
+-- 
+2.43.0
+

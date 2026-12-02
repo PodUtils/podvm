@@ -1,0 +1,602 @@
+--- a/accel/tcg/cputlb.c
++++ b/accel/tcg/cputlb.c
+@@ -140,6 +140,53 @@
+     return &cpu_tlb_fast(cpu, mmu_idx)->table[tlb_index(cpu, mmu_idx, addr)];
+ }
+ 
++/*
++ * Tagged TLB contexts (tlb_switch_context in exec/cputlb.h).
++ *
++ * The current context lives in cpu->neg.tlb as always.  Up to
++ * TLB_CTX_SLOTS other contexts wait in slots.  A switch swaps the
++ * table pointers of the current context with those of a slot, so it
++ * copies no entries.  Each invalidation that reaches the current tables
++ * also reaches each valid slot.
++ */
++#define TLB_CTX_SLOTS 16
++#define TLB_CTX_TAG_NONE UINT64_MAX
++
++typedef struct TLBCtxIdx {
++    CPUTLBDescFast fast;
++    CPUTLBEntryFull *fulltlb;
++    vaddr large_page_addr;
++    vaddr large_page_mask;
++    int64_t window_begin_ns;
++    size_t window_max_entries;
++    size_t n_used_entries;
++} TLBCtxIdx;
++
++typedef struct TLBCtxSlot {
++    bool valid;
++    uint64_t tag;
++    uint64_t stamp;
++    /* NULL until the slot first holds a context. */
++    CPUJumpCache *jc;
++    TLBCtxIdx idx[NB_MMU_MODES];
++} TLBCtxSlot;
++
++typedef struct TLBCtxSet {
++    MMUIdxMap map;
++    /* The tag of the entries in cpu->neg.tlb, or TLB_CTX_TAG_NONE. */
++    uint64_t cur_tag;
++    uint64_t clock;
++    TLBCtxSlot slot[TLB_CTX_SLOTS];
++} TLBCtxSet;
++
++static void tlb_ctx_drop_locked(CPUState *cpu, MMUIdxMap asked,
++                                bool cur_unknown);
++static void tlb_ctx_flush_page_locked(CPUState *cpu, MMUIdxMap idxmap,
++                                      vaddr page);
++static void tlb_ctx_reset_dirty_locked(CPUState *cpu, uintptr_t start,
++                                       uintptr_t length);
++static void tlb_ctx_destroy(CPUState *cpu);
++
+ static void tlb_window_reset(CPUTLBDesc *desc, int64_t ns,
+                              size_t max_entries)
+ {
+@@ -338,6 +385,7 @@
+ {
+     int i;
+ 
++    tlb_ctx_destroy(cpu);
+     qemu_spin_destroy(&cpu->neg.tlb.c.lock);
+     for (i = 0; i < NB_MMU_MODES; i++) {
+         CPUTLBDesc *desc = &cpu->neg.tlb.d[i];
+@@ -388,6 +436,7 @@
+         int mmu_idx = ctz32(work);
+         tlb_flush_one_mmuidx_locked(cpu, mmu_idx, now);
+     }
++    tlb_ctx_drop_locked(cpu, asked, true);
+ 
+     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+ 
+@@ -544,6 +593,7 @@
+             tlb_flush_page_locked(cpu, mmu_idx, addr);
+         }
+     }
++    tlb_ctx_flush_page_locked(cpu, idxmap, addr);
+     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+ 
+     /*
+@@ -734,6 +784,7 @@
+             tlb_flush_range_locked(cpu, mmu_idx, d.addr, d.len, d.bits);
+         }
+     }
++    tlb_ctx_drop_locked(cpu, d.idxmap, false);
+     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+ 
+     /*
+@@ -937,9 +988,284 @@
+                                          start, length);
+         }
+     }
++    tlb_ctx_reset_dirty_locked(cpu, start, length);
+     qemu_spin_unlock(&cpu->neg.tlb.c.lock);
+ }
+ 
++static void tlb_ctx_idx_clear(TLBCtxIdx *x)
++{
++    memset(x->fast.table, -1, sizeof_tlb(&x->fast));
++    x->large_page_addr = -1;
++    x->large_page_mask = -1;
++    x->n_used_entries = 0;
++}
++
++static void jc_clear_page(CPUJumpCache *jc, vaddr page_addr)
++{
++    int i, i0 = tb_jmp_cache_hash_page(page_addr);
++
++    for (i = 0; i < TB_JMP_PAGE_SIZE; i++) {
++        qatomic_set(&jc->array[i0 + i].tb, NULL);
++    }
++}
++
++/* Called with tlb_c.lock held. */
++static void tlb_ctx_drop_locked(CPUState *cpu, MMUIdxMap asked,
++                                bool cur_unknown)
++{
++    TLBCtxSet *set = cpu->neg.tlb.c.ctx;
++
++    if (set && (asked & set->map)) {
++        for (int i = 0; i < TLB_CTX_SLOTS; i++) {
++            set->slot[i].valid = false;
++        }
++        if (cur_unknown) {
++            /*
++             * The current tables are empty now, and the entries that
++             * come next belong to whatever the target loads.  Only the
++             * next tlb_switch_context names that tag again.
++             */
++            set->cur_tag = TLB_CTX_TAG_NONE;
++        }
++    }
++}
++
++/* Called with tlb_c.lock held. */
++static void tlb_ctx_flush_page_locked(CPUState *cpu, MMUIdxMap idxmap,
++                                      vaddr page)
++{
++    TLBCtxSet *set = cpu->neg.tlb.c.ctx;
++    MMUIdxMap map;
++
++    if (!set || !(idxmap & set->map)) {
++        return;
++    }
++    map = idxmap & set->map;
++    for (int s = 0; s < TLB_CTX_SLOTS; s++) {
++        TLBCtxSlot *slot = &set->slot[s];
++
++        if (!slot->valid) {
++            continue;
++        }
++        for (MMUIdxMap w = map; w; w &= w - 1) {
++            TLBCtxIdx *x = &slot->idx[ctz32(w)];
++            uintptr_t n = x->fast.mask >> CPU_TLB_ENTRY_BITS;
++
++            if ((page & x->large_page_mask) == x->large_page_addr) {
++                tlb_ctx_idx_clear(x);
++            } else if (tlb_flush_entry_locked(
++                           &x->fast.table[(page >> TARGET_PAGE_BITS) & n],
++                           page) && x->n_used_entries) {
++                x->n_used_entries--;
++            }
++        }
++        jc_clear_page(slot->jc, page - TARGET_PAGE_SIZE);
++        jc_clear_page(slot->jc, page);
++    }
++}
++
++/* Called with tlb_c.lock held, maybe from another vCPU thread. */
++static void tlb_ctx_reset_dirty_locked(CPUState *cpu, uintptr_t start,
++                                       uintptr_t length)
++{
++    TLBCtxSet *set = cpu->neg.tlb.c.ctx;
++
++    if (!set) {
++        return;
++    }
++    for (int s = 0; s < TLB_CTX_SLOTS; s++) {
++        TLBCtxSlot *slot = &set->slot[s];
++
++        if (!slot->valid) {
++            continue;
++        }
++        for (MMUIdxMap w = set->map; w; w &= w - 1) {
++            TLBCtxIdx *x = &slot->idx[ctz32(w)];
++            unsigned int n = tlb_n_entries(&x->fast);
++
++            for (unsigned int i = 0; i < n; i++) {
++                tlb_reset_dirty_range_locked(&x->fulltlb[i], &x->fast.table[i],
++                                             start, length);
++            }
++        }
++    }
++}
++
++static void tlb_ctx_slot_alloc(TLBCtxSet *set, TLBCtxSlot *slot, int64_t now)
++{
++    size_t n = 1 << CPU_TLB_DYN_DEFAULT_BITS;
++
++    for (MMUIdxMap w = set->map; w; w &= w - 1) {
++        TLBCtxIdx *x = &slot->idx[ctz32(w)];
++
++        x->fast.mask = (n - 1) << CPU_TLB_ENTRY_BITS;
++        x->fast.table = g_new(CPUTLBEntry, n);
++        x->fulltlb = g_new(CPUTLBEntryFull, n);
++        x->window_begin_ns = now;
++        x->window_max_entries = 0;
++        tlb_ctx_idx_clear(x);
++    }
++    /*
++     * A jump cache is never freed before the CPU: another thread can
++     * still clear entries of it (tb_jmp_cache_inval_tb).
++     */
++    slot->jc = g_new0(CPUJumpCache, 1);
++}
++
++/* Exchange the current tables with those of @slot.  Lock held. */
++static void tlb_ctx_swap_locked(CPUState *cpu, TLBCtxSet *set,
++                                TLBCtxSlot *slot)
++{
++    CPUJumpCache *jc;
++
++    for (MMUIdxMap w = set->map; w; w &= w - 1) {
++        int i = ctz32(w);
++        CPUTLBDesc *d = &cpu->neg.tlb.d[i];
++        CPUTLBDescFast *f = cpu_tlb_fast(cpu, i);
++        TLBCtxIdx *x = &slot->idx[i];
++        TLBCtxIdx old = {
++            .fast = *f,
++            .fulltlb = d->fulltlb,
++            .large_page_addr = d->large_page_addr,
++            .large_page_mask = d->large_page_mask,
++            .window_begin_ns = d->window_begin_ns,
++            .window_max_entries = d->window_max_entries,
++            .n_used_entries = d->n_used_entries,
++        };
++
++        *f = x->fast;
++        d->fulltlb = x->fulltlb;
++        d->large_page_addr = x->large_page_addr;
++        d->large_page_mask = x->large_page_mask;
++        d->window_begin_ns = x->window_begin_ns;
++        d->window_max_entries = x->window_max_entries;
++        d->n_used_entries = x->n_used_entries;
++        *x = old;
++        /* The victim entries belong to the old context: drop them. */
++        d->vindex = 0;
++        memset(d->vtable, -1, sizeof(d->vtable));
++    }
++    jc = cpu->tb_jmp_cache;
++    qatomic_set(&cpu->tb_jmp_cache, slot->jc);
++    slot->jc = jc;
++    cpu->neg.tlb.c.dirty |= set->map;
++}
++
++void tlb_switch_context(CPUState *cpu, MMUIdxMap idxmap, uint64_t tag,
++                        bool flush)
++{
++    TLBCtxSet *set;
++    TLBCtxSlot *slot = NULL, *victim = NULL;
++    int64_t now = get_clock_realtime();
++    bool hit = false;
++
++    assert_cpu_is_self(cpu);
++    assert(tag != TLB_CTX_TAG_NONE);
++
++    qemu_spin_lock(&cpu->neg.tlb.c.lock);
++    set = cpu->neg.tlb.c.ctx;
++    if (!set) {
++        set = g_new0(TLBCtxSet, 1);
++        set->map = idxmap;
++        set->cur_tag = TLB_CTX_TAG_NONE;
++        cpu->neg.tlb.c.ctx = set;
++    }
++    assert(set->map == idxmap);
++
++    if (set->cur_tag == tag) {
++        hit = !flush;
++    } else {
++        for (int i = 0; i < TLB_CTX_SLOTS; i++) {
++            TLBCtxSlot *s = &set->slot[i];
++
++            if (s->valid && s->tag == tag) {
++                slot = s;
++                break;
++            }
++            if (!victim || (victim->valid && !s->valid) ||
++                (victim->valid == s->valid && s->stamp < victim->stamp)) {
++                victim = s;
++            }
++        }
++        if (set->cur_tag == TLB_CTX_TAG_NONE) {
++            /* The current entries have no known tag: discard them. */
++            if (slot) {
++                tlb_ctx_swap_locked(cpu, set, slot);
++                slot->valid = false;
++                hit = !flush;
++            } else {
++                flush = true;
++            }
++        } else {
++            if (slot) {
++                hit = !flush;
++            } else {
++                /* Evict the oldest context; its tables come back empty. */
++                slot = victim;
++                if (!slot->jc) {
++                    tlb_ctx_slot_alloc(set, slot, now);
++                }
++                flush = true;
++            }
++            tlb_ctx_swap_locked(cpu, set, slot);
++            slot->valid = true;
++            slot->tag = set->cur_tag;
++            slot->stamp = ++set->clock;
++        }
++    }
++    set->cur_tag = tag;
++    if (flush) {
++        for (MMUIdxMap w = idxmap; w; w &= w - 1) {
++            tlb_flush_one_mmuidx_locked(cpu, ctz32(w), now);
++        }
++        cpu->neg.tlb.c.dirty &= ~idxmap;
++    }
++    qemu_spin_unlock(&cpu->neg.tlb.c.lock);
++
++    if (flush) {
++        tcg_flush_jmp_cache(cpu);
++    }
++    trace_tlb_ctx_switch(cpu->cpu_index, tag, hit, flush);
++}
++
++void tlb_ctx_tb_flush(CPUState *cpu)
++{
++    TLBCtxSet *set = cpu->neg.tlb.c.ctx;
++
++    if (!set) {
++        return;
++    }
++    for (int s = 0; s < TLB_CTX_SLOTS; s++) {
++        if (set->slot[s].jc) {
++            memset(set->slot[s].jc->array, 0,
++                   sizeof(set->slot[s].jc->array));
++        }
++    }
++}
++
++static void tlb_ctx_destroy(CPUState *cpu)
++{
++    TLBCtxSet *set = cpu->neg.tlb.c.ctx;
++
++    if (!set) {
++        return;
++    }
++    for (int s = 0; s < TLB_CTX_SLOTS; s++) {
++        TLBCtxSlot *slot = &set->slot[s];
++
++        if (!slot->jc) {
++            continue;
++        }
++        for (MMUIdxMap w = set->map; w; w &= w - 1) {
++            g_free(slot->idx[ctz32(w)].fast.table);
++            g_free(slot->idx[ctz32(w)].fulltlb);
++        }
++        g_free(slot->jc);
++    }
++    g_free(set);
++    cpu->neg.tlb.c.ctx = NULL;
++}
++
+ /* Called with tlb_c.lock held */
+ static inline void tlb_set_dirty1_locked(CPUTLBEntry *tlb_entry,
+                                          vaddr addr)
+--- a/accel/tcg/tb-maint.c
++++ b/accel/tcg/tb-maint.c
+@@ -780,6 +780,7 @@
+ 
+     CPU_FOREACH(cpu) {
+         tcg_flush_jmp_cache(cpu);
++        tlb_ctx_tb_flush(cpu);
+     }
+ 
+     qht_reset_size(&tb_ctx.htable, CODE_GEN_HTABLE_SIZE);
+--- a/accel/tcg/trace-events
++++ b/accel/tcg/trace-events
+@@ -9,6 +9,7 @@
+ # cputlb.c
+ memory_notdirty_write_access(uint64_t vaddr, uint64_t ram_addr, unsigned size) "0x%" PRIx64 " ram_addr 0x%" PRIx64 " size %u"
+ memory_notdirty_set_dirty(uint64_t vaddr) "0x%" PRIx64
++tlb_ctx_switch(int cpu, uint64_t tag, int hit, int flush) "cpu %d tag 0x%" PRIx64 " hit %d flush %d"
+ 
+ # translate-all.c
+ translate_block(void *tb, uintptr_t pc, const void *tb_code) "tb:%p, pc:0x%"PRIxPTR", tb_code:%p"
+--- a/include/exec/cputlb.h
++++ b/include/exec/cputlb.h
+@@ -176,6 +176,36 @@
+ void tlb_flush_by_mmuidx(CPUState *cpu, MMUIdxMap idxmap);
+ 
+ /**
++ * tlb_switch_context:
++ * @cpu: CPU whose TLB changes context; must be the current CPU
++ * @idxmap: the MMU indexes whose entries depend on the context tag
++ * @tag: the tag of the new context (for example an x86 PCID)
++ * @flush: true when the new context must start with no entries
++ *
++ * Make @tag the current TLB context for the MMU indexes of @idxmap.
++ * The entries of the previous context stay in a small set of saved
++ * contexts and come back when its tag is selected again.  Each later
++ * invalidation (a page, a range, a full flush, a change of the dirty
++ * state of RAM, a flush of the translation cache) also reaches the
++ * saved contexts, so a saved context never keeps an entry that the
++ * current tables could not keep.  A full flush of an index in @idxmap
++ * drops each saved context and makes the tag of the current entries
++ * unknown: the next switch then discards them.
++ * The set can drop a saved context at any time, as a hardware TLB can.
++ * A target must use one @idxmap for each CPU.
++ */
++void tlb_switch_context(CPUState *cpu, MMUIdxMap idxmap, uint64_t tag,
++                        bool flush);
++
++/**
++ * tlb_ctx_tb_flush:
++ * @cpu: CPU whose saved jump caches must be cleared
++ *
++ * Called by tb_flush, in an exclusive section, for each CPU.
++ */
++void tlb_ctx_tb_flush(CPUState *cpu);
++
++/**
+  * tlb_flush_by_mmuidx_all_cpus_synced:
+  * @cpu: Originating CPU of the flush
+  * @idxmap: bitmap of MMU indexes to flush
+@@ -247,6 +277,13 @@
+ static inline void tlb_flush_by_mmuidx(CPUState *cpu, MMUIdxMap idxmap)
+ {
+ }
++static inline void tlb_switch_context(CPUState *cpu, MMUIdxMap idxmap,
++                                      uint64_t tag, bool flush)
++{
++}
++static inline void tlb_ctx_tb_flush(CPUState *cpu)
++{
++}
+ static inline void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *cpu,
+                                                             vaddr addr,
+                                                             MMUIdxMap idxmap)
+--- a/include/hw/core/cpu.h
++++ b/include/hw/core/cpu.h
+@@ -316,6 +316,11 @@
+     size_t full_flush_count;
+     size_t part_flush_count;
+     size_t elide_flush_count;
++    /*
++     * Tagged TLB contexts (tlb_switch_context), or NULL when the target
++     * never switched a context.  Protected by tlb_c.lock.
++     */
++    struct TLBCtxSet *ctx;
+ } CPUTLBCommon;
+ 
+ /*
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -905,11 +905,12 @@
+           CPUID_EXT_XSAVE | /* CPUID_EXT_OSXSAVE is dynamic */   \
+           CPUID_EXT_MOVBE | CPUID_EXT_AES | CPUID_EXT_HYPERVISOR | \
+           CPUID_EXT_RDRAND | CPUID_EXT_AVX | CPUID_EXT_F16C | \
+-          CPUID_EXT_FMA | CPUID_EXT_X2APIC | CPUID_EXT_KERNEL_FEATURES)
++          CPUID_EXT_FMA | CPUID_EXT_X2APIC | CPUID_EXT_PCID | \
++          CPUID_EXT_KERNEL_FEATURES)
+           /* missing:
+           CPUID_EXT_DTES64, CPUID_EXT_DSCPL, CPUID_EXT_VMX, CPUID_EXT_SMX,
+           CPUID_EXT_EST, CPUID_EXT_TM2, CPUID_EXT_CID,
+-          CPUID_EXT_XTPR, CPUID_EXT_PDCM, CPUID_EXT_PCID, CPUID_EXT_DCA,
++          CPUID_EXT_XTPR, CPUID_EXT_PDCM, CPUID_EXT_DCA,
+           CPUID_EXT_TSC_DEADLINE_TIMER
+           */
+ 
+--- a/target/i386/cpu.h
++++ b/target/i386/cpu.h
+@@ -3042,6 +3042,9 @@
+     if (!env->features[FEAT_XSAVE]) {
+         reserved_bits |= CR4_OSXSAVE_MASK;
+     }
++    if (!(env->features[FEAT_1_ECX] & CPUID_EXT_PCID)) {
++        reserved_bits |= CR4_PCIDE_MASK;
++    }
+     if (!(env->features[FEAT_7_0_EBX] & CPUID_7_0_EBX_SMEP)) {
+         reserved_bits |= CR4_SMEP_MASK;
+     }
+--- a/target/i386/helper.c
++++ b/target/i386/helper.c
+@@ -193,7 +193,7 @@
+     printf("CR4 update: %08x -> %08x\n", (uint32_t)env->cr[4], new_cr4);
+ #endif
+     if ((new_cr4 ^ env->cr[4]) &
+-        (CR4_PGE_MASK | CR4_PAE_MASK | CR4_PSE_MASK |
++        (CR4_PGE_MASK | CR4_PAE_MASK | CR4_PSE_MASK | CR4_PCIDE_MASK |
+          CR4_SMEP_MASK | CR4_SMAP_MASK | CR4_LA57_MASK)) {
+         tlb_flush(env_cpu(env));
+     }
+--- a/target/i386/tcg/system/misc_helper.c
++++ b/target/i386/tcg/system/misc_helper.c
+@@ -26,6 +26,7 @@
+ #include "system/address-spaces.h"
+ #include "system/memory.h"
+ #include "exec/cputlb.h"
++#include "qemu/log.h"
+ #include "tcg/helper-tcg.h"
+ #include "hw/i386/apic.h"
+ 
+@@ -74,6 +75,58 @@
+     }
+ }
+ 
++/*
++ * The MMU indexes whose entries depend on CR3: each linear-address index.
++ * MMU_PHYS_IDX and MMU_NESTED_IDX do not depend on CR3.
++ */
++#define X86_CR3_MMU_IDX_MAP                                         \
++    ((1 << MMU_KSMAP64_IDX) | (1 << MMU_KSMAP32_IDX) |              \
++     (1 << MMU_USER64_IDX) | (1 << MMU_USER32_IDX) |                \
++     (1 << MMU_KNOSMAP64_IDX) | (1 << MMU_KNOSMAP32_IDX))
++
++#define X86_CR3_PCID_MASK     0xfffULL
++#define X86_CR3_PCID_NOFLUSH  (1ULL << 63)
++
++/*
++ * MOV to CR3.  With CR4.PCIDE = 1, the TLB entries of the other PCIDs
++ * stay, and bit 63 set keeps the entries of the new PCID too (SDM vol. 3A
++ * 4.10.4.1).  TCG keeps no global entries apart, so a flush here also
++ * removes global entries of the new PCID: the walk loads them again.
++ * Without PCIDE, the write flushes each linear-address index, but not the
++ * physical and nested indexes, which CR3 does not change.
++ */
++static void x86_mov_to_cr3(CPUX86State *env, target_ulong t0, uintptr_t ra)
++{
++    CPUState *cs = env_cpu(env);
++    bool pcide = (env->cr[4] & CR4_PCIDE_MASK) && (env->efer & MSR_EFER_LMA);
++    bool noflush = false;
++
++    if (pcide) {
++        noflush = t0 & X86_CR3_PCID_NOFLUSH;
++        t0 &= ~X86_CR3_PCID_NOFLUSH;
++    }
++    if ((env->efer & MSR_EFER_LMA) &&
++            (t0 & ((~0ULL) << env_archcpu(env)->phys_bits))) {
++        cpu_vmexit(env, SVM_EXIT_ERR, 0, ra);
++    }
++    if (!(env->efer & MSR_EFER_LMA)) {
++        t0 &= 0xffffffffUL;
++    }
++    if (!(env->cr[0] & CR0_PG_MASK)) {
++        cpu_x86_update_cr3(env, t0);
++        return;
++    }
++    env->cr[3] = t0;
++    qemu_log_mask(CPU_LOG_MMU, "CR3 update: CR3=" TARGET_FMT_lx "%s\n",
++                  t0, noflush ? " noflush" : "");
++    if (pcide) {
++        tlb_switch_context(cs, X86_CR3_MMU_IDX_MAP, t0 & X86_CR3_PCID_MASK,
++                           !noflush);
++    } else {
++        tlb_flush_by_mmuidx(cs, X86_CR3_MMU_IDX_MAP);
++    }
++}
++
+ void helper_write_crN(CPUX86State *env, int reg, target_ulong t0)
+ {
+     switch (reg) {
+@@ -87,22 +140,24 @@
+             ((env->cr[0] ^ t0) & ~(CR0_TS_MASK | CR0_MP_MASK))) {
+             cpu_vmexit(env, SVM_EXIT_CR0_SEL_WRITE, 0, GETPC());
+         }
++        /* CR0.PG cannot be cleared while CR4.PCIDE = 1. */
++        if ((env->cr[4] & CR4_PCIDE_MASK) && !(t0 & CR0_PG_MASK)) {
++            raise_exception_ra(env, EXCP0D_GPF, GETPC());
++        }
+         cpu_x86_update_cr0(env, t0);
+         break;
+     case 3:
+-        if ((env->efer & MSR_EFER_LMA) &&
+-                (t0 & ((~0ULL) << env_archcpu(env)->phys_bits))) {
+-            cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
+-        }
+-        if (!(env->efer & MSR_EFER_LMA)) {
+-            t0 &= 0xffffffffUL;
+-        }
+-        cpu_x86_update_cr3(env, t0);
++        x86_mov_to_cr3(env, t0, GETPC());
+         break;
+     case 4:
+         if (t0 & cr4_reserved_bits(env)) {
+             cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
+         }
++        /* Setting CR4.PCIDE needs long mode and CR3[11:0] = 0. */
++        if ((t0 & ~env->cr[4] & CR4_PCIDE_MASK) &&
++            (!(env->efer & MSR_EFER_LMA) || (env->cr[3] & 0xfff))) {
++            raise_exception_ra(env, EXCP0D_GPF, GETPC());
++        }
+         if (((t0 ^ env->cr[4]) & CR4_LA57_MASK) &&
+             (env->hflags & HF_CS64_MASK)) {
+             raise_exception_ra(env, EXCP0D_GPF, GETPC());
