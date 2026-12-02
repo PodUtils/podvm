@@ -616,6 +616,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
 | #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | open | T-2118, T-2119, T-2121 |
 | #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | open | T-2118 |
+| #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122 |
 
 ## Messages whose title does not start with COORD-NNN
 

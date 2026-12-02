@@ -756,17 +756,18 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2117](machine.md) | P2 | L | none | machine | open | Throwaway test machines from a podos image on every host, to replace Incus |
 | [T-2118](enter.md) | P1 | M | none | enter | partial | Foreign images through binfmt_misc in podvm's own user namespace |
 | [T-2119](enter.md) | P1 | M | none | enter | partial | `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon |
-| [T-2120](machine.md) | P1 | L | none | machine | open | The speed of unkernel from inside the instance |
+| [T-2120](machine.md) | P1 | L | none | machine | partial | The speed of unkernel from inside the instance |
 | [T-2121](machine.md) | P2 | M | none | machine | partial | riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults |
 | [T-2122](machine.md) | P1 | S | none | machine | partial | PVM: the probe, the grade and the firmware rule |
 | [T-2123](machine.md) | P2 | S | none | machine | partial | Guest RAM that THP backs, and a balloon with free-page reporting |
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
 | [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
+| [T-2127](machine.md) | P1 | L | none | machine | open | qemu-user: translations kept warm across processes |
 
 ## Counts
 
-697 entries: 28 open, 47 partial, 7 blocked, 615 done.
+698 entries: 28 open, 48 partial, 7 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -776,10 +777,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 1 | 24 | 1 | 278 | 304 |
+| P1 | 1 | 25 | 1 | 278 | 305 |
 | P2 | 22 | 18 | 5 | 217 | 262 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 28 | 47 | 7 | 615 | 697 |
+| **All** | 28 | 48 | 7 | 615 | 698 |
 
 ## Work order
 

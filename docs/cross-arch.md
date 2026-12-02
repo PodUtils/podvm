@@ -132,6 +132,28 @@ So the CPU model of an arm64 guest under TCG matters more than any other
 setting measured: architected pointer authentication, SVE and SME cost
 under TCG and give a build nothing.
 
+## unkernel phase 1 (measured 2026-12-02)
+
+unkernel at upstream `f06079e`, built from source on the session's host, with a
+Debian root that holds gcc. The build runs only in the guest. Medians of 3
+interleaved boots, host load 0.6 to 5 ([T-2120](../TODO/machine.md)).
+
+| Workload | unkernel, 1 CPU | unkernel, 4 CPUs | qemu-user, same host |
+| --- | ---: | ---: | ---: |
+| 17-file build, `make -j$(nproc)` | 54.9 s | 17.9 to 20.7 s | 48 to 54 s (`-j1`), 14.2 to 15.8 s (`-j4`) |
+| 200 fork and exec | 1.11 s (0.72 s, ASLR off) | 1.41 s | 21.6 s (the PoC's figure) |
+| one large `gcc -O2 -c` | 33.3 s | 32.0 s | 12.2 to 12.6 s (native 0.8 s) |
+| 10 `gcc -c` of an empty file | 2.4 s | 2.5 s | 4.5 to 5.3 s |
+
+cc1 is 95% of the busy time. Of one cc1 run, 53% of the instructions run in
+kwemu's interpreter while their blocks count down to the compile threshold,
+and the interpreter, its dispatch and the decoder take 73% of the host time;
+compiled code takes 14%. Guest ASLR off (`norandmaps`) and block caches sized
+for a compiler each measure faster (8 to 40% by workload); a lower compile
+threshold measures slower. So unkernel starts processes about 3 times faster
+than qemu-user and computes 2.5 times slower, and both engines lose most of
+their time warming the same code again in each new process.
+
 ## Own kernels (PVM, UML, gVisor, TCG)
 
 These run a kernel of PodUtils on a host of the same architecture. The
@@ -245,8 +267,9 @@ hosts.
 | [T-2123](../TODO/machine.md) | guest RAM backed for THP, and the balloon | podvm |
 | [T-2124](../TODO/machine.md) | front ends for riscv64 and the other CI targets in kwemu, from the removed riscv64 CPU | podvm, then podos publishes |
 | [T-2117](../TODO/machine.md) | throwaway test machines from a podos image, to replace Incus on the fleet (#716) | podvm |
-| [T-2125](../TODO/machine.md) | the decision on a native translator (r64m's ideas with a PVM kernel), after the profile of a riscv64 build under qemu-user and unkernel's phase-1 numbers | the owner, on podvm's measurements |
+| [T-2125](../TODO/machine.md) | the decision on a native translator (r64m's ideas with a PVM kernel): both measurements are in, and a new translator waits for the measured gain of T-2127 | the owner, on podvm's measurements |
 | [T-2126](../TODO/machine.md) | r64m and arm64emu-user as emulators of the rungs | podvm |
+| [T-2127](../TODO/machine.md) | qemu-user: translations kept warm across processes, by the owner's criteria of 2026-12-02 (the most gain for the least effort; a part that a kernel or OS takes anywhere) | podvm, then static-pkgs publishes |
 
 Estimates, labelled as such: a JIT through wasm and V8 runs below native
 speed for compute. qemu-user rates about one third of native on 7-Zip. A

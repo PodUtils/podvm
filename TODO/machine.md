@@ -8081,7 +8081,7 @@ On each host class of the issue, `podvm run -d --podvm-tier=machine IMAGE` of a 
 **Milestone:** none
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8102,6 +8102,10 @@ Build from source and reproduce the PoC's numbers. Profile a compile workload by
 ## Prove
 
 `podvm run --podvm-tier=unkernel` of the PoC's 17-file build, built only in the guest, runs at least as fast as qemu-user on the same host (interleaved medians), and the fork storm stays at least 10 times faster than qemu-user.
+
+## Done
+
+**Partial (2026-12-02).** Phase 1 on the session's host (x86_64, 4 vCPU, no KVM): unkernel at upstream `f06079e`, built from source (Zig 0.16.0, clang and lld 22, the patched wasm-ld), with a Debian root that holds gcc; the build runs only in the guest. Medians of 3 interleaved boots, host load 0.6 to 5, so each figure is rough. 17-file build: 54.9 s on 1 CPU and 17.9 to 20.7 s on 4, against qemu-user's 48 to 54 s (`-j1`) and 14.2 to 15.8 s (`-j4`) on the same host. 200 fork and exec: 1.11 s (0.72 s with guest ASLR off). One large `gcc -O2 -c`: 33.3 s against qemu-user's 12.2 to 12.6 s (native 0.8 s). 10 `gcc -c` of an empty file: 2.4 s against 4.5 to 5.3 s. Where the time goes: cc1 is 95% of the busy time and the guest kernel 2.7%. Debian's cc1, gcc and collect2 are not PIE; `as`, `ld`, make, the shell and each library are PIE. Of the 3.33 G instructions of one cc1 run, 47% run compiled and 53% run in the interpreter while their blocks count down to the compile threshold (2^17). Host time: the interpreter 49%, its dispatch 12.6%, decode 11.8%, compiled code 14%, the compiler 2 to 3%. cc1's hot code (about 1.1 M instructions on 525 pages) overflows the block table (32K blocks) and the nursery (320K ops). Levers measured: guest ASLR off (`norandmaps`) gives the storm -33%, the empty compile -31 to -40%, the 17-file build -8 to -15%; block caches sized for compilers (table 4x, nursery 2.8x, ring 4x, 32 MiB of kwemu state for each CPU) give one cc1 run -9 to -13% on 1 CPU; a lower compile threshold (2^16, 2^15) is 10 to 15% slower; a larger table alone gives nothing. Ranked next: translations and compile heat kept across processes, keyed by file and offset (an estimate of 15 to 30% on a many-file build), smaller compiled modules, one code cache for all CPUs. The changes of phase 1 (a variant build of the bundle, the cache sizes as build options) are local branches of the session's unkernel clone. Remaining: the levers as patches to podos (COORD-276, #717), and the Prove.
 
 # T-2121: riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults
 
@@ -8254,7 +8258,7 @@ Run both measurements. Write the options with their measured basis: a patch of q
 
 ## Decision
 
--
+The owner's criteria (`docs/decisions.md`, "Translator criteria", 2026-12-02): the most gain for the least effort, and a part that a kernel or OS of PodUtils can take to any host. The session's call by those criteria: patch qemu-user first ([T-2127](machine.md)), for each target at once; decide a new translator in r64m's style on the measured gain of that patch.
 
 ## Prove
 
@@ -8262,7 +8266,7 @@ The result file of `gh workflow run xarch-profile.yml` splits the time of a risc
 
 ## Done
 
-**Partial (2026-12-02).** The first measurement is done: experiment 501, `xarch-profile.yml` run 46862494346 on `323006e5` (GitHub `ubuntu-24.04`, x86_64), xz 5.8.4 built in an Arch riscv64 root under qemu-riscv64 11.1.3 with symbols, against the same build in an Arch x86_64 root on the same runner (`experiments/results/riscv-build-profile.txt`). `make`: 21.7 to 22.1 times native; configure: 25.2 to 26.8 times. Of the busy samples of `make`: qemu's translation (`tb_gen_code` and below) 37.2%, qemu's lookup of the next block and dispatch 27.8%, translated guest code 13.9%, libc, locks and other 10.5%, mmap and page emulation 3.3%, the host kernel 3.3%, helpers 2.5%, start-up 0.5%, the syscall layer 0.05%. configure: translation 49.1%, lookup and dispatch 19.3%, translated code 5.0%, and 74% of the CPU idle (one process at a time). 1686 and 2382 execs; qemu's own start-up is 1.4 ms each, about 1% of the time. So about two thirds of the time goes to translating the same code again in each new process and to finding the next block; the guest's own code is 5 to 14%. An earlier run with Ubuntu's stripped qemu 8.2.2 (run 46852835557) measured the same ratios (22.5 to 26.0, 26.1 to 34.4). Remaining: the phase-1 numbers of unkernel ([T-2120](machine.md)) and the owner's choice.
+**Partial (2026-12-02).** The first measurement is done: experiment 501, `xarch-profile.yml` run 46862494346 on `323006e5` (GitHub `ubuntu-24.04`, x86_64), xz 5.8.4 built in an Arch riscv64 root under qemu-riscv64 11.1.3 with symbols, against the same build in an Arch x86_64 root on the same runner (`experiments/results/riscv-build-profile.txt`). `make`: 21.7 to 22.1 times native; configure: 25.2 to 26.8 times. Of the busy samples of `make`: qemu's translation (`tb_gen_code` and below) 37.2%, qemu's lookup of the next block and dispatch 27.8%, translated guest code 13.9%, libc, locks and other 10.5%, mmap and page emulation 3.3%, the host kernel 3.3%, helpers 2.5%, start-up 0.5%, the syscall layer 0.05%. configure: translation 49.1%, lookup and dispatch 19.3%, translated code 5.0%, and 74% of the CPU idle (one process at a time). 1686 and 2382 execs; qemu's own start-up is 1.4 ms each, about 1% of the time. So about two thirds of the time goes to translating the same code again in each new process and to finding the next block; the guest's own code is 5 to 14%. An earlier run with Ubuntu's stripped qemu 8.2.2 (run 46852835557) measured the same ratios (22.5 to 26.0, 26.1 to 34.4). The second measurement is done: the phase 1 of unkernel ([T-2120](machine.md)) measured process start-up about 3 times faster than qemu-user, cc1's compute 2.5 times slower, and a 17-file build at 1.05 to 1.3 times qemu-user's time; there too, most of cc1's time is code that each new process warms again. Remaining: the measured gain of [T-2127](machine.md), then the decision on a new translator.
 
 # T-2126: r64m and arm64emu-user as emulators of the emulate rung and the userns rung
 
@@ -8292,3 +8296,32 @@ Add each as a choice of the table for its host and guest pair, measure it agains
 ## Prove
 
 On an arm64 runner, `podvm run --rm --platform linux/amd64 IMAGE` under r64m builds a C package faster than under qemu-x86_64 (interleaved medians recorded), with the same output.
+
+# T-2127: qemu-user: translations kept warm across processes
+
+**Source:** the owner's session of 2026-12-02 (the ruling "Translator criteria"; experiment 501)
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Under qemu-user, a riscv64 package build on a GitHub x86_64 runner runs 22 to 27 times slower than native. 37 to 49% of qemu's time translates code that an earlier process of the same build already translated, and 19 to 28% looks up the next block (experiment 501, [T-2125](machine.md)).
+
+## Premise
+
+Each exec starts qemu-user with an empty translation cache, and a build runs the same programs (cc1, as, ld, sh, make) hundreds of times. podvm's static qemu-user is QEMU 11.1.3 of PodUtils/static-pkgs (the release `qemu-11.1.3.1`).
+
+## Approach
+
+On QEMU 11.1.3, `riscv64-linux-user` first: keep translations across processes, keyed by the content of the file (a cache on disk that a podos image or a CI cache can carry, or a warm process for each program that can fill such a cache later), and make the lookup of the next block cheaper. Measure against stock qemu-riscv64 11.1.3 on the xz build of experiment 501 and on a compile of many files (interleaved medians). The patches go to PodUtils/static-pkgs by a COORD issue, for each target.
+
+## Decision
+
+-
+
+## Prove
+
+`sh experiments/501-riscv-build-profile.sh` with the patched qemu-riscv64 builds xz 5.8.4 with the same `make check` result as stock qemu-riscv64 11.1.3, its `make` takes at most 0.67 times the stock time (interleaved medians), and a program changed in place never runs an old translation.
