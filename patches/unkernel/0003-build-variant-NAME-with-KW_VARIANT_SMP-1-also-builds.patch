@@ -1,0 +1,52 @@
+From 74657837fcad0e62ef6dcf7788fc2e7586547e1d Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 11:45:11 +0000
+Subject: [PATCH 3/5] build: variant NAME with KW_VARIANT_SMP=1 also builds its
+ SMP kernel and patch
+
+---
+ kernel/build.sh | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/build.sh b/kernel/build.sh
+index 25f8eb1..d1a2539 100755
+--- a/kernel/build.sh
++++ b/kernel/build.sh
+@@ -235,6 +235,11 @@ kwemu_obj() {
+ 		prefix="$build/kwemu-smp"
+ 		flags=(-Dkwemu-atomics=true)
+ 		k="${KWEMU_SMP:-}"
++		if [ -n "${KWEMU_VARIANT:-}" ]; then
++			prefix="$build/kwemu-smp-$KWEMU_VARIANT"
++			# shellcheck disable=SC2206
++			flags+=(${KWEMU_FLAGS:-})
++		fi
+ 	elif [ -n "${KWEMU_VARIANT:-}" ]; then
+ 		# `variant NAME`: its own library with KWEMU_FLAGS (and the stats with KWEMU_STATS=1).
+ 		prefix="$build/kwemu-$KWEMU_VARIANT"
+@@ -467,7 +472,7 @@ bundle_base() {
+ 	else
+ 		echo "warning: no $tpl ('$0 datadisk' needs mke2fs); the bundle has no data disk template" >&2
+ 	fi
+-	if [ "$name" = unkernel.wasm ]; then
++	if [ "$name" = unkernel.wasm ] || [ "${KW_VARIANT_SMP:-0}" = 1 ]; then
+ 		args="$(smp_bundle_args)" || return 1
+ 		[ -z "$args" ] || mapfile -t smp <<< "$args"
+ 	fi
+@@ -581,6 +586,13 @@ variant)
+ 		cp -a "$seed" "$kout"
+ 	fi
+ 	build_kernel up
++	# KW_VARIANT_SMP=1: also the SMP kernel (vendor/build/kernel-smp-NAME,
++	# seeded from kernel-smp), and the bundle carries its patch (--cpus N).
++	if [ "${KW_VARIANT_SMP:-0}" = 1 ]; then
++		kout_smp="${KOUT_SMP:-$build/kernel-smp-$KWEMU_VARIANT}"
++		[ -d "$kout_smp" ] || cp -a "$build/kernel-smp" "$kout_smp"
++		build_kernel smp
++	fi
+ 	bundle_base "unkernel-$KWEMU_VARIANT.wasm"
+ 	;;
+ all)
+-- 
+2.43.0
+

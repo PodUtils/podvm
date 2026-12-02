@@ -1,0 +1,1184 @@
+From 3adca6db1d0cdca2869965e236f73f02a23474dc Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 15:08:55 +0000
+Subject: [PATCH 4/5] kwemu: cache sizes chosen at boot (kw_cpu_init_cache,
+ kw.cache=); ABI 5
+
+The block table, its victim ways and the op arena (nursery and tenured
+ring) move after the fixed part of struct kw_cpu and are sized when a CPU
+is set up: kw_cpu_bytes(sets_log2, ops_k, ten_k) gives the bytes,
+kw_cpu_init_cache() sets the CPU up (kw_cpu_init keeps the defaults in
+KW_CPU_SIZE). Compiled code still addresses the table cpu-relative at a
+fixed offset; the chained lookup takes the set mask of its CPU. Region
+members are u32 (a table may pass 65535 blocks), so KW_CPU_SIZE grows by
+64 KiB. The kernel (kernel/patches/linux) takes kw.cache=build (2^15 sets,
+896K ops, 256K tenured: 16 MiB per CPU), kw.cache=big (2^16, 1408K, 512K:
+32 MiB) or kw.cache=SETS,OPS,TEN; sizes kwemu refuses, or memory memblock
+cannot give, leave the defaults with a warning.
+
+One bundle now serves a page (the default) and a build guest. With
+-Dkwemu-stats a CPU set up by kw_cpu_init_cache also keeps a filter of the
+code each new block was decoded from (Gx.seen_*): how many new blocks are
+code the table lost, and how many the same code at another virtual
+address. The A64 block fuzz runs half its programs on a small table.
+
+Measured (podvm phase 2: 1 guest CPU, guest ASLR off, Debian 13 gcc 14.2,
+3 interleaved boots per arm, medians, AMD EPYC-Milan test machine):
+  xz 5.8.4 configure + make   default 650 s; 15,896,256 511 s (-21.4 %);
+                              16,1408,512 604 s (-7.0 %)
+  10 x gcc -c empty.c         -10..-23 % (both sizes, 5 boots)
+  cc1 -O2 on one 895-line TU  -9..+6 % (ranges overlap)
+  17-file make                -2..+3 % (ranges overlap)
+  200 x sh -c                 -6..+3 % (ranges overlap)
+  default sizes vs before     -7..+0.5 % (no cost)
+Above 16,1408,512 the 1024-module pool is the limit (17,2048,1024: the
+clock frees 700-870 modules per run, compiles x3-4, +12 %).
+---
+ include/kw_emu.h                              |  25 +-
+ kernel/patches/linux/series                   |   1 +
+ ...e-sizes-of-kwemu-s-caches-chosen-at-.patch | 307 ++++++++++++++++++
+ src/a64/jit/branch.zig                        |   2 +-
+ src/a64/jit/kindtest.zig                      |   2 +-
+ src/a64/jit/tests.zig                         |   4 +-
+ src/a64/run.zig                               |  17 +
+ src/a64/tier.zig                              |   2 +-
+ src/a64/tier_tests.zig                        |  10 +
+ src/emu/jitcore.zig                           |  52 +--
+ src/emu/kwemu.zig                             | 240 ++++++++++++--
+ vendor                                        |   1 +
+ 12 files changed, 593 insertions(+), 70 deletions(-)
+ create mode 100644 kernel/patches/linux/wasm-kw.cache-the-sizes-of-kwemu-s-caches-chosen-at-.patch
+ create mode 120000 vendor
+
+diff --git a/include/kw_emu.h b/include/kw_emu.h
+index 7db6791..b24dab8 100644
+--- a/include/kw_emu.h
++++ b/include/kw_emu.h
+@@ -80,7 +80,7 @@
+ extern "C" {
+ #endif
+ 
+-#define KW_ABI_VERSION 4
++#define KW_ABI_VERSION 5
+ 
+ /*
+  * A64 register state of one task. Fixed layout (offsets in bytes): x[0..30]
+@@ -136,10 +136,12 @@ struct kw_event {
+ };
+ 
+ /*
+- * Bytes the kernel must reserve for a struct kw_cpu (8-byte aligned): TLBs,
+- * the decoded-block cache and its op arena, JIT bookkeeping.
++ * Bytes the kernel must reserve for a struct kw_cpu (8-byte aligned) set
++ * up by kw_cpu_init: TLBs, the decoded-block cache and its op arena with
++ * the default sizes, JIT bookkeeping. kw_cpu_bytes gives the size for
++ * other cache sizes (kw_cpu_init_cache).
+  */
+-#define KW_CPU_SIZE (9 * 1024 * 1024)
++#define KW_CPU_SIZE (9 * 1024 * 1024 + 64 * 1024)
+ 
+ /*
+  * Only the leading fields are public. The rest of the KW_CPU_SIZE bytes
+@@ -158,9 +160,22 @@ struct kw_cpu {
+ 	uint32_t flush_all;            /* set by other CPUs, cleared by kwemu */
+ };
+ 
+-/* Zero and initialise the whole KW_CPU_SIZE block. */
++/* Zero and initialise the whole KW_CPU_SIZE block (default cache sizes). */
+ void kw_cpu_init(struct kw_cpu *cpu);
+ 
++/*
++ * Cache sizes chosen at boot (for example from the kernel command line):
++ * a block table of 2^sets_log2 sets of 2 blocks, an op arena of ops_k K
++ * ops (16 bytes each) of which a tenured ring of ten_k K ops (a power of
++ * two; the rest is the nursery). kw_cpu_bytes returns the bytes a struct
++ * kw_cpu needs for them, or 0 if they are out of bounds. kw_cpu_init_cache
++ * zeroes and initialises that many bytes as kw_cpu_init does; it returns 0,
++ * or -1 (out of bounds, cpu untouched).
++ */
++uint64_t kw_cpu_bytes(uint32_t sets_log2, uint32_t ops_k, uint32_t ten_k);
++int32_t kw_cpu_init_cache(struct kw_cpu *cpu, uint32_t sets_log2,
++			  uint32_t ops_k, uint32_t ten_k);
++
+ /*
+  * Run guest code from regs until an event. Returns enum kw_event_kind and
+  * fills cpu->ev. Never blocks, never re-enters the kernel.
+diff --git a/kernel/patches/linux/series b/kernel/patches/linux/series
+index f6f7453..8901c99 100644
+--- a/kernel/patches/linux/series
++++ b/kernel/patches/linux/series
+@@ -38,3 +38,4 @@ wasm-kwserial-serial-ports-of-the-JavaScript-host.patch
+ wasm-kwbt-a-Bluetooth-HCI-transport-to-the-JavaScrip.patch
+ wasm-kwusb-a-USB-host-controller-served-by-the-JavaS.patch
+ wasm-add-kw_defconfig.patch
++wasm-kw.cache-the-sizes-of-kwemu-s-caches-chosen-at-.patch
+diff --git a/kernel/patches/linux/wasm-kw.cache-the-sizes-of-kwemu-s-caches-chosen-at-.patch b/kernel/patches/linux/wasm-kw.cache-the-sizes-of-kwemu-s-caches-chosen-at-.patch
+new file mode 100644
+index 0000000..aa6bf9f
+--- /dev/null
++++ b/kernel/patches/linux/wasm-kw.cache-the-sizes-of-kwemu-s-caches-chosen-at-.patch
+@@ -0,0 +1,307 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Azathothas <ajamx101@gmail.com>
++Date: Wed, 2 Dec 2026 13:48:19 +0000
++Subject: [PATCH] wasm: kw.cache=, the sizes of kwemu's caches chosen at boot
++
++kwemu (ABI 5) sizes its block table, op arena and tenured ring when a CPU
++is set up (kw_cpu_init_cache, kw_cpu_bytes), so one kernel serves a page
++(the default, KW_CPU_SIZE per CPU) and a build guest, whose compiler runs
++a hot set of about a million instructions. kw.cache=build takes 2^15
++sets, 896K ops and a 256K-op tenured ring (16 MiB per CPU), kw.cache=big
++2^16 sets, 1408K ops and a 512K ring (32 MiB per CPU); kw.cache=
++SETS,OPS,TEN takes any sizes that kwemu accepts. CPU 0's state moves to
++memblock when it needs more than the static storage, which goes back to
++the allocator; the other CPUs' state comes from memblock as before.
++
++Measured (podvm phase 2, 1 CPU, guest ASLR off, Debian 13 gcc 14, 3
++interleaved boots per arm, AMD EPYC-Milan): xz 5.8.4 configure + make
++650 s -> 511 s (-21.4 %) with 15,896,256 and 604 s (-7 %) with 16,1408,
++512; 10 x gcc -c of an empty file -10..-23 %; the default sizes are
++unchanged (-7..+0.5 % against the kernel before).
++---
++ arch/wasm/include/asm/kw_emu.h | 25 +++++++--
++ arch/wasm/include/asm/kwcpu.h  | 15 +++++-
++ arch/wasm/kernel/kwemu_stub.c  | 11 ++++
++ arch/wasm/kernel/setup.c       |  2 +
++ arch/wasm/kernel/smp.c         |  4 +-
++ arch/wasm/mm/tlb.c             | 99 ++++++++++++++++++++++++++++++++--
++ 6 files changed, 143 insertions(+), 13 deletions(-)
++
++diff --git a/arch/wasm/include/asm/kw_emu.h b/arch/wasm/include/asm/kw_emu.h
++--- a/arch/wasm/include/asm/kw_emu.h
+++++ b/arch/wasm/include/asm/kw_emu.h
++@@ -80,7 +80,7 @@
++ extern "C" {
++ #endif
++ 
++-#define KW_ABI_VERSION 4
+++#define KW_ABI_VERSION 5
++ 
++ /*
++  * A64 register state of one task. Fixed layout (offsets in bytes): x[0..30]
++@@ -136,10 +136,12 @@ struct kw_event {
++ };
++ 
++ /*
++- * Bytes the kernel must reserve for a struct kw_cpu (8-byte aligned): TLBs,
++- * the decoded-block cache and its op arena, JIT bookkeeping.
+++ * Bytes the kernel must reserve for a struct kw_cpu (8-byte aligned) set
+++ * up by kw_cpu_init: TLBs, the decoded-block cache and its op arena with
+++ * the default sizes, JIT bookkeeping. kw_cpu_bytes gives the size for
+++ * other cache sizes (kw_cpu_init_cache).
++  */
++-#define KW_CPU_SIZE (9 * 1024 * 1024)
+++#define KW_CPU_SIZE (9 * 1024 * 1024 + 64 * 1024)
++ 
++ /*
++  * Only the leading fields are public. The rest of the KW_CPU_SIZE bytes
++@@ -158,9 +160,22 @@ struct kw_cpu {
++ 	uint32_t flush_all;            /* set by other CPUs, cleared by kwemu */
++ };
++ 
++-/* Zero and initialise the whole KW_CPU_SIZE block. */
+++/* Zero and initialise the whole KW_CPU_SIZE block (default cache sizes). */
++ void kw_cpu_init(struct kw_cpu *cpu);
++ 
+++/*
+++ * Cache sizes chosen at boot (for example from the kernel command line):
+++ * a block table of 2^sets_log2 sets of 2 blocks, an op arena of ops_k K
+++ * ops (16 bytes each) of which a tenured ring of ten_k K ops (a power of
+++ * two; the rest is the nursery). kw_cpu_bytes returns the bytes a struct
+++ * kw_cpu needs for them, or 0 if they are out of bounds. kw_cpu_init_cache
+++ * zeroes and initialises that many bytes as kw_cpu_init does; it returns 0,
+++ * or -1 (out of bounds, cpu untouched).
+++ */
+++uint64_t kw_cpu_bytes(uint32_t sets_log2, uint32_t ops_k, uint32_t ten_k);
+++int32_t kw_cpu_init_cache(struct kw_cpu *cpu, uint32_t sets_log2,
+++			  uint32_t ops_k, uint32_t ten_k);
+++
++ /*
++  * Run guest code from regs until an event. Returns enum kw_event_kind and
++  * fills cpu->ev. Never blocks, never re-enters the kernel.
++diff --git a/arch/wasm/include/asm/kwcpu.h b/arch/wasm/include/asm/kwcpu.h
++--- a/arch/wasm/include/asm/kwcpu.h
+++++ b/arch/wasm/include/asm/kwcpu.h
++@@ -10,14 +10,25 @@
++ #include <linux/smp.h>
++ #include <asm/kw_emu.h>
++ 
+++/*
+++ * kw.cache= (tlb.c): the bytes of each CPU's struct kw_cpu, KW_CPU_SIZE for
+++ * the default caches. setup_arch() calls kw_cache_setup() once memblock
+++ * works; it moves CPU 0's state to memblock when the caches need more.
+++ */
+++extern u64 kw_cpu_bytes_each;
+++void __init kw_cache_setup(void);
+++
++ #ifdef CONFIG_SMP
++-/* CPU 0's is static (tlb.c); the others' come from memblock (setup.c). */
+++/*
+++ * CPU 0's is static (tlb.c) unless kw.cache= needs more; the others' come
+++ * from memblock (smp.c).
+++ */
++ extern struct kw_cpu *kw_cpus[NR_CPUS];
++ #define wasm_kw_cpu (kw_cpus[raw_smp_processor_id()])
++ /* A secondary CPU sets up its kwemu (tlb.c). */
++ void kw_cpu_start(void);
++ #else
++-extern struct kw_cpu *const wasm_kw_cpu;
+++extern struct kw_cpu *wasm_kw_cpu;
++ #endif
++ 
++ #endif /* _ASM_WASM_KWCPU_H */
++diff --git a/arch/wasm/kernel/kwemu_stub.c b/arch/wasm/kernel/kwemu_stub.c
++--- a/arch/wasm/kernel/kwemu_stub.c
+++++ b/arch/wasm/kernel/kwemu_stub.c
++@@ -10,6 +10,17 @@ void kw_cpu_init(struct kw_cpu *cpu)
++ 	memset(cpu, 0, KW_CPU_SIZE);
++ }
++ 
+++uint64_t kw_cpu_bytes(uint32_t sets_log2, uint32_t ops_k, uint32_t ten_k)
+++{
+++	return 0;
+++}
+++
+++int32_t kw_cpu_init_cache(struct kw_cpu *cpu, uint32_t sets_log2,
+++			  uint32_t ops_k, uint32_t ten_k)
+++{
+++	return -1;
+++}
+++
++ uint32_t kw_run(struct kw_cpu *cpu, struct kw_regs *regs)
++ {
++ 	cpu->ev.kind = KW_EV_ILLEGAL;
++diff --git a/arch/wasm/kernel/setup.c b/arch/wasm/kernel/setup.c
++--- a/arch/wasm/kernel/setup.c
+++++ b/arch/wasm/kernel/setup.c
++@@ -6,6 +6,7 @@
++ #include <linux/module.h>
++ #include <linux/mm.h>
++ #include <linux/sched/task.h>
+++#include <asm/kwcpu.h>
++ #include <asm/processor.h>
++ #include <asm/random.h>
++ #include <asm/sections.h>
++@@ -66,5 +67,6 @@ void __init setup_arch(char **cmdline_p)
++ 
++ 	paging_init();
++ 	setup_boot_rng();
+++	kw_cache_setup();
++ 	kw_smp_init_cpus();
++ }
++diff --git a/arch/wasm/kernel/smp.c b/arch/wasm/kernel/smp.c
++--- a/arch/wasm/kernel/smp.c
+++++ b/arch/wasm/kernel/smp.c
++@@ -38,8 +38,8 @@ void __init kw_smp_init_cpus(void)
++ 	int n = min_t(int, wasm_cpu_count(), nr_cpu_ids), cpu;
++ 
++ 	for (cpu = 1; cpu < n; cpu++) {
++-		/* kwemu's state (KW_CPU_SIZE, 9 MiB) for each further CPU. */
++-		kw_cpus[cpu] = memblock_alloc_raw(KW_CPU_SIZE, SMP_CACHE_BYTES);
+++		/* kwemu's state (9 MiB, more with kw.cache=) for each further CPU. */
+++		kw_cpus[cpu] = memblock_alloc_raw(kw_cpu_bytes_each, SMP_CACHE_BYTES);
++ 		if (!kw_cpus[cpu]) {
++ 			pr_warn("smp: no memory for CPU%d's kwemu state\n", cpu);
++ 			break;
++diff --git a/arch/wasm/mm/tlb.c b/arch/wasm/mm/tlb.c
++--- a/arch/wasm/mm/tlb.c
+++++ b/arch/wasm/mm/tlb.c
++@@ -17,6 +17,7 @@
++  */
++ 
++ #include <linux/init.h>
+++#include <linux/memblock.h>
++ #include <linux/mm.h>
++ #include <linux/sched.h>
++ #include <linux/smp.h>
++@@ -28,7 +29,7 @@
++ #include <asm/tlbflush.h>
++ #include <asm/wasm.h>
++ 
++-static u64 kw_cpu_storage[KW_CPU_SIZE / sizeof(u64)] __aligned(64);
+++static u64 kw_cpu_storage[KW_CPU_SIZE / sizeof(u64)] __aligned(PAGE_SIZE);
++ 
++ #ifdef CONFIG_SMP
++ struct kw_cpu *kw_cpus[NR_CPUS] = { (struct kw_cpu *)kw_cpu_storage };
++@@ -37,12 +38,102 @@ struct kw_cpu *kw_cpus[NR_CPUS] = { (struct kw_cpu *)kw_cpu_storage };
++ static DEFINE_PER_CPU(struct mm_struct *, kw_loaded_mm_pcpu);
++ #define kw_loaded_mm (*this_cpu_ptr(&kw_loaded_mm_pcpu))
++ #else
++-struct kw_cpu *const wasm_kw_cpu = (struct kw_cpu *)kw_cpu_storage;
+++struct kw_cpu *wasm_kw_cpu = (struct kw_cpu *)kw_cpu_storage;
++ 
++ /* The mm whose page table the emulator currently walks. */
++ static struct mm_struct *kw_loaded_mm;
++ #endif
++ 
+++/*
+++ * kw.cache=: the sizes of kwemu's caches on each CPU, chosen at boot, so
+++ * that one kernel serves a page (the default: 9 MiB per CPU) and a build
+++ * guest, whose compiler runs a hot set of about a million instructions.
+++ *   kw.cache=default         kw_cpu_init's sizes
+++ *   kw.cache=build           2^15 sets, 896K ops, 256K tenured (16 MiB): the
+++ *                            best of the sizes measured on C builds (podvm
+++ *                            phase 2: xz 5.8.4 configure + make -21 %)
+++ *   kw.cache=big             2^16 sets, 1408K ops, 512K tenured (32 MiB)
+++ *   kw.cache=SETS,OPS,TEN    log2 of the block table's sets, the op arena
+++ *                            and its tenured ring in K ops (a power of two)
+++ * Sizes that kwemu refuses (kw_cpu_bytes() is 0) or memory that memblock
+++ * cannot give leave the default, with a warning.
+++ */
+++static u32 kw_cache_sets, kw_cache_ops, kw_cache_ten;	/* 0: default */
+++u64 kw_cpu_bytes_each = KW_CPU_SIZE;
+++
+++static int __init kw_cache_param(char *s)
+++{
+++	u32 sets, ops, ten;
+++
+++	if (!s)
+++		return -EINVAL;
+++	if (!strcmp(s, "default")) {
+++		kw_cache_sets = 0;
+++		return 0;
+++	}
+++	if (!strcmp(s, "build")) {
+++		sets = 15;
+++		ops = 896;
+++		ten = 256;
+++	} else if (!strcmp(s, "big")) {
+++		sets = 16;
+++		ops = 1408;
+++		ten = 512;
+++	} else if (sscanf(s, "%u,%u,%u", &sets, &ops, &ten) != 3) {
+++		pr_warn("kw.cache=%s: not default, build, big or SETS,OPS,TEN; default caches\n", s);
+++		return 0;
+++	}
+++	kw_cache_sets = sets;
+++	kw_cache_ops = ops;
+++	kw_cache_ten = ten;
+++	return 0;
+++}
+++early_param("kw.cache", kw_cache_param);
+++
+++void __init kw_cache_setup(void)
+++{
+++	u64 bytes;
+++	void *p;
+++
+++	if (!kw_cache_sets)
+++		return;
+++	bytes = kw_cpu_bytes(kw_cache_sets, kw_cache_ops, kw_cache_ten);
+++	if (!bytes) {
+++		pr_warn("kw.cache=%u,%u,%u: kwemu refuses these sizes; default caches\n",
+++			kw_cache_sets, kw_cache_ops, kw_cache_ten);
+++		kw_cache_sets = 0;
+++		return;
+++	}
+++	if (bytes > KW_CPU_SIZE) {
+++		p = memblock_alloc_raw(bytes, PAGE_SIZE);
+++		if (!p) {
+++			pr_warn("kw.cache=%u,%u,%u: no memory for %llu bytes; default caches\n",
+++				kw_cache_sets, kw_cache_ops, kw_cache_ten, bytes);
+++			kw_cache_sets = 0;
+++			return;
+++		}
+++		kw_cpu_bytes_each = bytes;
+++#ifdef CONFIG_SMP
+++		kw_cpus[0] = p;
+++#else
+++		wasm_kw_cpu = p;
+++#endif
+++		/* CPU 0 no longer uses the static storage: give it back. */
+++		memblock_free(kw_cpu_storage, sizeof(kw_cpu_storage));
+++	}
+++	pr_info("kwemu: caches of 2^%u sets, %uK ops, %uK tenured: %llu KiB per CPU\n",
+++		kw_cache_sets, kw_cache_ops, kw_cache_ten, kw_cpu_bytes_each >> 10);
+++}
+++
+++/* kw_cpu_init with the sizes of kw.cache=. */
+++static void kw_cpu_init_sized(struct kw_cpu *cpu)
+++{
+++	if (kw_cache_sets &&
+++	    !kw_cpu_init_cache(cpu, kw_cache_sets, kw_cache_ops, kw_cache_ten))
+++		return;
+++	kw_cpu_init(cpu);
+++}
+++
++ static int __init kw_cpu_setup(void)
++ {
++ 	struct kw_cpu *cpu = wasm_kw_cpu;
++@@ -50,7 +141,7 @@ static int __init kw_cpu_setup(void)
++ 	if (kw_abi_version() != KW_ABI_VERSION)
++ 		panic("kwemu ABI version %u, kernel expects %u",
++ 		      kw_abi_version(), KW_ABI_VERSION);
++-	kw_cpu_init(cpu);
+++	kw_cpu_init_sized(cpu);
++ 	kw_isa_init(cpu);
++ 	cpu->phys_base = 0;
++ 	cpu->irq_pending = &wasm_host_irqs;
++@@ -66,7 +157,7 @@ void kw_cpu_start(void)
++ {
++ 	struct kw_cpu *cpu = wasm_kw_cpu;
++ 
++-	kw_cpu_init(cpu);
+++	kw_cpu_init_sized(cpu);
++ 	kw_set_isa(cpu, kw_isa_enabled());
++ 	cpu->phys_base = 0;
++ 	cpu->irq_pending = kw_irq_word_of(smp_processor_id());
+diff --git a/src/a64/jit/branch.zig b/src/a64/jit/branch.zig
+index 8d2570e..d3fec66 100644
+--- a/src/a64/jit/branch.zig
++++ b/src/a64/jit/branch.zig
+@@ -685,7 +685,7 @@ const guest_loop: Loop = .{ .p0 = &(.{ movz(3, 3), encCbz(true, false, 9, 0x1000
+ fn guestAt(m: *Machine, pc: u64) bool {
+     if (!jc.enabled) return false;
+     const st = &m.cpu.priv.jit;
+-    for (&m.cpu.priv.blocks, 0..) |*b, i| {
++    for (m.cpu.blocks(), 0..) |*b, i| {
+         if (b.pc != pc or b.jx.st < jc.compiled) continue;
+         const home = b.jx.st & 0xffff;
+         for (st.owner, st.members, 0..) |o, ms, s| {
+diff --git a/src/a64/jit/kindtest.zig b/src/a64/jit/kindtest.zig
+index be0cc86..8fe0d14 100644
+--- a/src/a64/jit/kindtest.zig
++++ b/src/a64/jit/kindtest.zig
+@@ -221,7 +221,7 @@ pub fn kind(comptime h: ops.H, gen: Gen, opt: Opt) !void {
+             T.cpu.priv.a64.excl_val2 != Rf.cpu.priv.a64.excl_val2) bad = true;
+         // What was decoded and compiled.
+         const arena = T.cpu.opArena(ops.Op);
+-        for (&T.cpu.priv.blocks) |*b| {
++        for (T.cpu.blocks()) |*b| {
+             if (b.pc == std.math.maxInt(u64)) continue;
+             const o = arena[b.op..][0..b.n];
+             var u: usize = 0;
+diff --git a/src/a64/jit/tests.zig b/src/a64/jit/tests.zig
+index 2ce5dca..10faad0 100644
+--- a/src/a64/jit/tests.zig
++++ b/src/a64/jit/tests.zig
+@@ -257,8 +257,8 @@ test "a64 jit: a block decoded again after a nursery reset goes on counting" {
+     // The first chain page (one block) ran 5 times, each pass decoded anew
+     // after a reset: 5 passes charged in all, not just the last pass.
+     const pc: u64 = 0x40000;
+-    const set = kwemu.blockSet(pc);
+-    const blk = for (m.cpu.priv.blocks[set..][0..2]) |*x| {
++    const set = kwemu.blockSet(m.cpu, pc);
++    const blk = for (m.cpu.blockTab()[set..][0..2]) |*x| {
+         if (x.pc == pc) break x;
+     } else return error.TestUnexpectedResult;
+     try t.expectEqual(@as(u32, 1000 - 5 * (chain_adds + 1)), blk.jx.st);
+diff --git a/src/a64/run.zig b/src/a64/run.zig
+index 0dd2689..86a161d 100644
+--- a/src/a64/run.zig
++++ b/src/a64/run.zig
+@@ -114,6 +114,14 @@ pub fn cpuInit(cpu: *Cpu) void {
+     tier.epochInit(cpu);
+ }
+ 
++/// kw_cpu_init with the cache sizes of kw_cpu_init_cache (op counts in
++/// K ops); error.CacheSizes (cpu untouched) if they are out of bounds.
++pub fn cpuInitCache(cpu: *Cpu, sets_log2: u32, ops_k: u32, ten_k: u32) error{CacheSizes}!void {
++    try kwemu.cpuInitCache(cpu, sets_log2, @as(u64, ops_k) * 1024, @as(u64, ten_k) * 1024);
++    cpu.priv.a64.isa = c.implemented;
++    tier.epochInit(cpu);
++}
++
+ pub fn setIsa(cpu: *Cpu, isa: u64) u64 {
+     cpu.priv.a64.isa = c.consistentIsa(isa & c.implemented);
+     // Decoded blocks need not depend on it (feature instructions are
+@@ -126,6 +134,8 @@ pub fn setIsa(cpu: *Cpu, isa: u64) u64 {
+ /// link against the native archive without duplicate symbols).
+ pub fn exportAbi() void {
+     @export(&kw_cpu_init, .{ .name = "kw_cpu_init" });
++    @export(&kw_cpu_bytes, .{ .name = "kw_cpu_bytes" });
++    @export(&kw_cpu_init_cache, .{ .name = "kw_cpu_init_cache" });
+     @export(&kw_run, .{ .name = "kw_run" });
+     @export(&kw_set_pgd, .{ .name = "kw_set_pgd" });
+     @export(&kw_flush_tlb_all, .{ .name = "kw_flush_tlb_all" });
+@@ -169,6 +179,13 @@ fn kw_debug_stats(cpu: *Cpu, out: *kwemu.Stats) callconv(.c) void {
+ fn kw_cpu_init(cpu: *Cpu) callconv(.c) void {
+     cpuInit(cpu);
+ }
++fn kw_cpu_bytes(sets_log2: u32, ops_k: u32, ten_k: u32) callconv(.c) u64 {
++    return kwemu.cpuBytes(sets_log2, @as(u64, ops_k) * 1024, @as(u64, ten_k) * 1024);
++}
++fn kw_cpu_init_cache(cpu: *Cpu, sets_log2: u32, ops_k: u32, ten_k: u32) callconv(.c) i32 {
++    cpuInitCache(cpu, sets_log2, ops_k, ten_k) catch return -1;
++    return 0;
++}
+ fn kw_run(cpu: *Cpu, regs: *Regs) callconv(.c) u32 {
+     return run(cpu, regs);
+ }
+diff --git a/src/a64/tier.zig b/src/a64/tier.zig
+index 358d03e..9e2b554 100644
+--- a/src/a64/tier.zig
++++ b/src/a64/tier.zig
+@@ -603,7 +603,7 @@ pub fn fpForm(raw: u32) usize {
+ pub fn axReset(cpu: *Cpu) void {
+     if (!kwemu.stats_on) return;
+     ar(cpu, Ar.nursery_resets, 1);
+-    for (&cpu.priv.blocks) |*b| {
++    for (cpu.blocks()) |*b| {
+         if (b.pc == std.math.maxInt(u64) or b.op == kwemu.op_gone) continue;
+         const n = @as(u64, b.n) + (@as(u64, b.ninsn) + 3) / 4;
+         if (b.op < cpu.priv.nursery) {
+diff --git a/src/a64/tier_tests.zig b/src/a64/tier_tests.zig
+index ba12685..d9a53a9 100644
+--- a/src/a64/tier_tests.zig
++++ b/src/a64/tier_tests.zig
+@@ -721,6 +721,16 @@ fn fuzzOne(gpa: std.mem.Allocator, seed: u64, max_insns: u64) !void {
+             T.cpu.priv.ten_mask = (@as(u64, 2048) << ar.random().uintLessThan(u6, 3)) - 1;
+             T.cpu.resetCache();
+         }
++        // Half the runs on a small block table (its size is chosen at
++        // set-up, kw_cpu_init_cache; `run`, the table lookup that compiled
++        // code emits and the replacement take it from the cpu): set
++        // collisions and replacement all through the run.
++        if (ar.random().boolean()) {
++            const log2 = 2 + ar.random().uintLessThan(u6, 7);
++            T.cpu.priv.set_mask = (@as(u64, 1) << log2) - 1;
++            T.cpu.priv.nblocks = @as(u64, 2) << log2;
++            T.cpu.resetCache();
++        }
+     }
+     if (jc.enabled) {
+         // The JIT machine: a random compile threshold (eager or after a few
+diff --git a/src/emu/jitcore.zig b/src/emu/jitcore.zig
+index 54c181b..2b173a7 100644
+--- a/src/emu/jitcore.zig
++++ b/src/emu/jitcore.zig
+@@ -145,9 +145,9 @@ pub var simd_ok: bool = false;
+ pub var fma_ok: bool = false;
+ /// Most blocks in one compiled region (see "regions" below).
+ pub const max_members = 16;
+-/// A region member: block index + 1 (0: none); u32 when the block table
+-/// has more than 65535 blocks (build option kwemu-nsets-log2).
+-const Member = if (2 << @import("kwemu_options").nsets_log2 <= 65535) u16 else u32;
++/// A region member: block index + 1 (0: none). u32: the block table's size
++/// is chosen at set-up (kwemu cpuInitCache) and may pass 65535 blocks.
++const Member = u32;
+ /// A region compiled for a page also takes the blocks of that page that have
+ /// counted at least threshold >> warm_shift towards the compile threshold
+ /// (`pageWarm`).
+@@ -299,7 +299,7 @@ inline fn tableSlot(i: usize) u32 {
+ }
+ 
+ fn blockIndex(cpu: *Cpu, b: *const Block) u32 {
+-    return @intCast((@intFromPtr(b) - @intFromPtr(&cpu.priv.blocks)) / @sizeOf(Block));
++    return @intCast((@intFromPtr(b) - @intFromPtr(cpu.blockTab())) / @sizeOf(Block));
+ }
+ 
+ /// Ask the host what it offers and set the compile threshold from it.
+@@ -352,8 +352,8 @@ pub fn forgetHost(cpu: *Cpu) void {
+         for (0..max_members) |j| members[i][j] = 0;
+     }
+     // No block may name a slot any more: re-decoding one would free it.
+-    const bs: [*]volatile Block = &cpu.priv.blocks;
+-    for (0..cpu.priv.blocks.len) |i| {
++    const bs: [*]volatile Block = cpu.blockTab();
++    for (0..@as(usize, @intCast(cpu.priv.nblocks))) |i| {
+         bs[i].jx.st = never;
+         bs[i].jx.hits = 0;
+     }
+@@ -444,7 +444,7 @@ fn freeSlot(cpu: *Cpu, i: usize, why: Why) void {
+     jx(cpu, Jx.free_why + @intFromEnum(why), 1);
+     for (&st.members[i]) |*m| {
+         if (m.* == 0) continue;
+-        const b = &cpu.priv.blocks[m.* - 1];
++        const b = &cpu.blockTab()[m.* - 1];
+         if (slotOf(b) == i + 1) b.jx.st = st.threshold; // recompiled when hot again
+         m.* = 0;
+     }
+@@ -475,7 +475,7 @@ noinline fn dropMember(cpu: *Cpu, b: *Block, why: Why) void {
+     const me: Member = @intCast(blockIndex(cpu, b) + 1);
+     b.jx.st = never;
+     for (cpu.priv.jit.members[i]) |m| {
+-        if (m != 0 and m != me and slotOf(&cpu.priv.blocks[m - 1]) == i + 1) return;
++        if (m != 0 and m != me and slotOf(&cpu.blockTab()[m - 1]) == i + 1) return;
+     }
+     freeSlot(cpu, i, why);
+ }
+@@ -493,7 +493,7 @@ fn referenced(cpu: *Cpu, i: usize) bool {
+     var any = false;
+     for (cpu.priv.jit.members[i]) |m| {
+         if (m == 0) continue;
+-        const b = &cpu.priv.blocks[m - 1];
++        const b = &cpu.blockTab()[m - 1];
+         if (slotOf(b) == i + 1 and b.jx.st & ref_bit != 0) {
+             b.jx.st &= ~ref_bit;
+             any = true;
+@@ -941,7 +941,7 @@ pub const Region = struct {
+     pos: [max_members]u8 = undefined,
+ 
+     pub fn block(rg: *const Region, m: usize) *const Block {
+-        return &rg.cpu.priv.blocks[rg.idx[m]];
++        return &rg.cpu.blockTab()[rg.idx[m]];
+     }
+     /// Member whose block starts at pc.
+     pub fn memberAt(rg: *const Region, pc: u64) ?usize {
+@@ -973,7 +973,7 @@ fn findRegion(cpu: *Cpu, b: *const Block, limit: usize) ?usize {
+         for (st.members[i]) |m| {
+             if (m == 0) continue;
+             n += 1;
+-            const o = &cpu.priv.blocks[m - 1];
++            const o = &cpu.blockTab()[m - 1];
+             if (slotOf(o) != i + 1) continue;
+             live += 1;
+             if ((o.pc ^ b.pc) >> 12 == 0) same = same and o.host >> 12 == b.host >> 12;
+@@ -1081,6 +1081,9 @@ pub fn Jit(comptime I: type) type {
+             tail: bool = false,
+             /// cap_chain usable (State.chain): `chainOut` at every exit.
+             chain: bool = false,
++            /// The block table's sets - 1 (kwemu Priv.set_mask) of the cpu
++            /// the code is for (`lookupFast`).
++            set_mask: u64 = 0,
+ 
+             pub fn op(e: *Emit, b: u8) void {
+                 if (e.pos < buf_size) {
+@@ -1658,7 +1661,6 @@ pub fn Jit(comptime I: type) type {
+             /// one exec-TLB fill (so tgen == gen means valid under the live
+             /// fill), no host addresses. `lt` is a scratch local.
+             fn lookupFast(e: *Emit, lt: u32) void {
+-                const nsets = @typeInfo(@FieldType(@FieldType(Cpu, "priv"), "blocks")).array.len / 2;
+                 const gen_off = tlb_x_off + @offsetOf(XTlb, "gen");
+                 const bs = @sizeOf(Block);
+                 // l_va = cpu + exec-TLB set offset, l_e = cpu + block set offset
+@@ -1680,7 +1682,7 @@ pub fn Jit(comptime I: type) type {
+                 e.k64(15);
+                 e.op(W.i64_shr_u);
+                 e.op(W.i64_xor);
+-                e.k64(nsets - 1);
++                e.k64(e.set_mask);
+                 e.op(W.i64_and);
+                 e.k64(2 * bs);
+                 e.op(W.i64_mul);
+@@ -1790,7 +1792,7 @@ pub fn Jit(comptime I: type) type {
+         /// (`windowOpen`).
+         fn install(cpu: *Cpu, rg: *Region, page: u64, grow: ?u32) void {
+             const st = &cpu.priv.jit;
+-            const b: *Block = &cpu.priv.blocks[rg.idx[0]];
++            const b: *Block = &cpu.blockTab()[rg.idx[0]];
+             const hot = grow == null;
+             // A module that does not fit the buffer is emitted again with less in
+             // it: a region drops the members found last, down to b alone, and then
+@@ -1806,13 +1808,13 @@ pub fn Jit(comptime I: type) type {
+             // be members (tenured before): those are left out, and nothing is
+             // compiled if b is one.
+             for (rg.idx[0..rg.n]) |x| {
+-                const m = &cpu.priv.blocks[x];
++                const m = &cpu.blockTab()[x];
+                 cpu.tenure(m, I.slots(m));
+             }
+             if (b.op == kwemu.op_gone) return;
+             var kept: usize = 0;
+             for (rg.idx[0..rg.n]) |x| {
+-                if (cpu.priv.blocks[x].op == kwemu.op_gone) continue;
++                if (cpu.blockTab()[x].op == kwemu.op_gone) continue;
+                 rg.idx[kept] = x;
+                 kept += 1;
+             }
+@@ -1854,7 +1856,7 @@ pub fn Jit(comptime I: type) type {
+             const i = allocSlot(cpu);
+             // A guest-only module would never be entered (cut down to its guests).
+             var home = false;
+-            for (rg.idx[0..rg.n]) |x| home = home or cpu.priv.blocks[x].jx.st < compiled;
++            for (rg.idx[0..rg.n]) |x| home = home or cpu.blockTab()[x].jx.st < compiled;
+             if (!home) return;
+             st.max_bytes = @max(st.max_bytes, @as(u32, @intCast(len)));
+             st.size[i] = @intCast(len);
+@@ -1875,7 +1877,7 @@ pub fn Jit(comptime I: type) type {
+             for (0..max_members) |m| {
+                 st.members[i][m] = if (m < rg.n) @intCast(rg.idx[m] + 1) else 0;
+                 if (m >= rg.n) continue;
+-                const x = &cpu.priv.blocks[rg.idx[m]];
++                const x = &cpu.blockTab()[rg.idx[m]];
+                 st.member_op[i][m] = @truncate(x.op);
+                 if (x.jx.st < compiled) x.jx.st = memberSt(i, m) | ref_bit;
+             }
+@@ -1922,7 +1924,7 @@ pub fn Jit(comptime I: type) type {
+             const limit = @min(st.region_max, max_members);
+             var rg: Region = .{ .cpu = cpu };
+             for (st.members[s]) |m| {
+-                if (m != 0 and usable(cpu, &cpu.priv.blocks[m - 1])) addMember(&rg, m - 1);
++                if (m != 0 and usable(cpu, &cpu.blockTab()[m - 1])) addMember(&rg, m - 1);
+             }
+             if (rg.n == 0 or rg.n >= limit) {
+                 st.page[s] |= page_closed; // full: stop counting its exits
+@@ -2038,7 +2040,7 @@ pub fn Jit(comptime I: type) type {
+             const self_loop = rg == null and full and I.selfLoop(all[all.len - 1], b);
+ 
+             const caps = cpu.priv.jit.caps;
+-            var e: Emit = .{ .buf = &cpu.priv.jit.buf, .mem32 = caps & cap_mem32 != 0, .shared = caps & cap_shared != 0, .table = caps & cap_table != 0, .simd = caps & cap_simd != 0 };
++            var e: Emit = .{ .buf = &cpu.priv.jit.buf, .mem32 = caps & cap_mem32 != 0, .shared = caps & cap_shared != 0, .table = caps & cap_table != 0, .simd = caps & cap_simd != 0, .set_mask = cpu.priv.set_mask };
+             e.rg = rg;
+             e.chain = cpu.priv.jit.chain;
+             // b's per-member state (a region's members set their own).
+@@ -2194,7 +2196,7 @@ pub fn Jit(comptime I: type) type {
+             if (nc == 1) return null;
+ 
+             const caps = cpu.priv.jit.caps;
+-            var e: Emit = .{ .buf = &cpu.priv.jit.buf, .mem32 = caps & cap_mem32 != 0, .shared = caps & cap_shared != 0, .table = caps & cap_table != 0, .simd = caps & cap_simd != 0 };
++            var e: Emit = .{ .buf = &cpu.priv.jit.buf, .mem32 = caps & cap_mem32 != 0, .shared = caps & cap_shared != 0, .table = caps & cap_table != 0, .simd = caps & cap_simd != 0, .set_mask = cpu.priv.set_mask };
+             e.rg = rg;
+             e.v2 = true;
+             e.tail = caps & cap_tail != 0;
+@@ -2374,8 +2376,8 @@ pub fn Jit(comptime I: type) type {
+         /// the current fill of its page (on b's page: also on b's host page), not
+         /// compiled, compilable, no self-loop.
+         fn candidate(cpu: *Cpu, b: *const Block, t: u64) ?u32 {
+-            const set = kwemu.blockSet(t);
+-            for (cpu.priv.blocks[set..][0..2], set..) |*c, i| {
++            const set = kwemu.blockSet(cpu, t);
++            for (cpu.blockTab()[set..][0..2], set..) |*c, i| {
+                 if (c.pc != t) continue;
+                 if ((t ^ b.pc) >> 12 == 0) {
+                     if (c.tgen != b.tgen or c.host >> 12 != b.host >> 12) continue;
+@@ -2404,7 +2406,7 @@ pub fn Jit(comptime I: type) type {
+             if (limit <= 1 or selfLoop(cpu, b)) return;
+             if (findRegion(cpu, b, limit)) |i| {
+                 for (st.members[i]) |m| {
+-                    if (m != 0 and usable(cpu, &cpu.priv.blocks[m - 1])) addMember(rg, m - 1);
++                    if (m != 0 and usable(cpu, &cpu.blockTab()[m - 1])) addMember(rg, m - 1);
+                 }
+                 freeSlot(cpu, i, .grow);
+                 st.grows += 1;
+@@ -2434,7 +2436,7 @@ pub fn Jit(comptime I: type) type {
+             var pc = base;
+             while (pc < base + 4096 and rg.n < limit) : (pc += 4) {
+                 const i = candidate(cpu, b, pc) orelse continue;
+-                if (heatOf(cpu, &cpu.priv.blocks[i]) >= min) addMember(rg, i);
++                if (heatOf(cpu, &cpu.blockTab()[i]) >= min) addMember(rg, i);
+             }
+         }
+ 
+diff --git a/src/emu/kwemu.zig b/src/emu/kwemu.zig
+index 3c11971..32a6eb4 100644
+--- a/src/emu/kwemu.zig
++++ b/src/emu/kwemu.zig
+@@ -22,8 +22,10 @@ const std = @import("std");
+ const core = @import("../cpu/core.zig");
+ const c = @import("kw_h"); // include/kw_emu.h via translate-c
+ 
+-pub const abi_version: u32 = 4;
+-pub const cpu_size: usize = 9 << 20;
++pub const abi_version: u32 = 5;
++/// The default caches (kw_cpu_init) and 64 KiB for u32 region members
++/// (a table sized at boot can pass 65535 blocks).
++pub const cpu_size: usize = (9 << 20) + (64 << 10);
+ 
+ pub const Event = extern struct {
+     kind: u32 = 0,
+@@ -103,8 +105,14 @@ const ppn_mask: u64 = (1 << 44) - 1;
+ // `victim`).
+ 
+ /// Block table: 2-way set associative (a pair of hot blocks whose pcs
+-/// collide must not evict each other forever).
+-const nsets = 1 << @import("kwemu_options").nsets_log2;
++/// collide must not evict each other forever). The sizes of the table, the
++/// op arena and the tenured ring are chosen when the CPU is set up
++/// (`cpuInitCache`, kw_cpu_init_cache; kw_cpu_init takes these defaults),
++/// and live after the fixed part of struct kw_cpu (`Priv.blocks`), so that
++/// one kernel serves both a page (small caches, KW_CPU_SIZE) and a build
++/// guest (a compiler's hot set is about 1 M instructions).
++pub const nsets_log2_default = @import("kwemu_options").nsets_log2;
++const nsets = 1 << nsets_log2_default;
+ const nblocks = 2 * nsets;
+ /// Op arena (16 bytes per op, 7 MiB). With 128K ops, node's startup
+ /// filled it every ~2M instructions (about 270 resets per `npx --version`,
+@@ -130,6 +138,14 @@ const ten_renumber: u32 = 0xf000_0000;
+ /// reset: its pc, host and compile countdown stay (a re-decode of the same
+ /// pc and host takes the countdown over), and it is never revalidated.
+ pub const op_gone: u32 = std.math.maxInt(u32);
++/// Bounds of the sizes `cpuInitCache` takes: table sets (log2), op arena
++/// and tenured ring in ops (the ring a power of two, the nursery at least
++/// `min_nursery` ops and the arena below the tenured numbering).
++pub const min_sets_log2 = 8;
++pub const max_sets_log2 = 20;
++pub const min_ten = 4096;
++pub const min_nursery = 16384;
++pub const max_ops_total = 1 << 26;
+ /// Code-page marks: `nmarks` entries in sets of `mark_ways`, keyed by host
+ /// page (`markChunks`).
+ pub const nmarks = 4096;
+@@ -274,7 +290,19 @@ pub const Gx = struct {
+     pub const cross16 = 14;
+     pub const cd_hist = 15;
+     pub const cd_n = 20;
+-    pub const end = cd_hist + cd_n;
++    /// Decodes with no countdown carried over (a block new to the table),
++    /// by what the `seen` filter (a record of the code each block was
++    /// decoded from, keyed by host address; only with kw_cpu_init_cache)
++    /// knew of that host address: the same pc before (its countdown was
++    /// lost: table replacement), another pc (the same code mapped at
++    /// another virtual address: another program's copy of a library, PIE),
++    /// nothing; with the guest instructions of each kind.
++    pub const seen_same = cd_hist + cd_n;
++    pub const seen_same_insns = seen_same + 1;
++    pub const seen_other = seen_same + 2;
++    pub const seen_other_insns = seen_same + 3;
++    pub const seen_new = seen_same + 4;
++    pub const end = seen_same + 5;
+ };
+ 
+ pub inline fn gx(cpu: *Cpu, i: usize, n: u64) void {
+@@ -298,22 +326,63 @@ const Priv = extern struct {
+     ten_head: u64,
+     ten_tail: u64,
+     ten_mask: u64,
++    /// The block table's sets - 1 (`blockSet`) and its blocks; byte
++    /// offsets from the cpu of the per-set victim ways (`victims`) and of
++    /// the op arena (`opSlots`); the arena's size in ops. Set once by
++    /// `cpuInitCache`.
++    set_mask: u64,
++    nblocks: u64,
++    victim_off: u64,
++    ops_off: u64,
++    nops: u64,
++    /// -Dkwemu-stats with kw_cpu_init_cache: the `seen` filter (Gx.seen_*)
++    /// after the arena, `seen_n` entries (0: none).
++    seen_off: u64,
++    seen_n: u64,
+     /// Counters, maintained only with -Dkwemu-stats (see `Stats`).
+     stats: Stats,
+     tlb_r: [dtlb_n]Tlb,
+     tlb_w: [dtlb_n]Tlb,
+     tlb_x: [2 * tlb_n]XTlb,
+     marks: [nmarks]Mark,
+-    blocks: [nblocks]Block,
+-    /// Per set: the way the next new block replaces.
+-    victim: [nsets]u8,
+-    ops: [nops]Slot,
+     /// JIT tier bookkeeping (-Dkwemu-jit); empty otherwise.
+     jit: jc.State,
+     /// A64 (src/a64): exclusive-monitor extras, enabled features.
+     a64: a64_state.Priv,
++    /// The block table (`nblocks`), then the victim ways (one byte per set)
++    /// and the op arena (`nops` slots): sized at set-up, so they follow the
++    /// fixed part (compiled code addresses the table cpu-relative at this
++    /// fixed offset; `tailBytes` gives the layout).
++    blocks: [0]Block,
+ };
+ 
++/// Bytes of the part of struct kw_cpu after `Priv.blocks` for these sizes:
++/// the table, the victim ways (16-byte aligned) and the arena.
++fn tailBytes(sets_log2: u32, n_ops: u64) u64 {
++    const sets = @as(u64, 1) << @intCast(sets_log2);
++    return 2 * sets * @sizeOf(Block) + std.mem.alignForward(u64, sets, 16) + n_ops * @sizeOf(Slot);
++}
++
++/// Bytes a struct kw_cpu needs for these cache sizes (sets log2, arena and
++/// tenured ring in ops), or 0 if the sizes are out of bounds. A stats build
++/// adds the `seen` filter (`seen_n`), except for kw_cpu_init's defaults.
++pub fn cpuBytes(sets_log2: u32, n_ops: u64, ten: u64) u64 {
++    return layoutBytes(sets_log2, n_ops, ten, if (stats_on) seen_n else 0);
++}
++
++/// Entries of the stats-only `seen` filter: one per block of the table
++/// (2^17 blocks: 2 MiB).
++const seen_n: u64 = 1 << 17;
++const Seen = extern struct { host: u64, pc: u64 };
++
++fn layoutBytes(sets_log2: u32, n_ops: u64, ten: u64, n_seen: u64) u64 {
++    if (sets_log2 < min_sets_log2 or sets_log2 > max_sets_log2) return 0;
++    if (ten < min_ten or ten & (ten - 1) != 0) return 0;
++    if (n_ops > max_ops_total or n_ops < ten + min_nursery) return 0;
++    const fixed: u64 = @offsetOf(Cpu, "priv") + @offsetOf(Priv, "blocks");
++    return std.mem.alignForward(u64, fixed + tailBytes(sets_log2, n_ops), 8) + n_seen * @sizeOf(Seen);
++}
++
+ inline fn hostLoad(comptime T: type, addr: u64) T {
+     return std.mem.littleToNative(T, @as(*allowzero align(1) const T, @ptrFromInt(@as(usize, @intCast(addr)))).*);
+ }
+@@ -330,8 +399,8 @@ inline fn chunkMask(off: u64, len: u64) u64 {
+ /// (pc >> 16 instead of pc >> 15 left bit 15 out, so in every 64 KiB of
+ /// code each pc shared its set with pc ^ 0x8000, and a third hot block in
+ /// such a set made the three evict each other until the op arena reset).
+-pub inline fn blockSet(pc: u64) usize {
+-    return @intCast((((pc >> 1) ^ (pc >> 15)) & (nsets - 1)) * 2);
++pub inline fn blockSet(cpu: *const Cpu, pc: u64) usize {
++    return @intCast((((pc >> 1) ^ (pc >> 15)) & cpu.priv.set_mask) * 2);
+ }
+ 
+ pub const Cpu = extern struct {
+@@ -347,6 +416,25 @@ pub const Cpu = extern struct {
+     flush_all: u32,
+     priv: Priv,
+ 
++    // ---- the sized caches (after the fixed part; see `cpuInitCache`) -------
++
++    /// The block table.
++    pub inline fn blockTab(self: *Cpu) [*]Block {
++        return @ptrCast(&self.priv.blocks);
++    }
++    /// The block table as a slice (its `nblocks` blocks).
++    pub inline fn blocks(self: *Cpu) []Block {
++        return self.blockTab()[0..@intCast(self.priv.nblocks)];
++    }
++    /// Per set: the way the next new block replaces.
++    inline fn victims(self: *Cpu) [*]u8 {
++        return @ptrFromInt(@intFromPtr(self) + @as(usize, @intCast(self.priv.victim_off)));
++    }
++    /// The op arena (`nops` slots).
++    pub inline fn opSlots(self: *Cpu) [*]Slot {
++        return @ptrFromInt(@intFromPtr(self) + @as(usize, @intCast(self.priv.ops_off)));
++    }
++
+     // ---- TLB ------------------------------------------------------------------
+ 
+     pub fn flushAll(self: *Cpu) void {
+@@ -660,11 +748,11 @@ pub const Cpu = extern struct {
+     /// kw_set_isa, kw_host_reset, tests).
+     pub fn resetCache(self: *Cpu) void {
+         count(self, "resets", 1);
+-        if (stats_on) for (&self.priv.blocks) |*b| a64_tier.axLost(self, b, true);
++        if (stats_on) for (self.blocks()) |*b| a64_tier.axLost(self, b, true);
+         if (jc.enabled) jc.releaseAll(self);
+         // Volatile stores: no memset import in the wasm object.
+-        const bs: [*]volatile Block = &self.priv.blocks;
+-        for (0..nblocks) |i| {
++        const bs: [*]volatile Block = self.blockTab();
++        for (0..@as(usize, @intCast(self.priv.nblocks))) |i| {
+             bs[i].pc = std.math.maxInt(u64);
+             bs[i].tgen = no_tgen;
+         }
+@@ -699,8 +787,8 @@ pub const Cpu = extern struct {
+         // Code marks are rebuilt from the blocks whose ops stay: only
+         // tenured blocks can still be valid.
+         self.clearMarks();
+-        const bs: [*]volatile Block = &self.priv.blocks;
+-        for (0..nblocks) |i| {
++        const bs: [*]volatile Block = self.blockTab();
++        for (0..@as(usize, @intCast(self.priv.nblocks))) |i| {
+             if (bs[i].pc == std.math.maxInt(u64) or bs[i].op == op_gone) continue;
+             if (bs[i].op < self.priv.nursery) {
+                 if (jc.enabled) std.debug.assert(bs[i].jx.st < jc.compiled);
+@@ -724,8 +812,8 @@ pub const Cpu = extern struct {
+     pub fn resetTenured(self: *Cpu) void {
+         if (stats_on) a64_tier.axTenReset(self);
+         if (jc.enabled) jc.releaseAll(self);
+-        const bs: [*]volatile Block = &self.priv.blocks;
+-        for (0..nblocks) |i| {
++        const bs: [*]volatile Block = self.blockTab();
++        for (0..@as(usize, @intCast(self.priv.nblocks))) |i| {
+             if (bs[i].pc == std.math.maxInt(u64) or bs[i].op == op_gone) continue;
+             if (bs[i].op >= self.priv.nursery) {
+                 bs[i].op = op_gone;
+@@ -758,7 +846,7 @@ pub const Cpu = extern struct {
+     const no_block = std.math.maxInt(u32);
+ 
+     fn tenRecord(self: *Cpu, at: u64) *volatile TenRecord {
+-        return @ptrCast(&self.priv.ops[self.opIndex(at)]);
++        return @ptrCast(&self.opSlots()[self.opIndex(at)]);
+     }
+ 
+     /// Make room for `n` slots at the ring's head: the oldest records go.
+@@ -769,7 +857,7 @@ pub const Cpu = extern struct {
+         while (self.priv.ten_head + n - self.priv.ten_tail > self.priv.ten_mask + 1) {
+             const r = self.tenRecord(self.priv.ten_tail);
+             if (r.block != no_block) {
+-                const b = &self.priv.blocks[r.block];
++                const b = &self.blockTab()[r.block];
+                 if (b.op == self.priv.ten_tail + 1) {
+                     if (stats_on) a64_tier.axTenEvict(self, b);
+                     if (jc.enabled) jc.evict(self, b);
+@@ -801,11 +889,11 @@ pub const Cpu = extern struct {
+         self.tenMakeRoom(need);
+         const head = self.priv.ten_head;
+         self.tenRecord(head).* = .{
+-            .block = @intCast((@intFromPtr(b) - @intFromPtr(&self.priv.blocks)) / @sizeOf(Block)),
++            .block = @intCast((@intFromPtr(b) - @intFromPtr(self.blockTab())) / @sizeOf(Block)),
+             .size = @intCast(need),
+         };
+-        const src: [*]const volatile Slot = @ptrCast(&self.priv.ops[b.op]);
+-        const dst: [*]volatile Slot = @ptrCast(&self.priv.ops[self.opIndex(head + 1)]);
++        const src: [*]const volatile Slot = @ptrCast(&self.opSlots()[b.op]);
++        const dst: [*]volatile Slot = @ptrCast(&self.opSlots()[self.opIndex(head + 1)]);
+         for (0..slots) |i| dst[i] = src[i];
+         self.priv.ten_head = head + need;
+         b.op = @intCast(head + 1);
+@@ -908,16 +996,17 @@ pub const Cpu = extern struct {
+ 
+     /// The block at `pc`, decoded by `D` if no trusted copy is cached.
+     pub inline fn lookupIn(self: *Cpu, comptime D: type, pc: u64) D.LookupError!*Block {
+-        const set = blockSet(pc);
++        const set = blockSet(self, pc);
+         // A generation is unique to one fill, so a block whose tgen equals
+         // either entry of pc's exec-TLB set was validated under that live
+         // fill of its own page.
+         const x = self.priv.tlb_x[2 * @as(usize, @intCast((pc >> page_shift) & (tlb_n - 1))) ..][0..2];
+         const g0 = x[0].gen;
+         const g1 = x[1].gen;
+-        const b0 = &self.priv.blocks[set];
++        const bt = self.blockTab();
++        const b0 = &bt[set];
+         if (b0.pc == pc and (b0.tgen == g0 or b0.tgen == g1)) return b0;
+-        const b1 = &self.priv.blocks[set + 1];
++        const b1 = &bt[set + 1];
+         if (b1.pc == pc and (b1.tgen == g0 or b1.tgen == g1)) return b1;
+         return self.lookupSlow(D, set, pc);
+     }
+@@ -927,7 +1016,8 @@ pub const Cpu = extern struct {
+         try D.check(pc);
+         const host = try self.execHost(pc);
+         const gen = self.execGen(pc);
+-        for (self.priv.blocks[set..][0..2]) |*b| {
++        const bt = self.blockTab();
++        for (bt[set..][0..2]) |*b| {
+             if (b.pc == pc and b.host == host and b.op != op_gone and D.validate(self, b)) {
+                 b.tgen = gen;
+                 self.markCode(host & ~page_mask, b.mask);
+@@ -936,14 +1026,14 @@ pub const Cpu = extern struct {
+             }
+         }
+         count(self, "decoded", 1);
+-        const v = &self.priv.victim[set / 2];
++        const v = &self.victims()[set / 2];
+         // Reuse a way that already holds this pc (stale copy), else the victim.
+-        const way: usize = if (self.priv.blocks[set].pc == pc) 0 else if (self.priv.blocks[set + 1].pc == pc) 1 else blk: {
+-            const w = if (jc.enabled) jc.victim(self, self.priv.blocks[set..][0..2], v.*) else v.*;
++        const way: usize = if (bt[set].pc == pc) 0 else if (bt[set + 1].pc == pc) 1 else blk: {
++            const w = if (jc.enabled) jc.victim(self, bt[set..][0..2], v.*) else v.*;
+             v.* ^= 1;
+             break :blk w;
+         };
+-        const b = &self.priv.blocks[set + way];
++        const b = &bt[set + way];
+         if (self.priv.ops_used + D.max_slots > self.priv.nursery) self.resetNursery();
+         // The same pc and host decoded again (after a reset discarded its
+         // ops, or with new contents): it goes on counting towards the
+@@ -953,6 +1043,7 @@ pub const Cpu = extern struct {
+         if (stats_on and heat == jc.never) a64_tier.axLost(self, b, false);
+         if (jc.enabled) jc.drop(self, b); // its code belongs to the old contents
+         D.decode(self, b, pc, host);
++        if (stats_on and heat == jc.never) self.seenNote(pc, host, b.ninsn);
+         b.tgen = gen;
+         b.jx = if (jc.enabled) jc.newBlock(self) else .{};
+         if (jc.enabled and heat != jc.never) b.jx.st = heat;
+@@ -960,10 +1051,29 @@ pub const Cpu = extern struct {
+         return b;
+     }
+ 
++    /// -Dkwemu-stats: a block new to the table was decoded at `pc` from
++    /// host address `host`: count what the `seen` filter knew (Gx.seen_*),
++    /// then record it.
++    fn seenNote(self: *Cpu, pc: u64, host: u64, ninsn: u64) void {
++        if (self.priv.seen_n == 0) return;
++        const tab: [*]Seen = @ptrFromInt(@intFromPtr(self) + @as(usize, @intCast(self.priv.seen_off)));
++        const e = &tab[@intCast(((host >> 2) *% 0x9e37_79b9_7f4a_7c15) >> 47 & (self.priv.seen_n - 1))];
++        if (e.host == host | 1) {
++            if (e.pc == pc) {
++                gx(self, Gx.seen_same, 1);
++                gx(self, Gx.seen_same_insns, ninsn);
++            } else {
++                gx(self, Gx.seen_other, 1);
++                gx(self, Gx.seen_other_insns, ninsn);
++            }
++        } else gx(self, Gx.seen_new, 1);
++        e.* = .{ .host = host | 1, .pc = pc };
++    }
++
+     /// The op arena as `T` (a 16-byte op type of some ISA).
+     pub inline fn opArena(self: *Cpu, comptime T: type) [*]T {
+         comptime std.debug.assert(@sizeOf(T) == @sizeOf(Slot) and @alignOf(T) <= @alignOf(Slot));
+-        return @ptrCast(&self.priv.ops);
++        return @ptrCast(self.opSlots());
+     }
+ 
+ };
+@@ -972,6 +1082,10 @@ comptime {
+     // Layout must match include/kw_emu.h exactly.
+     std.debug.assert(@sizeOf(usize) == 8); // pointer field in kw_cpu
+     std.debug.assert(@sizeOf(Cpu) <= cpu_size);
++    // The default caches fit KW_CPU_SIZE (kw_cpu_init).
++    std.debug.assert(layoutBytes(nsets_log2_default, nops, ten_default, 0) != 0);
++    std.debug.assert(layoutBytes(nsets_log2_default, nops, ten_default, 0) <= cpu_size);
++    std.debug.assert((@offsetOf(Cpu, "priv") + @offsetOf(Priv, "blocks")) % 8 == 0);
+     // harness.zig reads this layout
+     std.debug.assert(@sizeOf(Stats) == (11 + 192 + (if (stats_on) 2 + 192 + 40 + 64 + 3 * gen_words_n else 0)) * 8);
+     if (stats_on) std.debug.assert(jc.Jx.end <= 64);
+@@ -997,12 +1111,35 @@ comptime {
+ // ---- C ABI -----------------------------------------------------------------------
+ 
+ pub fn cpuInit(cpu: *Cpu) void {
++    initLayout(cpu, nsets_log2_default, nops, ten_default, 0) catch unreachable;
++}
++
++/// Set up `cpu` with a block table of 2^sets_log2 sets and an op arena of
++/// `n_ops` ops of which a tenured ring of `ten`: the struct must have
++/// cpuBytes(sets_log2, n_ops, ten) bytes. error.CacheSizes if that is 0
++/// (out of bounds): the cpu is then untouched.
++pub fn cpuInitCache(cpu: *Cpu, sets_log2: u32, n_ops: u64, ten: u64) error{CacheSizes}!void {
++    return initLayout(cpu, sets_log2, n_ops, ten, if (stats_on) seen_n else 0);
++}
++
++fn initLayout(cpu: *Cpu, sets_log2: u32, n_ops: u64, ten: u64, n_seen: u64) error{CacheSizes}!void {
++    const bytes = layoutBytes(sets_log2, n_ops, ten, n_seen);
++    if (bytes == 0) return error.CacheSizes;
+     const words: [*]volatile u64 = @ptrCast(cpu);
+-    for (0..cpu_size / 8) |i| words[i] = 0;
++    for (0..@as(usize, @intCast(bytes / 8))) |i| words[i] = 0;
++    const sets = @as(u64, 1) << @intCast(sets_log2);
++    const blocks_at: u64 = @offsetOf(Cpu, "priv") + @offsetOf(Priv, "blocks");
++    cpu.priv.set_mask = sets - 1;
++    cpu.priv.nblocks = 2 * sets;
++    cpu.priv.victim_off = blocks_at + 2 * sets * @sizeOf(Block);
++    cpu.priv.ops_off = cpu.priv.victim_off + std.mem.alignForward(u64, sets, 16);
++    cpu.priv.nops = n_ops;
++    cpu.priv.seen_n = n_seen;
++    cpu.priv.seen_off = bytes - n_seen * @sizeOf(Seen);
+     cpu.priv.hart = .{}; // no exclusive monitor open
+     cpu.priv.gen = 1;
+-    cpu.priv.nursery = nops - ten_default;
+-    cpu.priv.ten_mask = ten_default - 1;
++    cpu.priv.nursery = n_ops - ten;
++    cpu.priv.ten_mask = ten - 1;
+     cpu.flushAll();
+     cpu.resetCache();
+     if (jc.enabled) jc.init(cpu);
+@@ -1041,3 +1178,36 @@ test "a64 jit: kw_debug_cpu_of_jit_buf finds the cpu of its emit buffer" {
+     defer std.testing.allocator.destroy(cpu);
+     try std.testing.expectEqual(@intFromPtr(cpu), kw_debug_cpu_of_jit_buf(@intFromPtr(&cpu.priv.jit.buf)));
+ }
++
++test "a64 jit: kwemu cache sizes chosen at set-up (kw_cpu_init_cache)" {
++    // Out of bounds: 0 bytes, and the cpu is not touched.
++    for ([_][3]u64{
++        .{ min_sets_log2 - 1, 64 << 10, 16 << 10 },
++        .{ max_sets_log2 + 1, 64 << 10, 16 << 10 },
++        .{ 10, 64 << 10, 12 << 10 }, // ring not a power of two
++        .{ 10, 64 << 10, 1024 }, // ring below min_ten
++        .{ 10, (16 << 10) + min_nursery - 1, 16 << 10 }, // nursery too small
++        .{ 10, max_ops_total + 1, 16 << 10 },
++    }) |z| try std.testing.expectEqual(@as(u64, 0), cpuBytes(@intCast(z[0]), z[1], z[2]));
++    const bytes = cpuBytes(10, 64 << 10, 16 << 10);
++    try std.testing.expect(bytes > 0 and bytes < cpu_size);
++    const mem = try std.testing.allocator.alignedAlloc(u8, .fromByteUnits(8), bytes + 64);
++    defer std.testing.allocator.free(mem);
++    @memset(mem, 0xa5);
++    const cpu: *Cpu = @ptrCast(mem.ptr);
++    try std.testing.expectError(error.CacheSizes, cpuInitCache(cpu, 7, 64 << 10, 16 << 10));
++    try std.testing.expectEqual(@as(u8, 0xa5), mem[0]);
++    try cpuInitCache(cpu, 10, 64 << 10, 16 << 10);
++    // The table, the victim ways and the arena lie inside the bytes, in
++    // that order, and nothing past them was written.
++    try std.testing.expectEqual(@as(u64, 2048), cpu.priv.nblocks);
++    try std.testing.expectEqual(@as(u64, 1023), cpu.priv.set_mask);
++    const base = @intFromPtr(cpu);
++    try std.testing.expect(@intFromPtr(cpu.blockTab() + 2048) <= base + cpu.priv.victim_off);
++    try std.testing.expect(cpu.priv.victim_off + 1024 <= cpu.priv.ops_off);
++    try std.testing.expectEqual(bytes, cpu.priv.ops_off + (64 << 10) * @sizeOf(Slot) + cpu.priv.seen_n * @sizeOf(Seen));
++    for (mem[bytes..]) |b| try std.testing.expectEqual(@as(u8, 0xa5), b);
++    try std.testing.expectEqual(@as(u64, (64 << 10) - (16 << 10)), cpu.priv.nursery);
++    for (cpu.blocks()) |b| try std.testing.expectEqual(std.math.maxInt(u64), b.pc);
++    try std.testing.expectEqual(blockSet(cpu, 0x1234_5678) / 2, (((0x1234_5678 >> 1) ^ (0x1234_5678 >> 15)) & 1023));
++}
+diff --git a/vendor b/vendor
+new file mode 120000
+index 0000000..1578ac5
+--- /dev/null
++++ b/vendor
+@@ -0,0 +1 @@
++/workspace/ext/unkernel/vendor
+\ No newline at end of file
+-- 
+2.43.0
+

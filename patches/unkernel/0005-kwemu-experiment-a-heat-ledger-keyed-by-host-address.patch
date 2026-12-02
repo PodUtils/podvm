@@ -1,0 +1,190 @@
+From 5f63788059fbe3c3a37515bc239433753152d7d0 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 15:08:55 +0000
+Subject: [PATCH 5/5] kwemu: experiment: a heat ledger keyed by host address
+ (-Dkwemu-ledger-log2)
+
+Off by default (0); a record of a measured negative result, not for
+merge. With N > 0, a CPU set up by kw_cpu_init_cache keeps 2^N entries
+after its arena: a counting block that loses its table way leaves its
+countdown progress under the host address of its first instruction (the
+page-cache page and offset), and a block new to the table takes it back
+(at most half the threshold), so heat survives table replacement and is
+shared by the same code at other virtual addresses. No emitted code
+changes. Counters: Gx.ledger_gives, ledger_hits, ledger_heat.
+
+Measured (podvm phase 2, kw.cache=16,1408,512, 1 CPU, ASLR off, 3 boots,
+AMD EPYC-Milan): 17-file make +6..+26 %, 10 x gcc -c +16..+17 %. A first
+version that also gave compiled blocks the whole threshold was +156..+254 %
+(49 434 compiles per make instead of 364). The heat that comes back makes
+lukewarm code compile, and compiles and the module pool are what limit,
+as upstream found for a heat table keyed by host address.
+---
+ build.zig         |  4 ++-
+ src/emu/kwemu.zig | 78 +++++++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 78 insertions(+), 4 deletions(-)
+
+diff --git a/build.zig b/build.zig
+index 6a56962..6f8d821 100644
+--- a/build.zig
++++ b/build.zig
+@@ -64,6 +64,7 @@ pub fn build(b: *std.Build) void {
+         .nsets_log2 = b.option(u32, "kwemu-nsets-log2", "kwemu: log2 of the block table's sets (2 ways each; default: 14)") orelse 14,
+         .nops_k = b.option(u32, "kwemu-nops-k", "kwemu: op arena in K ops, nursery plus tenured ring (default: 448)") orelse 448,
+         .ten_k = b.option(u32, "kwemu-ten-k", "kwemu: tenured ring in K ops (default: 128)") orelse 128,
++        .ledger_log2 = b.option(u32, "kwemu-ledger-log2", "kwemu: log2 of the entries of the heat ledger kept with kw_cpu_init_cache (default: 0 = none)") orelse 0,
+     };
+     const kw_opts_mod = kwOptions(b, stats, jit, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+     const kw_opts_jit_mod = if (jit) kw_opts_mod else kwOptions(b, stats, true, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+@@ -259,13 +260,14 @@ pub fn build(b: *std.Build) void {
+     test_step.dependOn(&a64_e2e.step);
+ }
+ 
+-const Cache = struct { nsets_log2: u32, nops_k: u32, ten_k: u32 };
++const Cache = struct { nsets_log2: u32, nops_k: u32, ten_k: u32, ledger_log2: u32 };
+ 
+ fn kwOptions(b: *std.Build, stats: bool, jit: bool, jit_threshold: u32, jit_grow: u32, jit_chain_grow_shift: u32, a64_ref: bool, a64_fuzz: u32, a64_fuzz_seed: u64, cache: Cache) *std.Build.Module {
+     const o = b.addOptions();
+     o.addOption(u32, "nsets_log2", cache.nsets_log2);
+     o.addOption(u32, "nops_k", cache.nops_k);
+     o.addOption(u32, "ten_k", cache.ten_k);
++    o.addOption(u32, "ledger_log2", cache.ledger_log2);
+     o.addOption(bool, "a64_ref", a64_ref);
+     o.addOption(u32, "a64_fuzz", a64_fuzz);
+     o.addOption(u64, "a64_fuzz_seed", a64_fuzz_seed);
+diff --git a/src/emu/kwemu.zig b/src/emu/kwemu.zig
+index 32a6eb4..be749a2 100644
+--- a/src/emu/kwemu.zig
++++ b/src/emu/kwemu.zig
+@@ -302,7 +302,12 @@ pub const Gx = struct {
+     pub const seen_other = seen_same + 2;
+     pub const seen_other_insns = seen_same + 3;
+     pub const seen_new = seen_same + 4;
+-    pub const end = seen_same + 5;
++    /// -Dkwemu-ledger-log2: blocks that left the table with heat kept;
++    /// new blocks that took heat from the ledger, and the heat they took.
++    pub const ledger_gives = seen_same + 5;
++    pub const ledger_hits = seen_same + 6;
++    pub const ledger_heat = seen_same + 7;
++    pub const end = seen_same + 8;
+ };
+ 
+ pub inline fn gx(cpu: *Cpu, i: usize, n: u64) void {
+@@ -339,6 +344,10 @@ const Priv = extern struct {
+     /// after the arena, `seen_n` entries (0: none).
+     seen_off: u64,
+     seen_n: u64,
++    /// -Dkwemu-ledger-log2 with kw_cpu_init_cache: the heat ledger
++    /// (`ledgerGive`) before the `seen` filter, `ledger_n` entries (0: none).
++    ledger_off: u64,
++    ledger_n: u64,
+     /// Counters, maintained only with -Dkwemu-stats (see `Stats`).
+     stats: Stats,
+     tlb_r: [dtlb_n]Tlb,
+@@ -367,9 +376,16 @@ fn tailBytes(sets_log2: u32, n_ops: u64) u64 {
+ /// tenured ring in ops), or 0 if the sizes are out of bounds. A stats build
+ /// adds the `seen` filter (`seen_n`), except for kw_cpu_init's defaults.
+ pub fn cpuBytes(sets_log2: u32, n_ops: u64, ten: u64) u64 {
+-    return layoutBytes(sets_log2, n_ops, ten, if (stats_on) seen_n else 0);
++    return layoutBytes(sets_log2, n_ops, ten, if (stats_on) seen_n else 0) + ledger_n * @sizeOf(Seen);
+ }
+ 
++/// Entries of the heat ledger (-Dkwemu-ledger-log2; 0: none): the countdown
++/// progress of blocks that left the table, keyed by the host address of
++/// their first instruction (`ledgerGive`, `ledgerTake`). Experiment (podvm
++/// phase 2, lever 3): heat kept beyond the table and across virtual
++/// addresses of the same code.
++const ledger_n: u64 = if (@import("kwemu_options").ledger_log2 == 0) 0 else @as(u64, 1) << @import("kwemu_options").ledger_log2;
++
+ /// Entries of the stats-only `seen` filter: one per block of the table
+ /// (2^17 blocks: 2 MiB).
+ const seen_n: u64 = 1 << 17;
+@@ -1034,6 +1050,8 @@ pub const Cpu = extern struct {
+             break :blk w;
+         };
+         const b = &bt[set + way];
++        if (jc.enabled and ledger_n != 0 and b.pc != std.math.maxInt(u64) and !(b.pc == pc and b.host == host))
++            self.ledgerGive(b);
+         if (self.priv.ops_used + D.max_slots > self.priv.nursery) self.resetNursery();
+         // The same pc and host decoded again (after a reset discarded its
+         // ops, or with new contents): it goes on counting towards the
+@@ -1047,6 +1065,16 @@ pub const Cpu = extern struct {
+         b.tgen = gen;
+         b.jx = if (jc.enabled) jc.newBlock(self) else .{};
+         if (jc.enabled and heat != jc.never) b.jx.st = heat;
++        if (jc.enabled and ledger_n != 0 and heat == jc.never and b.jx.st != jc.never) {
++            const got = self.ledgerTake(host);
++            if (got != 0) {
++                // At most half the threshold comes back: a block still
++                // counts half of it in this run before it compiles.
++                b.jx.st = @intCast(@max(@as(u64, b.jx.st) / 2, @as(u64, b.jx.st) -| got));
++                gx(self, Gx.ledger_hits, 1);
++                gx(self, Gx.ledger_heat, got);
++            }
++        }
+         self.markCode(host & ~page_mask, b.mask);
+         return b;
+     }
+@@ -1070,6 +1098,44 @@ pub const Cpu = extern struct {
+         e.* = .{ .host = host | 1, .pc = pc };
+     }
+ 
++    /// The ledger entry of host address `host`.
++    inline fn ledgerAt(self: *Cpu, host: u64) *Seen {
++        const tab: [*]Seen = @ptrFromInt(@intFromPtr(self) + @as(usize, @intCast(self.priv.ledger_off)));
++        return &tab[@intCast(((host >> 2) *% 0x9e37_79b9_7f4a_7c15) >> 40 & (self.priv.ledger_n - 1))];
++    }
++
++    /// Block `b` leaves the table: keep the countdown progress it made
++    /// under its host address. The entry of another address with less heat
++    /// makes room. A compiled block gives nothing: the first version gave
++    /// it the whole threshold, and each block that came back compiled at
++    /// once (build17 3 times slower).
++    fn ledgerGive(self: *Cpu, b: *const Block) void {
++        if (self.priv.ledger_n == 0) return;
++        const st = b.jx.st;
++        if (st == jc.never or st >= jc.compiled) return;
++        const thr: u64 = self.priv.jit.threshold;
++        const p: u64 = thr -| st;
++        if (p == 0) return;
++        const e = self.ledgerAt(b.host);
++        if (e.host == b.host | 1) {
++            e.pc = @min(e.pc + p, thr);
++        } else if (e.pc <= p) {
++            e.* = .{ .host = b.host | 1, .pc = p };
++        }
++        gx(self, Gx.ledger_gives, 1);
++    }
++
++    /// The progress kept for host address `host` (0: none); the entry is
++    /// emptied (the block that takes it counts on from there).
++    fn ledgerTake(self: *Cpu, host: u64) u64 {
++        if (self.priv.ledger_n == 0) return 0;
++        const e = self.ledgerAt(host);
++        if (e.host != host | 1) return 0;
++        const p = e.pc;
++        e.* = .{ .host = 0, .pc = 0 };
++        return p;
++    }
++
+     /// The op arena as `T` (a 16-byte op type of some ISA).
+     pub inline fn opArena(self: *Cpu, comptime T: type) [*]T {
+         comptime std.debug.assert(@sizeOf(T) == @sizeOf(Slot) and @alignOf(T) <= @alignOf(Slot));
+@@ -1119,7 +1185,13 @@ pub fn cpuInit(cpu: *Cpu) void {
+ /// cpuBytes(sets_log2, n_ops, ten) bytes. error.CacheSizes if that is 0
+ /// (out of bounds): the cpu is then untouched.
+ pub fn cpuInitCache(cpu: *Cpu, sets_log2: u32, n_ops: u64, ten: u64) error{CacheSizes}!void {
+-    return initLayout(cpu, sets_log2, n_ops, ten, if (stats_on) seen_n else 0);
++    try initLayout(cpu, sets_log2, n_ops, ten, (if (stats_on) seen_n else 0) + ledger_n);
++    // The ledger takes the first ledger_n entries of the space after the
++    // arena; the seen filter the rest.
++    cpu.priv.ledger_off = cpu.priv.seen_off;
++    cpu.priv.ledger_n = ledger_n;
++    cpu.priv.seen_off += ledger_n * @sizeOf(Seen);
++    cpu.priv.seen_n -= ledger_n;
+ }
+ 
+ fn initLayout(cpu: *Cpu, sets_log2: u32, n_ops: u64, ten: u64, n_seen: u64) error{CacheSizes}!void {
+-- 
+2.43.0
+

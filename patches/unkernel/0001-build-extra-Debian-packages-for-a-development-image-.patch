@@ -1,0 +1,88 @@
+From fc6ff3a2edb48ff5d410fd7a9fbb93a2aabf30aa Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 09:26:14 +0000
+Subject: [PATCH 1/5] build: extra Debian packages for a development image, and
+ kernel/build.sh variant NAME for A/B bundles
+
+---
+ guest/distro/debian/build.sh |  8 +++++++-
+ kernel/build.sh              | 25 ++++++++++++++++++++++++-
+ 2 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/guest/distro/debian/build.sh b/guest/distro/debian/build.sh
+index 028a7d5..0c752e4 100755
+--- a/guest/distro/debian/build.sh
++++ b/guest/distro/debian/build.sh
+@@ -238,6 +238,12 @@ chmod 755 "$stage/usr/lib/kw/xwayland-satellite"
+ # libxcb-cursor0, libfontconfig1: xwayland-satellite's libraries (with
+ # fontconfig's DejaVu fonts, about 7 MiB installed).
+ DEBIAN_PACKAGES="curl wget ca-certificates unzip procps less vim-tiny xz-utils zstd iproute2 htop tmux sudo libatomic1 sysv-rc dbus-daemon libxcb-cursor0 libfontconfig1"
++# KW_DEBIAN_EXTRA_PACKAGES adds packages for a development image (with
++# KW_DISTRO_OUT elsewhere), e.g. "build-essential zlib1g-dev libssl-dev" for
++# the in-guest compile benchmarks; KW_DEBIAN_INSTALL_TIMEOUT (seconds) bounds
++# their install and KW_DEBIAN_INSTALL_MEM (MiB) sizes its VM (the upper layer
++# is in RAM: gcc needs about 2048).
++DEBIAN_PACKAGES="$DEBIAN_PACKAGES ${KW_DEBIAN_EXTRA_PACKAGES:-}"
+ # Both are made by the image's own programs: the tree as it is at that
+ # point becomes a first image (erofs, uncompressed), which boots on the
+ # distroless bundle (guest/tools/vm-run.ts); files come out over exec's
+@@ -316,7 +322,7 @@ else
+ 	echo "debian: installing $DEBIAN_PACKAGES ($n packages) in the image" >&2
+ 	genimage
+ 	u=/run/kw-lower/kw/tmp/upper
+-	node "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --timeout 900 \
++	node "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --timeout "${KW_DEBIAN_INSTALL_TIMEOUT:-900}" --mem "${KW_DEBIAN_INSTALL_MEM:-512}" \
+ 		--get /tmp/kw-pkgs.tar="$distro_out/$gen.pkgs.tar" --get /tmp/kw-gone="$distro_out/$gen.gone" "
+ 		set -e
+ 		[ -d $u ]
+diff --git a/kernel/build.sh b/kernel/build.sh
+index 238035d..25f8eb1 100755
+--- a/kernel/build.sh
++++ b/kernel/build.sh
+@@ -235,6 +235,12 @@ kwemu_obj() {
+ 		prefix="$build/kwemu-smp"
+ 		flags=(-Dkwemu-atomics=true)
+ 		k="${KWEMU_SMP:-}"
++	elif [ -n "${KWEMU_VARIANT:-}" ]; then
++		# `variant NAME`: its own library with KWEMU_FLAGS (and the stats with KWEMU_STATS=1).
++		prefix="$build/kwemu-$KWEMU_VARIANT"
++		[ "${KWEMU_STATS:-0}" = 1 ] && flags=(-Dkwemu-stats=true)
++		# shellcheck disable=SC2206
++		flags+=(${KWEMU_FLAGS:-})
+ 	elif [ "${KWEMU_STATS:-0}" = 1 ]; then
+ 		prefix="$build/kwemu-stats"
+ 		flags=(-Dkwemu-stats=true)
+@@ -560,6 +566,23 @@ stats)
+ 	build_kernel up
+ 	bundle_base unkernel-stats.wasm
+ 	;;
++variant)
++	# variant NAME: a UP bundle vendor/build/bundle/unkernel-NAME.wasm (no SMP
++	# patch) whose kwemu is built with KWEMU_FLAGS (zig build options, e.g.
++	# -Dkwemu-jit-threshold=65536), plus the stats with KWEMU_STATS=1. The
++	# kernel tree is built in vendor/build/kernel-NAME, first copied from
++	# vendor/build/kernel (or kernel-stats with KWEMU_STATS=1), so that only
++	# what changed is rebuilt. For A/B measurements (podvm phase 1).
++	KWEMU_VARIANT="${2:?usage: $0 variant NAME}"
++	kout="${KOUT:-$build/kernel-$KWEMU_VARIANT}"
++	if [ ! -d "$kout" ]; then
++		seed="$build/kernel"
++		[ "${KWEMU_STATS:-0}" = 1 ] && seed="$build/kernel-stats"
++		cp -a "$seed" "$kout"
++	fi
++	build_kernel up
++	bundle_base "unkernel-$KWEMU_VARIANT.wasm"
++	;;
+ all)
+ 	build_kernel up
+ 	if [ "${KW_SMP:-}" != 0 ]; then
+@@ -571,5 +594,5 @@ all)
+ 	bundle_base
+ 	"$root/guest/build.sh" distro   # every distro, then distros.json
+ 	;;
+-*) echo "usage: $0 [toolchain|binaryen|kernel|smp|lower|datadisk|base|distro|stats|patches|all]" >&2; exit 2 ;;
++*) echo "usage: $0 [toolchain|binaryen|kernel|smp|lower|datadisk|base|distro|stats|variant NAME|patches|all]" >&2; exit 2 ;;
+ esac
+-- 
+2.43.0
+

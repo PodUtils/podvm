@@ -1,0 +1,121 @@
+From dd3146d34d1c86646f78dd7a6ac2a35924aca844 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 09:54:43 +0000
+Subject: [PATCH 2/5] kwemu: block table, op arena and tenured ring sizes as
+ build options (defaults unchanged); u32 region members past 65535 blocks
+
+---
+ build.zig           | 19 ++++++++++++++++---
+ src/emu/jitcore.zig |  9 ++++++---
+ src/emu/kwemu.zig   |  6 +++---
+ 3 files changed, 25 insertions(+), 9 deletions(-)
+
+diff --git a/build.zig b/build.zig
+index 9b89262..6a56962 100644
+--- a/build.zig
++++ b/build.zig
+@@ -57,8 +57,16 @@ pub fn build(b: *std.Build) void {
+     // in `zig build test`, and the first seed.
+     const a64_fuzz = b.option(u32, "kwemu-a64-fuzz", "kwemu: programs in the A64 tier-vs-reference block fuzz of zig build test (default: 0 = 300)") orelse 0;
+     const a64_fuzz_seed = b.option(u64, "kwemu-a64-fuzz-seed", "kwemu: first seed of the A64 block fuzz (default: 1)") orelse 1;
+-    const kw_opts_mod = kwOptions(b, stats, jit, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed);
+-    const kw_opts_jit_mod = if (jit) kw_opts_mod else kwOptions(b, stats, true, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed);
++    // Block-cache sizes (src/emu/kwemu.zig): block table sets (log2), op
++    // arena and tenured ring in K ops. Larger ones need a larger
++    // KW_CPU_SIZE (include/kw_emu.h); the comptime size check says so.
++    const cache: Cache = .{
++        .nsets_log2 = b.option(u32, "kwemu-nsets-log2", "kwemu: log2 of the block table's sets (2 ways each; default: 14)") orelse 14,
++        .nops_k = b.option(u32, "kwemu-nops-k", "kwemu: op arena in K ops, nursery plus tenured ring (default: 448)") orelse 448,
++        .ten_k = b.option(u32, "kwemu-ten-k", "kwemu: tenured ring in K ops (default: 128)") orelse 128,
++    };
++    const kw_opts_mod = kwOptions(b, stats, jit, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
++    const kw_opts_jit_mod = if (jit) kw_opts_mod else kwOptions(b, stats, true, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+     const wasm64 = b.resolveTargetQuery(.{
+         .cpu_arch = .wasm64,
+         .os_tag = .freestanding,
+@@ -251,8 +259,13 @@ pub fn build(b: *std.Build) void {
+     test_step.dependOn(&a64_e2e.step);
+ }
+ 
+-fn kwOptions(b: *std.Build, stats: bool, jit: bool, jit_threshold: u32, jit_grow: u32, jit_chain_grow_shift: u32, a64_ref: bool, a64_fuzz: u32, a64_fuzz_seed: u64) *std.Build.Module {
++const Cache = struct { nsets_log2: u32, nops_k: u32, ten_k: u32 };
++
++fn kwOptions(b: *std.Build, stats: bool, jit: bool, jit_threshold: u32, jit_grow: u32, jit_chain_grow_shift: u32, a64_ref: bool, a64_fuzz: u32, a64_fuzz_seed: u64, cache: Cache) *std.Build.Module {
+     const o = b.addOptions();
++    o.addOption(u32, "nsets_log2", cache.nsets_log2);
++    o.addOption(u32, "nops_k", cache.nops_k);
++    o.addOption(u32, "ten_k", cache.ten_k);
+     o.addOption(bool, "a64_ref", a64_ref);
+     o.addOption(u32, "a64_fuzz", a64_fuzz);
+     o.addOption(u64, "a64_fuzz_seed", a64_fuzz_seed);
+diff --git a/src/emu/jitcore.zig b/src/emu/jitcore.zig
+index 7ceb0d7..54c181b 100644
+--- a/src/emu/jitcore.zig
++++ b/src/emu/jitcore.zig
+@@ -145,6 +145,9 @@ pub var simd_ok: bool = false;
+ pub var fma_ok: bool = false;
+ /// Most blocks in one compiled region (see "regions" below).
+ pub const max_members = 16;
++/// A region member: block index + 1 (0: none); u32 when the block table
++/// has more than 65535 blocks (build option kwemu-nsets-log2).
++const Member = if (2 << @import("kwemu_options").nsets_log2 <= 65535) u16 else u32;
+ /// A region compiled for a page also takes the blocks of that page that have
+ /// counted at least threshold >> warm_shift towards the compile threshold
+ /// (`pageWarm`).
+@@ -236,7 +239,7 @@ pub const State = if (enabled) extern struct {
+     /// Per pool entry: block index + 1 of each region member (0: none).
+     /// A member that was re-decoded since is dead: its `st` no longer
+     /// names this entry, and the region's code never enters it again.
+-    members: [npool][max_members]u16,
++    members: [npool][max_members]Member,
+     /// Per pool entry: the low 16 bits of each member's `op` when it was
+     /// compiled (its code is that decode; see `noteHot`).
+     member_op: [npool][max_members]u16,
+@@ -343,7 +346,7 @@ pub fn forgetHost(cpu: *Cpu) void {
+     const st = &cpu.priv.jit;
+     // Volatile stores: no memset import in the wasm object.
+     const owner: *volatile [npool]u32 = &st.owner;
+-    const members: *volatile [npool][max_members]u16 = &st.members;
++    const members: *volatile [npool][max_members]Member = &st.members;
+     for (0..npool) |i| {
+         owner[i] = 0;
+         for (0..max_members) |j| members[i][j] = 0;
+@@ -469,7 +472,7 @@ pub fn evict(cpu: *Cpu, b: *Block) void {
+ 
+ noinline fn dropMember(cpu: *Cpu, b: *Block, why: Why) void {
+     const i = b.jx.st & slot_mask;
+-    const me: u16 = @intCast(blockIndex(cpu, b) + 1);
++    const me: Member = @intCast(blockIndex(cpu, b) + 1);
+     b.jx.st = never;
+     for (cpu.priv.jit.members[i]) |m| {
+         if (m != 0 and m != me and slotOf(&cpu.priv.blocks[m - 1]) == i + 1) return;
+diff --git a/src/emu/kwemu.zig b/src/emu/kwemu.zig
+index b355dea..3c11971 100644
+--- a/src/emu/kwemu.zig
++++ b/src/emu/kwemu.zig
+@@ -104,7 +104,7 @@ const ppn_mask: u64 = (1 << 44) - 1;
+ 
+ /// Block table: 2-way set associative (a pair of hot blocks whose pcs
+ /// collide must not evict each other forever).
+-const nsets = 16384;
++const nsets = 1 << @import("kwemu_options").nsets_log2;
+ const nblocks = 2 * nsets;
+ /// Op arena (16 bytes per op, 7 MiB). With 128K ops, node's startup
+ /// filled it every ~2M instructions (about 270 resets per `npx --version`,
+@@ -114,11 +114,11 @@ const nblocks = 2 * nsets;
+ /// compiled (`tenure`). A full nursery is reset without touching compiled
+ /// code (`resetNursery`); the tenured part is a ring whose oldest blocks
+ /// make room (their code is dropped).
+-const nops = 448 * 1024;
++const nops = @import("kwemu_options").nops_k * 1024;
+ /// The tenured ring's size in ops (the nursery has the rest, 320K): it holds
+ /// the compiled set of one run of a Bun-based program, and a smaller
+ /// nursery made npm slower (a64/performance.md, Tenured ring).
+-pub const ten_default = 128 * 1024;
++pub const ten_default = @import("kwemu_options").ten_k * 1024;
+ /// Tenured ops are numbered on from Priv.nursery for good (Block.op; the
+ /// ring position is that number modulo the ring's size, `opIndex`), so a
+ /// number names one copy and a module's member check (jitcore.zig,
+-- 
+2.43.0
+
