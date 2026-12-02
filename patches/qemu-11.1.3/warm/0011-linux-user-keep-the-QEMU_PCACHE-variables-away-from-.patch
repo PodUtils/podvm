@@ -1,0 +1,181 @@
+From bbd85db874efc43f0f734dfc783387fe36542603 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 17:49:01 +0000
+Subject: [PATCH 11/13] linux-user: keep the QEMU_PCACHE variables away from
+ the guest
+
+The variables configure qemu, not the guest program.  linux-user now
+takes each QEMU_PCACHE* variable out of the environment of the guest at
+start, keeps them, and gives them again, in place of any that the guest
+set, to the program of each execve.  So a guest does not see them in its
+environment or in /proc/self/environ, and a guest that clears its
+environment (env -i, a build that starts each step with a clean
+environment) keeps the cache in its children.  Without such a variable
+nothing changes.
+
+Signed-off-by: Azathothas <ajamx101@gmail.com>
+---
+ include/user/tcg-pcache.h | 11 +++++++++
+ linux-user/main.c         | 37 ++++++++++++++++++++++++++----
+ linux-user/syscall.c      | 47 ++++++++++++++++++++++++++++++++++++---
+ 3 files changed, 88 insertions(+), 7 deletions(-)
+
+diff --git a/include/user/tcg-pcache.h b/include/user/tcg-pcache.h
+index a45185865..936aab86a 100644
+--- a/include/user/tcg-pcache.h
++++ b/include/user/tcg-pcache.h
+@@ -19,4 +19,15 @@ void tcg_pcache_fork_child(void);
+ /* Flush and write the counters. */
+ void tcg_pcache_exit(void);
+ 
++/*
++ * The QEMU_PCACHE* variables configure qemu, not the guest.  linux-user
++ * takes them out of the guest's environment at start (tcg_pcache_env
++ * keeps them, NULL-ended) and gives them again to the program of each
++ * execve, so a guest that clears its environment keeps the cache and
++ * cannot see or set it.  Defined in linux-user/main.c.
++ */
++extern char **tcg_pcache_env;
++extern char **tcg_pcache_guest_environ;
++bool tcg_pcache_env_name(const char *s);
++
+ #endif
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 3152a53a1..00a8df48c 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -77,6 +77,15 @@ static unsigned long opt_tb_size;
+ static const char *argv0;
+ static const char *gdbstub;
+ static envlist_t *envlist;
++char **tcg_pcache_env;
++char **tcg_pcache_guest_environ;
++
++/* QEMU_PCACHE=... or QEMU_PCACHE_*=... */
++bool tcg_pcache_env_name(const char *s)
++{
++    return g_str_has_prefix(s, "QEMU_PCACHE") &&
++           (s[11] == '=' || s[11] == '_') && strchr(s, '=');
++}
+ static const char *cpu_model;
+ static const char *cpu_type;
+ static const char *seed_optarg;
+@@ -718,6 +727,22 @@ int main(int argc, char **argv, char **envp)
+         wrk--;
+         (void) envlist_setenv(envlist, *wrk);
+     }
++    /* Keep the QEMU_PCACHE* variables away from the guest. */
++    {
++        g_autoptr(GPtrArray) kept = g_ptr_array_new();
++        for (wrk = environ; *wrk != NULL; wrk++) {
++            if (tcg_pcache_env_name(*wrk)) {
++                g_autofree char *name = g_strndup(*wrk, strcspn(*wrk, "="));
++                g_ptr_array_add(kept, g_strdup(*wrk));
++                (void) envlist_unsetenv(envlist, name);
++            }
++        }
++        if (kept->len) {
++            g_ptr_array_add(kept, NULL);
++            tcg_pcache_env = (char **)g_ptr_array_free(g_steal_pointer(&kept),
++                                                       false);
++        }
++    }
+ 
+     /* Read the stack limit from the kernel.  If it's "unlimited",
+        then we can do little else besides use the default.  */
+@@ -954,12 +979,16 @@ int main(int argc, char **argv, char **envp)
+         exit(EXIT_FAILURE);
+     }
+ 
+-    for (wrk = target_environ; *wrk; wrk++) {
+-        g_free(*wrk);
++    if (tcg_pcache_env) {
++        /* /proc/self/environ of the guest reads it (open_self_environ). */
++        tcg_pcache_guest_environ = target_environ;
++    } else {
++        for (wrk = target_environ; *wrk; wrk++) {
++            g_free(*wrk);
++        }
++        g_free(target_environ);
+     }
+ 
+-    g_free(target_environ);
+-
+     if (qemu_loglevel_mask(CPU_LOG_PAGE)) {
+         FILE *f = qemu_log_trylock();
+         if (f) {
+diff --git a/linux-user/syscall.c b/linux-user/syscall.c
+index 54b048ffc..4cad5c60c 100644
+--- a/linux-user/syscall.c
++++ b/linux-user/syscall.c
+@@ -8827,6 +8827,24 @@ static int open_net_route(CPUArchState *cpu_env, int fd)
+ }
+ #endif
+ 
++/* Only with QEMU_PCACHE*: the environment without those variables. */
++static int open_self_environ(CPUArchState *cpu_env, int fd)
++{
++    for (char **e = tcg_pcache_guest_environ; e && *e; e++) {
++        size_t len = strlen(*e) + 1;
++
++        if (write(fd, *e, len) != len) {
++            return -1;
++        }
++    }
++    return 0;
++}
++
++static int is_proc_myself_environ(const char *filename, const char *entry)
++{
++    return tcg_pcache_guest_environ && is_proc_myself(filename, entry);
++}
++
+ static int maybe_do_fake_open(CPUArchState *cpu_env, int dirfd,
+                               const char *fname, int flags, mode_t mode,
+                               int openat2_resolve, bool safe)
+@@ -8845,6 +8863,7 @@ static int maybe_do_fake_open(CPUArchState *cpu_env, int dirfd,
+         { "stat", open_self_stat, is_proc_myself },
+         { "auxv", open_self_auxv, is_proc_myself },
+         { "cmdline", open_self_cmdline, is_proc_myself },
++        { "environ", open_self_environ, is_proc_myself_environ },
+ #if HOST_BIG_ENDIAN != TARGET_BIG_ENDIAN
+         { "/proc/net/route", open_net_route, is_proc },
+ #endif
+@@ -9108,9 +9127,31 @@ static int do_execv(CPUArchState *cpu_env, int dirfd,
+         exe = real_exec_path;
+     }
+     tcg_pcache_flush();     /* the new image starts with an empty buffer */
+-    ret = is_execveat
+-        ? safe_execveat(dirfd, exe, argp, envp, flags)
+-        : safe_execve(exe, argp, envp);
++    {
++        /* The guest's variables, less any QEMU_PCACHE*, then qemu's own. */
++        g_autofree char **xenvp = NULL;
++        char **use = envp;
++
++        if (tcg_pcache_env) {
++            int n = 0, k = 0;
++            while (tcg_pcache_env[k]) {
++                k++;
++            }
++            xenvp = g_new0(char *, envc + k + 1);
++            for (q = envp; *q; q++) {
++                if (!tcg_pcache_env_name(*q)) {
++                    xenvp[n++] = *q;
++                }
++            }
++            for (k = 0; tcg_pcache_env[k]; k++) {
++                xenvp[n++] = tcg_pcache_env[k];
++            }
++            use = xenvp;
++        }
++        ret = is_execveat
++            ? safe_execveat(dirfd, exe, argp, use, flags)
++            : safe_execve(exe, argp, use);
++    }
+     ret = get_errno(ret);
+ 
+     unlock_user(p, pathname, 0);
+-- 
+2.43.0
+

@@ -1,0 +1,225 @@
+From 7f7362855b4e173912e57aa6c950e57e54b690dc Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 17:49:01 +0000
+Subject: [PATCH 12/13] accel/tcg/pcache: a size cap, with a reset of the whole
+ cache
+
+A cache file grew without a bound: 236 MB for one xz build, and up to
+4 GiB of blobs.  A CI cache that a job restores and saves needs a bound.
+QEMU_PCACHE_MAX=MIB (default 1024, 16 to 4096) caps the blobs.  A writer
+that would pass the cap makes a new, empty file and renames it over the
+old one, under the lock of the old file, then writes to the new file.  A
+writer that finds the path names another file than its own opens that
+one before it writes.  A process that has the old file open or mapped
+keeps reading it until it exits, so no reader sees a torn file.  The
+counter reset of QEMU_PCACHE_STATS counts the resets.
+
+Signed-off-by: Azathothas <ajamx101@gmail.com>
+---
+ accel/tcg/pcache.c | 132 +++++++++++++++++++++++++++++++++------------
+ 1 file changed, 97 insertions(+), 35 deletions(-)
+
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+index a8a0c8a4a..6ce0b63a5 100644
+--- a/accel/tcg/pcache.c
++++ b/accel/tcg/pcache.c
+@@ -34,6 +34,10 @@
+  *   QEMU_PCACHE_RO=1         use the cache, add nothing
+  *   QEMU_PCACHE_VERIFY=1     translate each hit again and compare the code
+  *   QEMU_PCACHE_STATS=FILE   append one line of counters for each process
++ *   QEMU_PCACHE_MAX=MIB      the cap of the blobs (default 1024, 16 to 4096);
++ *                            a writer that would pass it starts a new, empty
++ *                            file in place of the old one, so a cache that a
++ *                            CI job carries stays bounded
+  *
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  */
+@@ -42,6 +46,7 @@
+ #include <link.h>
+ #include <sys/file.h>
+ #include "qemu/cacheflush.h"
++#include "qemu/cutils.h"
+ #include "qemu/cacheinfo.h"
+ #include "host/cpuinfo.h"
+ #include "exec/target_page.h"
+@@ -106,6 +111,8 @@ typedef struct PCBlob {
+ 
+ bool pcache_verify_mode;
+ 
++#define PC_CAP_DEFAULT  (1024ull << 20)
++static uint64_t pc_cap = PC_CAP_DEFAULT;
+ static bool pc_ro;
+ static int pc_fd = -1;
+ static dev_t pc_dev;
+@@ -127,7 +134,8 @@ static uint8_t *pc_pend;
+ static size_t pc_pend_len, pc_pend_cap;
+ 
+ static struct {
+-    uint64_t hit, miss, rec, unmovable, stored, dup, full, vok, vbad, err;
++    uint64_t hit, miss, rec, unmovable, stored, dup, full, vok, vbad, err,
++             reset;
+ } pc_n;
+ 
+ static inline uint64_t pc_mix(uint64_t h, uint64_t v)
+@@ -235,6 +243,45 @@ static bool pc_check_header(int fd)
+            h.data_end >= h.data_start && h.data_end <= h.data_max;
+ }
+ 
++/*
++ * Make an empty cache file under a unique name, then put it in place: link
++ * where there is none (a file that another process made first wins), or
++ * rename over the old one for a reset.  No reader sees half a file, and a
++ * process that has the old file open or mapped keeps it until it exits.
++ */
++static bool pc_create(bool replace)
++{
++    g_autofree char *tmp = g_strdup_printf("%s.%d.%08x.tmp", pc_path,
++                                           getpid(), g_random_int());
++    PCHeader h = { .version = PC_VERSION, .idx_bits = PC_IDX_BITS,
++                   .envkey = pc_envkey,
++                   .data_start = PC_HDR_SIZE + (uint64_t)PC_IDX_CAP * 32,
++                   .data_max = PC_DATA_MAX };
++    bool ok;
++    int fd;
++
++    memcpy(h.magic, PC_MAGIC, 8);
++    h.data_end = h.data_start;
++    fd = open(tmp, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
++    if (fd < 0) {
++        return false;
++    }
++    /* Allocate the index now: a write into a hole costs a block. */
++    ok = pwrite(fd, &h, sizeof(h), 0) == sizeof(h) &&
++         (fallocate(fd, 0, 0, h.data_start) == 0 ||
++          ftruncate(fd, h.data_start) == 0);
++    if (ok && replace) {
++        ok = rename(tmp, pc_path) == 0;
++    } else if (ok) {
++        ok = link(tmp, pc_path) == 0 || errno == EEXIST;
++    }
++    if (!ok || !replace) {
++        unlink(tmp);
++    }
++    close(fd);
++    return ok;
++}
++
+ static int pc_open_fd(void)
+ {
+     int fd, hi;
+@@ -242,30 +289,9 @@ static int pc_open_fd(void)
+ 
+     fd = open(pc_path, (pc_ro ? O_RDONLY : O_RDWR) | O_CLOEXEC);
+     if (fd < 0 && errno == ENOENT && !pc_ro) {
+-        /* Create under a unique name, then link: no reader sees half. */
+-        g_autofree char *tmp = g_strdup_printf("%s.%d.%08x.tmp", pc_path,
+-                                               getpid(), g_random_int());
+-        PCHeader h = { .version = PC_VERSION, .idx_bits = PC_IDX_BITS,
+-                       .envkey = pc_envkey,
+-                       .data_start = PC_HDR_SIZE + (uint64_t)PC_IDX_CAP * 32,
+-                       .data_max = PC_DATA_MAX };
+-        memcpy(h.magic, PC_MAGIC, 8);
+-        h.data_end = h.data_start;
+-        fd = open(tmp, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+-        if (fd < 0) {
+-            return -1;
+-        }
+-        /* Allocate the index now: a write into a hole costs a block. */
+-        if (pwrite(fd, &h, sizeof(h), 0) != sizeof(h) ||
+-            (fallocate(fd, 0, 0, h.data_start) != 0 &&
+-             ftruncate(fd, h.data_start) != 0) ||
+-            (link(tmp, pc_path) != 0 && errno != EEXIST)) {
+-            unlink(tmp);
+-            close(fd);
++        if (!pc_create(false)) {
+             return -1;
+         }
+-        unlink(tmp);
+-        close(fd);
+         fd = open(pc_path, O_RDWR | O_CLOEXEC);
+     }
+     if (fd < 0) {
+@@ -358,6 +384,13 @@ void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len)
+     if (getenv("QEMU_PCACHE_STATS") && *getenv("QEMU_PCACHE_STATS")) {
+         pc_stats = g_strdup(getenv("QEMU_PCACHE_STATS"));
+     }
++    if (getenv("QEMU_PCACHE_MAX")) {
++        uint64_t mib;
++        if (qemu_strtou64(getenv("QEMU_PCACHE_MAX"), NULL, 10, &mib) == 0 &&
++            mib >= 16 && mib <= (PC_DATA_MAX >> 20)) {
++            pc_cap = mib << 20;
++        }
++    }
+ 
+     dl_iterate_phdr(pc_phdr_cb, &im);
+     if (!im.have_id || im.lo >= im.hi) {
+@@ -695,15 +728,43 @@ void tcg_pcache_flush(void)
+         pthread_mutex_unlock(&pc_lock);
+         return;
+     }
+-    if (flock(pc_fd, LOCK_EX) != 0) {
+-        pc_n.err++;
+-        goto out;
+-    }
+-    if (pread(pc_fd, &h, sizeof(h), 0) != sizeof(h) ||
+-        memcmp(h.magic, PC_MAGIC, 8) || h.envkey != pc_envkey ||
+-        h.data_end < h.data_start || h.data_end > h.data_max) {
+-        pc_n.err++;
+-        goto unlock;
++    for (int tries = 0; ; tries++) {
++        struct stat ps;
++        bool moved, over;
++
++        if (flock(pc_fd, LOCK_EX) != 0) {
++            pc_n.err++;
++            goto out;
++        }
++        if (pread(pc_fd, &h, sizeof(h), 0) != sizeof(h) ||
++            memcmp(h.magic, PC_MAGIC, 8) || h.envkey != pc_envkey ||
++            h.data_end < h.data_start || h.data_end > h.data_max) {
++            pc_n.err++;
++            goto unlock;
++        }
++        /* Another writer put a new file in place: write to that one. */
++        moved = stat(pc_path, &ps) != 0 || ps.st_dev != pc_dev ||
++                ps.st_ino != pc_ino;
++        over = !moved && h.data_end - h.data_start + pc_pend_len > pc_cap;
++        if (!moved && !over) {
++            break;
++        }
++        if (tries == 2 || (over && !pc_create(true))) {
++            pc_n.err++;
++            goto unlock;
++        }
++        pc_n.reset += over;
++        flock(pc_fd, LOCK_UN);
++        {
++            int nfd = pc_open_fd();
++            if (nfd < 0) {
++                pc_n.err++;
++                tcg_pcache_enabled = false;
++                goto out;
++            }
++            close(pc_fd);
++            pc_fd = nfd;
++        }
+     }
+     picks = g_array_new(false, false, sizeof(PCPick));
+     taken = g_hash_table_new(NULL, NULL);   /* slot + 1 -> pick + 1 */
+@@ -818,9 +879,10 @@ void tcg_pcache_exit(void)
+                 "pcache pid=%d hit=%" PRIu64 " miss=%" PRIu64
+                 " rec=%" PRIu64 " unmovable=%" PRIu64 " stored=%" PRIu64
+                 " dup=%" PRIu64 " full=%" PRIu64 " vok=%" PRIu64
+-                " vbad=%" PRIu64 " err=%" PRIu64 "\n", getpid(),
+-                pc_n.hit, pc_n.miss, pc_n.rec, pc_n.unmovable, pc_n.stored,
+-                pc_n.dup, pc_n.full, pc_n.vok, pc_n.vbad, pc_n.err);
++                " vbad=%" PRIu64 " err=%" PRIu64 " reset=%" PRIu64 "\n",
++                getpid(), pc_n.hit, pc_n.miss, pc_n.rec, pc_n.unmovable,
++                pc_n.stored, pc_n.dup, pc_n.full, pc_n.vok, pc_n.vbad,
++                pc_n.err, pc_n.reset);
+             if (write(fd, line, strlen(line)) < 0) {
+                 /* nothing to do: the counters are a diagnostic */
+             }
+-- 
+2.43.0
+

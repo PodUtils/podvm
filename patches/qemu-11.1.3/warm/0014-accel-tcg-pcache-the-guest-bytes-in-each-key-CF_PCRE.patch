@@ -1,0 +1,101 @@
+From 547702566d066566d13fbdbf1f0d307b3afe791d Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 18:55:42 +0000
+Subject: [PATCH] accel/tcg/pcache: the guest bytes in each key; CF_PCREL only
+ on request
+
+An A/B of the xz build (3 interleaved rounds, 2 CPUs) measured the
+CF_PCREL mode of the previous patch: 99.95% of blocks from a warm cache
+instead of 99.76%, and 46k blocks dropped for a full index window
+instead of 227k, but make took about 3% longer, as position-independent
+code writes the pc at each link between blocks.
+
+So the first 16 guest bytes at pc (or the bytes to the end of the page)
+go into the key of each block, also of a block keyed by its address:
+conftest programs at the same address then spread over the index.
+CF_PCREL stays for a host that places a library at another address in
+each process: QEMU_PCACHE_PCREL=1.  The file version is 3.
+
+Signed-off-by: Azathothas <ajamx101@gmail.com>
+---
+ accel/tcg/pcache.c | 22 ++++++++++++----------
+ linux-user/main.c  | 10 ++++++----
+ 2 files changed, 18 insertions(+), 14 deletions(-)
+
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+index ac2bb2892..43c5a9c08 100644
+--- a/accel/tcg/pcache.c
++++ b/accel/tcg/pcache.c
+@@ -60,7 +60,7 @@
+ #include "pcache.h"
+ 
+ #define PC_MAGIC        "QPCACHE"
+-#define PC_VERSION      2
++#define PC_VERSION      3
+ #define PC_HDR_SIZE     4096
+ #define PC_IDX_BITS     20                  /* 1M entries, 32 MiB */
+ #define PC_IDX_CAP      (1u << PC_IDX_BITS)
+@@ -164,26 +164,28 @@ static uint64_t pc_hash(uint64_t h, const void *p, size_t n)
+ }
+ 
+ /*
+- * The key of a TB.  The code of a CF_PCREL TB depends on the page offset of
+- * its pc and on its guest bytes, not on the address: its key is the page
+- * offset and the first PC_KEY_BYTES bytes at pc (or the bytes to the end
+- * of the page), so the same code at another address hits (a library mapped
+- * at another base, a PIE program), and other code at the same address
+- * (configure's conftest programs) takes another slot.  host points at the
+- * guest bytes of pc.  Any other TB is keyed by its address.
++ * The key of a TB: its first PC_KEY_BYTES guest bytes (or the bytes to the
++ * end of the page), so that other code at the same address (configure's
++ * conftest programs, each a new program at the same PIE base) takes
++ * another slot of the index.  The code of a CF_PCREL TB depends on the
++ * page offset of its pc, not on the address: its key has the page offset,
++ * so the same code at another address hits (a library mapped at another
++ * base).  Any other TB has its address in the key.  host points at the
++ * guest bytes of pc.
+  */
+ static uint64_t pc_key(uint64_t pc, uint64_t cs_base, uint32_t flags,
+                        uint32_t cflags, const void *host)
+ {
+     uint64_t h;
+ 
++    uint64_t off = pc & ~TARGET_PAGE_MASK;
++
+     if (cflags & CF_PCREL) {
+-        uint64_t off = pc & ~TARGET_PAGE_MASK;
+         h = pc_mix(pc_envkey ^ 0x50435245ull, off);
+-        h = pc_hash(h, host, MIN(PC_KEY_BYTES, TARGET_PAGE_SIZE - off));
+     } else {
+         h = pc_mix(pc_envkey, pc);
+     }
++    h = pc_hash(h, host, MIN(PC_KEY_BYTES, TARGET_PAGE_SIZE - off));
+     h = pc_mix(h, cs_base);
+     h = pc_mix(h, ((uint64_t)flags << 32) | cflags);
+     return h | 1;           /* never 0 */
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 034893e8b..597682e32 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -1055,12 +1055,14 @@ int main(int argc, char **argv, char **envp)
+         }
+ #ifdef TARGET_RISCV
+         /*
+-         * With the cache, translate position-independent code (the mode of
+-         * system emulation), so that a TB serves the same bytes at any
+-         * address with the same page offset.  QEMU_PCACHE_PCREL=0: off.
++         * QEMU_PCACHE_PCREL=1: translate position-independent code (the
++         * mode of system emulation), so that a TB serves the same bytes at
++         * any address with the same page offset.  Off by default: the
++         * translated code then updates the pc at each link, which cost
++         * about 3% of make in the xz build, more than the hits it adds.
+          */
+         if (tcg_pcache_active() &&
+-            g_strcmp0(getenv("QEMU_PCACHE_PCREL"), "0") != 0) {
++            g_strcmp0(getenv("QEMU_PCACHE_PCREL"), "1") == 0) {
+             tcg_cflags_set(cpu, CF_PCREL);
+         }
+ #endif
+-- 
+2.43.0
+

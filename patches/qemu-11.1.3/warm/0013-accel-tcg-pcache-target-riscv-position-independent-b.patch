@@ -1,0 +1,265 @@
+From c59422fe2083fd840d68b34e5dd42b73431ec249 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Wed, 2 Dec 2026 17:58:37 +0000
+Subject: [PATCH 13/13] accel/tcg/pcache, target/riscv: position-independent
+ blocks keyed by their bytes
+
+The cache keyed a block by its guest address.  Two faults came of it:
+configure's conftest programs are each a new program at the same PIE
+base, so their blocks filled the 16 slots of one index window and were
+dropped; and the code of a library that one program maps at another
+address than another program missed.
+
+With the cache, riscv64 now translates in the CF_PCREL mode of system
+emulation, so that the code of a block depends on the page offset of its
+pc and on its bytes, not on its address.  Such a block is keyed by the
+page offset and the first 16 guest bytes at pc (or the bytes to the end
+of the page); the check of every byte that the translator read stays as
+it was.  The key is stored in the blob (file version 2).  In user mode a
+TB has one virtual address, so tb->pc is kept for CF_PCREL as well, and
+an invalidation drops one entry of the jump cache, not the whole cache.
+ebreak stores its absolute address in badaddr: such a block is not
+stored.  QEMU_PCACHE_PCREL=0 keeps the address mode, and
+QEMU_PCACHE_LAYOUT=0 keeps qemu's own placement of guest mappings.
+
+Signed-off-by: Azathothas <ajamx101@gmail.com>
+---
+ accel/tcg/pcache.c                            | 47 +++++++++++++++----
+ accel/tcg/tb-maint.c                          |  6 ++-
+ accel/tcg/translate-all.c                     |  5 ++
+ include/user/tcg-pcache.h                     |  2 +
+ linux-user/main.c                             | 14 +++++-
+ .../tcg/insn_trans/trans_privileged.c.inc     |  6 +++
+ 6 files changed, 70 insertions(+), 10 deletions(-)
+
+diff --git a/accel/tcg/pcache.c b/accel/tcg/pcache.c
+index 6ce0b63a5..ac2bb2892 100644
+--- a/accel/tcg/pcache.c
++++ b/accel/tcg/pcache.c
+@@ -60,7 +60,7 @@
+ #include "pcache.h"
+ 
+ #define PC_MAGIC        "QPCACHE"
+-#define PC_VERSION      1
++#define PC_VERSION      2
+ #define PC_HDR_SIZE     4096
+ #define PC_IDX_BITS     20                  /* 1M entries, 32 MiB */
+ #define PC_IDX_CAP      (1u << PC_IDX_BITS)
+@@ -69,6 +69,7 @@
+ #define PC_BLOB_MAGIC   0x42435051u         /* "QPCB" */
+ #define PC_GBYTES_MAX   (2 * 4096)
+ #define PC_PEND_FLUSH   (4u << 20)
++#define PC_KEY_BYTES    16                  /* of a CF_PCREL key */
+ 
+ typedef struct PCHeader {
+     char magic[8];
+@@ -94,6 +95,7 @@ typedef struct PCBlob {
+     uint32_t magic;
+     uint32_t len;           /* the whole blob, padded to 8 */
+     uint64_t csum;          /* of the blob with csum = 0 */
++    uint64_t khash;         /* the key, as pc_key gave it at the record */
+     uint64_t pc;
+     uint64_t cs_base;
+     uint32_t flags;
+@@ -161,10 +163,27 @@ static uint64_t pc_hash(uint64_t h, const void *p, size_t n)
+     return pc_mix(h, w ^ ((uint64_t)n << 56));
+ }
+ 
++/*
++ * The key of a TB.  The code of a CF_PCREL TB depends on the page offset of
++ * its pc and on its guest bytes, not on the address: its key is the page
++ * offset and the first PC_KEY_BYTES bytes at pc (or the bytes to the end
++ * of the page), so the same code at another address hits (a library mapped
++ * at another base, a PIE program), and other code at the same address
++ * (configure's conftest programs) takes another slot.  host points at the
++ * guest bytes of pc.  Any other TB is keyed by its address.
++ */
+ static uint64_t pc_key(uint64_t pc, uint64_t cs_base, uint32_t flags,
+-                       uint32_t cflags)
++                       uint32_t cflags, const void *host)
+ {
+-    uint64_t h = pc_mix(pc_envkey, pc);
++    uint64_t h;
++
++    if (cflags & CF_PCREL) {
++        uint64_t off = pc & ~TARGET_PAGE_MASK;
++        h = pc_mix(pc_envkey ^ 0x50435245ull, off);
++        h = pc_hash(h, host, MIN(PC_KEY_BYTES, TARGET_PAGE_SIZE - off));
++    } else {
++        h = pc_mix(pc_envkey, pc);
++    }
+     h = pc_mix(h, cs_base);
+     h = pc_mix(h, ((uint64_t)flags << 32) | cflags);
+     return h | 1;           /* never 0 */
+@@ -429,6 +448,11 @@ void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len)
+     tcg_pcache_enabled = true;
+ }
+ 
++bool tcg_pcache_active(void)
++{
++    return tcg_pcache_enabled;
++}
++
+ static uint8_t *pc_rbuf;
+ static size_t pc_rbuf_cap;
+ 
+@@ -481,10 +505,12 @@ bool pcache_adopt(CPUState *cpu, TranslationBlock *tb, void *buf,
+     vaddr pc = tb->pc;
+     int i;
+ 
+-    if ((tb->cflags & CF_PCREL) || !pc_map) {
++    if (!pc_map) {
+         return false;
+     }
+-    kh = pc_key(pc, tb->cs_base, tb->flags, tb->cflags);
++    /* In user mode tb->pc is the address, also with CF_PCREL. */
++    kh = pc_key(pc, tb->cs_base, tb->flags, tb->cflags,
++                g2h_untagged_vaddr(pc));
+     /* Read the index in place; the blob check covers a torn entry. */
+     win = (const PCEntry *)(pc_map + PC_HDR_SIZE +
+                             MIN(kh & (PC_IDX_CAP - 1), PC_IDX_CAP - PC_PROBE)
+@@ -532,7 +558,10 @@ bool pcache_adopt(CPUState *cpu, TranslationBlock *tb, void *buf,
+         b = (const PCBlob *)pc_rbuf_get(e->len);
+         memcpy((void *)b, pc_map + e->off, e->len);
+         if (b->magic != PC_BLOB_MAGIC || b->len != e->len ||
+-            b->pc != pc || b->cs_base != tb->cs_base ||
++            b->khash != kh ||
++            ((tb->cflags & CF_PCREL) ? ((b->pc ^ pc) & ~TARGET_PAGE_MASK) != 0
++                                     : b->pc != pc) ||
++            b->cs_base != tb->cs_base ||
+             b->flags != tb->flags || b->cflags != tb->cflags ||
+             b->glen != e->glen || b->size == 0 || b->size > b->glen ||
+             b->nrel > TCG_PCACHE_MAX_REL || pc_blob_csum(b) != b->csum) {
+@@ -630,7 +659,7 @@ void pcache_record(TranslationBlock *tb, const void *buf, int code_size,
+     if (pc_ro) {
+         return;
+     }
+-    if (s->pcache_bad || (tb->cflags & CF_PCREL) || tb_page_addr0(tb) == -1 ||
++    if (s->pcache_bad || tb_page_addr0(tb) == -1 ||
+         glen < tb->size || glen == 0 || glen > PC_GBYTES_MAX) {
+         pc_n.unmovable++;
+         return;
+@@ -653,6 +682,8 @@ void pcache_record(TranslationBlock *tb, const void *buf, int code_size,
+     b = (PCBlob *)p;
+     b->magic = PC_BLOB_MAGIC;
+     b->len = len;
++    b->khash = pc_key(tb->pc, tb->cs_base, tb->flags, tb->cflags,
++                      g2h_untagged_vaddr(tb->pc));
+     b->pc = tb->pc;
+     b->cs_base = tb->cs_base;
+     b->flags = tb->flags;
+@@ -779,7 +810,7 @@ void tcg_pcache_flush(void)
+         size_t n = sizeof(win);
+ 
+         pos += b->len;
+-        pk.e.khash = pc_key(b->pc, b->cs_base, b->flags, b->cflags);
++        pk.e.khash = b->khash;
+         pk.e.ghash = pc_hash(0x47, b + 1, b->glen);
+         pk.e.len = b->len;
+         pk.e.glen = b->glen;
+diff --git a/accel/tcg/tb-maint.c b/accel/tcg/tb-maint.c
+index 4313864d2..943ec3ee6 100644
+--- a/accel/tcg/tb-maint.c
++++ b/accel/tcg/tb-maint.c
+@@ -896,12 +896,16 @@ static void tb_jmp_cache_inval_tb(TranslationBlock *tb)
+ {
+     CPUState *cpu;
+ 
++#ifndef CONFIG_USER_ONLY
+     if (tb_cflags(tb) & CF_PCREL) {
+         /* A TB may be at any virtual address */
+         CPU_FOREACH(cpu) {
+             tcg_flush_jmp_cache(cpu);
+         }
+-    } else {
++    } else
++#endif
++    {
++        /* In user mode tb->pc is the one address of the TB (tb_gen_code). */
+         uint32_t h = tb_jmp_cache_hash_func(tb->pc);
+ 
+         CPU_FOREACH(cpu) {
+diff --git a/accel/tcg/translate-all.c b/accel/tcg/translate-all.c
+index cae4d5b00..b48f43b19 100644
+--- a/accel/tcg/translate-all.c
++++ b/accel/tcg/translate-all.c
+@@ -312,9 +312,14 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+ 
+     gen_code_buf = tcg_ctx->code_gen_ptr;
+     tb->tc.ptr = tcg_splitwx_to_rx(gen_code_buf);
++#ifdef CONFIG_USER_ONLY
++    /* A TB of user mode has one virtual address, also with CF_PCREL. */
++    tb->pc = s.pc;
++#else
+     if (!(s.cflags & CF_PCREL)) {
+         tb->pc = s.pc;
+     }
++#endif
+     tb->cs_base = s.cs_base;
+     tb->flags = s.flags;
+     tb->cflags = s.cflags;
+diff --git a/include/user/tcg-pcache.h b/include/user/tcg-pcache.h
+index 936aab86a..c8bc3a50f 100644
+--- a/include/user/tcg-pcache.h
++++ b/include/user/tcg-pcache.h
+@@ -12,6 +12,8 @@
+  * translator reads outside the TB flags.
+  */
+ void tcg_pcache_init(const char *cpu_model, const void *cfg, size_t cfg_len);
++/* Whether tcg_pcache_init turned the cache on. */
++bool tcg_pcache_active(void);
+ /* Store the pending translations (before execve, at exit). */
+ void tcg_pcache_flush(void);
+ /* In the child of a fork. */
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 00a8df48c..034893e8b 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -905,7 +905,8 @@ int main(int argc, char **argv, char **envp)
+         task_unmapped_base = 0x10000000;
+     }
+     mmap_next_start = task_unmapped_base;
+-    mmap_stable_layout = getenv("QEMU_PCACHE") && *getenv("QEMU_PCACHE");
++    mmap_stable_layout = getenv("QEMU_PCACHE") && *getenv("QEMU_PCACHE") &&
++        g_strcmp0(getenv("QEMU_PCACHE_LAYOUT"), "0") != 0;
+ 
+     /* Similarly for elf_et_dyn_base. */
+     if (reserved_va) {
+@@ -1052,6 +1053,17 @@ int main(int argc, char **argv, char **envp)
+         if (QTAILQ_EMPTY(&plugins)) {
+             tcg_pcache_init(cpu_model, cfg->data, cfg->len);
+         }
++#ifdef TARGET_RISCV
++        /*
++         * With the cache, translate position-independent code (the mode of
++         * system emulation), so that a TB serves the same bytes at any
++         * address with the same page offset.  QEMU_PCACHE_PCREL=0: off.
++         */
++        if (tcg_pcache_active() &&
++            g_strcmp0(getenv("QEMU_PCACHE_PCREL"), "0") != 0) {
++            tcg_cflags_set(cpu, CF_PCREL);
++        }
++#endif
+     }
+ 
+     init_main_thread(cpu, info);
+diff --git a/target/riscv/tcg/insn_trans/trans_privileged.c.inc b/target/riscv/tcg/insn_trans/trans_privileged.c.inc
+index ebbbb0117..2b95e0dff 100644
+--- a/target/riscv/tcg/insn_trans/trans_privileged.c.inc
++++ b/target/riscv/tcg/insn_trans/trans_privileged.c.inc
+@@ -68,6 +68,12 @@ static bool trans_ebreak(DisasContext *ctx, arg_ebreak *a)
+     if (pre == 0x01f01013 && ebreak == 0x00100073 && post == 0x40705013) {
+         generate_exception(ctx, RISCV_EXCP_SEMIHOST);
+     } else {
++#ifdef CONFIG_USER_ONLY
++        /* An absolute guest address in the code: not for the cache. */
++        if (tb_cflags(ctx->base.tb) & CF_PCREL) {
++            tcg_ctx->pcache_bad = true;
++        }
++#endif
+         tcg_gen_st_i64(tcg_constant_i64(ebreak_addr), tcg_env,
+                       offsetof(CPURISCVState, badaddr));
+         generate_exception(ctx, RISCV_EXCP_BREAKPOINT);
+-- 
+2.43.0
+
