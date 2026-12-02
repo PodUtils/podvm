@@ -203,6 +203,43 @@ pub const USER: &[Group] = &[
                 "Names the kernel of a linux/arm64 guest.",
             ),
             v(
+                "PODVM_MACHINE_KERNEL_RISCV64",
+                "a file",
+                "Names the kernel of a linux/riscv64 guest (an uncompressed Image). podvm pins \
+                 no kernel of riscv64 yet; with no value such a guest exits 125 (T-2121).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_LOONG64",
+                "a file",
+                "Names the kernel of a linux/loong64 guest; with no value it exits 125 (T-2121).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_PPC64LE",
+                "a file",
+                "Names the kernel of a linux/ppc64le guest (pseries). podvm pins no kernel of \
+                 ppc64le yet; with no value such a guest exits 125 (T-2121).",
+            ),
+            v(
+                "PODVM_MACHINE_KERNEL_S390X",
+                "a file",
+                "Names the kernel of a linux/s390x guest; with no value it exits 125 (T-2121).",
+            ),
+            v(
+                "PODVM_MACHINE_QBOOT",
+                "a file",
+                "Names the qboot image of a guest under PVM (a /dev/kvm of kvm_pvm, T-2112). \
+                 With no value, podvm looks in PODVM_QEMU_SHARE, beside the emulator and in \
+                 /usr/share/qemu. Under PVM a guest never boots SeaBIOS: with no qboot, or \
+                 with the pinned kernel, which is not a PVM guest, the run exits 125.",
+            ),
+            v(
+                "PODVM_MACHINE_BALLOON",
+                "on, off",
+                "Controls the virtio balloon of a guest with free-page reporting (T-2110). With \
+                 no value or on, the guest gives the host the memory that it frees; off \
+                 attaches no balloon. Another value exits 125.",
+            ),
+            v(
                 "PODVM_MACHINE_SSH_LOG",
                 "an ssh LogLevel, such as DEBUG1",
                 "Puts the diagnosis of the ssh client of a machine on stderr.",
@@ -336,90 +373,9 @@ pub const USER: &[Group] = &[
     },
 ];
 
-/// The variables that podvm sets or reads for its own processes: the hand-off
-/// between the entry, the supervisor, the interposer and the payload. A user
-/// does not set them, and a value of a user can break a run.
-#[cfg_attr(not(test), allow(dead_code))] // read by the unit test only
-pub const INTERNAL: &[&str] = &[
-    "PODVM_ACTIVE_MODE",
-    "PODVM_BINDS",
-    "PODVM_BINDS_BASE",
-    "PODVM_DEVICE_FDS",
-    "PODVM_DEVICE_SPEC",
-    "PODVM_DISPATCH_BROKER",
-    "PODVM_DISPATCH_EMU",
-    "PODVM_DISPATCH_EXE",
-    "PODVM_DISPATCH_ROOT",
-    "PODVM_DISPATCH_SELF",
-    "PODVM_DISPATCH_TIER",
-    "PODVM_EXEC_HOST",
-    "PODVM_GUEST_EXE",
-    "PODVM_GUEST_EXE_FORCE",
-    "PODVM_HOSTNAME",
-    "PODVM_IDENTITY",
-    "PODVM_IDENTITY_SAID",
-    "PODVM_INIT",
-    "PODVM_INIT_DISCARD",
-    "PODVM_INIT_LOG",
-    "PODVM_INIT_TTY",
-    "PODVM_LIB_PATH",
-    "PODVM_MACHINE_KEEPER",
-    "PODVM_MAPS",
-    "PODVM_MEMO_FD",
-    "PODVM_MEMO_ID",
-    "PODVM_MEMO_PATH",
-    "PODVM_RO",
-    // `--read-only` as a mount of the namespace rung (TODO/cli.md T-2108).
-    "PODVM_RO_ROOT",
-    "PODVM_SANDPROBE_HOST",
-    // `--tmpfs GUEST:size=N` in the record (TODO/machine.md T-1968).
-    "PODVM_TMPFS",
-    "PODVM_USERNS_IDS",
-    "PODVM_USERNS_JOIN",
-    // `--podvm-volume-base` for the handler and the interposer (T-1972).
-    "PODVM_VOLUME_BASE",
-    // The write table of `--podvm-confine` (TODO/enter.md T-1985).
-    "PODVM_WRITE_HOST",
-];
-
-/// The variables of tests, measures, builds and developer tools. No run of a
-/// released binary reads them for a user.
-#[cfg_attr(not(test), allow(dead_code))] // read by the unit test only
-pub const DEV: &[&str] = &[
-    "PODVM_154_CURL_TIMEOUT",
-    "PODVM_154_TIMEOUT",
-    "PODVM_ARTIFACTS",
-    "PODVM_BIN",
-    "PODVM_BLESS",
-    "PODVM_BUILD_COMMIT",
-    "PODVM_BUILD_CRT_STATIC",
-    "PODVM_BUILD_RUSTC",
-    "PODVM_BUILD_TARGET",
-    "PODVM_CHECK_STEP_TIMEOUT",
-    "PODVM_DEV_LOG",
-    "PODVM_DEV_ROOT",
-    "PODVM_DEV_TARGET",
-    "PODVM_DEV_WAIT",
-    "PODVM_DL_STUB",
-    "PODVM_INTERPOSE_GNU",
-    "PODVM_INTERPOSE_GNU234",
-    "PODVM_INTERPOSE_GNU234_SIZE",
-    "PODVM_INTERPOSE_GNU_MACHINE",
-    "PODVM_INTERPOSE_GNU_SIZE",
-    "PODVM_INTERPOSE_MUSL",
-    "PODVM_INTERPOSE_MUSL_MACHINE",
-    "PODVM_INTERPOSE_MUSL_SIZE",
-    "PODVM_LICENSES",
-    "PODVM_PLANT_TRANSCRIPT",
-    "PODVM_PROBE_ALT",
-    "PODVM_PROVE_RUNS",
-    "PODVM_SWEEP",
-    "PODVM_T0215_CAPTURE",
-    "PODVM_T1756",
-    "PODVM_TARGET",
-    "PODVM_TEST_MODLOOP",
-    "PODVM_WORKLOAD_MIRROR",
-];
+mod homes;
+#[cfg_attr(not(test), allow(unused_imports))] // read by the unit test only
+pub use homes::{DEV, INTERNAL};
 
 /// The ENVIRONMENT section of the text manual.
 pub fn section() -> String {

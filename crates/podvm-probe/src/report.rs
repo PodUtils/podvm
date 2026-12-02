@@ -278,7 +278,15 @@ fn machine_block(f: &Findings) -> String {
         }
     }
     match mach.profile {
-        Some(crate::machine::Profile::Full) => out.push_str("  the tier holds: every leg ok\n"),
+        Some(crate::machine::Profile::Full) => {
+            // TODO/machine.md T-2112: a PVM /dev/kvm is the same node.
+            let b = crate::kvm::backend();
+            out.push_str(&format!(
+                "  the tier holds: every leg ok; kvm: {} (grade {})\n",
+                crate::kvm::says(b),
+                crate::kvm::grade(true, b)
+            ));
+        }
         Some(crate::machine::Profile::Tcg) => {
             // ⛔ The TCG boundary is the emulator process, never hardware
             // isolation, and tun decides the network shape. Both are said

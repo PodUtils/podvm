@@ -472,6 +472,52 @@ exit code 137 (T-1994). `exec -t` of a guest exits 125 (T-2043).
 A `--platform linux/arm64` guest needs `qemu-system-aarch64` on PATH and a
 kernel named by `PODVM_MACHINE_KERNEL_ARM64`, runs under TCG on an x86_64
 host, and has no `-t`, 9p volume or podvm in the guest (T-1890).
+A guest of linux/riscv64 (`qemu-system-riscv64 -M virt`, console
+`ttyS0`), linux/loong64 (`qemu-system-loongarch64 -M virt`, `ttyS0`),
+linux/ppc64le (`qemu-system-ppc64 -M pseries`, `hvc0`) or linux/s390x
+(`qemu-system-s390x -M s390-ccw-virtio`, `ttysclp0`, virtio devices on
+the `ccw` bus) runs under TCG with the same limits as an arm64 guest.
+podvm pins no kernel of these architectures: `PODVM_MACHINE_KERNEL_RISCV64`,
+`_LOONG64`, `_PPC64LE` and `_S390X` name it, and with no value the run
+exits 125 by the name of the variable. An emulator that is not on PATH
+exits 125 with the name of its package (T-2121). Under TCG an arm64 guest
+has `-cpu max,pauth=off,sve=off,sme=off` and a riscv64 guest `-cpu rv64`
+(the `max` of QEMU 8.2 has Zkr, and the Alpine 6.12 kernel then stops
+with an illegal instruction). Measured with QEMU 8.2.2 on the cloud host
+(experiment 498, medians of 3 runs): an arm64 run of a small C compile,
+500 spawns and a microbenchmark took 93.7 s with `max` and 19.8 s with
+this CPU; the boot to `/init` took 19.5 s and 2.2 s. A program that needs
+PAC outside the hint space, SVE or SME gets SIGILL in such a guest. A
+kernel with `virtio_console` as a module (the riscv64 kernel of Alpine)
+has no second port: stderr of the command goes to stdout. QEMU before 9.1
+boots only an ELF `vmlinux` of loong64; the `vmlinuz` of Alpine is an EFI
+image, so no loong64 guest was measured. Experiment 499 ran arm64,
+riscv64, ppc64le and s390x with the Alpine 6.12.120 kernels.
+`/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware
+KVM. podvm reads `/sys/module`: under PVM the `--verbose` notice says PVM,
+the report of `--report` has `machine.grade` `pvm_vm`, and `probe --json`
+has `tiers.machine.kvm_backend` `pvm` and `grade` `pvm_vm`; never
+`hardware_vm`. Where `/sys/module` names no `kvm_intel`, `kvm_amd` or
+`kvm_pvm`, the grade is `unknown_vm`. A guest under PVM never boots
+SeaBIOS, which resets it: podvm passes `-bios qboot.rom` from
+`PODVM_MACHINE_QBOOT`, `PODVM_QEMU_SHARE`, the data beside the emulator or
+`/usr/share/qemu`, and refuses with 125 where there is none. The pinned
+kernel is not a PVM guest kernel, so under PVM a run needs
+`PODVM_MACHINE_KERNEL` (a PVM guest kernel), else it exits 125 by name
+(T-2112). No PVM host ran this code; unit tests over a fake `/sys` prove
+the choice.
+The RAM of a guest is anonymous private memory (`memory-backend-ram`,
+`share=off`), which QEMU advises for transparent huge pages (T-2110;
+measured by the operator under nested KVM: a first touch of 4.5 to 5.0 us
+against 37 to 55 us with a shared memfd). Each guest has a virtio balloon
+with free-page reporting (`PODVM_MACHINE_BALLOON=off` removes it). With
+the pinned kernel podvm loads its module `virtio_balloon` from the
+modloop, which it fetches once into the store; with another kernel the
+balloon works only where the kernel has the driver. A guest from a saved
+state has no balloon. Measured under TCG (experiment 500): a guest of 2G
+filled and freed 1000 MiB of a tmpfs; the resident set of QEMU went from
+1,259 MiB to 291 MiB within 8 s with the balloon, and stayed at 1,257 MiB
+without it; 1,192 MiB of the 1,257 MiB were transparent huge pages.
 `PODVM_MACHINE_IMAGE_KERNEL=1` boots the one kernel of the image in place
 of the pinned kernel, and `PODVM_MACHINE_IMAGE_KERNEL=RELEASE` the kernel
 of that release (T-1994): `/boot/vmlinuz-RELEASE` or

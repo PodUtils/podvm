@@ -18,6 +18,7 @@ fn names_in_sources() -> BTreeSet<String> {
             } else if p.extension().is_some_and(|x| x == "rs")
                 && !p.ends_with("podvm/src/environ.rs")
                 && !p.ends_with("podvm/src/environ/tests.rs")
+                && !p.ends_with("podvm/src/environ/homes.rs")
             {
                 let Ok(text) = std::fs::read_to_string(&p) else {
                     continue;
@@ -65,7 +66,7 @@ fn each_variable_of_the_sources_has_one_home_and_a_user_variable_is_in_the_manua
         if n != 1 {
             faults.push(format!(
                 "{name}: in {n} lists, not 1; add a row to USER (a user sets it), or a name to \
-                 INTERNAL (podvm sets it) or DEV (a test or a build) in crates/podvm/src/environ.rs"
+                 INTERNAL (podvm sets it) or DEV (a test or a build) in crates/podvm/src/environ/homes.rs"
             ));
         }
     }

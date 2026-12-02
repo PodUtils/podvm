@@ -36,10 +36,10 @@ The owner's rulings of 2026-12-02 (`docs/decisions.md`):
 | --- | --- | --- | --- | --- |
 | native hardware | the image's CPU runs it | a host of that architecture (GitHub has arm64 runners) | the rung of the ladder | done |
 | host binfmt | qemu-user, registered by the host with flag `F`, under the namespace rung | a host registration (root, once) | the namespace rung | done (`run/foreign.rs`) |
-| userns binfmt | podvm mounts binfmt_misc in its own user namespace and registers a static qemu-user with flag `F` | Linux 6.7 or later, an unprivileged user namespace | the namespace rung | proven by hand, product work open ([T-2118](../TODO/enter.md)) |
+| userns binfmt | podvm mounts binfmt_misc in its own user namespace and registers a static qemu-user with flags `POF` | Linux 6.7 or later, an unprivileged user namespace | the namespace rung | foreground `run` of a user that is not root, 7 architectures; root, `run -d` and `create` open ([T-2118](../TODO/enter.md), COORD-278) |
 | emulate | a static qemu-user under podvm's syscall user dispatch | Linux 5.11 or later; no namespace | the emulator's process | done (T-1651, T-1652) |
-| unkernel | Linux 7.3 compiled to wasm64; user code on kwemu, an AArch64 CPU with a JIT to wasm | Node.js 24 or later with JSPI | a wasm sandbox under V8 | PoC; product work open ([T-2119](../TODO/enter.md), [T-2120](../TODO/machine.md)) |
-| machine, TCG | qemu-system of the guest's architecture | the emulator and a guest kernel | hardware model, emulated | amd64 and arm64 guests done (T-1890); more guests open ([T-2121](../TODO/machine.md)) |
+| unkernel | Linux 7.3 compiled to wasm64; user code on kwemu, an AArch64 CPU with a JIT to wasm | Node.js 24 or later with JSPI | a wasm sandbox under V8 | `--podvm-tier=unkernel` for arm64 images; the runtime of a release and the speed open ([T-2119](../TODO/enter.md), [T-2120](../TODO/machine.md)) |
+| machine, TCG | qemu-system of the guest's architecture | the emulator and a guest kernel | hardware model, emulated | amd64, arm64, riscv64, ppc64le and s390x guests run; loong64 open ([T-2121](../TODO/machine.md)) |
 
 KVM and PVM run only the architecture of the host. For a foreign image they
 help only through a rung that emulates user code inside a guest.
@@ -113,6 +113,25 @@ and `ld` are PIE, and upstream notes that a PIE program at a new base
 decodes again), and front ends for riscv64 and the other targets of the CI
 case ([T-2124](../TODO/machine.md)).
 
+## Measured in podvm on 2026-12-02
+
+The cloud host of the session (x86_64, 4 vCPU, no KVM, Linux 6.18). Other
+work ran at the same time (load 3 to 11), so each figure is a median of
+interleaved runs and is rough.
+
+| What | Result |
+| --- | --- |
+| userns binfmt against the emulate tier, riscv64 | 200 fork and exec: 8.9 s against 7.5 s; 5 gcc runs: 6.70 s against 6.49 s. Both pay qemu-user's translation and its start-up at each exec; the userns rung needs no syscall user dispatch |
+| `--podvm-tier=unkernel`, `run --rm alpine:3.21 true` | 819 ms warm, 2743 ms cold, 920 ms for two in parallel |
+| arm64 guest under TCG, CPU `max,pauth=off,sve=off,sme=off` against `max` | a compile, 500 spawns and a benchmark: 19.8 s against 93.7 s; boot to `/init`: 2.3 s against 19.5 s (experiment 498) |
+| `tb-size` 256 to 2048 MiB, `mitigations=off` in the guest | no clear gain (experiment 498) |
+| riscv64, ppc64le and s390x guests | `uname -m` right and the exit code back, in 2 s, 8 s and 3 s (experiment 499) |
+| balloon with free-page reporting | QEMU's memory fell from 1,259 MiB to 291 MiB within 8 s after the guest freed 1000 MiB (experiment 500) |
+
+So the CPU model of an arm64 guest under TCG matters more than any other
+setting measured: architected pointer authentication, SVE and SME cost
+under TCG and give a build nothing.
+
 ## Own kernels (PVM, UML, gVisor, TCG)
 
 These run a kernel of PodUtils on a host of the same architecture. The
@@ -169,6 +188,27 @@ the unkernel bundle, a `pvm-guest` kernel, TCG guest kernels and a
 `pvm-host` package; COORD-277 (#718) asks static-pkgs for static qemu-user
 for each target, more qemu-system guests, qboot and a static Node.js.
 
+## Other projects studied
+
+Read on 2026-12-02 (code and documents; none was run in this session).
+The reports are outside the tree; each row names what transfers.
+
+| Project | What it is | What transfers |
+| --- | --- | --- |
+| r64m (y6ui3i, Rust, MIT) | a user-mode translator of x86-64 code on arm64 hosts, in place of qemu-user; a make build 2.32 times and one `cc1 -O2` 2.51 times as fast as qemu-user (its R093, Graviton3) | a translation cache kept across processes, keyed by file and checked byte for byte (16% more on a build); an emulator for amd64 images on arm64 hosts ([T-2126](../TODO/machine.md)); the direction of [T-2125](../TODO/machine.md) |
+| undroid (PycKamil, MIT) | Android 13 on unkernel; first boot about 11 min, about 2 min from a pre-booted `/data` | kwemu's top-byte-ignore and the kernel's efficient unaligned access (asked of podos, COORD-276); a pre-booted state is the same lever as a warm state |
+| arm64emu-user (sylirre, C11, Apache-2.0) | a user-mode arm64 emulator for x86-64 and arm64 hosts, with its own rootfs containment | an emulator where syscall user dispatch and user namespaces are denied ([T-2126](../TODO/machine.md)) |
+| Phoenix-Emu, Maarch64 | early arm64 translators (one cannot start a dynamic glibc shell; the other compiles about 15 opcodes) | nothing now |
+| ElevatorII (arXiv 2611.19577) | a static x86-64 to AArch64 translator; SPECint at 2.48 times native against 12.70 for qemu-user | evidence of what a translator that maps guest registers to host registers can reach (its direction has more host registers than guest) |
+| Partial cross-compilation (arXiv 2512.00487) | guest functions run as native host code inside qemu-user | not taken: it gives work to the host, which the ruling "Speed from inside the instance" excludes |
+| freebsd-unkernel, unxnu | FreeBSD on wasm64 with kwemu unchanged; a small personality kernel with a kwemu patch for pointer authentication | a second kernel needs no kwemu change; no speed |
+
+No project or demo found beats qemu-user on the compute of a C or C++
+build from inside a wasm instance: each such claim measures system calls,
+fork or a cold start. A native translator does beat qemu-user on compute
+(r64m), but none exists for riscv64, loongarch64 or ppc64 code on x86-64
+hosts.
+
 ## The plan
 
 | Entry | Work | Who |
@@ -181,6 +221,8 @@ for each target, more qemu-system guests, qboot and a static Node.js.
 | [T-2123](../TODO/machine.md) | guest RAM backed for THP, and the balloon | podvm |
 | [T-2124](../TODO/machine.md) | front ends for riscv64 and the other CI targets in kwemu, from the removed riscv64 CPU | podvm, then podos publishes |
 | [T-2117](../TODO/machine.md) | throwaway test machines from a podos image, to replace Incus on the fleet (#716) | podvm |
+| [T-2125](../TODO/machine.md) | the decision on a native translator (r64m's ideas with a PVM kernel), after the profile of a riscv64 build under qemu-user and unkernel's phase-1 numbers | the owner, on podvm's measurements |
+| [T-2126](../TODO/machine.md) | r64m and arm64emu-user as emulators of the rungs | podvm |
 
 Estimates, labelled as such: a JIT through wasm and V8 runs below native
 speed for compute. qemu-user rates about one third of native on 7-Zip. A

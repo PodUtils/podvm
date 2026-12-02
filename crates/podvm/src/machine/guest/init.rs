@@ -417,8 +417,12 @@ const OOM: &str =
 /// x86_64; on arm64 the virtio port named `podvm.err` (TODO/machine.md
 /// T-1890), found by its name in `/sys/class/virtio-ports`.
 /// The named port wins: the 8250 driver of an arm64 kernel makes the node
-/// `ttyS1` with no port behind it, and a write there fails with EIO.
-const ERR_PORT: &str = "E=/dev/ttyS1; for p in /sys/class/virtio-ports/*; do \
+/// `ttyS1` with no port behind it, and a write there fails with EIO. Such
+/// a node has the UART type 0 (`PORT_UNKNOWN`) in sysfs: then `$E` is empty
+/// and stderr goes to the console (T-2121: a riscv64 kernel with
+/// `virtio_console` as a module has no named port and lost stderr).
+const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev/null)\" = 0 ] \
+     && E=; for p in /sys/class/virtio-ports/*; do \
      [ \"$(cat $p/name 2>/dev/null)\" = podvm.err ] && E=/dev/${p##*/}; done";
 
 /// TODO/machine.md T-1823: an end of the init before the command, as one

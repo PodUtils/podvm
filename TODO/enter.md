@@ -6295,7 +6295,7 @@ One change for each requirement of the issue, in its order. A change of pod-ente
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6317,6 +6317,10 @@ After the user and mount namespaces exist and before the root changes, mount bin
 
 As a user that is not root, on a host with no registration: `podvm run --rm --platform linux/riscv64 public.ecr.aws/docker/library/alpine:3.20 sh -c 'uname -m; sh -c true'` prints `riscv64` and exits 0, `-v` works, an exit code returns exactly, and the same holds for arm64, loong64, ppc64le and s390x.
 
+## Done
+
+**Partial (2026-12-02).** `f0cb242` (merged in main): for a foreground `run` of a user that is not root, podvm's pid 2 is already in its own user and mount namespace; it mounts binfmt_misc on its `/proc`, registers the static qemu-user of the image's architecture with flags `POF`, and enters the image. One table (`crates/podvm/src/crossarch.rs`) gives the OCI name, qemu name, ELF machine, class, byte order, magic and mask of 9 architectures. As the user `podtest`, with no host registration: riscv64, arm64, ppc64le, s390x, arm/v7, 386 and loong64 (`ghcr.io/loong64/alpine:3.21`) ran, with nested exec, a `-v` round trip and the exit code (7, 3). Two faults fixed on the way: pid 2 did not see the host's registrations (it reads `HOST_PROC` now), and ppc64 and ppc64le have the same ELF machine (21), so the match uses the magic and mask. Speed equals the emulate tier (riscv64: 200 fork and exec 8.9 s against 7.5 s, 5 gcc runs 6.70 s against 6.49 s, host load 6 to 8): the cost is qemu-user's own. Remaining: a root caller, `run -d` and `create` (a step in pod-enter's child; the patch for podcrates is in COORD-278), 386 natively on amd64, and a big-endian ppc64 image.
+
 # T-2119: `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon
 
 **Source:** the owner's session of 2026-12-02 (the PoC `unkernel-cross` v0.2.0; the ruling "Speed from inside the instance")
@@ -6324,7 +6328,7 @@ As a user that is not root, on a host with no registration: `podvm run --rm --pl
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6345,3 +6349,7 @@ A tier of its own: the runner named by `PODVM_UNKERNEL` or `unkernel-oci` on PAT
 ## Prove
 
 `podvm run --podvm-tier=unkernel public.ecr.aws/docker/library/alpine:3.20 sh -c 'uname -m'` prints `aarch64` on an x86_64 host; a `-v` round trip, two parallel runs and the warm and cold times are recorded.
+
+## Done
+
+**Partial (2026-12-02).** `f0cb242` (merged in main): `crates/podvm/src/unkernel.rs`, `run/unkernel.rs` and the runner `tools/unkernel-oci/` (the PoC's JavaScript, MIT, with fixes: one daemon per VM shape, a private socket directory, a refusal of a payload that is not aarch64, exit 125 for its own errors). `uname -m` gave `aarch64` and `/proc/version` Linux 7.3.4; a `-v` round trip with exit 42; `:ro` gave EROFS; `--podvm-mem 1g --podvm-cpus 1` gave one CPU. `run --rm alpine:3.21 true`: 819 ms warm, 2743 ms cold, two in parallel 920 ms (medians). Remaining: the runtime of a release (Node.js with JSPI from static-pkgs, COORD-277; the kernel bundle from podos, COORD-276; today `UNKERNEL_KERNEL_WASM` and a local `node_modules`), an image with no `/bin/sh`, and SIGTERM to the runner.

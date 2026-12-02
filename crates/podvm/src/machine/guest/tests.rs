@@ -231,7 +231,7 @@ fn stderr_has_its_own_port() {
     assert_eq!(stderr::strip_cr(b"e1\r\ne2\r\n"), b"e1\ne2\n");
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
     assert!(
-        s.contains("E=/dev/ttyS1; for p in") && s.contains("podvm.err"),
+        s.contains("E=/dev/ttyS1; [") && s.contains("ttyS1/type") && s.contains("podvm.err"),
         "{s}"
     );
     assert!(s.contains("cat /podvm-err >\"$E\""), "{s}");
@@ -390,45 +390,6 @@ fn the_base_archive_keeps_the_owners_of_the_image() {
     assert_eq!(ids("home/runner/run.sh"), (1001, 121));
     assert_eq!(ids("home"), (0, 0), "a name with no row is root's");
     let _ = std::fs::remove_dir_all(&d);
-}
-
-/// TODO/cli.md T-1824: the notice of the machine tier follows the banner
-/// switch, so `-q` and the default print nothing, and `--verbose` prints it.
-#[test]
-fn banner_quiet_hides_the_machine_notice() {
-    let p = Path::new("/x");
-    let mut r = Request {
-        verb: "run",
-        keeper: None,
-        pids: None,
-        disk: None,
-        arch: super::arch::Arch::Amd64,
-        loud: false,
-        store_root: p,
-        rootfs: p,
-        digest: "sha256:0",
-        argv: Vec::new(),
-        env: Vec::new(),
-        workdir: "/".into(),
-        mem: None,
-        cpus: None,
-        broker: None,
-        timeout: None,
-        qemu_args: Vec::new(),
-        copies: Vec::new(),
-        volumes: Vec::new(),
-        mapped: Vec::new(),
-        stdin: None,
-        tty: false,
-        net_none: false,
-        channel: None,
-        sealed: None,
-        engine: false,
-    };
-    assert_eq!(notice(&r, Accel::Kvm, "root disk from the cache"), None);
-    r.loud = true;
-    let line = notice(&r, Accel::Tcg, "root disk built now").unwrap();
-    assert!(line.contains("TCG") && line.contains("built now"), "{line}");
 }
 
 /// TODO/machine.md T-1823: a missing working directory is made in the

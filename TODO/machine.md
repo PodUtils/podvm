@@ -8110,19 +8110,19 @@ Build from source and reproduce the PoC's numbers. Profile a compile workload by
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
-The machine tier boots amd64 and arm64 guests only (T-1890). TCG runs with defaults that were not measured for speed.
+The machine tier boots a guest of amd64 or arm64 only (T-1890), so an image of riscv64, loong64, ppc64le or s390x has no guest. A guest under TCG is slow: issue 715 measured a build at 23.9 times the native time under QEMU TCG.
 
 ## Premise
 
-The CI case of [cross-arch](../docs/cross-arch.md) needs riscv64, loongarch64, ppc64le and ppc64. podos gives TCG guest kernels and static-pkgs the emulators (COORD-276, #717; COORD-277, #718). Under TCG the architected pointer authentication of arm64 is slow, and mitigations in the guest cost with no gain.
+QEMU boots each of the four with a machine of its own (`virt`, `virt`, `pseries`, `s390-ccw-virtio`) and a kernel of a distribution. Under TCG, pointer authentication of arm64 with the architected QARMA algorithm is slow, and `pauth-impdef=on` takes an implementation-defined algorithm. The translation cache size (`tb-size`) changes the time of a run.
 
 ## Approach
 
-One table of guest architectures (emulator, `-M`, console, kernel variable). Measure `tb-size`, `-cpu` features and guest command line items with a fork storm and a small compile, and set the defaults that win.
+One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the emulator and its package, the machine, the console, the CPU under TCG, the kernel variable (`PODVM_MACHINE_KERNEL_<ARCH>` until podos pins kernels, COORD-276), the virtio bus and the balloon device. A refusal by name where the emulator or the kernel is absent. Measure the CPU, the kernel line and `tb-size` of an arm64 guest with a fork and exec storm and a small C compile, interleaved, and set the defaults that win.
 
 ## Decision
 
@@ -8130,7 +8130,11 @@ One table of guest architectures (emulator, `-M`, console, kernel variable). Mea
 
 ## Prove
 
-`podvm run --podvm-tier=machine --platform linux/riscv64 IMAGE uname -m` prints `riscv64`, and the same for the other three; the table of the A/B measurements is recorded.
+`cargo test -p podvm --bin podvm machine_arch` passes, and a run of an image of each of the four architectures with its kernel variable prints `uname -m` of the architecture and exits 0, with no emulator after the run.
+
+## Done
+
+**Partial (2026-12-02).** `9e842f09` and `fb1095eb` (merged in main): one table in `machine/guest/arch.rs` for amd64, arm64, riscv64, loong64, ppc64le and s390x, with a refusal by name when the emulator or the kernel is absent. Experiment 499 (`alpine:3.22`, Alpine 6.12.120 kernels): arm64 2 s, riscv64 2 s, ppc64le 8 s, s390x 3 s, each `uname -m` right and exit 3 back, no emulator left. Experiment 498: the arm64 default CPU `max,pauth=off,sve=off,sme=off` took a compile, 500 spawns and a benchmark from 93.7 s to 19.8 s and the boot to `/init` from 19.5 s to 2.3 s (medians of 3, `nice -n 10`, host load 3 to 11); `tb-size` 256 to 2048 MiB and `mitigations=off` gave no clear gain. Fixes: riscv64 needs `-cpu rv64`, s390x's NIC is `virtio`, stderr falls back to the console without a second UART. Remaining: loong64 end to end (QEMU 8.2 does not load Alpine's EFI kernel), a QEMU version check for the arm64 CPU line (7.1 or later), the same lines for `machine ssh` and `windows`, and kernels of podos with the virtio drivers built in (COORD-276).
 
 # T-2122: PVM: the probe, the grade and the firmware rule
 
@@ -8139,7 +8143,7 @@ One table of guest architectures (emulator, `-M`, console, kernel variable). Mea
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8161,6 +8165,10 @@ Read the loaded module in the probe, grade the run `pvm_vm` in `probe --json`, t
 
 Tests over fake sysfs roots give the grade of each module set; on a PVM host, `podvm run --podvm-tier=machine` reports PVM, boots no SeaBIOS, and returns the exit code.
 
+## Done
+
+**Partial (2026-12-02).** `9e842f09` (merged in main): `crates/podvm-probe/src/kvm.rs` reads `/sys/module` (`kvm_pvm` against `kvm_intel` and `kvm_amd`); `probe --json` gives `tiers.machine.kvm_backend`, `kvm_module` and `grade` (`pvm_vm`, `hardware_vm`, `unknown_vm`), as do the `--verbose` notice and the run report. On PVM the guest boots `-bios qboot.rom` (`machine/guest/pvm.rs`: `PODVM_MACHINE_QBOOT`, `PODVM_QEMU_SHARE`, beside the emulator, `/usr/share/qemu`), and with no qboot or with the pinned Alpine kernel the run exits 125 by name. Tests over fake sysfs roots only. Remaining: experiment 497 on a PVM host, `machine ssh` and a Windows guest on PVM, and the grade words (T-2113 owns `isolation_grade`).
+
 # T-2123: Guest RAM that THP backs, and a balloon with free-page reporting
 
 **Source:** PodUtils/podvm#716, its first comment; PodUtils/podvm#712, requirement 3 (the owner, 2026-12-01)
@@ -8168,7 +8176,7 @@ Tests over fake sysfs roots give the grade of each module set; on a PVM host, `p
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8189,6 +8197,10 @@ Back guest RAM with `memory-backend-ram,share=off` unless a device needs shared 
 ## Prove
 
 `cargo test -p podvm machine` shows the backend and the balloon in the QEMU argv of each guest shape, and on a KVM host the first-touch page fault of a guest is within 2x of native.
+
+## Done
+
+**Partial (2026-12-02).** `9e842f09` and `c892f002` (merged in main): guest RAM is `memory-backend-ram,share=off` by name, and each guest has `virtio-balloon-pci,free-page-reporting=on` (`-ccw` on s390x); `PODVM_MACHINE_BALLOON=off` removes it. Experiment 500 (TCG): after the guest freed 1000 MiB, QEMU's memory fell from 1,259 MiB to 291 MiB within 8 s with the balloon and stayed at 1,257 MiB without it; 1,192 MiB of the guest RAM was transparent huge pages. Remaining: the first-touch page fault on a KVM host, a flag in place of the variable, and the balloon on a guest from a saved state.
 
 # T-2124: Front ends for riscv64 and the other CI targets in kwemu
 
@@ -8218,3 +8230,61 @@ Bring the riscv64 front end back from `a1acf31^` onto the current core and ABI, 
 ## Prove
 
 In one unkernel instance, a riscv64 Alpine image and an arm64 one both run `apk add gcc musl-dev` and compile a C file, with no qemu.
+
+# T-2125: The decision on a native translator for foreign code: r64m's ideas with a PVM kernel
+
+**Source:** the owner's session of 2026-12-02 ("r64m's ideas + pvm kernel combine is what i meant"; "Decide after numbers")
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On compute, qemu-user and unkernel's JIT run a foreign build at about the same speed, and no demo found beats qemu-user on the compute of a C or C++ build ([cross-arch](../docs/cross-arch.md), Other projects). A native user-mode translator can: r64m (x86-64 code on arm64 hosts) runs a make build 2.32 times as fast as qemu-user. No such translator exists for riscv64, loongarch64 or ppc64 code on x86-64 hosts.
+
+## Premise
+
+The owner's direction: r64m's ideas (a translator with a translation cache kept across processes, keyed by file) combined with a PVM kernel (a guest of the host's architecture with a podos kernel at about native cost, and the translator in it through binfmt_misc). The owner decides whether PodUtils builds the translator after two measurements: the profile of a real riscv64 package build under qemu-user on a GitHub x86_64 runner (experiment 501, `xarch-profile.yml`), and the phase-1 numbers of unkernel ([T-2120](machine.md)).
+
+## Approach
+
+Run both measurements. Write the options with their measured basis: a patch of qemu's TCG (a persistent translation cache keyed by file content, more guest registers in host registers, larger units; an estimate of 1.2 to 1.6 times qemu-user on gcc), a new translator per ISA in r64m's style (an estimate of 2 to 3 times for riscv64, several person-months per ISA), or the unkernel levers only. The owner chooses.
+
+## Decision
+
+-
+
+## Prove
+
+The result file of `gh workflow run xarch-profile.yml` splits the time of a riscv64 build under qemu-user into translated code, translation, start-up, system calls and page faults, and the owner's choice is a row of `docs/decisions.md`.
+
+# T-2126: r64m and arm64emu-user as emulators of the emulate rung and the userns rung
+
+**Source:** the owner's session of 2026-12-02 (the studies of r64m and arm64emu-user)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podvm runs each foreign image under qemu-user. r64m (Rust, MIT) runs x86-64 programs on arm64 hosts 2.32 to 3.14 times as fast as qemu-user (its benchmark R093 on Graviton3), which serves amd64 images on arm64 runners. arm64emu-user (static C11, Apache-2.0) runs arm64 programs on x86-64 and arm64 hosts with its own rootfs containment, which can serve a host that denies both syscall user dispatch and user namespaces.
+
+## Premise
+
+The emulator of a rung is a program found on PATH by one table ([T-2118](enter.md), `crates/podvm/src/crossarch.rs`). Neither project was run in this session.
+
+## Approach
+
+Add each as a choice of the table for its host and guest pair, measure it against qemu-user on a package build (interleaved medians), and make it the default only where it measures faster and passes podvm's tests of the rung.
+
+## Decision
+
+-
+
+## Prove
+
+On an arm64 runner, `podvm run --rm --platform linux/amd64 IMAGE` under r64m builds a C package faster than under qemu-x86_64 (interleaved medians recorded), with the same output.

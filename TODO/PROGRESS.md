@@ -7,7 +7,7 @@ start.
 
 ## State
 
-695 entries: 32 open, 41 partial, 7 blocked, 615 done.
+697 entries: 29 open, 46 partial, 7 blocked, 615 done.
 
 * The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-257 (#676) asks
@@ -45,7 +45,7 @@ status with `podvm-count` in the same commit as the work.
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
    tier), [T-2118](enter.md) (binfmt_misc in podvm's own user namespace),
    [T-2122](machine.md), [T-2123](machine.md), [T-2121](machine.md),
-   [T-2124](machine.md), then [T-2117](machine.md). podos and static-pkgs
+   [T-2124](machine.md), [T-2125](machine.md), [T-2126](machine.md), then [T-2117](machine.md). podos and static-pkgs
    take COORD-276 (#717) and COORD-277 (#718).
 2. The open asks of peer sessions (the watcher of `AGENTS.md`, section
    9). podvm follows its own order; no project goes first by rule

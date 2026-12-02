@@ -1,0 +1,21 @@
+experiment 499: foreign guests under TCG (T-2121)
+time: 2026-12-02T09:03:58Z host: Linux 6.18.44-fc-v1098 x86_64
+== linux/arm64, PODVM_MACHINE_KERNEL_ARM64=/workspace/ext/cross-machine/dl/k-aarch64/boot/vmlinuz-virt (16231ede1baee172)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+exit 3 in 2 s; stdout: aarch64 ; stderr tail: err
+PASS arm64
+== linux/riscv64, PODVM_MACHINE_KERNEL_RISCV64=/workspace/ext/cross-machine/dl/k-riscv64/Image (52a6bb6b8895f8f0)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+exit 3 in 2 s; stdout: riscv64 err ; stderr tail: 
+PASS riscv64
+PASS riscv64: no kernel refuses by name
+== linux/ppc64le, PODVM_MACHINE_KERNEL_PPC64LE=/workspace/ext/cross-machine/dl/k-ppc64le/boot/vmlinuz-virt (190bf3a830babb07)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+exit 3 in 8 s; stdout: ppc64le ; stderr tail: err
+PASS ppc64le
+PASS ppc64le: no kernel refuses by name
+== linux/s390x, PODVM_MACHINE_KERNEL_S390X=/workspace/ext/cross-machine/dl/k-s390x/boot/vmlinuz-lts (814a9928478755f8)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+exit 3 in 3 s; stdout: s390x ; stderr tail: err
+PASS s390x
+PASS s390x: no kernel refuses by name
