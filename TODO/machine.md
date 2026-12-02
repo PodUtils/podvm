@@ -8018,7 +8018,7 @@ The issue gives the measurements of one host, the requirements and the acceptanc
 
 ## Done
 
-**Partial (2026-12-02).** `--podvm-tier=pvm` (wip/pvm-rung, a port of the outside proof of concept of 2026-12-02 by "kage", reworked): the machine tier boots a PVM host kernel under TCG (`-M pc`, `-cpu max`, `no5lvl pti=off`), and before the payload `podvm guest-pvm` loads `kvm_pvm` and its `modules.dep` dependencies, checks that `/dev/kvm` makes a VM (the leg of `pod-hostprobe`) and that `/sys/module/kvm_pvm` is there, and prints a marker with the nonce; no marker, no exit 0. The kernel and modules come from `PODVM_PVM_KERNEL` and `PODVM_PVM_MODULES` (an unpacked `linux-image-7.3.6-podos-pvm` of PodUtils/podos release `kernels-20261202-656c3b3` is the shape of the tests) or from the image. The grade of the run is `emulated_vm` (the outside version graded it `pvm_vm`, which is the grade of a guest on that node, not of the run); `--report` adds `machine.guest_kvm` `kvm_pvm`, and `probe --json` has `tiers.pvm`. Unit tests: the emulator line, the loader, the marker, the accelerator, the caller and image routes, and the refusals. Remaining: the gated boot (`PODVM_PVM_IT=1`, `machine::guest::pvm_host::tests::the_pvm_boot_gives_the_guest_a_dev_kvm_of_kvm_pvm`) and a `run --podvm-tier=pvm` on a host without `/dev/kvm`, with the podos 7.3.6 kernel and the cocoonstack 6.12.33 kernel; its measured cost (T-1740); `run -d`, `exec`, `-t` and the network on the tier; the `isolation_grade` of a detached machine in `inspect` (T-2113); the `host` rung; `uml`; `wasm`; and the four acceptance criteria of PodUtils/podvm#715.
+**Partial (2026-12-02).** `--podvm-tier=pvm` (wip/pvm-rung, a port of the outside proof of concept of 2026-12-02 by "kage", reworked): the machine tier boots a PVM host kernel under TCG (`-M pc`, `-cpu max`, `no5lvl pti=off`), and before the payload `podvm guest-pvm` loads `kvm_pvm` and its `modules.dep` dependencies, checks that `/dev/kvm` makes a VM (the leg of `pod-hostprobe`) and that `/sys/module/kvm_pvm` is there, and prints a marker with the nonce; no marker, no exit 0. The kernel and modules come from `PODVM_PVM_KERNEL` and `PODVM_PVM_MODULES` (an unpacked `linux-image-7.3.6-podos-pvm` of PodUtils/podos release `kernels-20261202-656c3b3` is the shape of the tests) or from the image. The grade of the run is `emulated_vm` (the outside version graded it `pvm_vm`, which is the grade of a guest on that node, not of the run); `--report` adds `machine.guest_kvm` `kvm_pvm`, and `probe --json` has `tiers.pvm`. Unit tests: the emulator line, the loader, the marker, the accelerator, the caller and image routes, and the refusals. Merged in `851f5b1e`. On the session's host (no `/dev/kvm`, no VMX or SVM), with the podos 7.3.6 host package: the gated boot (`PODVM_PVM_IT=1`, `machine::guest::pvm_host::tests::the_pvm_boot_gives_the_guest_a_dev_kvm_of_kvm_pvm`) passed (1 passed, 6.11 s), and `podvm run --podvm-tier=pvm` exited 0 in 9 s with `/dev/kvm` 10,232 and `kvm_pvm` in the guest, `grade emulated_vm` and `guest_kvm kvm_pvm` in its report. The cost of a PVM guest against the TCG instance (2 sets of 3 runs, static QEMU 11.1.3, host load 2 to 21): `getppid` 37 to 44 times, fork 17 to 24, page fault 14 to 18, pipe 19 to 28, a CPU loop 1.2 to 1.4, gzip 1.5 to 1.6, HTTP 6.8 to 8.5. QEMU 8.2.2 gave no output from the PVM guest in 826 s. The cause is QEMU's flush of its whole TLB at each CR3 write ([T-2129](machine.md)). Remaining: its measured cost (T-1740); `run -d`, `exec`, `-t` and the network on the tier; the `isolation_grade` of a detached machine in `inspect` (T-2113); the `host` rung; `uml`; `wasm`; and the four acceptance criteria of PodUtils/podvm#715.
 
 # T-2114: The bytes in use of the root disk of an incus instance in `inspect`
 
@@ -8329,3 +8329,36 @@ On QEMU 11.1.3, `riscv64-linux-user` first: keep translations across processes, 
 ## Prove
 
 `sh experiments/501-riscv-build-profile.sh` with the patched qemu-riscv64 builds xz 5.8.4 with the same `make check` result as stock qemu-riscv64 11.1.3, its `make` takes at most 0.67 times the stock time (interleaved medians), and a program changed in place never runs an old translation.
+
+# T-2129: QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces
+
+**Source:** the owner's session of 2026-12-02 (the study of the PVM proof of concept)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+Under QEMU TCG, each write of CR3 empties the whole software TLB of the vCPU, with the entries of the page walker and the jump cache (QEMU 11.1.3, `target/i386/helper.c`). TCG has no PCID. A PVM guest writes CR3 at each system call, so in the TCG instance of `--podvm-tier=pvm` (T-2112) a `getppid` costs about 40 times the instance's own, and each Linux guest under TCG pays the same refill at each switch of process.
+
+## Premise
+
+QEMU upstream has no PCID for TCG and no merged prior work (2026-12-02). The direct switch of `kvm_pvm` does not need PCID; only its NOFLUSH tag does. static-pkgs builds podvm's QEMU 11.1.3.
+
+## Approach
+
+A patch of QEMU 11.1.3: a generic `tlb_switch_context` with 16 saved TLB contexts and their jump caches, swapped by pointer, which each flush also reaches; for x86, the CPUID bit PCID, the rules of CR4.PCIDE and the NOFLUSH bit 63 of CR3; INVPCID stays off. Measure it on the PVM rows and on plain TCG guests, test it with more than one vCPU (MTTCG), and send it to PodUtils/static-pkgs by a COORD issue. Later, the same contexts for the ASIDs of RISC-V `satp` and of Arm TTBR in the foreign guests of the machine tier.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier=pvm` with the patched QEMU gives a `getppid` in the PVM guest at most 5 times the TCG instance's (medians of 3), and an amd64 guest of `podvm run --podvm-tier=machine` with `-smp 4` under the patched QEMU passes the machine tests of podvm with no `general protection`, `BUG` or `Oops` in its console.
+
+## Done
+
+**Partial (2026-12-02).** A prototype (+399/-11 lines in 9 files, against the source of static-pkgs' `qemu-11.1.3.tar.xz`) built static-pie. With one vCPU in the TCG instance and `-cpu max,svm=on`: `getppid` in the PVM guest from 35.7 us to 1.5 to 2.2 us, the pipe round trip from 136 us to 12 to 13 us (3 runs each); with `pku=off` also the page fault 4.3 times faster, HTTP about 2 times and the boot about 2 times. Against the TCG instance with `pku=off`: `getppid` 3.2 times, pipe 2.8, page fault 5.7, HTTP 4.2. 32 logs of the TCG row complete, with no `general protection`, `BUG` or `Oops`; 522,884 hits of a saved context against 70,894 flushes. The patch went to static-pkgs for a branch and a test build (COORD-281, #726). Remaining: `-smp 4`, the plain TCG guests of the machine tier, and a release of static-pkgs.

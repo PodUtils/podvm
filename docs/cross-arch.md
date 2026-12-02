@@ -189,6 +189,40 @@ What the measurements settle:
 * `v0.2.0-beta.41` returns 125 with any `PODVM_MACHINE_KERNEL`; `main`
   returns the right code. The next beta carries the fix.
 
+### PVM in a TCG instance (measured 2026-12-02)
+
+An outside proof of concept booted a PVM host kernel as a QEMU TCG guest,
+so that a host with no `/dev/kvm` and no root gives its payload a real
+`/dev/kvm` of `kvm_pvm`. podvm took it as `--podvm-tier=pvm`
+([T-2112](../TODO/machine.md)). The session's measurements, with static
+QEMU 11.1.3 and one vCPU (medians of 3, a PVM guest against the TCG
+instance itself):
+
+| What | Stock QEMU 11.1.3 | QEMU with PCID ([T-2129](../TODO/machine.md)), `pku=off` |
+| --- | ---: | ---: |
+| `getppid` | 37 to 44 times | 3.2 times |
+| pipe round trip | 19 to 28 times | 2.8 times |
+| page fault | 14 to 18 times | 5.7 times |
+| HTTP, one request at a time | 6.8 to 8.5 times slower | 4.2 times slower |
+| a CPU loop | 1.2 to 1.4 times | - |
+
+Each system call of a PVM guest writes CR3, and QEMU's TCG empties its
+whole TLB at each CR3 write; the direct switch of `kvm_pvm` does not need
+PCID. So PVM in a TCG instance gives the capability (`/dev/kvm` for Cloud
+Hypervisor, Firecracker and the throwaway machines of #716), not speed: it
+cannot be faster than the instance it runs in. Nested SVM of QEMU 11.1.3
+finished 12 of 12 boots (the PoC's hangs were on QEMU 10.0.13; the
+`WRMSR(0xc0010007)` line is harmless), at 1.8 to 4.7 times the instance
+on system calls but 2.6 to 3.8 times on compute.
+
+On a KVM cloud VM of the operator's fleet (Intel Ivy Bridge, nested KVM),
+a PVM guest of an L1 with the PVM host kernel ran at 1.3 times L1 on a CPU
+loop, 2.1 times on `getppid` and 1.7 times on pipe, but 35 times on fork
+and 48 times on a page fault; nested VMX there was 16 to 150 times L1, and
+PVM beat it on each metric. PCID was worth about 2 times on that hardware.
+For a foreign build, PVM changes wall time only as the host of a
+translator at about native cost ([T-2125](../TODO/machine.md)).
+
 ### The kernel of podos
 
 The research for PodUtils/podos#1 found that compiler tuning of the kernel
@@ -270,6 +304,7 @@ hosts.
 | [T-2125](../TODO/machine.md) | the decision on a native translator (r64m's ideas with a PVM kernel): both measurements are in, and a new translator waits for the measured gain of T-2127 | the owner, on podvm's measurements |
 | [T-2126](../TODO/machine.md) | r64m and arm64emu-user as emulators of the rungs | podvm |
 | [T-2127](../TODO/machine.md) | qemu-user: translations kept warm across processes, by the owner's criteria of 2026-12-02 (the most gain for the least effort; a part that a kernel or OS takes anywhere) | podvm, then static-pkgs publishes |
+| [T-2129](../TODO/machine.md) | QEMU TCG with PCID: a CR3 write keeps the TLB of the other address spaces (PVM in a TCG instance, and each guest that switches processes) | podvm, then static-pkgs publishes |
 
 Estimates, labelled as such: a JIT through wasm and V8 runs below native
 speed for compute. qemu-user rates about one third of native on 7-Zip. A
