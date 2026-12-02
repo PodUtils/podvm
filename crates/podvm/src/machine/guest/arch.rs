@@ -87,7 +87,10 @@ pub const TABLE: &[Spec] = &[
         package: "qemu-system-misc",
         machine: "virt",
         console: "ttyS0",
-        tcg_cpu: Some("max"),
+        // `max` of QEMU 8.2 has Zkr, and the Alpine 6.12 kernel reads the
+        // `seed` CSR, which OpenSBI 1.3 does not open to S-mode: an
+        // illegal instruction in `random_init_early` (measured 2026-12-02).
+        tcg_cpu: Some("rv64"),
         kernel_var: Some("PODVM_MACHINE_KERNEL_RISCV64"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
@@ -131,7 +134,18 @@ pub const TABLE: &[Spec] = &[
 ];
 
 /// The CPU of an arm64 guest under TCG (TODO/machine.md T-2117).
-pub const ARM64_TCG_CPU: &str = "max";
+/// Pointer authentication of `max` uses the architected QARMA algorithm,
+/// which TCG computes in software at each signed return. Measured on
+/// 2026-12-02 (experiment 498: QEMU 8.2.2, Alpine 6.12 aarch64, 1 vCPU, a
+/// small C compile, 500 spawns and a microbenchmark; medians of 3
+/// interleaved runs under `nice -n 10`, host load 3 to 11): the boot to
+/// `/init` took 19.5 s with `max` and 2.2 s with `pauth=off`, the whole run
+/// 93.7 s and 21.9 s (`pauth-impdef=on`: 3.4 s and 26.9 s). Without SVE and
+/// SME the kernel saves less state at each switch: the run took 19.8 s
+/// against 21.8 s, a system call 3.3 us against 3.9 us. A program that
+/// needs PAC outside the hint space, SVE or SME gets SIGILL; no image of a
+/// distribution needs them (its baseline is armv8.0).
+pub const ARM64_TCG_CPU: &str = "max,pauth=off,sve=off,sme=off";
 
 impl Arch {
     /// The row of the architecture.
@@ -270,7 +284,8 @@ pub fn adapt(argv: &mut Vec<String>, arch: Arch) {
                     continue;
                 }
             },
-            "-nic" => Some(v.replace("virtio-net-pci", &format!("virtio-net-{}", s.bus))),
+            // QEMU names the NIC of s390x `virtio` (`-nic model=help`).
+            "-nic" if s.bus == "ccw" => Some(v.replace("virtio-net-pci", "virtio")),
             _ => None,
         };
         match next {
@@ -326,12 +341,16 @@ mod tests {
         let rows: &[(Arch, &[&str], &[&str])] = &[
             (
                 Arch::Arm64,
-                &["-M virt", "console=ttyAMA0", "-cpu max"],
+                &[
+                    "-M virt",
+                    "console=ttyAMA0",
+                    "-cpu max,pauth=off,sve=off,sme=off ",
+                ],
                 &["pc,acpi=off"],
             ),
             (
                 Arch::Riscv64,
-                &["-M virt", "console=ttyS0", "-cpu max"],
+                &["-M virt", "console=ttyS0", "-cpu rv64 "],
                 &["pc,acpi=off"],
             ),
             (
@@ -349,7 +368,7 @@ mod tests {
                 &[
                     "-M s390-ccw-virtio",
                     "console=ttysclp0",
-                    "virtio-net-ccw",
+                    "-nic user,model=virtio ",
                     "-cpu max",
                 ],
                 &["virtio-net-pci", "ttyS0"],

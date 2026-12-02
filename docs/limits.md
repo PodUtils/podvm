@@ -461,7 +461,19 @@ the `ccw` bus) runs under TCG with the same limits as an arm64 guest.
 podvm pins no kernel of these architectures: `PODVM_MACHINE_KERNEL_RISCV64`,
 `_LOONG64`, `_PPC64LE` and `_S390X` name it, and with no value the run
 exits 125 by the name of the variable. An emulator that is not on PATH
-exits 125 with the name of its package (T-2117).
+exits 125 with the name of its package (T-2117). Under TCG an arm64 guest
+has `-cpu max,pauth=off,sve=off,sme=off` and a riscv64 guest `-cpu rv64`
+(the `max` of QEMU 8.2 has Zkr, and the Alpine 6.12 kernel then stops
+with an illegal instruction). Measured with QEMU 8.2.2 on the cloud host
+(experiment 498, medians of 3 runs): an arm64 run of a small C compile,
+500 spawns and a microbenchmark took 93.7 s with `max` and 19.8 s with
+this CPU; the boot to `/init` took 19.5 s and 2.2 s. A program that needs
+PAC outside the hint space, SVE or SME gets SIGILL in such a guest. A
+kernel with `virtio_console` as a module (the riscv64 kernel of Alpine)
+has no second port: stderr of the command goes to stdout. QEMU before 9.1
+boots only an ELF `vmlinux` of loong64; the `vmlinuz` of Alpine is an EFI
+image, so no loong64 guest was measured. Experiment 499 ran arm64,
+riscv64, ppc64le and s390x with the Alpine 6.12.120 kernels.
 `/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware
 KVM. podvm reads `/sys/module`: under PVM the `--verbose` notice says PVM,
 the report of `--report` has `machine.grade` `pvm_vm`, and `probe --json`

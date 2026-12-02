@@ -120,10 +120,7 @@ pub(super) fn with_balloon(argv: &mut Vec<String>, arch: super::arch::Arch, on: 
 
 /// `--podvm-net none`: the guest has no NIC.
 pub(super) fn no_nic(argv: &mut [String]) {
-    if let Some(nic) = argv
-        .iter_mut()
-        .find(|a| a.starts_with("user,model=virtio-net-"))
-    {
+    if let Some(nic) = argv.iter_mut().find(|a| a.starts_with("user,model=virtio")) {
         *nic = "none".to_string();
     }
 }
@@ -135,10 +132,7 @@ pub(super) fn with_broker(argv: &mut [String], port: Option<u16>) {
         return;
     };
     let (h, p) = crate::broker::GUEST_FORWARD;
-    if let Some(nic) = argv
-        .iter_mut()
-        .find(|a| a.starts_with("user,model=virtio-net-"))
-    {
+    if let Some(nic) = argv.iter_mut().find(|a| a.starts_with("user,model=virtio")) {
         // One relay of podvm for each connection of the guest: a
         // `tcp:` chardev would be one connection for the whole run.
         let me = std::env::current_exe().unwrap_or_default();

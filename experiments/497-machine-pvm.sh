@@ -66,7 +66,7 @@ PODVM_MACHINE_KERNEL=$KERNEL PODVM_MACHINE_ACCEL=kvm timeout 300 "$PODVM" run --
 	>"$dir/run.out" 2>"$dir/run.err" &
 pid=$!
 sleep 5
-ps -o args= -C qemu-system-x86_64 >"$dir/argv.txt" 2>/dev/null
+pgrep -af "qemu-system-x86_64 " >"$dir/argv.txt" 2>/dev/null
 wait "$pid"
 rc=$?
 check "$([ "$rc" = 3 ] && echo ok)" "the command's exit code comes back (exit $rc)"
@@ -75,7 +75,7 @@ check "$(grep -q 'PVM' "$dir/run.err" && ! grep -q 'grade hardware_vm' "$dir/run
 	"the notice says PVM"
 check "$(grep -q '"grade": "pvm_vm"' "$dir/report.json" && echo ok)" "the report has grade pvm_vm"
 sleep 1
-check "$(pgrep -x qemu-system-x86_64 >/dev/null || echo ok)" "no emulator stays"
+check "$(pgrep -f "qemu-system-x86_64 " >/dev/null || echo ok)" "no emulator stays"
 taint1=$(cat /proc/sys/kernel/tainted)
 warn1=$(dmesg 2>/dev/null | grep -c 'WARNING:' || true)
 check "$([ "$taint0" = "$taint1" ] && [ "$warn0" = "$warn1" ] && echo ok)" \

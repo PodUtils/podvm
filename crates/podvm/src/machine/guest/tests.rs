@@ -231,7 +231,7 @@ fn stderr_has_its_own_port() {
     assert_eq!(stderr::strip_cr(b"e1\r\ne2\r\n"), b"e1\ne2\n");
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
     assert!(
-        s.contains("E=/dev/ttyS1; for p in") && s.contains("podvm.err"),
+        s.contains("E=/dev/ttyS1; [") && s.contains("ttyS1/type") && s.contains("podvm.err"),
         "{s}"
     );
     assert!(s.contains("cat /podvm-err >\"$E\""), "{s}");

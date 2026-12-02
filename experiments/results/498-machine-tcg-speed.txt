@@ -1,0 +1,544 @@
+experiment 498, 2026-12-02, cloud host (4 vCPU, 15 GiB, no KVM, shared with other workers), QEMU 8.2.2 (Ubuntu 1:8.2.2+ds-0ubuntu1.18)
+Each run under nice -n 10, 1 vCPU, -m 1024M, tb-size 512 unless named. The runs came from the scratch scripts of the worker (the same line as the script of this experiment); the arm64 /init ended with poweroff -f, the x86_64 one with reboot -f.
+Kernels: Alpine 3.22 linux-virt 6.12.120-r0 aarch64 and x86_64 (apk SHA-256 132433447d04... and 39f7de2e7b08...).
+
+## matrix 1
+| variant | n | boot | compile | spawn500 | syscall_getppid | fork_exec | page_fault | pipe_roundtrip | cpu_xorshift | wall | load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| max | 3 | 19.45 | 11.58 | 30.30 | 27055.10 | 47917.20 | 9156.10 | 937.30 | 3.39 | 93.71 | 10.40 |
+| pauth-impdef | 3 | 3.40 | 4.34 | 10.31 | 5582.10 | 17940.50 | 6208.50 | 241.80 | 2.91 | 26.93 | 10.94 |
+| pauth-off | 3 | 2.23 | 3.71 | 8.25 | 4430.60 | 15096.90 | 6488.10 | 199.60 | 2.93 | 21.85 | 11.04 |
+| a57 | 3 | 2.17 | 3.73 | 8.07 | 3215.40 | 14195.00 | 5608.10 | 173.30 | 2.39 | 21.08 | 10.43 |
+| impdef+mitoff | 3 | 3.24 | 4.21 | 10.47 | 5872.60 | 19237.30 | 7599.40 | 263.20 | 2.85 | 28.16 | 9.29 |
+
+## matrix 2
+| variant | n | boot | compile | spawn500 | syscall_getppid | fork_exec | page_fault | pipe_roundtrip | cpu_xorshift | wall | load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| tb256 | 3 | 3.39 | 4.98 | 11.22 | 5618.80 | 16689.20 | 7062.80 | 225.40 | 2.48 | 30.34 | 7.09 |
+| tb512 | 3 | 3.36 | 4.88 | 10.44 | 5455.40 | 18919.30 | 6178.70 | 264.40 | 2.61 | 28.28 | 6.62 |
+| tb1024 | 3 | 4.05 | 5.28 | 11.07 | 5522.10 | 20438.50 | 5989.40 | 237.10 | 2.44 | 29.49 | 6.43 |
+| tb2048 | 3 | 3.85 | 5.29 | 10.42 | 7574.70 | 18479.80 | 5982.80 | 267.50 | 2.59 | 28.85 | 6.42 |
+
+## matrix 4
+| variant | n | boot | compile | spawn500 | syscall_getppid | fork_exec | page_fault | pipe_roundtrip | cpu_xorshift | wall | load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| pauth-off | 3 | 2.49 | 3.90 | 7.32 | 3865.20 | 16501.20 | 6868.40 | 214.90 | 2.64 | 21.79 | 3.28 |
+| pauth-off-nosve | 3 | 2.33 | 3.37 | 7.03 | 3266.40 | 14364.60 | 5802.50 | 163.20 | 2.74 | 19.76 | 3.29 |
+| pauth-off-smp2 | 3 | 2.47 | 4.48 | 8.70 | 3680.30 | 18561.80 | 7326.40 | 225.50 | 2.69 | 24.31 | 3.60 |
+
+## matrix 3b
+| variant | n | boot | compile | spawn500 | syscall_getppid | fork_exec | page_fault | pipe_roundtrip | cpu_xorshift | wall | load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| x86-default | 3 | 3.60 | 3.71 | 6.99 | 937.90 | 13265.00 | 17686.00 | 108.70 | 2.28 | 20.60 | 3.58 |
+| x86-mitoff | 3 | 3.72 | 3.66 | 6.70 | 1326.30 | 12405.60 | 17636.20 | 92.60 | 2.58 | 19.60 | 3.55 |
+
+## matrix 1: CPU of an arm64 guest (max, pauth-impdef=on, pauth=off, cortex-a57, pauth-impdef with mitigations=off)
+## matrix 2: tb-size 256 to 2048 with max,pauth-impdef=on
+## matrix 4: pauth=off, with sve=off,sme=off, with -smp 2
+## matrix 3b: x86_64 guest, -cpu max, mitigations on and off
+
+## raw matrix 1
+r1:max BENCH boot 19.35
+r1:max BENCH compile 8.36
+r1:max BENCH spawn500 28.27
+r1:max BENCH syscall_getppid 26719.8 ns
+r1:max BENCH fork_wait 9064.7 us
+r1:max BENCH fork_exec 48925.3 us
+r1:max BENCH page_fault 8979.7 ns
+r1:max BENCH pipe_roundtrip 904.0 us
+r1:max BENCH cpu_xorshift 2.802 ns (x=0)
+r1:max BENCH end 83.78
+r1:max wall 84.78 load 7.00
+r1:pauth-impdef BENCH boot 3.40
+r1:pauth-impdef BENCH compile 4.31
+r1:pauth-impdef BENCH spawn500 10.31
+r1:pauth-impdef BENCH syscall_getppid 5050.3 ns
+r1:pauth-impdef BENCH fork_wait 2199.3 us
+r1:pauth-impdef BENCH fork_exec 17940.5 us
+r1:pauth-impdef BENCH page_fault 5950.2 ns
+r1:pauth-impdef BENCH pipe_roundtrip 223.5 us
+r1:pauth-impdef BENCH cpu_xorshift 2.438 ns (x=0)
+r1:pauth-impdef BENCH end 25.91
+r1:pauth-impdef wall 26.93 load 6.60
+r1:pauth-off BENCH boot 2.21
+r1:pauth-off BENCH compile 3.27
+r1:pauth-off BENCH spawn500 8.25
+r1:pauth-off BENCH syscall_getppid 4430.6 ns
+r1:pauth-off BENCH fork_wait 2316.9 us
+r1:pauth-off BENCH fork_exec 17408.5 us
+r1:pauth-off BENCH page_fault 8745.6 ns
+r1:pauth-off BENCH pipe_roundtrip 212.1 us
+r1:pauth-off BENCH cpu_xorshift 3.221 ns (x=0)
+r1:pauth-off BENCH end 21.38
+r1:pauth-off wall 22.37 load 7.31
+r1:a57 BENCH boot 2.30
+r1:a57 BENCH compile 4.83
+r1:a57 BENCH spawn500 10.48
+r1:a57 BENCH syscall_getppid 3215.4 ns
+r1:a57 BENCH fork_wait 1845.5 us
+r1:a57 BENCH fork_exec 15221.1 us
+r1:a57 BENCH page_fault 5429.6 ns
+r1:a57 BENCH pipe_roundtrip 173.3 us
+r1:a57 BENCH cpu_xorshift 2.420 ns (x=0)
+r1:a57 BENCH end 24.02
+r1:a57 wall 25.07 load 7.36
+r1:impdef+mitoff BENCH boot 3.24
+r1:impdef+mitoff BENCH compile 4.21
+r1:impdef+mitoff BENCH spawn500 9.95
+r1:impdef+mitoff BENCH syscall_getppid 5872.6 ns
+r1:impdef+mitoff BENCH fork_wait 3312.2 us
+r1:impdef+mitoff BENCH fork_exec 22212.4 us
+r1:impdef+mitoff BENCH page_fault 7599.4 ns
+r1:impdef+mitoff BENCH pipe_roundtrip 263.2 us
+r1:impdef+mitoff BENCH cpu_xorshift 2.851 ns (x=0)
+r1:impdef+mitoff BENCH end 27.17
+r1:impdef+mitoff wall 28.16 load 8.48
+r2:max BENCH boot 19.45
+r2:max BENCH compile 11.58
+r2:max BENCH spawn500 30.30
+r2:max BENCH syscall_getppid 27055.1 ns
+r2:max BENCH fork_wait 10390.5 us
+r2:max BENCH fork_exec 47917.2 us
+r2:max BENCH page_fault 9156.1 ns
+r2:max BENCH pipe_roundtrip 1198.2 us
+r2:max BENCH cpu_xorshift 3.393 ns (x=0)
+r2:max BENCH end 92.44
+r2:max wall 93.71 load 11.00
+r2:pauth-impdef BENCH boot 3.12
+r2:pauth-impdef BENCH compile 4.34
+r2:pauth-impdef BENCH spawn500 10.16
+r2:pauth-impdef BENCH syscall_getppid 5582.1 ns
+r2:pauth-impdef BENCH fork_wait 2607.3 us
+r2:pauth-impdef BENCH fork_exec 17655.0 us
+r2:pauth-impdef BENCH page_fault 6753.6 ns
+r2:pauth-impdef BENCH pipe_roundtrip 241.8 us
+r2:pauth-impdef BENCH cpu_xorshift 3.491 ns (x=0)
+r2:pauth-impdef BENCH end 25.95
+r2:pauth-impdef wall 26.82
+r2:pauth-impdef load 11.14
+r2:pauth-off BENCH boot 2.23
+r2:pauth-off BENCH compile 3.71
+r2:pauth-off BENCH spawn500 7.60
+r2:pauth-off BENCH syscall_getppid 4601.3 ns
+r2:pauth-off BENCH fork_wait 1874.7 us
+r2:pauth-off BENCH fork_exec 15096.9 us
+r2:pauth-off BENCH page_fault 6195.3 ns
+r2:pauth-off BENCH pipe_roundtrip 176.3 us
+r2:pauth-off BENCH cpu_xorshift 2.421 ns (x=0)
+r2:pauth-off BENCH end 20.20
+r2:pauth-off wall 21.08
+r2:pauth-off load 9.96
+r2:a57 BENCH boot 2.17
+r2:a57 BENCH compile 3.32
+r2:a57 BENCH spawn500 7.23
+r2:a57 BENCH syscall_getppid 3630.6 ns
+r2:a57 BENCH fork_wait 2480.2 us
+r2:a57 BENCH fork_exec 14195.0 us
+r2:a57 BENCH page_fault 5608.1 ns
+r2:a57 BENCH pipe_roundtrip 167.5 us
+r2:a57 BENCH cpu_xorshift 2.296 ns (x=0)
+r2:a57 BENCH end 19.07
+r2:a57 wall 19.76
+r2:a57 load 9.26
+r2:impdef+mitoff BENCH boot 3.14
+r2:impdef+mitoff BENCH compile 3.95
+r2:impdef+mitoff BENCH spawn500 10.62
+r2:impdef+mitoff BENCH syscall_getppid 5198.3 ns
+r2:impdef+mitoff BENCH fork_wait 2079.0 us
+r2:impdef+mitoff BENCH fork_exec 17035.5 us
+r2:impdef+mitoff BENCH page_fault 6824.5 ns
+r2:impdef+mitoff BENCH pipe_roundtrip 237.9 us
+r2:impdef+mitoff BENCH cpu_xorshift 2.419 ns (x=0)
+r2:impdef+mitoff BENCH end 25.59
+r2:impdef+mitoff wall 26.44
+r2:impdef+mitoff load 8.49
+r3:max BENCH boot 21.87
+r3:max BENCH compile 11.65
+r3:max BENCH spawn500 32.22
+r3:max BENCH syscall_getppid 35305.6 ns
+r3:max BENCH fork_wait 12254.5 us
+r3:max BENCH fork_exec 47024.5 us
+r3:max BENCH page_fault 9484.3 ns
+r3:max BENCH pipe_roundtrip 937.3 us
+r3:max BENCH cpu_xorshift 3.387 ns (x=0)
+r3:max BENCH end 96.32
+r3:max wall 97.52
+r3:max load 10.40
+r3:pauth-impdef BENCH boot 3.65
+r3:pauth-impdef BENCH compile 4.56
+r3:pauth-impdef BENCH spawn500 10.73
+r3:pauth-impdef BENCH syscall_getppid 5770.1 ns
+r3:pauth-impdef BENCH fork_wait 2549.2 us
+r3:pauth-impdef BENCH fork_exec 18135.5 us
+r3:pauth-impdef BENCH page_fault 6208.5 ns
+r3:pauth-impdef BENCH pipe_roundtrip 244.2 us
+r3:pauth-impdef BENCH cpu_xorshift 2.908 ns (x=0)
+r3:pauth-impdef BENCH end 27.40
+r3:pauth-impdef wall 28.36
+r3:pauth-impdef load 10.73
+r3:pauth-off BENCH boot 2.28
+r3:pauth-off BENCH compile 3.74
+r3:pauth-off BENCH spawn500 8.38
+r3:pauth-off BENCH syscall_getppid 3849.4 ns
+r3:pauth-off BENCH fork_wait 1690.7 us
+r3:pauth-off BENCH fork_exec 14120.2 us
+r3:pauth-off BENCH page_fault 6488.1 ns
+r3:pauth-off BENCH pipe_roundtrip 199.6 us
+r3:pauth-off BENCH cpu_xorshift 2.929 ns (x=0)
+r3:pauth-off BENCH end 20.89
+r3:pauth-off wall 21.85
+r3:pauth-off load 12.11
+r3:a57 BENCH boot 2.13
+r3:a57 BENCH compile 3.73
+r3:a57 BENCH spawn500 8.07
+r3:a57 BENCH syscall_getppid 2976.8 ns
+r3:a57 BENCH fork_wait 1969.6 us
+r3:a57 BENCH fork_exec 13887.0 us
+r3:a57 BENCH page_fault 6750.2 ns
+r3:a57 BENCH pipe_roundtrip 178.6 us
+r3:a57 BENCH cpu_xorshift 2.390 ns (x=0)
+r3:a57 BENCH end 20.11
+r3:a57 wall 21.08
+r3:a57 load 11.59
+r3:impdef+mitoff BENCH boot 3.28
+r3:impdef+mitoff BENCH compile 5.13
+r3:impdef+mitoff BENCH spawn500 10.47
+r3:impdef+mitoff BENCH syscall_getppid 6557.5 ns
+r3:impdef+mitoff BENCH fork_wait 3170.5 us
+r3:impdef+mitoff BENCH fork_exec 19237.3 us
+r3:impdef+mitoff BENCH page_fault 8410.0 ns
+r3:impdef+mitoff BENCH pipe_roundtrip 291.7 us
+r3:impdef+mitoff BENCH cpu_xorshift 3.004 ns (x=0)
+r3:impdef+mitoff BENCH end 28.48
+r3:impdef+mitoff wall 29.33
+r3:impdef+mitoff load 10.08
+
+## raw matrix 2
+r1:tb256 BENCH boot 3.39
+r1:tb256 BENCH compile 4.05
+r1:tb256 BENCH spawn500 9.58
+r1:tb256 BENCH syscall_getppid 9819.9 ns
+r1:tb256 BENCH fork_wait 2067.4 us
+r1:tb256 BENCH fork_exec 16689.2 us
+r1:tb256 BENCH page_fault 7062.8 ns
+r1:tb256 BENCH pipe_roundtrip 225.4 us
+r1:tb256 BENCH cpu_xorshift 2.937 ns (x=0)
+r1:tb256 BENCH end 25.76
+r1:tb256 wall 27.05
+r1:tb256 load 6.76
+r1:tb512 BENCH boot 3.36
+r1:tb512 BENCH compile 4.27
+r1:tb512 BENCH spawn500 10.44
+r1:tb512 BENCH syscall_getppid 6012.4 ns
+r1:tb512 BENCH fork_wait 2342.7 us
+r1:tb512 BENCH fork_exec 21208.1 us
+r1:tb512 BENCH page_fault 6178.7 ns
+r1:tb512 BENCH pipe_roundtrip 272.7 us
+r1:tb512 BENCH cpu_xorshift 2.473 ns (x=0)
+r1:tb512 BENCH end 27.38
+r1:tb512 wall 28.28
+r1:tb512 load 6.62
+r1:tb1024 BENCH boot 3.58
+r1:tb1024 BENCH compile 5.28
+r1:tb1024 BENCH spawn500 11.23
+r1:tb1024 BENCH syscall_getppid 5233.5 ns
+r1:tb1024 BENCH fork_wait 2481.2 us
+r1:tb1024 BENCH fork_exec 17639.3 us
+r1:tb1024 BENCH page_fault 7788.5 ns
+r1:tb1024 BENCH pipe_roundtrip 237.1 us
+r1:tb1024 BENCH cpu_xorshift 2.428 ns (x=0)
+r1:tb1024 BENCH end 28.36
+r1:tb1024 wall 29.49
+r1:tb1024 load 6.43
+r1:tb2048 BENCH boot 3.89
+r1:tb2048 BENCH compile 5.29
+r1:tb2048 BENCH spawn500 14.23
+r1:tb2048 BENCH syscall_getppid 9534.8 ns
+r1:tb2048 BENCH fork_wait 2278.0 us
+r1:tb2048 BENCH fork_exec 18479.8 us
+r1:tb2048 BENCH page_fault 5982.8 ns
+r1:tb2048 BENCH pipe_roundtrip 267.5 us
+r1:tb2048 BENCH cpu_xorshift 5.775 ns (x=0)
+r1:tb2048 BENCH end 33.04
+r1:tb2048 wall 33.95
+r1:tb2048 load 6.92
+r2:tb256 BENCH boot 3.38
+r2:tb256 BENCH compile 4.98
+r2:tb256 BENCH spawn500 13.37
+r2:tb256 BENCH syscall_getppid 5249.9 ns
+r2:tb256 BENCH fork_wait 2114.2 us
+r2:tb256 BENCH fork_exec 15799.9 us
+r2:tb256 BENCH page_fault 6142.8 ns
+r2:tb256 BENCH pipe_roundtrip 223.2 us
+r2:tb256 BENCH cpu_xorshift 2.477 ns (x=0)
+r2:tb256 BENCH end 29.33
+r2:tb256 wall 30.34
+r2:tb256 load 7.09
+r2:tb512 BENCH boot 4.10
+r2:tb512 BENCH compile 5.33
+r2:tb512 BENCH spawn500 10.73
+r2:tb512 BENCH syscall_getppid 5455.4 ns
+r2:tb512 BENCH fork_wait 2285.3 us
+r2:tb512 BENCH fork_exec 17903.6 us
+r2:tb512 BENCH page_fault 5917.3 ns
+r2:tb512 BENCH pipe_roundtrip 229.1 us
+r2:tb512 BENCH cpu_xorshift 2.665 ns (x=0)
+r2:tb512 BENCH end 28.38
+r2:tb512 wall 29.38
+r2:tb512 load 6.95
+r2:tb1024 BENCH boot 4.05
+r2:tb1024 BENCH compile 4.89
+r2:tb1024 BENCH spawn500 9.75
+r2:tb1024 BENCH syscall_getppid 5522.1 ns
+r2:tb1024 BENCH fork_wait 2395.9 us
+r2:tb1024 BENCH fork_exec 20438.5 us
+r2:tb1024 BENCH page_fault 5857.9 ns
+r2:tb1024 BENCH pipe_roundtrip 215.9 us
+r2:tb1024 BENCH cpu_xorshift 2.914 ns (x=0)
+r2:tb1024 BENCH end 27.24
+r2:tb1024 wall 28.10
+r2:tb1024 load 6.70
+r2:tb2048 BENCH boot 3.24
+r2:tb2048 BENCH compile 4.18
+r2:tb2048 BENCH spawn500 10.42
+r2:tb2048 BENCH syscall_getppid 7574.7 ns
+r2:tb2048 BENCH fork_wait 2619.2 us
+r2:tb2048 BENCH fork_exec 19151.7 us
+r2:tb2048 BENCH page_fault 6732.8 ns
+r2:tb2048 BENCH pipe_roundtrip 280.9 us
+r2:tb2048 BENCH cpu_xorshift 2.432 ns (x=0)
+r2:tb2048 BENCH end 27.22
+r2:tb2048 wall 28.04
+r2:tb2048 load 6.42
+r3:tb256 BENCH boot 4.58
+r3:tb256 BENCH compile 5.27
+r3:tb256 BENCH spawn500 11.22
+r3:tb256 BENCH syscall_getppid 5618.8 ns
+r3:tb256 BENCH fork_wait 3229.7 us
+r3:tb256 BENCH fork_exec 24649.7 us
+r3:tb256 BENCH page_fault 13243.1 ns
+r3:tb256 BENCH pipe_roundtrip 255.9 us
+r3:tb256 BENCH cpu_xorshift 2.408 ns (x=0)
+r3:tb256 BENCH end 31.35
+r3:tb256 wall 32.61
+r3:tb256 load 7.18
+r3:tb512 BENCH boot 3.24
+r3:tb512 BENCH compile 4.88
+r3:tb512 BENCH spawn500 10.15
+r3:tb512 BENCH syscall_getppid 4957.6 ns
+r3:tb512 BENCH fork_wait 2060.9 us
+r3:tb512 BENCH fork_exec 18919.3 us
+r3:tb512 BENCH page_fault 7834.5 ns
+r3:tb512 BENCH pipe_roundtrip 264.4 us
+r3:tb512 BENCH cpu_xorshift 2.610 ns (x=0)
+r3:tb512 BENCH end 26.84
+r3:tb512 wall 27.62
+r3:tb512 load 6.07
+r3:tb1024 BENCH boot 5.43
+r3:tb1024 BENCH compile 5.63
+r3:tb1024 BENCH spawn500 11.07
+r3:tb1024 BENCH syscall_getppid 6010.6 ns
+r3:tb1024 BENCH fork_wait 2527.4 us
+r3:tb1024 BENCH fork_exec 24488.2 us
+r3:tb1024 BENCH page_fault 5989.4 ns
+r3:tb1024 BENCH pipe_roundtrip 400.4 us
+r3:tb1024 BENCH cpu_xorshift 2.443 ns (x=0)
+r3:tb1024 BENCH end 33.45
+r3:tb1024 wall 34.52
+r3:tb1024 load 4.48
+r3:tb2048 BENCH boot 3.85
+r3:tb2048 BENCH compile 5.40
+r3:tb2048 BENCH spawn500 10.18
+r3:tb2048 BENCH syscall_getppid 6313.6 ns
+r3:tb2048 BENCH fork_wait 3340.4 us
+r3:tb2048 BENCH fork_exec 17654.8 us
+r3:tb2048 BENCH page_fault 5762.9 ns
+r3:tb2048 BENCH pipe_roundtrip 230.1 us
+r3:tb2048 BENCH cpu_xorshift 2.594 ns (x=0)
+r3:tb2048 BENCH end 27.99
+r3:tb2048 wall 28.85
+r3:tb2048 load 4.99
+
+## raw matrix 4
+r1:pauth-off BENCH boot 2.19
+r1:pauth-off BENCH compile 4.01
+r1:pauth-off BENCH spawn500 8.01
+r1:pauth-off BENCH syscall_getppid 4151.2 ns
+r1:pauth-off BENCH fork_wait 1634.1 us
+r1:pauth-off BENCH fork_exec 18171.7 us
+r1:pauth-off BENCH page_fault 6868.4 ns
+r1:pauth-off BENCH pipe_roundtrip 215.7 us
+r1:pauth-off BENCH cpu_xorshift 2.636 ns (x=0)
+r1:pauth-off BENCH end 21.79
+r1:pauth-off wall 22.56
+r1:pauth-off load 2.70
+r1:pauth-off-nosve BENCH boot 2.33
+r1:pauth-off-nosve BENCH compile 3.25
+r1:pauth-off-nosve BENCH spawn500 7.35
+r1:pauth-off-nosve BENCH syscall_getppid 3400.3 ns
+r1:pauth-off-nosve BENCH fork_wait 1650.2 us
+r1:pauth-off-nosve BENCH fork_exec 13376.0 us
+r1:pauth-off-nosve BENCH page_fault 5667.5 ns
+r1:pauth-off-nosve BENCH pipe_roundtrip 193.8 us
+r1:pauth-off-nosve BENCH cpu_xorshift 2.521 ns (x=0)
+r1:pauth-off-nosve BENCH end 19.08
+r1:pauth-off-nosve wall 19.98
+r1:pauth-off-nosve load 2.93
+r1:pauth-off-smp2 BENCH boot 2.47
+r1:pauth-off-smp2 BENCH compile 5.13
+r1:pauth-off-smp2 BENCH spawn500 12.80
+r1:pauth-off-smp2 BENCH syscall_getppid 3680.3 ns
+r1:pauth-off-smp2 BENCH fork_wait 4581.9 us
+r1:pauth-off-smp2 BENCH fork_exec 24439.9 us
+r1:pauth-off-smp2 BENCH page_fault 10841.9 ns
+r1:pauth-off-smp2 BENCH pipe_roundtrip 490.4 us
+r1:pauth-off-smp2 BENCH cpu_xorshift 2.689 ns (x=0)
+r1:pauth-off-smp2 BENCH end 32.86
+r1:pauth-off-smp2 wall 33.79
+r1:pauth-off-smp2 load 3.60
+r2:pauth-off BENCH boot 2.60
+r2:pauth-off BENCH compile 3.90
+r2:pauth-off BENCH spawn500 7.26
+r2:pauth-off BENCH syscall_getppid 3530.9 ns
+r2:pauth-off BENCH fork_wait 1718.5 us
+r2:pauth-off BENCH fork_exec 16501.2 us
+r2:pauth-off BENCH page_fault 6123.7 ns
+r2:pauth-off BENCH pipe_roundtrip 202.7 us
+r2:pauth-off BENCH cpu_xorshift 2.768 ns (x=0)
+r2:pauth-off BENCH end 20.76
+r2:pauth-off wall 21.79
+r2:pauth-off load 3.34
+r2:pauth-off-nosve BENCH boot 2.31
+r2:pauth-off-nosve BENCH compile 3.37
+r2:pauth-off-nosve BENCH spawn500 7.01
+r2:pauth-off-nosve BENCH syscall_getppid 3266.4 ns
+r2:pauth-off-nosve BENCH fork_wait 1776.4 us
+r2:pauth-off-nosve BENCH fork_exec 14364.6 us
+r2:pauth-off-nosve BENCH page_fault 6901.2 ns
+r2:pauth-off-nosve BENCH pipe_roundtrip 163.2 us
+r2:pauth-off-nosve BENCH cpu_xorshift 3.529 ns (x=0)
+r2:pauth-off-nosve BENCH end 18.80
+r2:pauth-off-nosve wall 19.73
+r2:pauth-off-nosve load 3.29
+r2:pauth-off-smp2 BENCH boot 2.36
+r2:pauth-off-smp2 BENCH compile 3.65
+r2:pauth-off-smp2 BENCH spawn500 8.70
+r2:pauth-off-smp2 BENCH syscall_getppid 3609.5 ns
+r2:pauth-off-smp2 BENCH fork_wait 2247.4 us
+r2:pauth-off-smp2 BENCH fork_exec 14972.8 us
+r2:pauth-off-smp2 BENCH page_fault 6809.1 ns
+r2:pauth-off-smp2 BENCH pipe_roundtrip 180.3 us
+r2:pauth-off-smp2 BENCH cpu_xorshift 2.694 ns (x=0)
+r2:pauth-off-smp2 BENCH end 21.30
+r2:pauth-off-smp2 wall 22.14
+r2:pauth-off-smp2 load 3.14
+r3:pauth-off BENCH boot 2.49
+r3:pauth-off BENCH compile 3.74
+r3:pauth-off BENCH spawn500 7.32
+r3:pauth-off BENCH syscall_getppid 3865.2 ns
+r3:pauth-off BENCH fork_wait 1720.6 us
+r3:pauth-off BENCH fork_exec 14680.6 us
+r3:pauth-off BENCH page_fault 7227.1 ns
+r3:pauth-off BENCH pipe_roundtrip 214.9 us
+r3:pauth-off BENCH cpu_xorshift 2.362 ns (x=0)
+r3:pauth-off BENCH end 20.32
+r3:pauth-off wall 21.15
+r3:pauth-off load 3.28
+r3:pauth-off-nosve BENCH boot 2.36
+r3:pauth-off-nosve BENCH compile 3.40
+r3:pauth-off-nosve BENCH spawn500 7.03
+r3:pauth-off-nosve BENCH syscall_getppid 2930.4 ns
+r3:pauth-off-nosve BENCH fork_wait 1628.6 us
+r3:pauth-off-nosve BENCH fork_exec 14684.4 us
+r3:pauth-off-nosve BENCH page_fault 5802.5 ns
+r3:pauth-off-nosve BENCH pipe_roundtrip 161.4 us
+r3:pauth-off-nosve BENCH cpu_xorshift 2.738 ns (x=0)
+r3:pauth-off-nosve BENCH end 18.83
+r3:pauth-off-nosve wall 19.76
+r3:pauth-off-nosve load 3.82
+r3:pauth-off-smp2 BENCH boot 2.52
+r3:pauth-off-smp2 BENCH compile 4.48
+r3:pauth-off-smp2 BENCH spawn500 8.36
+r3:pauth-off-smp2 BENCH syscall_getppid 3709.8 ns
+r3:pauth-off-smp2 BENCH fork_wait 2951.4 us
+r3:pauth-off-smp2 BENCH fork_exec 18561.8 us
+r3:pauth-off-smp2 BENCH page_fault 7326.4 ns
+r3:pauth-off-smp2 BENCH pipe_roundtrip 225.5 us
+r3:pauth-off-smp2 BENCH cpu_xorshift 2.630 ns (x=0)
+r3:pauth-off-smp2 BENCH end 23.35
+r3:pauth-off-smp2 wall 24.31
+r3:pauth-off-smp2 load 3.80
+
+## raw matrix 3b
+r1:x86-default BENCH boot 3.60
+r1:x86-default BENCH compile 3.99
+r1:x86-default BENCH spawn500 6.99
+r1:x86-default BENCH syscall_getppid 1113.9 ns
+r1:x86-default BENCH fork_wait 1607.3 us
+r1:x86-default BENCH fork_exec 13265.0 us
+r1:x86-default BENCH page_fault 20117.4 ns
+r1:x86-default BENCH pipe_roundtrip 113.3 us
+r1:x86-default BENCH cpu_xorshift 2.404 ns (x=0)
+r1:x86-default BENCH end 19.67
+r1:x86-default wall 20.65
+r1:x86-default load 3.39
+r1:x86-mitoff BENCH boot 3.83
+r1:x86-mitoff BENCH compile 3.72
+r1:x86-mitoff BENCH spawn500 7.27
+r1:x86-mitoff BENCH syscall_getppid 1558.7 ns
+r1:x86-mitoff BENCH fork_wait 1501.9 us
+r1:x86-mitoff BENCH fork_exec 13828.0 us
+r1:x86-mitoff BENCH page_fault 19181.7 ns
+r1:x86-mitoff BENCH pipe_roundtrip 109.8 us
+r1:x86-mitoff BENCH cpu_xorshift 2.724 ns (x=0)
+r1:x86-mitoff BENCH end 20.02
+r1:x86-mitoff wall 21.02
+r1:x86-mitoff load 3.34
+r2:x86-default BENCH boot 3.73
+r2:x86-default BENCH compile 3.71
+r2:x86-default BENCH spawn500 6.80
+r2:x86-default BENCH syscall_getppid 916.1 ns
+r2:x86-default BENCH fork_wait 1389.6 us
+r2:x86-default BENCH fork_exec 11816.3 us
+r2:x86-default BENCH page_fault 16724.1 ns
+r2:x86-default BENCH pipe_roundtrip 94.4 us
+r2:x86-default BENCH cpu_xorshift 2.273 ns (x=0)
+r2:x86-default BENCH end 18.68
+r2:x86-default wall 19.62
+r2:x86-default load 3.85
+r2:x86-mitoff BENCH boot 3.67
+r2:x86-mitoff BENCH compile 3.14
+r2:x86-mitoff BENCH spawn500 6.05
+r2:x86-mitoff BENCH syscall_getppid 1326.3 ns
+r2:x86-mitoff BENCH fork_wait 1844.3 us
+r2:x86-mitoff BENCH fork_exec 12405.6 us
+r2:x86-mitoff BENCH page_fault 16469.1 ns
+r2:x86-mitoff BENCH pipe_roundtrip 86.5 us
+r2:x86-mitoff BENCH cpu_xorshift 2.579 ns (x=0)
+r2:x86-mitoff BENCH end 17.56
+r2:x86-mitoff wall 18.45
+r2:x86-mitoff load 3.81
+r3:x86-default BENCH boot 3.55
+r3:x86-default BENCH compile 3.33
+r3:x86-default BENCH spawn500 7.55
+r3:x86-default BENCH syscall_getppid 937.9 ns
+r3:x86-default BENCH fork_wait 1510.6 us
+r3:x86-default BENCH fork_exec 14567.0 us
+r3:x86-default BENCH page_fault 17686.0 ns
+r3:x86-default BENCH pipe_roundtrip 108.7 us
+r3:x86-default BENCH cpu_xorshift 2.278 ns (x=0)
+r3:x86-default BENCH end 19.65
+r3:x86-default wall 20.60
+r3:x86-default load 3.58
+r3:x86-mitoff BENCH boot 3.72
+r3:x86-mitoff BENCH compile 3.66
+r3:x86-mitoff BENCH spawn500 6.70
+r3:x86-mitoff BENCH syscall_getppid 929.6 ns
+r3:x86-mitoff BENCH fork_wait 1381.7 us
+r3:x86-mitoff BENCH fork_exec 11821.1 us
+r3:x86-mitoff BENCH page_fault 17636.2 ns
+r3:x86-mitoff BENCH pipe_roundtrip 92.6 us
+r3:x86-mitoff BENCH cpu_xorshift 2.574 ns (x=0)
+r3:x86-mitoff BENCH end 18.54
+r3:x86-mitoff wall 19.60
+r3:x86-mitoff load 3.55
