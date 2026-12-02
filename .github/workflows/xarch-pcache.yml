@@ -7,7 +7,7 @@
 # experiment 501 does, three ways in interleaved rounds: stock, patched
 # with an empty cache, and patched with a cache that actions/cache
 # restored from an earlier run of this workflow. The key of that cache is
-# the SHA-256 of the patched qemu and the host CPU model, because the cache
+# the SHA-256 of the patched qemu and the host features of TCG, because the cache
 # file depends on the host CPU features. The first run on a key has no
 # restored cache: its warm builds take the cache of its own first
 # empty-cache build, and it saves that cache for the next run. So dispatch

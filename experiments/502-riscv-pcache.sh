@@ -217,8 +217,24 @@ build_qemu() {
 	for v in stock pcache; do
 		show "qemu      $v: $("$qdir/qemu-riscv64-$v" --version | head -n 1), build id $(readelf -n "$qdir/qemu-riscv64-$v" 2>/dev/null | awk '/Build ID/ { print $3; exit }')"
 	done
-	slug=$(printf '%s' "$cpu_model" | tr -c 'A-Za-z0-9' '-' | tr -s '-')
+	# The cache file is valid on each host with the same TCG host features
+	# (QEMU's util/cpuinfo-i386.c: the CPUID bits below, and the vendor for
+	# the atomic vector loads); the qemu rejects a file of other features.
+	# So the key names those features, not the CPU model: hosted runners
+	# come with more than one model.
+	feats=$(awk -F': ' '
+		/^vendor_id/ && !v { v = $2 }
+		/^flags/ && !f { f = " " $2 " " }
+		END {
+			n = split("sse2 ssse3 osxsave movbe popcnt pclmulqdq aes bmi1 bmi2 abm avx avx2 gfni avx512f avx512vl avx512bw avx512dq avx512_vbmi2", w, " ")
+			out = v
+			for (i = 1; i <= n; i++) if (index(f, " " w[i] " ")) out = out "," w[i]
+			print out
+		}' /proc/cpuinfo)
+	vendor=${feats%%,*}
+	slug=$(printf '%s' "$vendor" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | sed 's/-$//')-$(printf '%s' "$feats" | sha256sum | cut -c1-12)
 	key=$(sha256sum "$qdir/qemu-riscv64-pcache" | cut -c1-16)-$slug
+	show "tcg host  $feats"
 	echo "$key" >"$qdir/pcache-key"
 	show "cache key $key"
 }
