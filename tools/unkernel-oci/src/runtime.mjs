@@ -353,6 +353,7 @@ async function cmdDaemon(rest) {
             active: pong.active,
             uptimeMs: pong.uptimeMs,
             kernel: pong.kernel,
+            aslr: pong.aslr,
             socket: sockPath,
             pidFile: pidPath,
           },

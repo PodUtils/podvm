@@ -26,7 +26,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { defaultCacheDir, ociCpus, ociMemMiB } from "./config.mjs";
+import { defaultCacheDir, ociAslr, ociCpus, ociMemMiB } from "./config.mjs";
 import { detectElfArch, resolveInRoot } from "./elf.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +49,7 @@ function privateDir(dir) {
   return dir;
 }
 
-export function defaultDaemonSockPath(memoryMiB = ociMemMiB(), cpus = ociCpus()) {
+export function defaultDaemonSockPath(memoryMiB = ociMemMiB(), cpus = ociCpus(), aslr = ociAslr()) {
   if (process.env.UNKERNEL_OCI_DAEMON_SOCK) {
     return path.resolve(process.env.UNKERNEL_OCI_DAEMON_SOCK);
   }
@@ -62,7 +62,9 @@ export function defaultDaemonSockPath(memoryMiB = ociMemMiB(), cpus = ociCpus())
       ? xdg
       : privateDir(path.join("/tmp", `unkernel-oci-${uid}`));
   const dir = privateDir(path.join(base, "unkernel-oci"));
-  return path.join(dir, `daemon-${memoryMiB}m-${cpus}c.sock`);
+  // Guest ASLR is part of the shape: a VM booted with it off never serves a
+  // run that asked for it on, and the reverse.
+  return path.join(dir, `daemon-${memoryMiB}m-${cpus}c-aslr${aslr ? 1 : 0}.sock`);
 }
 
 export function daemonPidPath(sockPath = defaultDaemonSockPath()) {
@@ -451,6 +453,7 @@ async function startDaemonServer() {
     cacheDir: defaultCacheDir(),
     cpus,
     memoryMiB,
+    aslr: ociAslr(),
     dataDisk: false,
     offline,
     proxy: hostProxy,
@@ -708,6 +711,7 @@ async function startDaemonServer() {
           active,
           uptimeMs: Date.now() - startedAt,
           kernel: kernelRelease,
+          aslr: session.info.aslr,
         });
         return;
       }

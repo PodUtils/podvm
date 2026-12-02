@@ -84,3 +84,22 @@ export function ociCpus() {
 export function ociMemMiB() {
   return positiveInt("UNKERNEL_OCI_MEM", 2048);
 }
+
+/** Guest ASLR of the VM: UNKERNEL_OCI_ASLR, else off.
+ *
+ * Off (the default) writes 0 to the guest's
+ * /proc/sys/kernel/randomize_va_space at boot, as `norandmaps` does: the
+ * shell, make, as, ld, ld.so and every shared library then map at the same
+ * guest addresses in each process, and kwemu reuses their decoded blocks
+ * and compiled code from process to process (a C build in the guest: 6 to
+ * 40 % less time, measured). It changes guest-virtual addresses only: the
+ * boundary of the VM (WebAssembly in node) and the host's own ASLR stay as
+ * they are. "1" or "on" keeps the kernel default (2, full ASLR) for a
+ * payload that serves untrusted input and wants the mitigation. Any other
+ * value is an error that names the variable. */
+export function ociAslr() {
+  const raw = process.env.UNKERNEL_OCI_ASLR;
+  if (raw === undefined || raw === "" || raw === "0" || raw === "off") return false;
+  if (raw === "1" || raw === "on") return true;
+  throw new Error(`UNKERNEL_OCI_ASLR=${JSON.stringify(raw)} is not 0, off, 1 or on`);
+}

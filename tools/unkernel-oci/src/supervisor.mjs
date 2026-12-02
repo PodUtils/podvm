@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { defaultCacheDir, ociCpus, ociMemMiB } from "./config.mjs";
+import { defaultCacheDir, ociAslr, ociCpus, ociMemMiB } from "./config.mjs";
 import {
   collectBindMounts,
   detectBundleArch,
@@ -76,6 +76,7 @@ async function executeAarch64Direct({
     cacheDir: defaultCacheDir(),
     cpus,
     memoryMiB,
+    aslr: ociAslr(),
     dataDisk: false,
     offline,
     proxy: specLoopbackProxy || undefined,
@@ -268,6 +269,10 @@ export async function executeOciBundle({
       `the payload is ${arch || "no ELF file that unkernel-oci could read"}, and unkernel runs aarch64 payloads only`,
     );
   }
+
+  // A bad UNKERNEL_OCI_ASLR fails here once, with its own line, before the
+  // daemon is tried (it would read as "daemon unavailable").
+  ociAslr();
 
   // aarch64: prefer warm daemon unless explicitly disabled
   if (process.env.UNKERNEL_OCI_NO_DAEMON !== "1") {

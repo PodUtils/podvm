@@ -67,6 +67,9 @@ export class UnkernelSession {
     const jit = options.jit ?? true;
     const offline = options.offline ?? false;
     const log = options.log ?? (() => {});
+    // Guest ASLR: true keeps the kernel default; false turns it off at boot
+    // (config.mjs, ociAslr).
+    const aslr = options.aslr ?? true;
 
     const t0 = performance.now();
     const distroPath =
@@ -141,6 +144,26 @@ export class UnkernelSession {
       throw new Error(`guest readiness probe failed with exit ${probe.exitCode}`);
     }
 
+    // Guest ASLR off: the same effect as `norandmaps` for each process that
+    // starts after this write (each payload). The value read back is what
+    // the session reports; a guest that refuses the write keeps ASLR on, and
+    // the session says so instead of a guess.
+    let guestAslr = null;
+    if (!aslr) {
+      const r = await vm.exec(
+        "/bin/sh",
+        ["-c", "echo 0 > /proc/sys/kernel/randomize_va_space; cat /proc/sys/kernel/randomize_va_space"],
+        { user: "root", timeout: readyTimeout },
+      );
+      guestAslr = Number.parseInt(String(r.stdout ?? "").trim(), 10);
+      if (guestAslr !== 0) {
+        log(
+          `[aslr] the guest kept randomize_va_space ${Number.isNaN(guestAslr) ? "unknown" : guestAslr} ` +
+            `(exit ${r.exitCode}); guest ASLR stays on`,
+        );
+      }
+    }
+
     const bootMs = performance.now() - t0;
     return new UnkernelSession(vm, {
       distro: distroName,
@@ -151,6 +174,7 @@ export class UnkernelSession {
       memoryMiB,
       cpus,
       jit,
+      aslr: guestAslr === null ? true : guestAslr !== 0,
       bootMs,
     });
   }

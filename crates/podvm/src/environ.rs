@@ -123,6 +123,13 @@ pub const USER: &[Group] = &[
                 "Names the unkernel-oci runner of --podvm-tier=unkernel. With no value, podvm \
                  uses unkernel-oci on PATH.",
             ),
+            v(
+                "PODVM_UNKERNEL_ASLR",
+                "0, off, 1, on",
+                "Sets guest ASLR in the VM of --podvm-tier=unkernel. With no value, 0 or off, the \
+                 VM turns it off, so that its JIT reuses the code of each process in the next \
+                 one. 1 or on keeps it on. A VM of the other setting is a second VM.",
+            ),
         ],
     },
     Group {
