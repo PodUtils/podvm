@@ -79,7 +79,7 @@ Separate crate: `crates/podvm-interpose`.
 | `pod-supervise` | `0.86.0` |
 | `pod-term` | `0.86.0` |
 | `pod-tls` | `0.86.0` |
-| `pod-todo` | `0.86.0` |
+| `pod-todo` | `0.87.0` |
 | `pod-udf` | `0.86.0` |
 | `pod-ws` | `0.86.0` |
 | `rustls` | `0.23.46` |

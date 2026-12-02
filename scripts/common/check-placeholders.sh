@@ -92,11 +92,14 @@ list_files() {
 # ⚠ bootstrap/BOOTSTRAP.md is the marker rather than the directory, because an
 # empty bootstrap/ is not tracked by git and a stray one is not evidence of
 # anything.
+# The two scripts of the test machines are files of podcrates, pinned by
+# SHA-256 (COORD-161): this tree cannot edit them, and their usage text
+# names OWNER/REPO as the generic of a command line.
 if [ -f "$REPO_ROOT/bootstrap/BOOTSTRAP.md" ]; then
-  EXEMPT='^(references/|docs/templates/|dotfiles/|bootstrap/|scripts/common/check-placeholders\.(sh|ps1))'
+  EXEMPT='^(references/|docs/templates/|dotfiles/|bootstrap/|scripts/common/check-placeholders\.(sh|ps1)|scripts/test-machine(-test)?\.sh$)'
   TEMPLATES_EXEMPT=1
 else
-  EXEMPT='^(references/|dotfiles/|scripts/common/check-placeholders\.(sh|ps1))'
+  EXEMPT='^(references/|dotfiles/|scripts/common/check-placeholders\.(sh|ps1)|scripts/test-machine(-test)?\.sh$)'
   TEMPLATES_EXEMPT=0
 fi
 

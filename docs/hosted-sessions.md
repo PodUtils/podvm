@@ -169,3 +169,29 @@ host result applies to the host that produced it.
 
 [Sessions](methodology/sessions.md) owns the general procedure.
 [Git](conventions/git.md) owns identity and publication.
+
+## Test machines of the fleet
+
+A session can ask the operator's fleet for a throwaway Debian 13 machine
+(a container or a VM, x86_64) when this host cannot do the work: `/dev/kvm`,
+root, Docker, a kernel feature, more CPUs or memory, or a run as uid 1000
+(COORD-161, PodUtils/podcrates#287). `scripts/test-machine.sh` and its
+self-test `scripts/test-machine-test.sh` are the files of podcrates at
+`b1abac75`, pinned by SHA-256; item 7 of
+[the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.87.0/docs/session-protocol.md)
+gives each field and each reply.
+
+```sh
+sh scripts/test-machine.sh setup
+sh scripts/test-machine.sh request --size xl --kind vm --kvm required --setup full --repo PodUtils/podvm@main --open PodUtils/podvm "PURPOSE"
+sh scripts/test-machine.sh wait PodUtils/podvm#N
+sh scripts/test-machine.sh ssh eph-NAME 'uname -a'
+sh scripts/test-machine.sh release PodUtils/podvm#N
+```
+
+Run `setup` again in each new container. The lead files each request and
+maps it in `TODO/issues.md` with no entry (its title gives the kind
+`request`); the issue closes on its release. Each repository has at most
+2 live machines. Put no credential on a machine. Keep long work in `tmux`
+or `nohup` with its log on the machine, because a cut lane ends the SSH
+session. A guest on a machine has a time limit, as on this host.
