@@ -8238,7 +8238,7 @@ In one unkernel instance, a riscv64 Alpine image and an arm64 one both run `apk 
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8259,6 +8259,10 @@ Run both measurements. Write the options with their measured basis: a patch of q
 ## Prove
 
 The result file of `gh workflow run xarch-profile.yml` splits the time of a riscv64 build under qemu-user into translated code, translation, start-up, system calls and page faults, and the owner's choice is a row of `docs/decisions.md`.
+
+## Done
+
+**Partial (2026-12-02).** The first measurement is done: experiment 501, `xarch-profile.yml` run 46862494346 on `323006e5` (GitHub `ubuntu-24.04`, x86_64), xz 5.8.4 built in an Arch riscv64 root under qemu-riscv64 11.1.3 with symbols, against the same build in an Arch x86_64 root on the same runner (`experiments/results/riscv-build-profile.txt`). `make`: 21.7 to 22.1 times native; configure: 25.2 to 26.8 times. Of the busy samples of `make`: qemu's translation (`tb_gen_code` and below) 37.2%, qemu's lookup of the next block and dispatch 27.8%, translated guest code 13.9%, libc, locks and other 10.5%, mmap and page emulation 3.3%, the host kernel 3.3%, helpers 2.5%, start-up 0.5%, the syscall layer 0.05%. configure: translation 49.1%, lookup and dispatch 19.3%, translated code 5.0%, and 74% of the CPU idle (one process at a time). 1686 and 2382 execs; qemu's own start-up is 1.4 ms each, about 1% of the time. So about two thirds of the time goes to translating the same code again in each new process and to finding the next block; the guest's own code is 5 to 14%. An earlier run with Ubuntu's stripped qemu 8.2.2 (run 46852835557) measured the same ratios (22.5 to 26.0, 26.1 to 34.4). Remaining: the phase-1 numbers of unkernel ([T-2120](machine.md)) and the owner's choice.
 
 # T-2126: r64m and arm64emu-user as emulators of the emulate rung and the userns rung
 

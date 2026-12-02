@@ -188,6 +188,30 @@ the unkernel bundle, a `pvm-guest` kernel, TCG guest kernels and a
 `pvm-host` package; COORD-277 (#718) asks static-pkgs for static qemu-user
 for each target, more qemu-system guests, qboot and a static Node.js.
 
+## Where qemu-user spends a foreign build (experiment 501)
+
+`xarch-profile.yml` (run 46862494346, 2026-12-02) built xz 5.8.4 on a
+GitHub `ubuntu-24.04` x86_64 runner twice: in an Arch Linux riscv64 root
+under qemu-riscv64 11.1.3 built with symbols, and in an Arch x86_64 root
+(`experiments/results/riscv-build-profile.txt`).
+
+| Share of busy samples | make (21.7 to 22.1 times native) | configure (25.2 to 26.8 times native) |
+| --- | ---: | ---: |
+| qemu translates guest code (`tb_gen_code` and below) | 37.2% | 49.1% |
+| qemu finds the next block and dispatches | 27.8% | 19.3% |
+| the translated guest code runs | 13.9% | 5.0% |
+| libc, locks, mmap emulation and other parts of qemu | 13.8% | 14.7% |
+| the host kernel | 3.3% | 6.4% |
+| qemu's start-up and syscall layer | 0.6% | 0.7% |
+
+Each new process translates its code again: `/usr/bin/true` costs 11.7 ms
+under qemu against 0.54 ms native, and `gcc --version` 65 ms against 0.8
+ms, while qemu's own start-up is about 1.4 ms. So two thirds of the time is
+work that a translation kept across processes and a cheaper lookup of the
+next block remove; the guest's own code is 5 to 14% of it. That makes a
+change of the translator, not of podvm's plumbing, the lever for foreign
+builds ([T-2125](../TODO/machine.md)).
+
 ## Other projects studied
 
 Read on 2026-12-02 (code and documents; none was run in this session).

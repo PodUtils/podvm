@@ -1,0 +1,712 @@
+question  where does the time of a riscv64 package build go under qemu-user?
+date      2026-12-02T10:34:19Z
+revision  323006e5766b6bdc09e7d1c769f5e736d9aedd29
+host      Linux 7.0.0-1020-azure x86_64
+cpu       AMD EPYC 9V74 80-Core Processor
+cpus      4, memory 16367500 kB
+os        Ubuntu 24.04.5 LTS
+scale     full (package xz, make -j4)
+package   https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz sha256 0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9
+rootfs    riscv64 https://archriscv.felixc.at/images/archriscv-2026-08-27.tar.zst sha256 a2045c8b62232db2f60d8e4db610dbb5d9e12856dab0ba08634ad3d7cb7ad498
+rootfs    x86_64 https://archive.archlinux.org/iso/2026.11.01/archlinux-bootstrap-2026.11.01-x86_64.tar.zst sha256 655bc99849b80859173fa39338a6c910185e952173f6a1a61526cfa34ab8339c
+install   build-essential ninja-build pkg-config libglib2.0-dev python3-venv flex bison xz-utils strace perf (apt-get)
+perf      /usr/bin/perf: perf version 7.0.14
+paranoid  -1 (was 4), kptr_restrict 0 (was 1)
+events    cpu-clock,context-switches,cpu-migrations,page-faults,minor-faults,major-faults,sched:sched_process_exec,sched:sched_process_fork,syscalls:sys_enter_execve,raw_syscalls:sys_enter,syscalls:sys_enter_mmap,syscalls:sys_enter_munmap,syscalls:sys_enter_mprotect
+sampling  cpu-clock at 249 Hz, all CPUs, call chains by frame pointer
+fetch     18.839 s
+qemu src  https://download.qemu.org/qemu-11.1.3.tar.xz sha256 5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22
+qemu conf --target-list=riscv64-linux-user --static --disable-system --disable-tools --enable-linux-user --enable-debug-info --disable-docs --disable-werror --disable-plugins --extra-cflags=-fno-omit-frame-pointer
+qemu bld  configure 22.356 s, ninja -j4 39.320 s
+qemu bld  CFLAGS                          : -fno-omit-frame-pointer -g -O2
+qemu bin  ELF 64-bit LSB pie executable, x86-64, version 1 (GNU/Linux), static-pie linked, BuildID[sha1]=9066dcc0baf1c36fb9073fde3919dfe8bfeb26ff, for GNU/Linux 3.2.0, with debug_info, not stripped
+qemu      /home/runner/work/podvm/podvm/.work/podvm-501.TGE6W0hx/qemu-build/qemu-riscv64: qemu-riscv64 version 11.1.3
+qemu id   9066dcc0baf1c36fb9073fde3919dfe8bfeb26ff
+qemu syms yes (in the binary)
+extract   3.309 s
+binfmt    podvm501-2119: enabled interpreter /home/runner/work/podvm/podvm/.work/podvm-501.TGE6W0hx/qemu-build/qemu-riscv64 flags: F offset 0 magic 7f454c460201010000000000000000000200f300 mask ffffffffffffff00fffffffffffffffffeffffff 
+control   static riscv64 ELF through binfmt: exit 7
+control   uname -m: riscv64 root 'riscv64', x86_64 root 'x86_64'
+setup     x86: pacman -Syu base-devel: 19.770 s, exit 0
+tools     x86: x86_64
+tools     x86: gcc (GCC) 16.2.1 20260810
+tools     x86: GNU ld (GNU Binutils) 2.47
+tools     x86: GNU Make 4.4.1
+tools     x86: gcc 16.2.1+r23+gd564253eb6c8-1
+tools     x86: binutils 2.47-4
+tools     x86: glibc 2.44+r78+gfcfb867c58ab-1
+tools     x86: make 4.4.1-3
+tools     x86: bash 5.3.20-1
+setup     rv: pacman -Syu base-devel: 249.954 s, exit 0
+tools     rv: riscv64
+tools     rv: gcc (GCC) 16.2.1 20260810
+tools     rv: GNU ld (GNU Binutils) 2.47
+tools     rv: GNU Make 4.4.1
+tools     rv: gcc 16.2.1+r23+gd564253eb6c8-1
+tools     rv: binutils 2.47-4.1
+tools     rv: glibc 2.44+r78+gfcfb867c58ab-1
+tools     rv: make 4.4.1-3
+tools     rv: bash 5.3.20-1
+startup   A host, static x86_64 ELF: 200 runs, 0.129 ms each
+startup   B host, qemu-riscv64-static ELF (no binfmt): 200 runs, 1.487 ms each
+startup   C host, static riscv64 ELF through binfmt: 200 runs, 1.574 ms each
+startup   D chroot x86_64, static ELF: 200 runs, 0.511 ms each
+startup   E chroot riscv64, static ELF: 200 runs, 1.954 ms each
+startup   F chroot x86_64, /usr/bin/true: 100 runs, 0.797 ms each
+startup   G chroot riscv64, /usr/bin/true: 100 runs, 13.425 ms each
+startup   H chroot x86_64, bash -c :: 50 runs, 1.299 ms each
+startup   I chroot riscv64, bash -c :: 50 runs, 32.547 ms each
+startup   J chroot x86_64, gcc --version: 20 runs, 1.080 ms each
+startup   K chroot riscv64, gcc --version: 20 runs, 69.274 ms each
+derived   start-up of qemu before the first guest instruction (E - D): 1.443 ms (estimate)
+derived   guest dynamic loader and libc start under qemu (G - E): 11.471 ms (estimate)
+derived   native dynamic loader and libc start (F - D): 0.286 ms (estimate)
+derived   bash start, riscv64 over x86_64 (I - H): 31.248 ms (estimate)
+derived   gcc driver start, riscv64 over x86_64 (K - J): 68.194 ms (estimate)
+profile   startup-static-rv (perf report: perf/startup-static-rv.*)
+  buckets (samples, % of non-idle samples, % of all samples)
+    all samples                                                     2032 100.00% 100.00%
+    idle CPU (pid 0)                                                1513  74.46%  74.46%
+    non-idle samples (the base of the first column)                  519 100.00%  25.54%
+    native: user code                                                  8   1.54%   0.39%
+    native: dynamic loader (ld.so)                                    22   4.24%   1.08%
+    host kernel, in native processes                                 383  73.80%  18.85%
+    qemu binary, all functions                                       106  20.42%   5.22%
+      qemu other: libc, glib, locks                                   57  10.98%   2.81%
+      qemu exec and ELF load, start-up                                20   3.85%   0.98%
+      qemu other: unsorted                                            16   3.08%   0.79%
+      qemu TB lookup and dispatch                                      6   1.16%   0.30%
+      qemu translation (tb_gen_code and below)                         5   0.96%   0.25%
+      qemu mmap and page emulation                                     1   0.19%   0.05%
+      qemu helpers called from translated code                         1   0.19%   0.05%
+  emulated processes by command (top 12)
+    empty                                                            103  19.85%   5.07%
+    call_rcu                                                           3   0.58%   0.15%
+  native user code by dso (top 12)
+    libc.so.6                                                          4   0.77%   0.20%
+    python3.12                                                         1   0.19%   0.05%
+    memfd:doublemapper (deleted)                                       1   0.19%   0.05%
+    libclrjit.so                                                       1   0.19%   0.05%
+    dash                                                               1   0.19%   0.05%
+  qemu other: top 15 symbols that no rule sorted
+    __malloc_trim                                                      2   0.39%   0.10%
+    __new_memcpy@plt                                                   1   0.19%   0.05%
+    __popcountdi2                                                      1   0.19%   0.05%
+    __stpcpy_evex                                                      1   0.19%   0.05%
+    __sysinfo                                                          1   0.19%   0.05%
+    __vasprintf_internal                                               1   0.19%   0.05%
+    alloc_perturb                                                      1   0.19%   0.05%
+    cpu_cfg_ext_auto_update.constprop.0                                1   0.19%   0.05%
+    cpuinfo_init                                                       1   0.19%   0.05%
+    envlist_setenv                                                     1   0.19%   0.05%
+    gdb_exit                                                           1   0.19%   0.05%
+    op_args_ct                                                         1   0.19%   0.05%
+    semihosting_get_target                                             1   0.19%   0.05%
+    syscall_init                                                       1   0.19%   0.05%
+    thunk_register_struct                                              1   0.19%   0.05%
+  qemu binary: top 25 symbols
+    _int_malloc                                                       11   2.12%   0.54%
+    qht_map_create                                                     6   1.16%   0.30%
+    _dl_relocate_static_pie                                            5   0.96%   0.25%
+    g_hash_table_lookup                                                5   0.96%   0.25%
+    g_markup_vprintf_escaped                                           4   0.77%   0.20%
+    handle_amd                                                         4   0.77%   0.20%
+    __printf_buffer                                                    3   0.58%   0.15%
+    __strlen_evex                                                      3   0.58%   0.15%
+    g_hash_table_resize                                                3   0.58%   0.15%
+    __malloc_trim                                                      2   0.39%   0.10%
+    __memset_avx512_unaligned_erms                                     2   0.39%   0.10%
+    __strcmp_evex                                                      2   0.39%   0.10%
+    g_str_hash                                                         2   0.39%   0.10%
+    object_initialize_with_type                                        2   0.39%   0.10%
+    object_property_try_add                                            2   0.39%   0.10%
+    realloc                                                            2   0.39%   0.10%
+    tcg_init                                                           2   0.39%   0.10%
+    unlink_chunk.isra.0                                                2   0.39%   0.10%
+    _IO_link_in                                                        1   0.19%   0.05%
+    _IO_new_fclose                                                     1   0.19%   0.05%
+    __libc_calloc                                                      1   0.19%   0.05%
+    __libc_sigaction                                                   1   0.19%   0.05%
+    __memmove_avx512_unaligned_erms                                    1   0.19%   0.05%
+    __new_memcpy@plt                                                   1   0.19%   0.05%
+    __popcountdi2                                                      1   0.19%   0.05%
+  host kernel, all processes: top 25 symbols
+    pv_native_safe_halt                                             1499 288.82%  73.77%
+    do_user_addr_fault                                                35   6.74%   1.72%
+    kernel_init_pages                                                 29   5.59%   1.43%
+    _raw_spin_unlock_irqrestore                                       26   5.01%   1.28%
+    zap_present_ptes.constprop.0                                      20   3.85%   0.98%
+    do_syscall_64                                                     12   2.31%   0.59%
+    finish_task_switch.isra.0                                          7   1.35%   0.34%
+    set_pte_range                                                      7   1.35%   0.34%
+    handle_pte_fault                                                   6   1.16%   0.30%
+    lruvec_stat_mod_folio                                              6   1.16%   0.30%
+    next_uptodate_folio                                                6   1.16%   0.30%
+    vm_normal_page                                                     6   1.16%   0.30%
+    x64_sys_call                                                       6   1.16%   0.30%
+    zap_pte_range                                                      6   1.16%   0.30%
+    __alloc_frozen_pages_noprof                                        5   0.96%   0.25%
+    __handle_mm_fault                                                  5   0.96%   0.25%
+    memcg1_commit_charge                                               5   0.96%   0.25%
+    __memcg_slab_free_hook                                             4   0.77%   0.20%
+    __rmqueue_pcplist                                                  4   0.77%   0.20%
+    handle_mm_fault                                                    4   0.77%   0.20%
+    leftmatch_fb                                                       4   0.77%   0.20%
+    mod_memcg_lruvec_state                                             4   0.77%   0.20%
+    __css_rstat_updated                                                3   0.58%   0.15%
+    __mem_cgroup_charge                                                3   0.58%   0.15%
+    _raw_spin_unlock_irq                                               3   0.58%   0.15%
+  inclusive share of all samples (from the call chains; - is under the limit)
+    qemu: tb_gen_code (translation, inclusive)                           0.39%
+    qemu: translator_loop (front end, inclusive)                             -
+    qemu: tcg_gen_code (back end, inclusive)                                 -
+    qemu: tcg_optimize (inclusive)                                           -
+    qemu: cpu_exec (all guest execution, inclusive)                      0.39%
+    qemu: cpu_exec_loop (inclusive)                                      0.39%
+    qemu: cpu_loop (guest execution and syscalls, inclusive)             0.49%
+    qemu: helper_lookup_tb_ptr (inclusive)                                   -
+    qemu: tb_htable_lookup (inclusive)                                       -
+    qemu: do_syscall (syscall layer, inclusive)                              -
+    qemu: target_mmap (inclusive)                                            -
+    qemu: page_set_flags (inclusive)                                         -
+    qemu: loader_exec (ELF load, inclusive)                              0.79%
+    qemu or native: main (inclusive)                                     7.78%
+    kernel: load_elf_binary (exec of an ELF, inclusive)                      -
+    kernel: bprm_execve (exec, inclusive)                                    -
+    kernel: do_exit (process exit, inclusive)                                -
+    kernel: kernel_clone (fork, clone, inclusive)                            -
+    kernel: asm_exc_page_fault (page faults, inclusive)                      -
+    kernel: entry_SYSCALL_64 (all syscalls, inclusive)                       -
+    kernel: do_syscall_64 (all syscalls, inclusive)                          -
+    kernel: __x64_sys_mmap (inclusive)                                       -
+    kernel: __x64_sys_munmap (inclusive)                                     -
+    kernel: __x64_sys_mprotect (inclusive)                                   -
+    kernel: ksys_read (inclusive)                                            -
+    kernel: ksys_write (inclusive)                                           -
+    kernel: do_sys_openat2 (inclusive)                                       -
+    native: _dl_start (dynamic loader, inclusive)                            -
+    native: _dl_relocate_object (inclusive)                                  -
+build     rv run 1 (record) configure: 183.449 s, exit 0
+profile   rv-run1-configure (perf report: perf/rv-run1-configure.*)
+  buckets (samples, % of non-idle samples, % of all samples)
+    all samples                                                   181544 100.00% 100.00%
+    idle CPU (pid 0)                                              135041  74.38%  74.38%
+    non-idle samples (the base of the first column)                46503 100.00%  25.62%
+    translated guest code (TCG code buffer)                         2317   4.98%   1.28%
+    host kernel, in emulated processes                              2974   6.40%   1.64%
+    other: [vdso] of emulated processes                                2   0.00%   0.00%
+    native: user code                                                253   0.54%   0.14%
+    host kernel, in native processes                                1344   2.89%   0.74%
+    qemu binary, all functions                                     39613  85.18%  21.82%
+      qemu translation (tb_gen_code and below)                     22810  49.05%  12.56%
+      qemu TB lookup and dispatch                                   8986  19.32%   4.95%
+      qemu other: libc, glib, locks                                 3004   6.46%   1.65%
+      qemu other: unsorted                                          2461   5.29%   1.36%
+      qemu mmap and page emulation                                  1367   2.94%   0.75%
+      qemu helpers called from translated code                       671   1.44%   0.37%
+      qemu exec and ELF load, start-up                               257   0.55%   0.14%
+      qemu syscall layer (do_syscall and below)                       52   0.11%   0.03%
+      qemu softfloat                                                   5   0.01%   0.00%
+  emulated processes by command (top 12)
+    cc1                                                            22717  48.85%  12.51%
+    gcc                                                             4091   8.80%   2.25%
+    sed                                                             3573   7.68%   1.97%
+    sh                                                              2071   4.45%   1.14%
+    rm                                                              2068   4.45%   1.14%
+    ld                                                              2029   4.36%   1.12%
+    as                                                              1988   4.27%   1.10%
+    configure                                                       1483   3.19%   0.82%
+    cat                                                             1273   2.74%   0.70%
+    grep                                                             822   1.77%   0.45%
+    mkdir                                                            656   1.41%   0.36%
+    mv                                                               340   0.73%   0.19%
+  native user code by dso (top 12)
+    provjobd2675593879 (deleted)                                      67   0.14%   0.04%
+    libcoreclr.so                                                     35   0.08%   0.02%
+    [JIT] tid 15311                                                   29   0.06%   0.02%
+    libc.so.6                                                         23   0.05%   0.01%
+    python3.12                                                        18   0.04%   0.01%
+    containerd                                                        17   0.04%   0.01%
+    libclrjit.so                                                      16   0.03%   0.01%
+    [JIT] tid 22164                                                   15   0.03%   0.01%
+    memfd:doublemapper (deleted)                                       9   0.02%   0.00%
+    hosted-compute-agent                                               7   0.02%   0.00%
+    perf                                                               4   0.01%   0.00%
+    chronyd                                                            3   0.01%   0.00%
+  qemu other: top 15 symbols that no rule sorted
+    op_args_ct                                                       388   0.83%   0.21%
+    cpu_get_fcfien                                                   258   0.55%   0.14%
+    cpu_get_bcfien                                                   238   0.51%   0.13%
+    tb_tc_cmp                                                        213   0.46%   0.12%
+    reset_ts                                                         179   0.38%   0.10%
+    riscv_pm_get_pmm                                                 102   0.22%   0.06%
+    vext_ldff                                                         91   0.20%   0.05%
+    probe_pages                                                       85   0.18%   0.05%
+    prepare_host_addr                                                 73   0.16%   0.04%
+    remove_mem_copy_in                                                66   0.14%   0.04%
+    swap_commutative                                                  62   0.13%   0.03%
+    tgen_st8_i                                                        56   0.12%   0.03%
+    _int_realloc                                                      51   0.11%   0.03%
+    tgen_arithi                                                       45   0.10%   0.02%
+    ___pthread_mutex_lock                                             43   0.09%   0.02%
+  qemu binary: top 25 symbols
+    liveness_pass_1                                                 6588  14.17%   3.63%
+    tcg_gen_code                                                    4540   9.76%   2.50%
+    riscv_get_tb_cpu_state                                          3573   7.68%   1.97%
+    helper_lookup_tb_ptr                                            3492   7.51%   1.92%
+    la_cross_call                                                   1597   3.43%   0.88%
+    tcg_optimize                                                    1264   2.72%   0.70%
+    interval_tree_insert                                             775   1.67%   0.43%
+    qht_lookup_custom                                                774   1.66%   0.43%
+    liveness_pass_0                                                  765   1.65%   0.42%
+    init_ts_info                                                     735   1.58%   0.40%
+    g_hash_table_lookup                                              581   1.25%   0.32%
+    tb_gen_code                                                      525   1.13%   0.29%
+    tcg_out_opc                                                      474   1.02%   0.26%
+    op_args_ct                                                       388   0.83%   0.21%
+    g_hash_table_resize                                              357   0.77%   0.20%
+    riscv_tr_translate_insn                                          352   0.76%   0.19%
+    reachable_code_pass                                              351   0.75%   0.19%
+    tcg_op_alloc                                                     348   0.75%   0.19%
+    g_hash_table_insert                                              333   0.72%   0.18%
+    tcg_reg_alloc                                                    331   0.71%   0.18%
+    tcg_constant_internal                                            322   0.69%   0.18%
+    tb_htable_lookup                                                 321   0.69%   0.18%
+    interval_tree_subtree_search                                     309   0.66%   0.17%
+    cpu_exec_loop.isra.0                                             307   0.66%   0.17%
+    _int_malloc                                                      293   0.63%   0.16%
+  host kernel, all processes: top 25 symbols
+    pv_native_safe_halt                                           134716 289.69%  74.21%
+    hyperv_flush_tlb_multi                                           519   1.12%   0.29%
+    do_user_addr_fault                                               369   0.79%   0.20%
+    kernel_init_pages                                                284   0.61%   0.16%
+    _raw_spin_unlock_irqrestore                                      263   0.57%   0.14%
+    zap_present_ptes.constprop.0                                     200   0.43%   0.11%
+    finish_task_switch.isra.0                                        146   0.31%   0.08%
+    handle_softirqs                                                  128   0.28%   0.07%
+    copy_mc_enhanced_fast_string                                      84   0.18%   0.05%
+    memcg1_commit_charge                                              75   0.16%   0.04%
+    __rmqueue_pcplist                                                 71   0.15%   0.04%
+    do_syscall_64                                                     70   0.15%   0.04%
+    copy_present_ptes                                                 68   0.15%   0.04%
+    __handle_mm_fault                                                 62   0.13%   0.03%
+    blk_cgroup_congested                                              59   0.13%   0.03%
+    next_uptodate_folio                                               47   0.10%   0.03%
+    x64_sys_call                                                      43   0.09%   0.02%
+    smaps_account                                                     40   0.09%   0.02%
+    vm_normal_page                                                    37   0.08%   0.02%
+    do_wp_page                                                        36   0.08%   0.02%
+    do_anonymous_page                                                 35   0.08%   0.02%
+    handle_mm_fault                                                   34   0.07%   0.02%
+    pte_val                                                           32   0.07%   0.02%
+    mas_walk                                                          31   0.07%   0.02%
+    zap_pte_range                                                     31   0.07%   0.02%
+  inclusive share of all samples (from the call chains; - is under the limit)
+    qemu: tb_gen_code (translation, inclusive)                           7.95%
+    qemu: translator_loop (front end, inclusive)                         1.38%
+    qemu: tcg_gen_code (back end, inclusive)                             3.03%
+    qemu: tcg_optimize (inclusive)                                       0.77%
+    qemu: cpu_exec (all guest execution, inclusive)                      8.24%
+    qemu: cpu_exec_loop (inclusive)                                      8.23%
+    qemu: cpu_loop (guest execution and syscalls, inclusive)             4.13%
+    qemu: helper_lookup_tb_ptr (inclusive)                               2.62%
+    qemu: tb_htable_lookup (inclusive)                                   0.42%
+    qemu: do_syscall (syscall layer, inclusive)                              -
+    qemu: target_mmap (inclusive)                                            -
+    qemu: page_set_flags (inclusive)                                         -
+    qemu: loader_exec (ELF load, inclusive)                                  -
+    qemu or native: main (inclusive)                                     9.14%
+    kernel: load_elf_binary (exec of an ELF, inclusive)                      -
+    kernel: bprm_execve (exec, inclusive)                                    -
+    kernel: do_exit (process exit, inclusive)                                -
+    kernel: kernel_clone (fork, clone, inclusive)                            -
+    kernel: asm_exc_page_fault (page faults, inclusive)                      -
+    kernel: entry_SYSCALL_64 (all syscalls, inclusive)                       -
+    kernel: do_syscall_64 (all syscalls, inclusive)                          -
+    kernel: __x64_sys_mmap (inclusive)                                       -
+    kernel: __x64_sys_munmap (inclusive)                                     -
+    kernel: __x64_sys_mprotect (inclusive)                                   -
+    kernel: ksys_read (inclusive)                                            -
+    kernel: ksys_write (inclusive)                                           -
+    kernel: do_sys_openat2 (inclusive)                                       -
+    native: _dl_start (dynamic loader, inclusive)                            -
+    native: _dl_relocate_object (inclusive)                                  -
+build     rv run 1 (record) make: 244.534 s, exit 0
+profile   rv-run1-make (perf report: perf/rv-run1-make.*)
+  buckets (samples, % of non-idle samples, % of all samples)
+    all samples                                                   242028 100.00% 100.00%
+    idle CPU (pid 0)                                               18322   7.57%   7.57%
+    non-idle samples (the base of the first column)               223706 100.00%  92.43%
+    translated guest code (TCG code buffer)                        30974  13.85%  12.80%
+    host kernel, in emulated processes                              7347   3.28%   3.04%
+    native: user code                                                365   0.16%   0.15%
+    native: dynamic loader (ld.so)                                     5   0.00%   0.00%
+    host kernel, in native processes                                1981   0.89%   0.82%
+    qemu binary, all functions                                    183034  81.82%  75.63%
+      qemu translation (tb_gen_code and below)                     83167  37.18%  34.36%
+      qemu TB lookup and dispatch                                  62188  27.80%  25.69%
+      qemu other: unsorted                                         13522   6.04%   5.59%
+      qemu other: libc, glib, locks                                 9923   4.44%   4.10%
+      qemu mmap and page emulation                                  7363   3.29%   3.04%
+      qemu helpers called from translated code                      5603   2.50%   2.32%
+      qemu exec and ELF load, start-up                              1144   0.51%   0.47%
+      qemu syscall layer (do_syscall and below)                      109   0.05%   0.05%
+      qemu softfloat                                                  15   0.01%   0.01%
+  emulated processes by command (top 12)
+    cc1                                                           172550  77.13%  71.29%
+    sh                                                             22691  10.14%   9.38%
+    as                                                              8794   3.93%   3.63%
+    gcc                                                             8086   3.61%   3.34%
+    sed                                                             5172   2.31%   2.14%
+    mv                                                              1291   0.58%   0.53%
+    rm                                                               653   0.29%   0.27%
+    cat                                                              560   0.25%   0.23%
+    make                                                             418   0.19%   0.17%
+    ld                                                               409   0.18%   0.17%
+    call_rcu                                                         409   0.18%   0.17%
+    ranlib                                                            68   0.03%   0.03%
+  native user code by dso (top 12)
+    provjobd2675593879 (deleted)                                     114   0.05%   0.05%
+    libc.so.6                                                         50   0.02%   0.02%
+    libcoreclr.so                                                     43   0.02%   0.02%
+    python3.12                                                        32   0.01%   0.01%
+    memfd:doublemapper (deleted)                                      25   0.01%   0.01%
+    libclrjit.so                                                      25   0.01%   0.01%
+    containerd                                                        16   0.01%   0.01%
+    [vdso]                                                             6   0.00%   0.00%
+    chronyd                                                            3   0.00%   0.00%
+    hosted-compute-agent                                               3   0.00%   0.00%
+    libcrypto.so.3                                                     3   0.00%   0.00%
+    dockerd                                                            3   0.00%   0.00%
+  qemu other: top 15 symbols that no rule sorted
+    cpu_get_fcfien                                                  2716   1.21%   1.12%
+    cpu_get_bcfien                                                  2166   0.97%   0.89%
+    op_args_ct                                                      1543   0.69%   0.64%
+    tb_tc_cmp                                                        967   0.43%   0.40%
+    probe_pages                                                      856   0.38%   0.35%
+    vext_ldff                                                        644   0.29%   0.27%
+    reset_ts                                                         636   0.28%   0.26%
+    remove_mem_copy_in                                               357   0.16%   0.15%
+    swap_commutative                                                 242   0.11%   0.10%
+    prepare_host_addr                                                235   0.11%   0.10%
+    get_ptr_rcu_reader                                               205   0.09%   0.08%
+    ___pthread_mutex_lock                                            194   0.09%   0.08%
+    _int_realloc                                                     194   0.09%   0.08%
+    tgen_arithi                                                      190   0.08%   0.08%
+    tgen_qemu_ld                                                     151   0.07%   0.06%
+  qemu binary: top 25 symbols
+    liveness_pass_1                                                25471  11.39%  10.52%
+    helper_lookup_tb_ptr                                           24321  10.87%  10.05%
+    riscv_get_tb_cpu_state                                         23023  10.29%   9.51%
+    tcg_gen_code                                                   16663   7.45%   6.88%
+    qht_lookup_custom                                               6549   2.93%   2.71%
+    la_cross_call                                                   5396   2.41%   2.23%
+    tcg_optimize                                                    4144   1.85%   1.71%
+    interval_tree_insert                                            3018   1.35%   1.25%
+    cpu_get_fcfien                                                  2716   1.21%   1.12%
+    init_ts_info                                                    2568   1.15%   1.06%
+    liveness_pass_0                                                 2442   1.09%   1.01%
+    tb_htable_lookup                                                2360   1.05%   0.98%
+    interval_tree_subtree_search                                    2353   1.05%   0.97%
+    curr_cflags                                                     2290   1.02%   0.95%
+    cpu_get_bcfien                                                  2166   0.97%   0.89%
+    tb_gen_code                                                     1879   0.84%   0.78%
+    tcg_out_opc                                                     1772   0.79%   0.73%
+    g_hash_table_lookup                                             1609   0.72%   0.66%
+    op_args_ct                                                      1543   0.69%   0.64%
+    helper_vmseq_vx_b                                               1474   0.66%   0.61%
+    tcg_op_alloc                                                    1430   0.64%   0.59%
+    tb_lookup_cmp                                                   1306   0.58%   0.54%
+    riscv_tr_translate_insn                                         1304   0.58%   0.54%
+    cpu_exec_loop.isra.0                                            1263   0.56%   0.52%
+    page_get_flags                                                  1184   0.53%   0.49%
+  host kernel, all processes: top 25 symbols
+    pv_native_safe_halt                                            18245   8.16%   7.54%
+    hyperv_flush_tlb_multi                                           803   0.36%   0.33%
+    do_user_addr_fault                                               768   0.34%   0.32%
+    kernel_init_pages                                                607   0.27%   0.25%
+    _raw_spin_unlock_irqrestore                                      509   0.23%   0.21%
+    zap_present_ptes.constprop.0                                     311   0.14%   0.13%
+    finish_task_switch.isra.0                                        296   0.13%   0.12%
+    do_syscall_64                                                    220   0.10%   0.09%
+    memcg1_commit_charge                                             192   0.09%   0.08%
+    copy_mc_enhanced_fast_string                                     178   0.08%   0.07%
+    __rmqueue_pcplist                                                157   0.07%   0.06%
+    __handle_mm_fault                                                142   0.06%   0.06%
+    handle_softirqs                                                  135   0.06%   0.06%
+    handle_mm_fault                                                  128   0.06%   0.05%
+    copy_present_ptes                                                120   0.05%   0.05%
+    smaps_account                                                    112   0.05%   0.05%
+    next_uptodate_folio                                              105   0.05%   0.04%
+    x64_sys_call                                                      99   0.04%   0.04%
+    do_wp_page                                                        87   0.04%   0.04%
+    blk_cgroup_congested                                              81   0.04%   0.03%
+    do_anonymous_page                                                 81   0.04%   0.03%
+    lock_vma_under_rcu                                                80   0.04%   0.03%
+    mod_memcg_lruvec_state                                            80   0.04%   0.03%
+    mas_walk                                                          77   0.03%   0.03%
+    wp_page_copy                                                      71   0.03%   0.03%
+  inclusive share of all samples (from the call chains; - is under the limit)
+    qemu: tb_gen_code (translation, inclusive)                          17.50%
+    qemu: translator_loop (front end, inclusive)                         2.86%
+    qemu: tcg_gen_code (back end, inclusive)                            12.37%
+    qemu: tcg_optimize (inclusive)                                       1.63%
+    qemu: cpu_exec (all guest execution, inclusive)                     18.26%
+    qemu: cpu_exec_loop (inclusive)                                     26.66%
+    qemu: cpu_loop (guest execution and syscalls, inclusive)            46.30%
+    qemu: helper_lookup_tb_ptr (inclusive)                              11.79%
+    qemu: tb_htable_lookup (inclusive)                                   3.02%
+    qemu: do_syscall (syscall layer, inclusive)                          0.58%
+    qemu: target_mmap (inclusive)                                            -
+    qemu: page_set_flags (inclusive)                                         -
+    qemu: loader_exec (ELF load, inclusive)                                  -
+    qemu or native: main (inclusive)                                    27.31%
+    kernel: load_elf_binary (exec of an ELF, inclusive)                      -
+    kernel: bprm_execve (exec, inclusive)                                    -
+    kernel: do_exit (process exit, inclusive)                                -
+    kernel: kernel_clone (fork, clone, inclusive)                            -
+    kernel: asm_exc_page_fault (page faults, inclusive)                      -
+    kernel: entry_SYSCALL_64 (all syscalls, inclusive)                       -
+    kernel: do_syscall_64 (all syscalls, inclusive)                          -
+    kernel: __x64_sys_mmap (inclusive)                                       -
+    kernel: __x64_sys_munmap (inclusive)                                     -
+    kernel: __x64_sys_mprotect (inclusive)                                   -
+    kernel: ksys_read (inclusive)                                            -
+    kernel: ksys_write (inclusive)                                           -
+    kernel: do_sys_openat2 (inclusive)                                       -
+    native: _dl_start (dynamic loader, inclusive)                            -
+    native: _dl_relocate_object (inclusive)                                  -
+check     rv run 1: xz (XZ Utils) 5.8.4
+build     x86 run 1 (record) configure: 7.285 s, exit 0
+profile   x86-run1-configure (perf report: perf/x86-run1-configure.*)
+  buckets (samples, % of non-idle samples, % of all samples)
+    all samples                                                     6252 100.00% 100.00%
+    idle CPU (pid 0)                                                4628  74.02%  74.02%
+    non-idle samples (the base of the first column)                 1624 100.00%  25.98%
+    native: user code                                                636  39.16%  10.17%
+    native: dynamic loader (ld.so)                                    92   5.67%   1.47%
+    host kernel, in native processes                                 896  55.17%  14.33%
+  native user code by dso (top 12)
+    cc1                                                              407  25.06%   6.51%
+    libc.so.6                                                        108   6.65%   1.73%
+    libbfd-2.47.so                                                    40   2.46%   0.64%
+    bash                                                              33   2.03%   0.53%
+    gcc                                                               26   1.60%   0.42%
+    ld                                                                 4   0.25%   0.06%
+    provjobd2675593879 (deleted)                                       3   0.18%   0.05%
+    sed                                                                3   0.18%   0.05%
+    libcoreclr.so                                                      2   0.12%   0.03%
+    python3.12                                                         1   0.06%   0.02%
+    memfd:doublemapper (deleted)                                       1   0.06%   0.02%
+    perf                                                               1   0.06%   0.02%
+  host kernel, all processes: top 25 symbols
+    pv_native_safe_halt                                             4599 283.19%  73.56%
+    do_user_addr_fault                                                81   4.99%   1.30%
+    _raw_spin_unlock_irqrestore                                       44   2.71%   0.70%
+    zap_present_ptes.constprop.0                                      43   2.65%   0.69%
+    kernel_init_pages                                                 30   1.85%   0.48%
+    hyperv_flush_tlb_multi                                            25   1.54%   0.40%
+    do_syscall_64                                                     21   1.29%   0.34%
+    __handle_mm_fault                                                 19   1.17%   0.30%
+    memcg1_commit_charge                                              16   0.99%   0.26%
+    __rmqueue_pcplist                                                 14   0.86%   0.22%
+    handle_mm_fault                                                   13   0.80%   0.21%
+    folio_remove_rmap_ptes                                            12   0.74%   0.19%
+    mod_memcg_lruvec_state                                            12   0.74%   0.19%
+    filemap_map_pages                                                 11   0.68%   0.18%
+    flush_tlb_mm_range                                                11   0.68%   0.18%
+    zap_pte_range                                                     11   0.68%   0.18%
+    copy_present_ptes                                                 10   0.62%   0.16%
+    wp_page_copy                                                      10   0.62%   0.16%
+    finish_task_switch.isra.0                                          9   0.55%   0.14%
+    __alloc_frozen_pages_noprof                                        7   0.43%   0.11%
+    __memcg_slab_post_alloc_hook                                       7   0.43%   0.11%
+    do_anonymous_page                                                  7   0.43%   0.11%
+    handle_softirqs                                                    7   0.43%   0.11%
+    lock_vma_under_rcu                                                 7   0.43%   0.11%
+    lruvec_stat_mod_folio                                              7   0.43%   0.11%
+  inclusive share of all samples (from the call chains; - is under the limit)
+    qemu: tb_gen_code (translation, inclusive)                               -
+    qemu: translator_loop (front end, inclusive)                             -
+    qemu: tcg_gen_code (back end, inclusive)                                 -
+    qemu: tcg_optimize (inclusive)                                           -
+    qemu: cpu_exec (all guest execution, inclusive)                          -
+    qemu: cpu_exec_loop (inclusive)                                          -
+    qemu: cpu_loop (guest execution and syscalls, inclusive)                 -
+    qemu: helper_lookup_tb_ptr (inclusive)                                   -
+    qemu: tb_htable_lookup (inclusive)                                       -
+    qemu: do_syscall (syscall layer, inclusive)                              -
+    qemu: target_mmap (inclusive)                                            -
+    qemu: page_set_flags (inclusive)                                         -
+    qemu: loader_exec (ELF load, inclusive)                                  -
+    qemu or native: main (inclusive)                                         -
+    kernel: load_elf_binary (exec of an ELF, inclusive)                      -
+    kernel: bprm_execve (exec, inclusive)                                    -
+    kernel: do_exit (process exit, inclusive)                                -
+    kernel: kernel_clone (fork, clone, inclusive)                            -
+    kernel: asm_exc_page_fault (page faults, inclusive)                      -
+    kernel: entry_SYSCALL_64 (all syscalls, inclusive)                       -
+    kernel: do_syscall_64 (all syscalls, inclusive)                          -
+    kernel: __x64_sys_mmap (inclusive)                                       -
+    kernel: __x64_sys_munmap (inclusive)                                     -
+    kernel: __x64_sys_mprotect (inclusive)                                   -
+    kernel: ksys_read (inclusive)                                            -
+    kernel: ksys_write (inclusive)                                           -
+    kernel: do_sys_openat2 (inclusive)                                       -
+    native: _dl_start (dynamic loader, inclusive)                            -
+    native: _dl_relocate_object (inclusive)                                  -
+build     x86 run 1 (record) make: 11.292 s, exit 0
+profile   x86-run1-make (perf report: perf/x86-run1-make.*)
+  buckets (samples, % of non-idle samples, % of all samples)
+    all samples                                                    10496 100.00% 100.00%
+    idle CPU (pid 0)                                                 785   7.48%   7.48%
+    non-idle samples (the base of the first column)                 9711 100.00%  92.52%
+    native: user code                                               7510  77.33%  71.55%
+    native: dynamic loader (ld.so)                                   136   1.40%   1.30%
+    host kernel, in native processes                                2065  21.26%  19.67%
+  native user code by dso (top 12)
+    cc1                                                             6284  64.71%  59.87%
+    libc.so.6                                                        727   7.49%   6.93%
+    bash                                                             325   3.35%   3.10%
+    as                                                                70   0.72%   0.67%
+    libbfd-2.47.so                                                    38   0.39%   0.36%
+    libz.so.1.4                                                       25   0.26%   0.24%
+    gcc                                                               12   0.12%   0.11%
+    make                                                              10   0.10%   0.10%
+    libgmp.so.10.5.0                                                   4   0.04%   0.04%
+    provjobd2675593879 (deleted)                                       3   0.03%   0.03%
+    ld                                                                 3   0.03%   0.03%
+    sed                                                                3   0.03%   0.03%
+  host kernel, all processes: top 25 symbols
+    pv_native_safe_halt                                              778   8.01%   7.41%
+    do_user_addr_fault                                               191   1.97%   1.82%
+    _raw_spin_unlock_irqrestore                                      132   1.36%   1.26%
+    kernel_init_pages                                                 94   0.97%   0.90%
+    zap_present_ptes.constprop.0                                      50   0.51%   0.48%
+    memcg1_commit_charge                                              42   0.43%   0.40%
+    __handle_mm_fault                                                 41   0.42%   0.39%
+    __rmqueue_pcplist                                                 39   0.40%   0.37%
+    do_syscall_64                                                     38   0.39%   0.36%
+    x64_sys_call                                                      34   0.35%   0.32%
+    handle_mm_fault                                                   31   0.32%   0.30%
+    finish_task_switch.isra.0                                         30   0.31%   0.29%
+    __d_lookup_rcu                                                    27   0.28%   0.26%
+    __mem_cgroup_charge                                               27   0.28%   0.26%
+    handle_pte_fault                                                  26   0.27%   0.25%
+    next_uptodate_folio                                               26   0.27%   0.25%
+    do_anonymous_page                                                 24   0.25%   0.23%
+    blk_cgroup_congested                                              23   0.24%   0.22%
+    hyperv_flush_tlb_multi                                            21   0.22%   0.20%
+    link_path_walk                                                    20   0.21%   0.19%
+    free_pages_and_swap_cache                                         19   0.20%   0.18%
+    mas_walk                                                          19   0.20%   0.18%
+    mod_memcg_lruvec_state                                            18   0.19%   0.17%
+    get_page_from_freelist                                            17   0.18%   0.16%
+    percpu_counter_add_batch                                          17   0.18%   0.16%
+  inclusive share of all samples (from the call chains; - is under the limit)
+    qemu: tb_gen_code (translation, inclusive)                               -
+    qemu: translator_loop (front end, inclusive)                             -
+    qemu: tcg_gen_code (back end, inclusive)                                 -
+    qemu: tcg_optimize (inclusive)                                           -
+    qemu: cpu_exec (all guest execution, inclusive)                          -
+    qemu: cpu_exec_loop (inclusive)                                          -
+    qemu: cpu_loop (guest execution and syscalls, inclusive)                 -
+    qemu: helper_lookup_tb_ptr (inclusive)                                   -
+    qemu: tb_htable_lookup (inclusive)                                       -
+    qemu: do_syscall (syscall layer, inclusive)                              -
+    qemu: target_mmap (inclusive)                                            -
+    qemu: page_set_flags (inclusive)                                         -
+    qemu: loader_exec (ELF load, inclusive)                                  -
+    qemu or native: main (inclusive)                                         -
+    kernel: load_elf_binary (exec of an ELF, inclusive)                      -
+    kernel: bprm_execve (exec, inclusive)                                    -
+    kernel: do_exit (process exit, inclusive)                                -
+    kernel: kernel_clone (fork, clone, inclusive)                            -
+    kernel: asm_exc_page_fault (page faults, inclusive)                      -
+    kernel: entry_SYSCALL_64 (all syscalls, inclusive)                       -
+    kernel: do_syscall_64 (all syscalls, inclusive)                          -
+    kernel: __x64_sys_mmap (inclusive)                                       -
+    kernel: __x64_sys_munmap (inclusive)                                     -
+    kernel: __x64_sys_mprotect (inclusive)                                   -
+    kernel: ksys_read (inclusive)                                            -
+    kernel: ksys_write (inclusive)                                           -
+    kernel: do_sys_openat2 (inclusive)                                   1.33%
+    native: _dl_start (dynamic loader, inclusive)                            -
+    native: _dl_relocate_object (inclusive)                                  -
+check     x86 run 1: xz (XZ Utils) 5.8.4
+build     rv run 2 (stat) configure: 179.610 s, exit 0
+counts    rv-run2-configure cpu-clock 717900.74 msec
+counts    rv-run2-configure context-switches 219979 
+counts    rv-run2-configure cpu-migrations 7815 
+counts    rv-run2-configure page-faults 3872550 
+counts    rv-run2-configure minor-faults 3872537 
+counts    rv-run2-configure major-faults 13 
+counts    rv-run2-configure sched:sched_process_exec 2382 
+counts    rv-run2-configure sched:sched_process_fork 9549 
+counts    rv-run2-configure syscalls:sys_enter_execve 2623 
+counts    rv-run2-configure raw_syscalls:sys_enter 1939818 
+counts    rv-run2-configure syscalls:sys_enter_mmap 0 
+counts    rv-run2-configure syscalls:sys_enter_munmap 7829 
+counts    rv-run2-configure syscalls:sys_enter_mprotect 27471 
+build     rv run 2 (stat) make: 244.387 s, exit 0
+counts    rv-run2-make cpu-clock 977004.00 msec
+counts    rv-run2-make context-switches 425534 
+counts    rv-run2-make cpu-migrations 14985 
+counts    rv-run2-make page-faults 6617347 
+counts    rv-run2-make minor-faults 6617343 
+counts    rv-run2-make major-faults 4 
+counts    rv-run2-make sched:sched_process_exec 1686 
+counts    rv-run2-make sched:sched_process_fork 10367 
+counts    rv-run2-make syscalls:sys_enter_execve 2082 
+counts    rv-run2-make raw_syscalls:sys_enter 4123617 
+counts    rv-run2-make syscalls:sys_enter_mmap 0 
+counts    rv-run2-make syscalls:sys_enter_munmap 9317 
+counts    rv-run2-make syscalls:sys_enter_mprotect 20939 
+check     rv run 2: xz (XZ Utils) 5.8.4
+build     x86 run 2 (stat) configure: 6.859 s, exit 0
+counts    x86-run2-configure cpu-clock 26945.53 msec
+counts    x86-run2-configure context-switches 27287 
+counts    x86-run2-configure cpu-migrations 795 
+counts    x86-run2-configure page-faults 948669 
+counts    x86-run2-configure minor-faults 948661 
+counts    x86-run2-configure major-faults 2 
+counts    x86-run2-configure sched:sched_process_exec 2370 
+counts    x86-run2-configure sched:sched_process_fork 3572 
+counts    x86-run2-configure syscalls:sys_enter_execve 2621 
+counts    x86-run2-configure raw_syscalls:sys_enter 579326 
+counts    x86-run2-configure syscalls:sys_enter_mmap 0 
+counts    x86-run2-configure syscalls:sys_enter_munmap 1063 
+counts    x86-run2-configure syscalls:sys_enter_mprotect 10388 
+build     x86 run 2 (stat) make: 11.061 s, exit 0
+counts    x86-run2-make cpu-clock 43710.23 msec
+counts    x86-run2-make context-switches 35763 
+counts    x86-run2-make cpu-migrations 1832 
+counts    x86-run2-make page-faults 1918857 
+counts    x86-run2-make minor-faults 1918822 
+counts    x86-run2-make major-faults 35 
+counts    x86-run2-make sched:sched_process_exec 1679 
+counts    x86-run2-make sched:sched_process_fork 4329 
+counts    x86-run2-make syscalls:sys_enter_execve 2067 
+counts    x86-run2-make raw_syscalls:sys_enter 1339488 
+counts    x86-run2-make syscalls:sys_enter_mmap 0 
+counts    x86-run2-make syscalls:sys_enter_munmap 1199 
+counts    x86-run2-make syscalls:sys_enter_mprotect 8887 
+check     x86 run 2: xz (XZ Utils) 5.8.4
+build     rv run 3 (plain) configure: 182.219 s, exit 0
+build     rv run 3 (plain) make: 244.508 s, exit 0
+check     rv run 3: xz (XZ Utils) 5.8.4
+build     x86 run 3 (plain) configure: 6.804 s, exit 0
+build     x86 run 3 (plain) make: 11.239 s, exit 0
+check     x86 run 3: xz (XZ Utils) 5.8.4
+summary   wall seconds by phase; ratio = riscv64 / x86_64 (run 1 perf record, run 2 perf stat, run 3 no observer)
+summary   configure run 1: riscv64 183.449 s, x86_64 7.285 s, ratio 25.2
+summary   configure run 2: riscv64 179.610 s, x86_64 6.859 s, ratio 26.2
+summary   configure run 3: riscv64 182.219 s, x86_64 6.804 s, ratio 26.8
+summary   configure execs (system-wide, run 2): riscv64 2382, x86_64 2370
+summary   configure start-up of qemu: 2382 execs x 1.443 ms = 3.4 CPU s (estimate: the start-up of the static ELF only)
+summary   make run 1: riscv64 244.534 s, x86_64 11.292 s, ratio 21.7
+summary   make run 2: riscv64 244.387 s, x86_64 11.061 s, ratio 22.1
+summary   make run 3: riscv64 244.508 s, x86_64 11.239 s, ratio 21.8
+summary   make execs (system-wide, run 2): riscv64 1686, x86_64 1679
+summary   make start-up of qemu: 1686 execs x 1.443 ms = 2.4 CPU s (estimate: the start-up of the static ELF only)
+exit      0

@@ -761,12 +761,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2122](machine.md) | P1 | S | none | machine | partial | PVM: the probe, the grade and the firmware rule |
 | [T-2123](machine.md) | P2 | S | none | machine | partial | Guest RAM that THP backs, and a balloon with free-page reporting |
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
-| [T-2125](machine.md) | P1 | M | none | machine | open | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
+| [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
 | [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
 
 ## Counts
 
-697 entries: 29 open, 46 partial, 7 blocked, 615 done.
+697 entries: 28 open, 47 partial, 7 blocked, 615 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -776,10 +776,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 2 | 23 | 1 | 278 | 304 |
+| P1 | 1 | 24 | 1 | 278 | 304 |
 | P2 | 22 | 18 | 5 | 217 | 262 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 29 | 46 | 7 | 615 | 697 |
+| **All** | 28 | 47 | 7 | 615 | 697 |
 
 ## Work order
 
