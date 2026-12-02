@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: 0BSD
 """Sort the samples of a system-wide `perf record` into buckets.
 
-Used by experiments/493-riscv-build-profile.sh. The script runs `perf
+Used by experiments/501-riscv-build-profile.sh. The script runs `perf
 report` with `--stdio -n -t TAB` and gives the text files to this program.
 This program reads text only; it does not run perf.
 
@@ -38,95 +38,138 @@ import sys
 KERNEL_DSO = "[kernel.kallsyms]"
 QEMU_DSO_RE = re.compile(r"qemu-|-binfmt")
 
-# (bucket, regular expression on the symbol name). The first match wins.
+# (bucket, regular expression on the symbol name without its suffix of
+# gcc: `.isra.0`, `.cold`, `.constprop.0`). The first match wins.
 QEMU_RULES = (
     (
-        "qemu translator (TCG front end, optimizer, back end)",
-        r"^(tb_gen_code|gen_intermediate_code|translator_|riscv_tr_|decode_|"
-        r"trans_|gen_|tcg_|liveness_pass|la_|reachable_code_pass|fold_|"
-        r"finish_folding|temp_|reg_alloc|tb_link_page|tb_page_|tb_invalidate|"
-        r"tb_phys_invalidate|do_tb_phys_invalidate|tb_remove|page_collection|"
-        r"tb_flush|do_tb_flush|tcg$|expand_|init_ts_info|copy_propagate|"
-        r"plugin_gen_|get_page_addr_code|translate_|ex_insn|opcode_at)",
+        "qemu TB lookup and dispatch",
+        r"^(cpu_exec|cpu_exec_loop|cpu_exec_setjmp|cpu_exec_longjmp_cleanup|"
+        r"cpu_exec_enter|cpu_exec_exit|cpu_exec_start|cpu_exec_end|"
+        r"cpu_exec_step_atomic|cpu_loop|cpu_tb_exec|cpu_loop_exit.*|"
+        r"tb_lookup.*|tb_htable_.*|tb_jmp_.*|tb_add_jump|tb_set_jmp.*|qht_.*|"
+        r"helper_lookup_tb_ptr|helper_exit_atomic|tb_cmp|curr_cflags|"
+        r"cpu_get_tb_cpu_state|riscv_get_tb_cpu_state|cpu_handle_.*|tb_find|"
+        r"cpu_restore_state.*|riscv_cpu_do_interrupt|riscv_cpu_exec_interrupt|"
+        r"tb_hash.*)$",
     ),
     (
-        "qemu execution loop (TB lookup, chaining)",
-        r"^(cpu_exec|cpu_loop|cpu_tb_exec|tb_lookup|tb_htable_|tb_jmp_|"
-        r"tb_add_jump|tb_set_jmp|qht_|helper_lookup_tb_ptr|tb_cmp|curr_cflags|"
-        r"cpu_get_tb_cpu_state|riscv_get_tb_cpu_state|cpu_handle_|tb_find|"
-        r"cpu_restore_state|cpu_loop_exit|cpu_exec_step_atomic|"
-        r"riscv_cpu_do_interrupt|riscv_cpu_exec_interrupt|helper_exit_atomic)",
+        "qemu translation (tb_gen_code and below)",
+        r"^(tb_gen_code|setjmp_gen_code|gen_intermediate_code|riscv_translate_code|"
+        r"translator_|riscv_tr_|decode_|trans_|gen_|tcg_|liveness_pass|la_|"
+        r"reachable_code_pass|fold_|finish_folding|finish_bb|finish_ebb|temp_|"
+        r"reg_alloc|tb_link_page|tb_page_|tb_invalidate|tb_phys_invalidate|"
+        r"do_tb_phys_invalidate|tb_remove|page_collection|tb_flush|do_tb_flush|"
+        r"tcg$|expand_|init_ts_info|copy_propagate|plugin_gen_|"
+        r"get_page_addr_code|translate_|ex_insn|opcode_at|"
+        r"tb_record|tb_alloc|tcg_tb_alloc|cpu_ldub_code|cpu_lduw_code|"
+        r"cpu_ldl_code|translator_ld|set_jmp_reset_offset|"
+        r"set_jmp_insn_offset|patch_reloc|process_op_defs|remove_ops|"
+        r"do_constant_folding)",
     ),
     (
-        "qemu helpers: floating point (softfloat)",
-        r"(float|^parts|softfloat|^helper_f|^round_canonical|^pick_nan|"
-        r"^frac|^uint64_to|^int64_to|^int32_to|^uint32_to)",
+        "qemu helpers called from translated code",
+        r"^(helper_|cpu_ld|cpu_st|probe_access|do_ld|do_st|.*_mmu$|"
+        r"atomic_mmu_lookup|cpu_atomic_|riscv_raise_exception|"
+        r"riscv_csrr|riscv_csrrw|riscv_csr_|riscv_cpu_get_fcsr|"
+        r"riscv_cpu_set_rounding_mode)",
     ),
     (
-        "qemu helpers: guest memory and mmap emulation",
+        "qemu softfloat",
+        r"(^float|^parts|softfloat|^round_canonical|^pick_nan|^frac|"
+        r"^uint64_to|^int64_to|^int32_to|^uint32_to|^bfloat|^propagate_nan|"
+        r"^return_nan|^normalize|^shift128|^mul64To128|^estimate|"
+        r"float(16|32|64|x80|128)_)",
+    ),
+    (
+        "qemu mmap and page emulation",
         r"^(page_|pageflags_|interval_tree_|target_mmap|target_munmap|"
-        r"target_mprotect|target_mremap|mmap_|do_brk|probe_access|cpu_ld|"
-        r"cpu_st|helper_.*(ld|st|atomic|lr|sc)|.*_mmu$|handle_sigsegv|"
-        r"host_signal_handler|page_unprotect|mmap_find_vma|do_munmap|"
-        r"cpu_signal_handler|adjust_signal_pc|g2h|h2g|tlb_)",
+        r"target_mprotect|target_mremap|target_madvise|target_msync|mmap_|"
+        r"do_brk|target_set_brk|page_unprotect|mmap_find_vma|do_munmap|"
+        r"handle_sigsegv|host_signal_handler|cpu_signal_handler|"
+        r"adjust_signal_pc|pgb_|g2h|h2g|tlb_)",
     ),
     (
-        "qemu system call emulation",
+        "qemu syscall layer (do_syscall and below)",
         r"^(do_syscall|safe_syscall|safe_|do_openat|do_guest_openat|"
         r"lock_user|unlock_user|host_to_target_|target_to_host_|do_fork|"
-        r"do_futex|copy_from_user|copy_to_user|do_execve|do_getdents|"
+        r"do_futex|copy_from_user|copy_to_user|do_execv|do_getdents|"
         r"do_newfstatat|do_statx|fd_trans_|print_syscall|do_sigaction|"
         r"do_sigprocmask|process_pending_signals|handle_pending_signal|"
         r"setup_rt_frame|do_rt_sigreturn|queue_signal|is_proc_myself|"
         r"do_ioctl|do_prctl|do_readlinkat|do_wait|do_select|do_ppoll|"
         r"get_errno|host_to_target_errno|target_to_host_errno|"
-        r"block_signals|signal_init|qemu_get_thread_id|sys_)",
+        r"block_signals|signal_init|qemu_get_thread_id|sys_|do_sendrecvmsg|"
+        r"do_socket|do_accept|do_pipe|do_clone|do_exit|preexit_cleanup|"
+        r"open_self_|do_sigsuspend|do_sigaltstack|qemu_strace)",
     ),
     (
-        "qemu start-up and ELF load",
-        r"^(main$|load_elf|loader_exec|probe_guest_base|pgb_|init_guest|"
+        "qemu exec and ELF load, start-up",
+        r"^(main$|load_elf|loader_exec|probe_guest_base|init_guest|"
         r"qemu_init|module_call_init|cpu_create|object_|type_|"
         r"cpu_init|riscv_cpu_|qemu_plugin_load|elf_core|setup_arg_pages|"
         r"create_elf_tables|load_symbols|syminfo|bsd_|init_thread|"
         r"target_cpu_copy_regs|tcg_exec_realizefn|cpu_list_add|"
-        r"qdev_|device_|qemu_add_opts|cpu_model|accel_)",
+        r"qdev_|device_|qemu_add_opts|cpu_model|accel_|prepare_binprm|"
+        r"loader_build_argptr|memcpy_to_target|copy_elf_strings|"
+        r"get_elf_hwcap|zero_bss|elf_|probe_guest|tcg_init|tcg_region|"
+        r"tcg_context_init|tcg_prologue_init|cpu_exec_realizefn|"
+        r"qemu_cpu_|module_|_start$|__libc_start|__libc_setup_tls|"
+        r"__libc_init|_dl_relocate_static_pie|_dl_non_dynamic_init|"
+        r"init_cpu_features|init_cacheinfo|intel_check_word|handle_intel|"
+        r"handle_amd|handle_zhaoxin|get_common_cache_info|get_common_indices|"
+        r"update_active|cpu_features|riscv_translate_init|"
+        r"tcg_register_|qemu_add_|object_class_|type_init)",
     ),
     (
-        "qemu runtime: libc, glib, locks",
+        "qemu other: libc, glib, locks",
         r"^(__mem|mem|__str|str|malloc|_int_malloc|_int_free|free$|cfree|"
         r"calloc|realloc|__libc|__GI_|_IO_|g_|__lll_|pthread_|qemu_mutex|"
         r"qemu_cond|qemu_lockcnt|qemu_spin|rcu_|call_rcu|qemu_thread|"
         r"__pthread|__futex|tcache|unlink_chunk|malloc_consolidate|"
         r"sysmalloc|__default_morecore|_dl_|__tls|__x86|__memmove|__memset|"
         r"__memcpy|__memcmp|bsearch|qsort|msort|__getpid|__clock_gettime|"
-        r"clock_gettime|__vdso)",
+        r"clock_gettime|__vdso|qemu_get_|qemu_set_|qemu_clock|qemu_event|"
+        r"__sigsetjmp|siglongjmp|__longjmp|_longjmp|longjmp|__sigjmp|"
+        r"__printf|printf|vfprintf|__vfprintf|snprintf|__vsnprintf|"
+        r"_itoa|__strchrnul|__libc_write|__write|__read|__open|__close)",
     ),
 )
 QEMU_RULES = tuple((name, re.compile(rule)) for name, rule in QEMU_RULES)
+QEMU_OTHER = "qemu other: unsorted"
 
-# Kernel and other functions whose inclusive share ("children") is shown.
+# Functions whose inclusive share ("children") is shown: (mark, name,
+# label). The mark is `.` for user mode and `k` for the kernel, as perf
+# prints it, since qemu and the kernel each have a load_elf_binary.
 CHILDREN_KEYS = (
-    ("tb_gen_code", "qemu: tb_gen_code (translation, inclusive)"),
-    ("cpu_exec", "qemu: cpu_exec (all guest execution, inclusive)"),
-    ("cpu_loop", "qemu: cpu_loop (guest execution and syscalls, inclusive)"),
-    ("do_syscall", "qemu: do_syscall (syscall emulation, inclusive)"),
-    ("target_mmap", "qemu: target_mmap (inclusive)"),
-    ("page_set_flags", "qemu: page_set_flags (inclusive)"),
-    ("load_elf_binary", "kernel: load_elf_binary (exec of an ELF, inclusive)"),
-    ("bprm_execve", "kernel: bprm_execve (exec, inclusive)"),
-    ("do_exit", "kernel: do_exit (process exit, inclusive)"),
-    ("kernel_clone", "kernel: kernel_clone (fork, clone, inclusive)"),
-    ("asm_exc_page_fault", "kernel: asm_exc_page_fault (page faults, inclusive)"),
-    ("entry_SYSCALL_64", "kernel: entry_SYSCALL_64 (all syscalls, inclusive)"),
-    ("do_syscall_64", "kernel: do_syscall_64 (all syscalls, inclusive)"),
-    ("__x64_sys_mmap", "kernel: __x64_sys_mmap (inclusive)"),
-    ("__x64_sys_munmap", "kernel: __x64_sys_munmap (inclusive)"),
-    ("__x64_sys_mprotect", "kernel: __x64_sys_mprotect (inclusive)"),
-    ("ksys_read", "kernel: ksys_read (inclusive)"),
-    ("ksys_write", "kernel: ksys_write (inclusive)"),
-    ("do_sys_openat2", "kernel: do_sys_openat2 (inclusive)"),
-    ("_dl_start", "native: _dl_start (dynamic loader, inclusive)"),
-    ("_dl_relocate_object", "native: _dl_relocate_object (inclusive)"),
+    (".", "tb_gen_code", "qemu: tb_gen_code (translation, inclusive)"),
+    (".", "translator_loop", "qemu: translator_loop (front end, inclusive)"),
+    (".", "tcg_gen_code", "qemu: tcg_gen_code (back end, inclusive)"),
+    (".", "tcg_optimize", "qemu: tcg_optimize (inclusive)"),
+    (".", "cpu_exec", "qemu: cpu_exec (all guest execution, inclusive)"),
+    (".", "cpu_exec_loop", "qemu: cpu_exec_loop (inclusive)"),
+    (".", "cpu_loop", "qemu: cpu_loop (guest execution and syscalls, inclusive)"),
+    (".", "helper_lookup_tb_ptr", "qemu: helper_lookup_tb_ptr (inclusive)"),
+    (".", "tb_htable_lookup", "qemu: tb_htable_lookup (inclusive)"),
+    (".", "do_syscall", "qemu: do_syscall (syscall layer, inclusive)"),
+    (".", "target_mmap", "qemu: target_mmap (inclusive)"),
+    (".", "page_set_flags", "qemu: page_set_flags (inclusive)"),
+    (".", "loader_exec", "qemu: loader_exec (ELF load, inclusive)"),
+    (".", "main", "qemu or native: main (inclusive)"),
+    ("k", "load_elf_binary", "kernel: load_elf_binary (exec of an ELF, inclusive)"),
+    ("k", "bprm_execve", "kernel: bprm_execve (exec, inclusive)"),
+    ("k", "do_exit", "kernel: do_exit (process exit, inclusive)"),
+    ("k", "kernel_clone", "kernel: kernel_clone (fork, clone, inclusive)"),
+    ("k", "asm_exc_page_fault", "kernel: asm_exc_page_fault (page faults, inclusive)"),
+    ("k", "entry_SYSCALL_64", "kernel: entry_SYSCALL_64 (all syscalls, inclusive)"),
+    ("k", "do_syscall_64", "kernel: do_syscall_64 (all syscalls, inclusive)"),
+    ("k", "__x64_sys_mmap", "kernel: __x64_sys_mmap (inclusive)"),
+    ("k", "__x64_sys_munmap", "kernel: __x64_sys_munmap (inclusive)"),
+    ("k", "__x64_sys_mprotect", "kernel: __x64_sys_mprotect (inclusive)"),
+    ("k", "ksys_read", "kernel: ksys_read (inclusive)"),
+    ("k", "ksys_write", "kernel: ksys_write (inclusive)"),
+    ("k", "do_sys_openat2", "kernel: do_sys_openat2 (inclusive)"),
+    (".", "_dl_start", "native: _dl_start (dynamic loader, inclusive)"),
+    (".", "_dl_relocate_object", "native: _dl_relocate_object (inclusive)"),
 )
 
 
@@ -183,6 +226,21 @@ def symbol(row):
     if len(sym) > 4 and sym[0] == "[" and sym[2] == "]":
         return sym[4:].strip()
     return sym
+
+
+def mark(row):
+    """Return the mark of a symbol: `.` (user mode), `k` (kernel) or ``."""
+    sym = row.get("Symbol", "")
+    if len(sym) > 4 and sym[0] == "[" and sym[2] == "]":
+        return sym[1]
+    return ""
+
+
+def base_name(sym):
+    """Strip a suffix of gcc (`.isra.0`, `.cold`, `.constprop.0`)."""
+    if sym.startswith("0x"):
+        return sym
+    return sym.split(".", 1)[0] or sym
 
 
 def is_qemu(dso):
@@ -262,13 +320,14 @@ def cmd_buckets(args):
         _, qrows = read_report(args.qemu_sym)
         for row in qrows:
             sym = symbol(row)
+            name_only = base_name(sym)
             count = samples(row)
             for name, rule in QEMU_RULES:
-                if rule.search(sym):
+                if rule.search(name_only):
                     qemu_parts[name] = qemu_parts.get(name, 0) + count
                     break
             else:
-                qemu_parts["qemu other"] = qemu_parts.get("qemu other", 0) + count
+                qemu_parts[QEMU_OTHER] = qemu_parts.get(QEMU_OTHER, 0) + count
                 qemu_other[sym] = qemu_other.get(sym, 0) + count
         sorted_samples = sum(qemu_parts.values())
         if sorted_samples != qemu_binary:
@@ -332,12 +391,11 @@ def cmd_buckets(args):
         _, crows = read_report(args.children)
         found = {}
         for row in crows:
-            sym = symbol(row)
-            if sym not in found:
-                found[sym] = percent(row, "Children")
+            key = (mark(row), base_name(symbol(row)))
+            found[key] = max(found.get(key, 0.0), percent(row, "Children"))
         print("inclusive share of all samples (from the call chains; - is under the limit)")
-        for key, label in CHILDREN_KEYS:
-            value = found.get(key)
+        for want, key, label in CHILDREN_KEYS:
+            value = found.get((want, key))
             shown = f"{value:6.2f}%" if value is not None else "      -"
             print(f"  {label:<66} {shown}")
     return 0

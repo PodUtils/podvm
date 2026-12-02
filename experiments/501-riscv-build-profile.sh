@@ -11,19 +11,23 @@
 # `docker --platform` does on a GitHub-hosted runner), against the same
 # build in a native Arch Linux x86_64 root on the same host.
 #
-# The buckets: translated guest code (the code buffer of TCG), the
-# translator of qemu (TCG front end, optimizer, back end), the helpers of
-# qemu (softfloat, guest memory and mmap emulation, the execution loop),
-# the system call emulation of qemu, the start-up of qemu, the host
-# kernel (system calls, page faults, exec), and other.
+# The buckets: translated guest code (the code buffer of TCG); in the qemu
+# binary, translation (tb_gen_code and below), TB lookup and dispatch, the
+# helpers that translated code calls, softfloat, the syscall layer, mmap
+# and page emulation, exec and ELF load, and other; the start-up of qemu;
+# the host kernel (system calls, page faults, exec). The inclusive share
+# of tb_gen_code comes from the call chains.
 #
 # Method:
 #   1. Fetch the pinned rootfs of archriscv and the pinned bootstrap of
 #      Arch Linux x86_64, check each SHA-256, and install base-devel in
 #      each root with pacman (the current packages of each port; the
 #      script records the versions of the compiler and the tools).
-#   2. Register qemu-riscv64-static of the host with binfmt_misc (flag F,
-#      an own entry that the script removes at the end). Controls: a
+#   2. Build qemu-riscv64 (user mode, static, -O2 with debug information
+#      and frame pointers, not stripped) from the pinned release tarball,
+#      or take qemu-riscv64-static of Ubuntu (PODVM_501_QEMU). Register it
+#      with binfmt_misc (flag F, an own entry that the script removes at
+#      the end). The script caches nothing between runs. Controls: a
 #      static riscv64 ELF of 132 bytes exits 7 through binfmt, and
 #      `uname -m` in each root prints riscv64 and x86_64.
 #   3. Start-up: run a static empty ELF (exit at the first instruction),
@@ -42,8 +46,12 @@
 #                        start-up loops and one configure in each root)
 #   PODVM_501_JOBS       the jobs of make (default: nproc)
 #   PODVM_501_FREQ       the sampling frequency of perf record (249)
-#   PODVM_501_INSTALL    1: install qemu-user-static, strace and perf
-#                        with apt-get under sudo
+#   PODVM_501_QEMU       build:11.1.3 (default: build qemu-riscv64 from
+#                        the pinned tarball, with its symbols) or ubuntu
+#                        (qemu-riscv64-static of apt; stripped, and its
+#                        debug file comes from debuginfod if it can)
+#   PODVM_501_INSTALL    1: install with apt-get under sudo: strace, perf,
+#                        and the build tools of qemu or qemu-user-static
 #   PODVM_501_OUT        the result file
 #                        (default experiments/results/riscv-build-profile.txt)
 #   PODVM_501_ARTIFACTS  the directory of the logs and perf summaries
@@ -68,6 +76,7 @@ freq=${PODVM_501_FREQ:-249}
 out=${PODVM_501_OUT:-$root/experiments/results/riscv-build-profile.txt}
 art=${PODVM_501_ARTIFACTS:-$root/.work/podvm-501-artifacts}
 ca=${PODVM_501_CA_BUNDLE:-}
+qemu_mode=${PODVM_501_QEMU:-build:11.1.3}
 export LC_ALL=C
 
 # Pinned inputs. Each digest is of the file that this script's author read
@@ -77,6 +86,19 @@ rv_sha=a2045c8b62232db2f60d8e4db610dbb5d9e12856dab0ba08634ad3d7cb7ad498
 x86_url=https://archive.archlinux.org/iso/2026.11.01/archlinux-bootstrap-2026.11.01-x86_64.tar.zst
 x86_sha=655bc99849b80859173fa39338a6c910185e952173f6a1a61526cfa34ab8339c
 x86_mirror='https://geo.mirror.pkgbuild.com/$repo/os/$arch'
+# The tarball of qemu that PodUtils/static-pkgs pins (pkgs/qemu/pkg.toml).
+case $qemu_mode in
+build:11.1.3)
+	qemu_url=https://download.qemu.org/qemu-11.1.3.tar.xz
+	qemu_sha=5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22
+	qemu_dir='qemu-11.1.3'
+	;;
+ubuntu) ;;
+*)
+	echo "501: unknown PODVM_501_QEMU '$qemu_mode' (build:11.1.3 or ubuntu)" >&2
+	exit 2
+	;;
+esac
 case $pkg in
 xz)
 	src_url=https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz
@@ -159,12 +181,18 @@ show "rootfs    x86_64 $x86_url sha256 $x86_sha"
 
 # Tools. ---------------------------------------------------------------
 if [ "${PODVM_501_INSTALL:-0}" = 1 ]; then
-	show "install   qemu-user-static, strace, perf (apt-get)"
+	if [ "$qemu_mode" = ubuntu ]; then
+		pkgs="qemu-user-static"
+	else
+		pkgs="build-essential ninja-build pkg-config libglib2.0-dev python3-venv flex bison xz-utils"
+	fi
+	show "install   $pkgs strace perf (apt-get)"
+	# shellcheck disable=SC2086
 	{
 		$SUDO apt-get -qq update &&
 			$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-				qemu-user-static strace zstd curl python3 binutils
-	} >>"$art/logs/install.log" 2>&1 || skip "apt-get install of qemu-user-static"
+				$pkgs strace zstd curl python3 binutils
+	} >>"$art/logs/install.log" 2>&1 || skip "apt-get install of $pkgs"
 	$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
 		"linux-tools-$(uname -r)" >>"$art/logs/install.log" 2>&1 ||
 		$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
@@ -174,11 +202,14 @@ fi
 for cmd in curl sha256sum tar zstd timeout chroot python3 awk readelf nm; do
 	command -v "$cmd" >/dev/null 2>&1 || skip "no $cmd"
 done
-qemu=$(command -v qemu-riscv64-static 2>/dev/null) || skip "no qemu-riscv64-static"
-qemu=$(readlink -f "$qemu")
-show "qemu      $qemu: $("$qemu" --version | head -n 1)"
-qemu_id=$(readelf -n "$qemu" 2>/dev/null | awk '/Build ID/ { print $3; exit }')
-show "qemu id   ${qemu_id:--}"
+if [ "$qemu_mode" = ubuntu ]; then
+	qemu=$(command -v qemu-riscv64-static 2>/dev/null) || skip "no qemu-riscv64-static"
+	qemu=$(readlink -f "$qemu")
+else
+	for cmd in cc ninja pkg-config xz; do
+		command -v "$cmd" >/dev/null 2>&1 || skip "no $cmd to build qemu"
+	done
+fi
 
 PERF=
 for cand in perf "/usr/lib/linux-tools/$(uname -r)/perf" $(ls -d /usr/lib/linux-tools/*/perf /usr/lib/linux-tools-*/perf 2>/dev/null | sort -r); do
@@ -289,6 +320,36 @@ fetch "$x86_url" "$x86_sha" "$work/dl/x86/bootstrap.tar.zst"
 fetch "$src_url" "$src_sha" "$work/dl/src/src.tar.gz"
 show "fetch     $(secs "$t0" "$(now)") s"
 
+# qemu-riscv64 from source: user mode only, static, -O2 -g, frame
+# pointers for the call chains of perf, not stripped.
+if [ "$qemu_mode" != ubuntu ]; then
+	show "qemu src  $qemu_url sha256 $qemu_sha"
+	fetch "$qemu_url" "$qemu_sha" "$work/dl/qemu/qemu.tar.xz"
+	qbld=$work/qemu-build
+	mkdir -p "$work/qemu-src" "$qbld"
+	tar -xJf "$work/dl/qemu/qemu.tar.xz" -C "$work/qemu-src" >>"$art/logs/qemu-build.log" 2>&1 ||
+		skip "extraction of the qemu tarball"
+	set -- --target-list=riscv64-linux-user --static --disable-system --disable-tools \
+		--enable-linux-user --enable-debug-info --disable-docs --disable-werror \
+		--disable-plugins --extra-cflags=-fno-omit-frame-pointer
+	show "qemu conf $*"
+	t0=$(now)
+	(cd "$qbld" && "$work/qemu-src/$qemu_dir/configure" "$@") >>"$art/logs/qemu-build.log" 2>&1 ||
+		skip "configure of qemu (logs/qemu-build.log)"
+	t1=$(now)
+	(cd "$qbld" && ninja -j"$(nproc)" qemu-riscv64) >>"$art/logs/qemu-build.log" 2>&1 ||
+		skip "build of qemu (logs/qemu-build.log)"
+	show "qemu bld  configure $(secs "$t0" "$t1") s, ninja -j$(nproc) $(secs "$t1" "$(now)") s"
+	show "qemu bld  $(grep -m 1 -E '^ +CFLAGS +:' "$art/logs/qemu-build.log" | sed 's/^ *//')"
+	qemu=$qbld/qemu-riscv64
+	[ -x "$qemu" ] || skip "no qemu-riscv64 after the build"
+	show "qemu bin  $(file -b "$qemu" 2>/dev/null || echo -)"
+	set --
+fi
+show "qemu      $qemu: $("$qemu" --version | head -n 1)"
+qemu_id=$(readelf -n "$qemu" 2>/dev/null | awk '/Build ID/ { print $3; exit }')
+show "qemu id   ${qemu_id:--}"
+
 # Debug symbols of qemu, by build id, so that perf names its functions.
 qemu_syms=no
 if [ -n "$PERF" ] && [ -n "$qemu_id" ]; then
@@ -314,6 +375,9 @@ if [ -n "$PERF" ] && [ -n "$qemu_id" ]; then
 	fi
 fi
 show "qemu syms $qemu_syms"
+if [ "$qemu_mode" != ubuntu ] && [ "$qemu_syms" = no ] && [ -n "$PERF" ]; then
+	fail "the qemu of the build has no symbol tb_gen_code"
+fi
 
 # Roots. -----------------------------------------------------------------
 rv=$work/rv/root
