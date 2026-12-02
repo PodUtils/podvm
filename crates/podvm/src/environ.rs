@@ -105,6 +105,17 @@ pub const USER: &[Group] = &[
                 "Lets a foreground run use the cache rung. Any other value leaves it out.",
             ),
             v(
+                "PODVM_PCACHE",
+                "0",
+                "0 turns off the translation cache of qemu-user for a foreign image. Where \
+                 podvm's qemu-user serves the run (podvm's own binfmt_misc registration, \
+                 --podvm-tier=emulate), podvm gives the payload the directory \
+                 <store>/pcache/QEMU-CPU/IMAGE at /.podvm-pcache and sets QEMU_PCACHE to it, so \
+                 a qemu-user with the cache keeps its translations across processes and runs. \
+                 A stock qemu-user ignores it. A QEMU_PCACHE of -e or of the image wins, and \
+                 --podvm-volume-base turns it off. Any other value leaves it on.",
+            ),
+            v(
                 "PODVM_RUNSC",
                 "a program",
                 "Names the runsc program of the gVisor tier. With no value, podvm uses runsc on \

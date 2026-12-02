@@ -12,9 +12,11 @@
 use super::*;
 use crate::tier::Tier;
 
-/// `(native, emulate)`: whether the image runs natively here, after the
-/// notes and the copy-in of a foreign interpreter, and whether the emulate
-/// tier serves it. Err is a refusal.
+/// `(native, emulate, qemu)`: whether the image runs natively here, after
+/// the notes and the copy-in of a foreign interpreter, whether the emulate
+/// tier serves it, and the qemu-user of podvm that serves it, where the run
+/// can take the translation cache (`super::pcache`: the emulate tier and
+/// podvm's own registration). Err is a refusal.
 pub(super) fn support(
     verb: &str,
     image: &str,
@@ -22,15 +24,17 @@ pub(super) fn support(
     rootfs: &str,
     tier: Tier,
     detached: bool,
-) -> Result<(bool, bool), i32> {
+) -> Result<(bool, bool, Option<std::path::PathBuf>), i32> {
     let host = Platform::host();
+    let arch = &record.architecture;
+    let path = std::env::var("PATH").unwrap_or_default();
     if tier == Tier::Emulate {
         // T-1651: qemu serves the image, not binfmt.
-        return Ok((true, true));
+        let q = crate::lifecycle::emulate::find_qemu(arch, &path).ok();
+        return Ok((true, true, q));
     }
-    let arch = &record.architecture;
     if arch == &host.arch {
-        return Ok((true, false));
+        return Ok((true, false, None));
     }
     let head = format!(
         "podvm {verb}: {image} is {}/{arch} and this machine is {host}",
@@ -38,7 +42,7 @@ pub(super) fn support(
     );
     let Some(row) = crate::crossarch::by_name(arch) else {
         let support = binfmt::support_for(arch, &host.arch);
-        return legacy(verb, &head, rootfs, support);
+        return legacy(verb, &head, rootfs, support).map(|(n, e)| (n, e, None));
     };
     let (found, enabled) = crate::crossarch::host::find_in(&crate::userns::host_binfmt_dir(), row);
     let mut tried = Vec::new();
@@ -52,7 +56,7 @@ pub(super) fn support(
                  ({}, flag F, so it is reachable inside the root)",
                 r.name, r.interpreter
             );
-            return Ok((false, false));
+            return Ok((false, false, None));
         }
         Some(r) => tried.push(format!("the host's registration {} has no flag F", r.name)),
         None => tried.push(format!(
@@ -60,7 +64,6 @@ pub(super) fn support(
         )),
     }
     // 2. A registration in podvm's own user namespace.
-    let path = std::env::var("PATH").unwrap_or_default();
     let qemu = crate::lifecycle::emulate::find_qemu(arch, &path);
     match (&qemu, detached) {
         (Ok(q), false) => match crate::crossarch::register::register(row, q) {
@@ -72,7 +75,7 @@ pub(super) fn support(
                     q.display(),
                     crate::crossarch::register::FLAGS
                 );
-                return Ok((false, false));
+                return Ok((false, false, Some(q.clone())));
             }
             Err(why) => tried.push(format!("podvm's own registration: {why}")),
         },
@@ -84,12 +87,8 @@ pub(super) fn support(
     }
     // 3. The host's registration with no `F`: the copy of its interpreter.
     if let Some(r) = found.filter(|r| !r.fix_binary) {
-        return legacy(
-            verb,
-            &head,
-            rootfs,
-            binfmt::Support::InterpreterNeedsCopyIn(r),
-        );
+        let s = binfmt::Support::InterpreterNeedsCopyIn(r);
+        return legacy(verb, &head, rootfs, s).map(|(n, e)| (n, e, None));
     }
     // 4. The emulate tier, for a foreground run.
     if !detached && qemu.is_ok() {
@@ -99,7 +98,7 @@ pub(super) fn support(
                     "{head}: running it on the emulate tier, because {} (TODO/enter.md T-1651)",
                     tried.join("; ")
                 );
-                return Ok((true, true));
+                return Ok((true, true, qemu.ok()));
             }
             Err(why) => tried.push(format!("the emulate tier: {why}")),
         }
