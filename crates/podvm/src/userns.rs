@@ -84,9 +84,9 @@ mod range;
 pub mod sigrelay;
 mod sweep; // PodUtils/podvm#535
 mod title; // TODO/enter.md T-2054
-pub use host::{bind_devices, bind_onto, bind_volumes, check_volume_under_base, host_pid};
-pub(crate) use join::target;
-pub use join::{joined_pid, joined_pidfd, joined_root, rejoin};
+pub use host::{bind_devices, bind_onto, bind_volumes, check_volume_under_base};
+pub use host::{host_binfmt_dir, host_pid};
+pub use join::{joined_pid, joined_pidfd, joined_root, rejoin, target};
 pub use range::{again_in_range, available as range_available, cp_in_range, enter_alone};
 pub use sweep::{end_tree, kill_others, sweep};
 use title::HIDDEN;

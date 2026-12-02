@@ -117,6 +117,12 @@ pub const USER: &[Group] = &[
                  must be a flag (-name or --name). A flag of the same name wins over the flag of \
                  the tier.",
             ),
+            v(
+                "PODVM_UNKERNEL",
+                "a program",
+                "Names the unkernel-oci runner of --podvm-tier=unkernel. With no value, podvm \
+                 uses unkernel-oci on PATH.",
+            ),
         ],
     },
     Group {

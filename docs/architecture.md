@@ -89,6 +89,7 @@ The runtime checks payload and object architecture before use.
 `--podvm-tier=emulate` runs the image under a static qemu-user on the native-static rung (T-1651).
 `--podvm-tier=syscall` runs a static program on the native-static rung, with a fixed `uname` release and a capped `/tmp` (T-1657).
 `--podvm-tier=runsc` runs the image under gVisor's `runsc` where the host grants user namespaces (T-1729).
+`--podvm-tier=unkernel` runs a linux/arm64 image in a warm unkernel VM (Linux in WebAssembly) through `unkernel-oci` (`crates/podvm/src/unkernel.rs`, `tools/unkernel-oci/`).
 Each other value is a flag error (T-1712).
 With no flag the ladder selects, under every name the binary answers to.
 `podvm system info --format '{{.EnteredRung}}'` names the rung that a run enters (T-1713).

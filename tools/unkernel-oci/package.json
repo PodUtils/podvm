@@ -1,0 +1,11 @@
+{
+  "name": "unkernel-oci",
+  "private": true,
+  "version": "0.2.0-podvm.1",
+  "description": "OCI runtime for linux/arm64 payloads in a warm unkernel daemon, for podvm --podvm-tier=unkernel (from unkernel-cross v0.2.0)",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "bin": { "unkernel-oci": "./bin/unkernel-oci" },
+  "dependencies": { "unkernel": "0.3.0-261130-3ef745b" }
+}

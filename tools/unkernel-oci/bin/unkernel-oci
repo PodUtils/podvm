@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# unkernel-oci: an OCI runtime for linux/arm64 payloads in a warm unkernel
+# (Linux on WebAssembly) daemon. From unkernel-cross v0.2.0 (MIT), changed
+# for podvm's `--podvm-tier=unkernel`; THIRD_PARTY.md names the origin.
+# Node 24 with JSPI: UNKERNEL_NODE names it, else `node` on PATH.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+node=${UNKERNEL_NODE:-$(command -v node || true)}
+if [ -z "$node" ] || [ ! -x "$node" ]; then
+	echo "unkernel-oci: no node: set UNKERNEL_NODE to a Node 24 binary, or put node on PATH" >&2
+	exit 125
+fi
+# runtime.mjs starts node again with --experimental-wasm-jspi where the
+# node has no JSPI by default: one start of node where it has (Node 24.23).
+exec "$node" "$here/src/runtime.mjs" "$@"

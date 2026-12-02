@@ -148,7 +148,7 @@ pub(super) fn limits(
             .collect();
         return super::parse::limits::refuse_off_incus(verb, &rest);
     }
-    if matches!(tier, Tier::Incus | Tier::Runsc) {
+    if matches!(tier, Tier::Incus | Tier::Runsc | Tier::Unkernel) {
         return super::parse::limits::refuse_off_incus(verb, limits);
     }
     if verb == "create" {

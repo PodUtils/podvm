@@ -164,3 +164,6 @@ dist/
 /crates/podvm-interpose/fuzz/corpus/
 /crates/podvm-interpose/fuzz/artifacts/
 /crates/podvm-interpose/fuzz/coverage/
+
+# The node packages of tools/unkernel-oci (npm ci); not in the tree.
+tools/unkernel-oci/node_modules
