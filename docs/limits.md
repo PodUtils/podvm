@@ -495,7 +495,10 @@ with free-page reporting (`PODVM_MACHINE_BALLOON=off` removes it). With
 the pinned kernel podvm loads its module `virtio_balloon` from the
 modloop, which it fetches once into the store; with another kernel the
 balloon works only where the kernel has the driver. A guest from a saved
-state has no balloon.
+state has no balloon. Measured under TCG (experiment 500): a guest of 2G
+filled and freed 1000 MiB of a tmpfs; the resident set of QEMU went from
+1,259 MiB to 291 MiB within 8 s with the balloon, and stayed at 1,257 MiB
+without it; 1,192 MiB of the 1,257 MiB were transparent huge pages.
 `PODVM_MACHINE_IMAGE_KERNEL=1` boots the one kernel of the image in place
 of the pinned kernel, and `PODVM_MACHINE_IMAGE_KERNEL=RELEASE` the kernel
 of that release (T-1994): `/boot/vmlinuz-RELEASE` or

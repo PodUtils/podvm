@@ -1,0 +1,62 @@
+experiment 500: balloon and THP (T-2110)
+time: 2026-12-02T09:12:09Z host: Linux 6.18.44-fc-v1098 x86_64
+thp: always [madvise] never
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+filled
+freed
+balloon=on exit 0
+t=2 Rss:190016 AnonHugePages:131072 
+t=4 Rss:238648 AnonHugePages:174080 
+t=6 Rss:278524 AnonHugePages:208896 
+t=8 Rss:399548 AnonHugePages:329728 
+t=10 Rss:487616 AnonHugePages:417792 
+t=12 Rss:602308 AnonHugePages:532480 
+t=14 Rss:755908 AnonHugePages:686080 
+t=16 Rss:880900 AnonHugePages:811008 
+t=18 Rss:1014020 AnonHugePages:851968 
+t=20 Rss:1165572 AnonHugePages:1003520 
+t=22 Rss:1286716 AnonHugePages:1124352 
+t=24 Rss:1286716 AnonHugePages:1124352 
+t=26 Rss:1286716 AnonHugePages:1124352 
+t=28 Rss:1286716 AnonHugePages:1124352 
+t=30 Rss:1286716 AnonHugePages:1124352 
+t=32 Rss:1286716 AnonHugePages:1124352 
+t=34 Rss:1288816 AnonHugePages:1126400 
+t=36 Rss:1034864 AnonHugePages:872448 
+t=38 Rss:772720 AnonHugePages:702464 
+t=40 Rss:510576 AnonHugePages:440320 
+t=42 Rss:297584 AnonHugePages:227328 
+t=44 Rss:297584 AnonHugePages:227328 
+t=46 Rss:297584 AnonHugePages:227328 
+t=48 Rss:297584 AnonHugePages:227328 
+t=50 Rss:297584 AnonHugePages:227328 
+balloon=on peak 1288816 KiB, last 297584 KiB
+filled
+freed
+balloon=off exit 0
+t=2 Rss:214548 AnonHugePages:153600 
+t=4 Rss:276320 AnonHugePages:208896 
+t=6 Rss:419872 AnonHugePages:352256 
+t=8 Rss:544804 AnonHugePages:477184 
+t=10 Rss:655400 AnonHugePages:587776 
+t=12 Rss:774184 AnonHugePages:706560 
+t=14 Rss:878696 AnonHugePages:811008 
+t=16 Rss:993384 AnonHugePages:925696 
+t=18 Rss:1132648 AnonHugePages:1064960 
+t=20 Rss:1251432 AnonHugePages:1183744 
+t=22 Rss:1286556 AnonHugePages:1218560 
+t=24 Rss:1286556 AnonHugePages:1218560 
+t=26 Rss:1286556 AnonHugePages:1218560 
+t=28 Rss:1286556 AnonHugePages:1218560 
+t=30 Rss:1286556 AnonHugePages:1218560 
+t=32 Rss:1288664 AnonHugePages:1220608 
+t=34 Rss:1288668 AnonHugePages:1220608 
+t=36 Rss:1288668 AnonHugePages:1220608 
+t=38 Rss:1288668 AnonHugePages:1220608 
+t=40 Rss:1287644 AnonHugePages:1220608 
+t=42 Rss:1287644 AnonHugePages:1220608 
+t=44 Rss:1287644 AnonHugePages:1220608 
+t=46 Rss:1287644 AnonHugePages:1220608 
+t=48 Rss:1287644 AnonHugePages:1220608 
+t=50 Rss:1287644 AnonHugePages:1220608 
+balloon=off peak 1288668 KiB, last 1287644 KiB
