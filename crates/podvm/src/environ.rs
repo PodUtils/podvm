@@ -233,6 +233,20 @@ pub const USER: &[Group] = &[
                  with the pinned kernel, which is not a PVM guest, the run exits 125.",
             ),
             v(
+                "PODVM_PVM_KERNEL",
+                "a file",
+                "Names the PVM host kernel of --podvm-tier=pvm (T-2112), with \
+                 PODVM_PVM_MODULES. The first use is recorded, and a change of the file is \
+                 refused. With neither variable, the kernel of the image with kvm_pvm boots.",
+            ),
+            v(
+                "PODVM_PVM_MODULES",
+                "a directory",
+                "Names the modules of the kernel of PODVM_PVM_KERNEL: the directory of one \
+                 release with modules.dep, or a root with one lib/modules/RELEASE (an unpacked \
+                 linux-image-*-podos-pvm package). One variable without the other exits 125.",
+            ),
+            v(
                 "PODVM_MACHINE_BALLOON",
                 "on, off",
                 "Controls the virtio balloon of a guest with free-page reporting (T-2110). With \

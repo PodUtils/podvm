@@ -139,8 +139,9 @@ pub(super) fn limits(
     }
     // PodUtils/podrunner#296 ask 4 (TODO/machine.md T-1967): the init of a
     // machine guest holds `--pids-limit` in a cgroup of the guest, and asks
-    // 5 (T-1968): the guest has a disk of `--storage-opt size=`.
-    if tier == Tier::Machine {
+    // 5 (T-1968): the guest has a disk of `--storage-opt size=`. The pvm
+    // tier (T-2112) has the same init.
+    if matches!(tier, Tier::Machine | Tier::Pvm) {
         let rest: Vec<_> = limits
             .iter()
             .filter(|(_, k, _)| *k != "limits.processes" && *k != super::parse::limits::ROOT_SIZE)

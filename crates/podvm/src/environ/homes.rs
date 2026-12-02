@@ -79,6 +79,10 @@ pub const DEV: &[&str] = &[
     "PODVM_PLANT_TRANSCRIPT",
     "PODVM_PROBE_ALT",
     "PODVM_PROVE_RUNS",
+    // TODO/machine.md T-2112: the gated boot test of the pvm tier.
+    "PODVM_PVM_BUSYBOX",
+    "PODVM_PVM_IT",
+    "PODVM_PVM_PODVM",
     "PODVM_SWEEP",
     "PODVM_T0215_CAPTURE",
     "PODVM_T1756",

@@ -7994,7 +7994,7 @@ The four acceptance criteria of PodUtils/podvm#713 pass on `kvm.yml` or under TC
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8015,6 +8015,10 @@ The issue gives the measurements of one host, the requirements and the acceptanc
 ## Prove
 
 `podvm run --podvm-tier host IMAGE true` on a root host runs, `podvm probe --json` then reports the host grade, and the four acceptance criteria of PodUtils/podvm#715 pass.
+
+## Done
+
+**Partial (2026-12-02).** `--podvm-tier=pvm` (wip/pvm-rung, a port of the outside proof of concept of 2026-12-02 by "kage", reworked): the machine tier boots a PVM host kernel under TCG (`-M pc`, `-cpu max`, `no5lvl pti=off`), and before the payload `podvm guest-pvm` loads `kvm_pvm` and its `modules.dep` dependencies, checks that `/dev/kvm` makes a VM (the leg of `pod-hostprobe`) and that `/sys/module/kvm_pvm` is there, and prints a marker with the nonce; no marker, no exit 0. The kernel and modules come from `PODVM_PVM_KERNEL` and `PODVM_PVM_MODULES` (an unpacked `linux-image-7.3.6-podos-pvm` of PodUtils/podos release `kernels-20261202-656c3b3` is the shape of the tests) or from the image. The grade of the run is `emulated_vm` (the outside version graded it `pvm_vm`, which is the grade of a guest on that node, not of the run); `--report` adds `machine.guest_kvm` `kvm_pvm`, and `probe --json` has `tiers.pvm`. Unit tests: the emulator line, the loader, the marker, the accelerator, the caller and image routes, and the refusals. Remaining: the gated boot (`PODVM_PVM_IT=1`, `machine::guest::pvm_host::tests::the_pvm_boot_gives_the_guest_a_dev_kvm_of_kvm_pvm`) and a `run --podvm-tier=pvm` on a host without `/dev/kvm`, with the podos 7.3.6 kernel and the cocoonstack 6.12.33 kernel; its measured cost (T-1740); `run -d`, `exec`, `-t` and the network on the tier; the `isolation_grade` of a detached machine in `inspect` (T-2113); the `host` rung; `uml`; `wasm`; and the four acceptance criteria of PodUtils/podvm#715.
 
 # T-2114: The bytes in use of the root disk of an incus instance in `inspect`
 

@@ -213,6 +213,9 @@ impl Report {
                 "kvm_backend": v.kvm_backend,
                 "grade": v.grade,
             });
+            if let Some(g) = v.guest_kvm {
+                j["machine"]["guest_kvm"] = g.into();
+            }
         }
         j
     }
@@ -295,6 +298,9 @@ pub struct Vm {
     pub accel: &'static str,
     pub kvm_backend: Option<&'static str>,
     pub grade: &'static str,
+    /// The module of the `/dev/kvm` that the guest itself has: `kvm_pvm`
+    /// on the pvm tier, after the guest's marker (T-2112).
+    pub guest_kvm: Option<&'static str>,
 }
 
 thread_local! {

@@ -39,6 +39,7 @@ pub(super) fn refuse_tier(verb: &str, tier: Tier, o: &Opts) -> Result<(), i32> {
     let tier_word = match tier {
         Tier::Ladder => None,
         Tier::Machine => Some("--podvm-tier=machine shares a host directory over 9p"),
+        Tier::Pvm => Some("--podvm-tier=pvm copies a host directory into its guest"),
         Tier::Incus => Some("--podvm-tier=incus gives a disk device of the instance"),
         Tier::Runsc => Some("--podvm-tier=runsc binds a volume in its sandbox"),
         Tier::Unkernel => Some("--podvm-tier=unkernel shares a volume over 9p into its guest"),

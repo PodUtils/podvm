@@ -309,7 +309,8 @@ pub(super) fn init_eq(verb: &str, a: &str, o: &mut Opts) -> Result<(), i32> {
 /// `--podvm-init=image` holds on an incus instance that stays (`run -d`
 /// and `create`, T-1993), on a foreground `run` of the namespace rung or
 /// the runsc tier, on `run` and `run -d` of the machine tier (a guest that
-/// stays, with systemd as PID 1 of the guest: TODO/machine.md T-1994), and
+/// stays, with systemd as PID 1 of the guest: TODO/machine.md T-1994; and
+/// of the pvm tier, T-2112), and
 /// on `run -d` and `create` with no tier, which take the namespace rung
 /// (TODO/enter.md T-2002); elsewhere it is a refusal by name, never a
 /// silent podvm init.
@@ -318,7 +319,7 @@ pub(super) fn init_check(verb: &str, o: &Opts) -> Result<(), i32> {
     let stays = o.detach || verb == "create";
     let holds = match o.tier {
         Some(Want::Incus) => stays,
-        Some(Want::Machine) => verb == "run",
+        Some(Want::Machine) | Some(Want::Pvm) => verb == "run",
         Some(Want::Runsc) => verb == "run" && !stays,
         None => verb == "run" || verb == "create",
         Some(_) => false,

@@ -620,7 +620,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #721 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against nested KVM, the machine tier on KVM, and a QEMU TCG PCID patch (T-2112, T-2122, T-2121) | closed (withdrawn: a VM is at most `m`; #724 asks again) | |
 | #722 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on CPUs that no other work shares, with binfmt_misc as root and runner parity as uid 1000 | closed (withdrawn: a VM is at most `m`; #725 asks again) | |
 | #723 | COORD-280: podvm took the test machines of COORD-161 (to podcrates) | open | T-2128 |
-| #724 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against the TCG instance, and the machine tier on KVM (T-2112, T-2122, T-2121) | open | |
+| #724 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against the TCG instance, and the machine tier on KVM (T-2112, T-2122, T-2121) | closed (released; Destroyed: eph-12021444-2060) | |
 | #725 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on 4 CPUs that no other work shares, and runner parity as uid 1000 | open | |
 
 ## Messages whose title does not start with COORD-NNN

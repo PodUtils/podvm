@@ -4,6 +4,7 @@ use crate::machine::guest::arch;
 fn request() -> Request<'static> {
     Request {
         verb: "run",
+        pvm: false,
         keeper: None,
         pids: None,
         disk: None,

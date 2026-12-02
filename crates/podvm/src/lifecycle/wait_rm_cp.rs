@@ -126,6 +126,11 @@ pub fn wait(args: &[String]) -> i32 {
 /// its write of the record: read the record again until it has the code or
 /// is not running, within [`SETTLE_MS`]. PodUtils/podrunner#49 measured the
 /// "it is Up" answer with a payload that ends at once.
+///
+/// ⚠ The reconcile of a [`podvm_supervise::get`] writes the table on each
+/// call, and a loaded host stalled this loop past its bound. The loop
+/// reconciles once a second and reads the table between those calls, so a
+/// settled record answers in the first 50 ms.
 pub(super) fn settle(
     s: &podvm_image::Store,
     c: podvm_supervise::table::Container,
@@ -136,9 +141,17 @@ pub(super) fn settle(
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(SETTLE_MS);
     let mut last = c;
+    let mut reconciled = std::time::Instant::now();
     while std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
-        let Ok(now) = podvm_supervise::get(s, &last.id) else {
+        let got = if reconciled.elapsed() >= RECONCILE_EVERY {
+            reconciled = std::time::Instant::now();
+            podvm_supervise::get(s, &last.id)
+        } else {
+            podvm_supervise::table::read(s)
+                .and_then(|t| podvm_supervise::table::find(s, &t, &last.id))
+        };
+        let Ok(now) = got else {
             break;
         };
         if now.exit_code.is_some() || now.state != podvm_supervise::table::State::Running {
@@ -152,6 +165,10 @@ pub(super) fn settle(
 
 /// How long `wait` reads the record again after the launcher went.
 const SETTLE_MS: u64 = 10_000;
+
+/// How often the settle loop reconciles the table: the calls between two
+/// reconciles only read it.
+const RECONCILE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The usage of `rm` (TODO/cli.md T-1831: `-v` is in it).
 pub(crate) const RM_USAGE: &str =

@@ -220,6 +220,38 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
             m.opt_str("kvm_module", full.then(|| kvm.module()).flatten());
             m.opt_str("grade", mach.profile.map(|_| crate::kvm::grade(full, kvm)));
         });
+        // TODO/machine.md T-2112: the route of the variables of the pvm
+        // tier. A run of it is a guest of TCG: its grade is emulated_vm,
+        // whatever /dev/kvm its guest gets, and the probe boots nothing.
+        t.obj("pvm", |m| {
+            let r = crate::pvm_host::route();
+            let ready = match &r {
+                crate::pvm_host::Route::Ready { kernel, tree } => Some((kernel, tree)),
+                _ => None,
+            };
+            m.bool("available", ready.is_some());
+            m.opt_str(
+                "kernel",
+                ready.map(|(k, _)| k.display().to_string()).as_deref(),
+            );
+            m.opt_str(
+                "modules",
+                ready.map(|(_, t)| t.display().to_string()).as_deref(),
+            );
+            m.opt_str(
+                "refusal",
+                match &r {
+                    crate::pvm_host::Route::Ready { .. } => None,
+                    crate::pvm_host::Route::Unset => Some(crate::pvm_host::REFUSAL.to_string()),
+                    crate::pvm_host::Route::Incomplete(why) => Some(why.clone()),
+                }
+                .as_deref(),
+            );
+            m.opt_str(
+                "grade",
+                ready.map(|_| crate::kvm::grade(false, crate::kvm::Backend::Pvm)),
+            );
+        });
         t.obj("supervise", |m| {
             m.arr("legs", |a| {
                 for leg in &sup.legs {

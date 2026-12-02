@@ -97,7 +97,7 @@ pub fn pick(want: &Want, have: &[String]) -> Result<String, String> {
 }
 
 /// The bytes of `p`, at most `max`; more is an error.
-fn read_bounded(p: &Path, max: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bounded(p: &Path, max: u64) -> Result<Vec<u8>, String> {
     let f = std::fs::File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
     let mut v = Vec::new();
     f.take(max + 1)
@@ -111,7 +111,7 @@ fn read_bounded(p: &Path, max: u64) -> Result<Vec<u8>, String> {
 
 /// Check that `p` is a kernel of x86 that QEMU boots: a bzImage, with
 /// the magic `HdrS` of its setup header at 0x202.
-pub(super) fn check_bzimage(p: &Path) -> Result<(), String> {
+pub(crate) fn check_bzimage(p: &Path) -> Result<(), String> {
     use std::os::unix::fs::FileExt;
     let f = std::fs::File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
     let len = f.metadata().map_err(|e| e.to_string())?.len();

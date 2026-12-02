@@ -18,6 +18,10 @@ pub struct Tools {
     /// `guest-root` loads each module, and [`super::kernel_image::MARK`]
     /// holds the release.
     pub image_kernel: Option<String>,
+    /// TODO/machine.md T-2112: the guest boots the pvm tier, so
+    /// `guest-net` loads no module of the pinned kernel
+    /// ([`super::pvm_host::MARK`]).
+    pub pvm: bool,
 }
 
 /// The names of the modules of `--podvm-engine`, one on a line.
@@ -62,6 +66,10 @@ pub fn run_archive(
                 (0, 0),
             )?;
         }
+        if t.pvm {
+            let mark = super::pvm_host::MARK.trim_start_matches('/');
+            w.entry(mark, cpio::REG | 0o644, b"pvm\n", (0, 0))?;
+        }
         if !t.engine.is_empty() {
             let list = t.engine.join("\n") + "\n";
             w.entry(
@@ -98,6 +106,7 @@ pub(super) fn tools(
         modules: m,
         engine,
         image_kernel,
+        pvm: false,
     }))
 }
 
