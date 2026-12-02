@@ -600,7 +600,7 @@
 708 issue open
 709 issue open
 710 issue closed
-711 pull open
+711 pull closed
 712 issue open
 713 issue open
 714 issue open
