@@ -1,0 +1,54 @@
+//! The usage text of `podvm inspect`.
+
+pub const INSPECT_USAGE: &str = "\
+usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [image...]
+
+  Fields: .Id .Digest .RepoTags .RepoDigests .Architecture .Os .Created
+          .Platform .Size .UnpackedBytes .Store .Layers .RootfsPath .Extracted
+          .Exec.Mode .Exec.Shares
+          .Config.Env .Config.Cmd .Config.Entrypoint .Config.WorkingDir
+          .Config.User .Config.Labels .Config
+
+  note: a field has docker's type. A list, a map, a number and a boolean
+    are those in `{{json .X}}`, and `{{.X}}` prints them as Go does:
+    `[a b]`, `map[k:v]`, a dash for null. `--format` reads the fields
+    that plain `inspect` prints (T-2060), and `.` is that document. The
+    language is that of `podvm images --help`, with no `table`.
+
+  note: .Size is the compressed bytes in the store. .UnpackedBytes is the sum
+    of the sizes of the regular files of the layers after whiteouts and
+    replacements, each inode once: the bytes of the unpacked root file
+    system. `pull`, `load` and `import` keep it in the record; `inspect`
+    measures an older record from its layers. Null (a dash in a template)
+    where podvm cannot tell; `--verbose` says why on stderr (T-2104).
+
+  note: .Config.* is what the image DECLARES, read through the stored
+    config digest with docker's key names and null where the image omits
+    a field. It sits beside what podvm applied; the two are never
+    merged silently (TODO/cli.md T-1417).
+
+  note: .RootfsPath is where the rootfs WOULD be. .Extracted says whether it is
+    there; `podvm extract` is what puts it there.
+
+  refused: .Exec.* is what `podvm exec` against this image WOULD be, not a property
+    of the image. It is a fresh chroot re-entry sharing only the filesystem
+    (TODO/enter.md T-0505), and a caller reads it rather than assuming
+    docker's namespace entry.
+
+  A container: .Id .Name .Image .State .Status .Pid .ExitCode .Created
+    .StartedAt .FinishedAt .Rung .Tier .Labels .Command .Config (with
+    .Config.Env .Config.Cmd .Config.Image .Config.WorkingDir .Config.Labels),
+    and docker's .State.Status .State.Running .State.ExitCode .State.Pid
+    .State.StartedAt .State.FinishedAt .Mounts (each -v; [] for none)
+    .HostConfig.Binds .HostConfig.Tmpfs (T-2108). .State alone is the word
+    (created, running, exited, dead); the JSON gives State as docker's
+    object, with null for an exit code that does not exist yet.
+
+  An instance of the incus tier: .Id .Name .Image .State .State.Status
+    .State.Running .State.ExitCode .Status .Running .ExitCode .Created
+    .Cmd .EnteredRung .CpuSeconds .PeakMemoryBytes .OomKills. A stopped
+    instance gives the usage that its init wrote at the end of its
+    command; a dash is a value that is not known, and --verbose says why.
+
+  Without --format, one JSON array, as docker prints.
+";
