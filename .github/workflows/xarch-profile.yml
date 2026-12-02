@@ -9,7 +9,11 @@
 # of configure and make, sorted into buckets (translated code, the
 # translator, the helpers, the start-up of qemu, the host kernel). The
 # owner's choice between an own user-mode translator and patches to TCG
-# rests on this split. Dispatched by hand (AGENTS.md, section 9, item 5).
+# rests on this split. The input qemu selects the emulator: by default the
+# job builds qemu-riscv64 11.1.3 from its pinned tarball with symbols and
+# frame pointers, so that perf names each function of qemu; `ubuntu` takes
+# the stripped qemu-user-static of apt. Dispatched by hand (AGENTS.md,
+# section 9, item 5).
 name: xarch-profile
 
 on:
@@ -23,6 +27,10 @@ on:
         description: "full (three builds in each root) or smoke (set-up, start-up and one configure)"
         required: false
         default: "full"
+      qemu:
+        description: "build:11.1.3 (qemu-riscv64 built from the pinned tarball, with symbols) or ubuntu (qemu-user-static of apt)"
+        required: false
+        default: "build:11.1.3"
 
 permissions:
   contents: read
@@ -43,6 +51,7 @@ jobs:
         env:
           PODVM_501_PKG: ${{ inputs.package }}
           PODVM_501_SCALE: ${{ inputs.scale }}
+          PODVM_501_QEMU: ${{ inputs.qemu }}
           PODVM_501_INSTALL: "1"
           PODVM_501_ARTIFACTS: ${{ runner.temp }}/xarch-profile
         run: |
