@@ -40,9 +40,12 @@ pub fn of(env: &[String]) -> Result<Vec<TmpfsMount>, String> {
             part.rsplit_once(":size=")
                 .and_then(|(guest, n)| {
                     let bytes = NonZeroU64::new(n.parse().ok()?)?;
+                    // podcrates `v0.87.0` (T-2128): the record has no
+                    // mode, so the root has the mode of the kernel, 1777.
                     Some(TmpfsMount {
                         guest: guest.to_string(),
                         bytes,
+                        mode: None,
                     })
                 })
                 .ok_or_else(|| {
@@ -72,6 +75,7 @@ mod tests {
         let t = |g: &str, n: u64| TmpfsMount {
             guest: g.to_string(),
             bytes: NonZeroU64::new(n).unwrap(),
+            mode: None,
         };
         let list = vec![t("/w", 64 << 20), t("/var/cache", 4096)];
         let env = vec![

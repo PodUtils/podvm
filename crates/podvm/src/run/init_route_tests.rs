@@ -109,6 +109,7 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
             guest: vol.guest.clone(),
             read_only: o.ro_volumes.contains(&vol.guest),
             host_base: None,
+            overlay: None,
         })
         .collect();
     let plan = podvm_enter::Plan {
@@ -129,6 +130,7 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
         pid_namespace: false,
         relay_title: None,
         tmpfs: Vec::new(),
+        read_only_root: false, // podcrates `v0.87.0` (T-2128)
     };
     let base = std::path::Path::new("/c");
     let args = crate::initns::host_args("/r", base, None, &[], &plan);

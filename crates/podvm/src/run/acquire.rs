@@ -13,7 +13,6 @@ pub(super) fn entry_banner(
     devices: &[podvm_enter::device::Mapping],
     dropped_preload: Option<&str>,
     userland_note: &str,
-    downgraded: bool,
 ) -> (
     String,
     podvm_probe::select::Rung,
@@ -28,11 +27,8 @@ pub(super) fn entry_banner(
     let entered = userland
         .map(|_| podvm_probe::select::Rung::Userland)
         .unwrap_or_else(|| podvm_enter::entered_rung(selection.rung));
-    // T-1953 (#547): the entry's own fallback is the rung that runs.
-    let entered = match entered {
-        podvm_probe::select::Rung::Namespace if downgraded => podvm_enter::ENTERED_RUNG,
-        e => e,
-    };
+    // T-1953 (#547): the image no longer sends the namespace rung to chroot
+    // (podcrates `v0.87.0`, TODO/deps.md T-2128; `super::fallback`).
     // TODO/cli.md T-2053 (OQ-07): what the entry opens, from its facts.
     let opened = podvm_probe::isolation::of_entry(entered, facts);
     let mut banner = podvm_probe::report::entry_banner_of(findings, &selection, entered, opened);

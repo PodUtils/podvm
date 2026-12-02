@@ -277,6 +277,9 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                 return podvm_image::error::EXIT_RUNTIME_ERROR;
             }
         },
+        // podcrates `v0.87.0` (T-2128): podvm's own seal makes the root
+        // read-only (`super::read_only::seal_foreground`, T-2108).
+        read_only_root: false,
     };
     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
     // before the fork that leads to its exec, and to nothing else.

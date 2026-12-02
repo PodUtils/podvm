@@ -10,7 +10,8 @@
 use super::*;
 
 /// The words of pod-enter's refusal of a PID namespace on an entry that
-/// has none: its fallback to chroot (`namespace_entry`) and `ns_pid::refused`.
+/// has none: its fallback to chroot (`namespace_entry`) and the chroot
+/// rung (`ns_pid::refused`).
 pub(super) const REFUSAL: &str = "the PID namespace needs the namespace rung";
 
 /// True where the foreground entry of `p` takes pod-enter's PID namespace:
@@ -31,10 +32,12 @@ pub(super) fn refused(e: &podvm_enter::Error) -> bool {
 }
 
 /// The entry of the namespace rung. Where pod-enter falls back to chroot
-/// (an image with no `/tmp`, a mount that the host refused after the
-/// probe), it refuses a plan with a PID namespace: the run then hands the
-/// image lock to the payload and enters again with none, as before
-/// T-2054, and pod-enter's fallback line names the cause.
+/// (a mount that the host refused after the probe; since podcrates
+/// `v0.87.0` an image with no `/tmp` no longer does, TODO/deps.md T-2128),
+/// it refuses a plan with a PID namespace: the run then hands the image
+/// lock to the payload and enters again with none, as before T-2054, and
+/// pod-enter's fallback line names the cause. pod-enter refuses that
+/// second entry too where the payload is uid 0 (its T-1637).
 pub(super) fn spawn(
     root: &RootDir,
     plan: &mut Plan,
@@ -59,8 +62,11 @@ mod tests {
     use super::*;
 
     /// The second path of [`spawn`] reads the words of pod-enter's refusal:
-    /// a root with no `/tmp` falls back to chroot, which refuses a plan
-    /// with a PID namespace before any fork. Each other error is not it.
+    /// the chroot rung refuses a plan with a PID namespace before any fork,
+    /// with the words of the fallback of the namespace rung. (Before
+    /// podcrates `v0.87.0` a root with no `/tmp` gave the fallback; now the
+    /// namespace rung makes the directory, TODO/deps.md T-2128.) Each other
+    /// error is not it.
     #[test]
     fn the_refusal_of_a_pid_namespace_is_known_by_its_words() {
         let dir = std::env::temp_dir().join(format!("podvm-pidns-{}", std::process::id()));
@@ -84,9 +90,10 @@ mod tests {
             pid_namespace: true,
             relay_title: None,
             tmpfs: Vec::new(),
+            read_only_root: false, // podcrates `v0.87.0` (T-2128)
         };
         let mut out = Vec::new();
-        let e = podvm_enter::spawn_namespace(&root, &plan, &mut out).unwrap_err();
+        let e = podvm_enter::spawn(&root, &plan, &mut out).unwrap_err();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(refused(&e), "{e}");
         assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));

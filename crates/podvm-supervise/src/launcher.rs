@@ -264,6 +264,10 @@ fn enter_in_launcher(
         // TODO/machine.md T-1968 (podcrates `v0.86.0`): only the namespace
         // rung mounts them; each other entry of pod-enter refuses the plan.
         tmpfs,
+        // podcrates `v0.87.0` (T-2128): podvm's own seal makes the root
+        // read-only (`podvm_enter::read_only::seal`, T-2108); the take of
+        // `Plan::read_only_root` in its place is T-2105.
+        read_only_root: false,
     };
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
@@ -441,6 +445,9 @@ pub fn binds_of(env: &[String]) -> Vec<podvm_enter::VolumeBind> {
                 guest: guest.to_string(),
                 read_only,
                 host_base: base.filter(|b| under(host, b)).map(str::to_string),
+                // podcrates `v0.87.0` (T-2128): a plain bind; podvm mounts
+                // each overlay volume itself (`overlays_of`, T-2101).
+                overlay: None,
             })
         })
         .collect()

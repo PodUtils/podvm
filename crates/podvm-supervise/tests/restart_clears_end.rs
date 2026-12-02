@@ -68,11 +68,11 @@ fn restart_clears_end_and_a_dead_record_names_no_pid() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    pod_supervise::start::<table::Detail, _>(&set, "r1", enter).unwrap();
+    pod_supervise::start::<table::Detail, _, _>(&set, "r1", enter).unwrap();
     kill(&s, "r1", 15).unwrap();
     let ended = until(&|c| c.exit_code.is_some());
     assert_eq!(ended.exit_code, Some(143), "{ended:?}");
-    let again = pod_supervise::start::<table::Detail, _>(&set, "r1", enter).unwrap();
+    let again = pod_supervise::start::<table::Detail, _, _>(&set, "r1", enter).unwrap();
     for x in [again, get(&s, "r1").unwrap()] {
         assert_eq!(x.state, table::State::Running, "{x:?}");
         assert!(

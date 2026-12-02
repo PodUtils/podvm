@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.87.0`, 2026-12-02
+
+Record: T-2128.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- podvm takes the shared crates at `v0.87.0`. On the namespace rung,
+  pod-enter enters the tree with `pivot_root`, and a payload of uid 0 runs
+  in a nested user and mount namespace, so that it cannot remount a `:ro`
+  volume writable or leave the tree (PodUtils/podvm#695). A payload of
+  host root cannot write `/proc/sys` or `/proc/sysrq-trigger`, and the
+  ambient capabilities of the caller do not reach the payload.
+- An image with no `/tmp` runs on the namespace rung: pod-enter makes the
+  directory. Before, the run fell back to chroot and said so. An image
+  whose `/tmp` is a symbolic link or a file is refused with 125; before,
+  it ran on chroot.
+- Where the setup of the namespace rung fails at the entry, a payload of
+  uid 0 is refused with the cause, not run on chroot.
+- `exec` of a run keeps the `/etc/hosts` of the run as one file: the
+  completion no longer replaces it and writes it back.
+- Some failure lines of the crates change: the words of the system have no
+  ` (os error N)`, and an `https://` proxy is named as a proxy over TLS,
+  which podvm's dialers do not take.
+
 ### Fixed: the files of the machine tier go to the store; `ps` has docker's order, columns and times, 2026-11-27
 
 Record: T-2100 (OR-B41-02, OR-B41-17), T-2108 (OR-B42-08), T-2079 (OR-B39-19).

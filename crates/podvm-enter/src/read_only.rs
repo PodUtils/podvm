@@ -18,10 +18,11 @@
 //! (`crate::lock`, TODO/enter.md T-2105): a payload of root of the initial
 //! user namespace can remount `/` writable.
 //!
-//! podcrates' `pod-enter` (`v0.86.0`) has no read-only root in its `Plan`.
-//! The ask is a `Plan::read_only_root`, applied by its child after its own
-//! mounts and before the nested user namespace and the root change, as
-//! runc does. podvm takes it then, and drops [`seal`].
+//! podcrates `v0.87.0` gives `Plan::read_only_root`, applied by the child
+//! of pod-enter after its own mounts and before the nested user namespace
+//! and the root change, as runc does. podvm sets it to `false` and keeps
+//! [`seal`] until it takes the field and drops [`seal`] (TODO/enter.md
+//! T-2105; TODO/deps.md T-2128).
 
 use std::path::Path;
 
@@ -95,7 +96,7 @@ pub fn own_mounts() -> Result<(), String> {
         .map_err(|e| errno("the mounts of / as private", e))
 }
 
-/// Make the root read-only: each mount point of [`points`], then a bind of
+/// Make the root read-only: each mount point of [`points`] and `/tmp`, then a bind of
 /// `rootfs` onto itself with each mount under it, remounted read-only with
 /// each flag of the mount that a user namespace locks
 /// (`pod_enter::volume_remount_flags`). The caller owns its mount
@@ -109,6 +110,10 @@ pub fn seal(rootfs: &Path, volumes: &[VolumeBind], tmpfs: &[TmpfsMount]) -> Resu
             Point::File(g) => file_point(rootfs, &g)?,
         }
     }
+    // podcrates `v0.87.0` (TODO/deps.md T-2128): pod-enter makes a missing
+    // `/tmp` of the image for its tmpfs, which it cannot do on the sealed
+    // root, so the seal makes it first, as pod-enter does (mode 755).
+    drop(point(rootfs, "/tmp")?);
     keep_dev_writable(rootfs)?;
     let path = cbuf(&rootfs.to_string_lossy())?;
     let dir = sys::O_PATH | sys::O_DIRECTORY | sys::O_NOFOLLOW | sys::O_CLOEXEC;

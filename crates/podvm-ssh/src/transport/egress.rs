@@ -53,6 +53,13 @@ pub(super) fn through_proxy(
             "the proxy {} is a command, and a TCP dial takes a socket only",
             proxy.label()
         ))),
+        // podcrates `v0.87.0` (T-2128): an `https://` proxy. This dialer has
+        // no TLS context for a proxy, so `pod-proxy` refuses the dial before
+        // a stream exists; a TLS stream here is refused too, not carried.
+        blocking::Stream::Tls(_) => Err(io::Error::other(format!(
+            "the proxy {} is reached over TLS, and a TCP dial of podvm takes a plain socket only",
+            proxy.label()
+        ))),
     }
 }
 

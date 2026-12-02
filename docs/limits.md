@@ -301,8 +301,12 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   namespace (T-1912), with a PID namespace of pod-enter (T-1930) and a
   UTS namespace only with `--hostname`. A foreground `run` of uid 0, or
   with `PODVM_USERNS=0`, also takes the PID namespace of pod-enter, with
-  `podvm-init` as PID 1 (T-2054); where pod-enter falls back to chroot,
-  the run has no PID namespace. No entry of the rung makes a network or an
+  `podvm-init` as PID 1 (T-2054). Where the setup of the rung fails at the
+  entry, pod-enter falls back to chroot only for a payload that is not
+  uid 0, and that run has no PID namespace; a payload of uid 0 is refused
+  with the cause (podcrates `v0.87.0`, T-2128). An image with no `/tmp`
+  runs on the rung (pod-enter makes the directory); an image whose `/tmp`
+  is a link or a file is refused. No entry of the rung makes a network or an
   IPC namespace.
   `exec` and `cp` join the namespaces of a running payload that differ
   from the caller's (T-1910). `-u UID` other than 0 is faked by the

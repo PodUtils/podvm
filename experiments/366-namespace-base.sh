@@ -13,8 +13,10 @@
 #      fallback line, and EnteredRung namespace;
 #   ns-3. a file the payload writes to /tmp is visible to the payload
 #      and absent from the host rootfs afterwards, with no leaked mount;
-#   ns-4. an image without /tmp falls back: the banner names the
-#      fallback and chroot, the payload still runs, exit 0;
+#   ns-4. an image without /tmp runs on the namespace rung: pod-enter
+#      makes the missing /tmp on the disk (podcrates `v0.87.0`, step 71;
+#      TODO/deps.md T-2128), no fallback line, the payload runs, exit 0.
+#      Before `v0.87.0` the rung fell back to chroot and named it;
 #   ns-5. a detached container starts through the same gate and its
 #      logs carry the payload output.
 #
@@ -111,7 +113,7 @@ fi
 timeout 120 "$BIN" rm ns365b >>"$WORK/report" 2>&1 || true
 
 echo "" >>"$WORK/report"
-echo "== ns-4. an image without /tmp falls back to chroot" >>"$WORK/report"
+echo "== ns-4. an image without /tmp runs on the namespace rung" >>"$WORK/report"
 NOTMP="$WORK/notmp"
 rm -rf "$NOTMP"; mkdir -p "$NOTMP" || exit 2
 timeout 120 "$BIN" extract "$ALPINE" >>"$WORK/report" 2>&1 \
@@ -137,11 +139,11 @@ timeout 120 "$BIN" import "$WORK/notmp.tar" notmp365:test >>"$WORK/report" 2>&1 
 timeout 120 "$BIN" run --rm --name ns365c notmp365:test /bin/sh -c 'echo fallback-hi' >"$WORK/fb.out" 2>"$WORK/fb.err"
 rc=$?
 if [ "$rc" -eq 0 ] && grep -q "fallback-hi" "$WORK/fb.out" \
-	&& grep -q "entered chroot instead" "$WORK/fb.err" \
-	&& grep -q "no /tmp mount point" "$WORK/fb.err"; then
-	pass "no-tmp image falls back to chroot with the fallback named"
+	&& grep -q "mode=namespace" "$WORK/fb.err" \
+	&& ! grep -q "entered chroot instead" "$WORK/fb.err"; then
+	pass "no-tmp image runs on the namespace rung with no fallback"
 else
-	miss "fallback run rc=$rc"
+	miss "no-tmp run rc=$rc"
 	cat "$WORK/fb.out" "$WORK/fb.err" >>"$WORK/report"
 fi
 else

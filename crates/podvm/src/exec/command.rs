@@ -444,6 +444,7 @@ pub fn exec(args: &[String]) -> i32 {
         pid_namespace: false, // podcrates `v0.65.0`; T-1930 sets it for `run -d`
         relay_title: None,   // podcrates `v0.82.1`: no init and no relay here
         tmpfs: Vec::new(),   // podcrates `v0.86.0` (T-2102)
+        read_only_root: false, // podcrates `v0.87.0` (T-2128)
     };
     if let Err(c) = serve_devices(&mut plan) {
         drop(memo);

@@ -764,11 +764,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
 | [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
 | [T-2127](machine.md) | P1 | L | none | machine | open | qemu-user: translations kept warm across processes |
-| [T-2128](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.87.0` in each crate |
+| [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 
 ## Counts
 
-699 entries: 28 open, 49 partial, 7 blocked, 615 done.
+699 entries: 28 open, 48 partial, 7 blocked, 616 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -779,9 +779,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 1 | 25 | 1 | 278 | 305 |
-| P2 | 22 | 19 | 5 | 217 | 263 |
+| P2 | 22 | 18 | 5 | 218 | 263 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 28 | 49 | 7 | 615 | 699 |
+| **All** | 28 | 48 | 7 | 616 | 699 |
 
 ## Work order
 

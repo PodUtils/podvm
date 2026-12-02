@@ -106,11 +106,6 @@ impl ExitCode for Error {
     }
 }
 
-/// The namespace fallback line, named `podvm:`.
-pub fn ns_fallback_line(cause: &str) -> String {
-    pod_enter::ns_fallback_line(&NAMES, cause)
-}
-
 /// The spec of `--podvm-confine` (TODO/enter.md T-1658).
 pub mod confine;
 pub mod devices;
