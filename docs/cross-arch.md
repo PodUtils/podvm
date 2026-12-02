@@ -289,6 +289,43 @@ estimate for experiment 501's runner: `make` from about 22 times native to
 about 12.5 with a cache that `actions/cache` restores. The cache is plain
 data, so a podos image or a CI cache can carry it.
 
+### On a hosted runner, and in podvm (experiment 502)
+
+`xarch-pcache.yml` builds qemu-riscv64 11.1.3 stock and with the series
+0001 to 0010, and builds xz 5.8.4 in the Arch riscv64 root of experiment
+501 in 3 interleaved rounds (`make -j4`, GitHub `ubuntu-24.04`, AMD EPYC
+9V74, 4 CPUs). Medians:
+
+| Run | stock | empty cache | warm cache | `make` warm / stock |
+| --- | ---: | ---: | ---: | ---: |
+| 46941587733, the cache of its own first build (`experiments/results/riscv-pcache-first-run.txt`) | 534.6 s | 340.4 s (1.57 times) | 325.6 s (1.64 times) | 0.65 |
+| 46941612488, the same (its restore missed the saved cache: the restore named another path, fixed since) (`experiments/results/riscv-pcache-second-run.txt`) | 687.3 s | 432.9 s (1.59 times) | 410.8 s (1.67 times) | 0.63 |
+
+`make check` passed 22 of 22 in each of the 18 builds. 98.9% of blocks
+came from the cache in an empty-cache build and 99.8% warm. The two
+runners differ by 29% in speed under the same CPU name, so only the
+ratios inside a run compare. A run with a cache that `actions/cache`
+restores is still to come. The runner gains less than
+the test machine (1.96 times) as `make -j4` keeps 4 CPUs busy.
+
+podvm sets `QEMU_PCACHE` for each run that its own qemu-user serves (the
+userns binfmt rung and `--podvm-tier=emulate`, `run/pcache.rs`): the
+directory `<store>/pcache/QEMU-CPU/IMAGE`, mode 0700, at `/.podvm-pcache`
+in the image. One directory for each image: qemu-user runs in the
+payload's process, so the payload can write the cache, and a shared
+directory would let one image put code into the runs of another.
+`PODVM_PCACHE=0` turns it off. With alpine:3.22 riscv64 and 40 runs of
+`ls`, the patched qemu took 0.65 to 0.69 s against 1.24 to 1.41 s on both
+rungs.
+
+The patches 0011 to 0014 (branch `wip/qemu-patches`) take the variables
+out of the guest's environment, cap the file (`QEMU_PCACHE_MAX`, 1 GiB),
+put the guest bytes in each key, and offer position-independent blocks
+(`QEMU_PCACHE_PCREL=1`). The position-independent mode took 99.95% of
+blocks from a warm cache, but cost 3% of `make`, so it is off. A larger
+index (2M entries) took 100.00%, but cost more page faults than it saved:
+not taken.
+
 ## Other projects studied
 
 Read on 2026-12-02 (code and documents; none was run in this session).

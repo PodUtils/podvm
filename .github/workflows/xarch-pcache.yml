@@ -88,11 +88,14 @@ jobs:
           path: ${{ runner.temp }}/pcache-qemu
           key: xarch-pcache-qemu-v1-${{ hashFiles('.work/qemu-patches/patches/qemu-11.1.3/warm/*.patch') }}
 
+      # The path is a part of the version of a cache entry: the restore
+      # takes the path that the save below gives (run 46941612488 missed
+      # the cache of run 46941587733 with another path).
       - name: restore the translation cache
         id: tb-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/pcache-in
+          path: ${{ runner.temp }}/pcache-out
           key: xarch-pcache-tb-v1-${{ steps.qemu.outputs.key }}
 
       - name: experiment 502, step run
@@ -100,7 +103,7 @@ jobs:
         env:
           PODVM_502_STEP: run
           PODVM_502_QEMU_DIR: ${{ runner.temp }}/pcache-qemu
-          PODVM_502_CACHE_IN: ${{ runner.temp }}/pcache-in
+          PODVM_502_CACHE_IN: ${{ runner.temp }}/pcache-out
           PODVM_502_CACHE_OUT: ${{ runner.temp }}/pcache-out
           PODVM_502_SCALE: ${{ inputs.scale }}
           PODVM_502_ROUNDS: ${{ inputs.rounds }}
