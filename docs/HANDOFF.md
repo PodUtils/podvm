@@ -24,9 +24,25 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   machine tiers) are open.
 * Open asks to podcrates and podrunner are the open issues `COORD-NNN` of
   this repository; `TODO/issues.md` maps each one to its entries.
+* The cross-architecture program of 2026-12-02 ([cross-arch](cross-arch.md)):
+  qemu-user with a persistent translation cache (T-2127, 1.96 times as fast
+  on a riscv64 xz build) is in podvm `main` (`run/pcache.rs`, `PODVM_PCACHE`);
+  its QEMU patches, the PCID patch of TCG (T-2129) and the kwemu patches
+  (T-2120) are on the branch `wip/qemu-patches`, `patches/`. static-pkgs
+  builds them on COORD-281 (#726) and COORD-282 (#727); podos takes 0004
+  on COORD-276 (#717); podcrates adds the download pins on COORD-279 (#720).
+* A test machine of the fleet serves work that this host cannot do
+  ([hosted sessions](hosted-sessions.md#test-machines-of-the-fleet)). Read
+  <https://eph.ajam.dev/llms.txt> before each request: a VM is at most `m`.
 
 ## Next steps, in order
 
+0. Cross-architecture: read the result of `xarch-pcache.yml` runs
+   46941587733 and 46941612488 (experiment 502: stock, an empty cache, a
+   cache that `actions/cache` restored) into T-2127. Then key the cache by
+   file and offset, take the static-pkgs builds of COORD-281 and COORD-282,
+   and the `kw.cache=build` bundle of podos into the unkernel runner. T-2125
+   (a new translator) waits for T-2127's numbers on the runner.
 1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`, or request it where the probe
    fails.
