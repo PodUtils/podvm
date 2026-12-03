@@ -6282,7 +6282,7 @@ One change for each requirement of the issue, in its order. A change of pod-ente
 
 ## Decision
 
-The lead's call C31 (2026-12-03, the triage of the breakthrough kit of 2026-12-02): a TCG guest stays `emulated_vm` whatever `--podvm-net` is. Requirement 3 of PodUtils/podvm#714 maps "KVM or TCG + `--podvm-net none`" to `hardware_vm`. podvm grades each TCG guest `emulated_vm` (`crates/podvm-probe/src/kvm.rs`, [T-2112](machine.md)): the emulator process is the boundary, and the network does not change it. `hardware_vm` needs hardware KVM. The grades of this entry add `emulated_vm`, `pvm_vm`, `unknown_vm` and `host` to the three of the issue. Question Q12 of `docs/decisions.md` asks the owner. Until the owner answers, this entry follows the call, and its proof reads requirement 3 with it.
+The lead's call C31 (2026-12-03, the triage of the breakthrough kit of 2026-12-02): a TCG guest stays `emulated_vm` whatever `--podvm-net` is. Requirement 3 of PodUtils/podvm#714 maps "KVM or TCG + `--podvm-net none`" to `hardware_vm`. podvm grades each TCG guest `emulated_vm` (`crates/podvm-probe/src/kvm.rs`, [T-2112](machine.md)): the emulator process is the boundary, and the network does not change it. `hardware_vm` needs hardware KVM. The grades of this entry add `emulated_vm`, `pvm_vm`, `unknown_vm` and `host` to the three of the issue. The owner confirmed the call on 2026-12-03 (`docs/decisions.md`, "TCG grade"): "keep TCG as emulated_vm". The proof of this entry reads requirement 3 with that ruling.
 
 ## Prove
 
