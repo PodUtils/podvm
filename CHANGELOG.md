@@ -223,8 +223,9 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
 
 - `--podvm-vm` with `--podvm-tier=incus`, `--podvm-init=image` and
   `run -d` or `create` makes the instance a VM (PodUtils/podrunner#316,
-  [incus](docs/incus.md)). podvm writes an ext4 root disk of the image
-  with 8 GiB free, as qcow2, and imports it once for each digest; the
+  [incus](docs/incus.md)). podvm writes an ext4 file system of the image
+  with 8 GiB free into the one partition of a GPT, as qcow2, and imports
+  it once for each digest; the
   kernel and the initrd of the image boot it directly (`raw.qemu`).
   incus-agent starts from the drive of incusd, so `exec` and `wait` work.
 - An incusd with no VM driver, an image with no kernel, initrd or driver of

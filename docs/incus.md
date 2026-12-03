@@ -366,9 +366,14 @@ starts `systemd-tmpfiles-clean.service` in it
 device. The code is `crates/podvm/src/incus/vm.rs`.
 
 1. The image: once for each digest and build of podvm, podvm writes an
-   ext4 root disk of the tree of the image with 8 GiB of free space (the
-   writer of the machine tier, T-1994), as qcow2, and imports it as a VM
-   image under the alias `podvm-vm-HEX16-PODVM16-vN`. The root has the
+   ext4 file system of the tree of the image with 8 GiB of free space (the
+   writer of the machine tier, T-1994) into the one partition of a GPT, as
+   qcow2, and imports it as a VM image under the alias
+   `podvm-vm-HEX16-PODVM16-vN`. The partition is necessary: when incusd
+   grows the volume of a VM to the size of its root device, it runs
+   `sgdisk --move-second-header`, and on a disk with no partition table
+   sgdisk writes a new GPT over the superblock of the file system. The
+   root has the
    label of the line of `/` in the fstab of the image (`cloudimg-rootfs` on
    the snapshot), else `podvm-root`. The disk holds `/.podvm/podvm`, an
    empty `/etc/machine-id`, and a udev rule and a unit that start

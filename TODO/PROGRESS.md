@@ -54,7 +54,7 @@ status with `podvm-count` in the same commit as the work.
    now. The open COORD issues `(to podvm)` of podrunner,
    among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
    snapshot: [T-1996](machine.md), T-1999, which needs the machine-tier
-   xattr proof, [T-1994](machine.md) and [T-1998](machine.md)), and the
+   xattr proof, and [T-1994](machine.md)), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 is
    [T-2115](probe.md) and #364 is [T-2114](machine.md).
 3. The open findings of the outside passes: [T-2170](cli.md) (P1: `cp`
