@@ -2893,9 +2893,9 @@ own text where podvm reads its argv and its environment as text.
   bytes and the foreground run keeps its text.
 * `podvm_enter::argv_for`, `env_for` and `path_from` call the methods of
   `Plan` and give back the words of the caller. A `Plan` takes
-  `envvar::os` of podvm's text. podvm gives no word that is not UTF-8 to
-  the payload yet: the CLI still refuses it (OR-B40-09). That is the
-  adoption of COORD-271, not of this entry.
+  `envvar::os` of podvm's text. The adoption of COORD-271 (T-2087,
+  OR-B40-09) lets a word of the payload that is not UTF-8 pass: `os`
+  gives a carried word its bytes back.
 * A guest path of the ladder is bytes (T-1895). The entry with no chroot
   rewrites guest paths as text: a host path of the payload that is not
   UTF-8 is refused with 126 and one line (`script::follow`), a directory

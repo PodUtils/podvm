@@ -21,6 +21,11 @@ pub fn exec(
     cwd: Option<&str>,
     interactive: bool,
 ) -> i32 {
+    // TODO/cli.md T-2087: the REST API of incusd takes JSON text.
+    let to = "the REST API of incusd in JSON";
+    if let Err(c) = crate::names::bytes::payload_text("exec", "incus", to, argv, env) {
+        return c;
+    }
     let input = if interactive {
         match crate::machine::guest::read_stdin() {
             Ok(b) => b.unwrap_or_default(),

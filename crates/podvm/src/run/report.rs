@@ -178,7 +178,8 @@ impl Report {
             "image_digest": self.image_digest,
             "rung": self.rung,
             "measured_by": self.measured_by,
-            "argv": self.argv,
+            // TODO/cli.md T-2087: a byte that is not UTF-8 shows as U+FFFD.
+            "argv": podvm_enter::envvar::lossy(&podvm_enter::envvar::os(&self.argv)),
             "container": self.container,
             "detached": self.detached,
             "exit_code": self.exit_code,
