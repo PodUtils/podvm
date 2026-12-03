@@ -47,6 +47,13 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
         }
     });
 
+    // ⭐ TODO/probe.md T-2115 (PodUtils/podrunner#363): the cgroup leg of
+    // `run --memory`, `--cpus` and `--pids-limit`, measured now from the
+    // decision that a run takes (`leaf`), never from the cache: the
+    // directory of the leaf with the controllers that a leaf there gets,
+    // or null and the word and the line of `why`.
+    cgroup_leg(&mut o, &crate::leaf::probe());
+
     o.arr("control_notes", |a| {
         for n in &sel.control_notes {
             a.str(n);
@@ -379,4 +386,23 @@ pub fn never_claim(rung: Rung) -> String {
          the run names each part; `podvm man`, ISOLATION)",
         rung.must_never_claim_with(all)
     )
+}
+
+/// The key `cgroup` of `probe --json` from the decision of [`crate::leaf`].
+pub fn cgroup_leg(o: &mut json::Obj, leg: &Result<crate::leaf::Place, crate::leaf::Refusal>) {
+    o.obj("cgroup", |c| {
+        let place = leg.as_ref().ok();
+        c.opt_str(
+            "delegated",
+            place.map(|p| p.dir.display().to_string()).as_deref(),
+        );
+        c.arr("controllers", |a| {
+            for n in place.map(|p| p.controllers.as_slice()).unwrap_or_default() {
+                a.str(n);
+            }
+        });
+        let no = leg.as_ref().err();
+        c.opt_str("why", no.map(|r| r.why.word()));
+        c.opt_str("reason", no.map(|r| r.detail.as_str()));
+    });
 }

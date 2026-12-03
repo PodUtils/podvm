@@ -27,6 +27,37 @@ Deployed: -.
   or image is a second warm daemon. The banner names the kernel and the
   setting.
 
+### Added: the root disk of an incus instance in `inspect`, 2026-12-03
+
+Record: T-2114.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `inspect --podvm-tier=incus` has the fields `RootDiskBytes` and
+  `RootDiskLimitBytes`, in `--format` and in the JSON: `disk.root.usage`
+  and `disk.root.total` of `GET /1.0/instances/NAME/state` of a running
+  instance. A dash (JSON null) is a value that podvm does not know, and
+  `--verbose` names the reason; [the incus tier](docs/incus.md) lists the
+  cases.
+
+### Added: the cgroup leg of `probe --json`, 2026-12-03
+
+Record: T-2115.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `podvm probe --json` has a key `cgroup`: `delegated` (the directory
+  where `run --memory`, `--cpus` or `--pids-limit` makes its leaf, or
+  null), `controllers` (the controllers of those limits that the leaf
+  gets), `why` (null, or a word: `no-mount`, `cgroup-v1`,
+  `no-membership`, `no-write`, `missing-controllers`, `root`,
+  `holds-process`, `other-owner`, `controllers-refused`) and `reason`
+  (the line). `run` and the probe take one decision, so a caller can
+  read podvm's verdict instead of a copy of its rule. The probe writes
+  no controller.
+- `run` with a limit, where the nearest writable cgroup is the root of
+  the hierarchy that the process sees (root in a container with a cgroup
+  namespace), now names that cause. Before, the refusal had an empty
+  reason.
+
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 
 Record: T-2170.
