@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the root disk of an incus instance in `inspect`, 2026-12-03
+
+Record: T-2114.
+Deployed: not released.
+
+- `inspect --podvm-tier=incus` has the fields `RootDiskBytes` and
+  `RootDiskLimitBytes`, in `--format` and in the JSON: `disk.root.usage`
+  and `disk.root.total` of `GET /1.0/instances/NAME/state` of a running
+  instance. A dash (JSON null) is a value that podvm does not know, and
+  `--verbose` names the reason; [the incus tier](docs/incus.md) lists the
+  cases.
+
 ### Added: the cgroup leg of `probe --json`, 2026-12-03
 
 Record: T-2115.
