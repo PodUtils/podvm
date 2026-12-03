@@ -154,6 +154,24 @@ threshold measures slower. So unkernel starts processes about 3 times faster
 than qemu-user and computes 2.5 times slower, and both engines lose most of
 their time warming the same code again in each new process.
 
+## The Prove of T-2120 (measured 2026-12-03)
+
+Experiment 504 ran one arm64 image through `podvm run --rm` on the session's
+host (x86_64, 4 vCPUs, no KVM, no other build): unkernel with the podos
+bundle `podos-20261203-ac8389b` and the defaults of the tier (`kw.cache=build`,
+guest ASLR off, 4 vCPUs), against the emulate tier with the static
+qemu-aarch64 11.1.3. Medians of 3 interleaved rounds, the time inside the
+payload ([T-2120](../TODO/machine.md)).
+
+| Workload | unkernel | qemu-user (emulate tier) | Clause |
+| --- | ---: | ---: | --- |
+| 17 C files with zlib and OpenSSL, `make -j4` and a test | 48.66 s | 17.57 s | at most qemu-user: fails |
+| 200 `sh -c` with a test and `uname` | 1.17 s | 5.88 s | 10 times faster: fails (5.0 times) |
+
+So with the bundle of podos a C build in unkernel takes 2.8 times as long as
+under podvm's qemu-user rung, and its fork storm is 5 times faster, not 10.
+The kwemu levers of T-2120 are still to build.
+
 ## Own kernels (PVM, UML, gVisor, TCG)
 
 These run a kernel of PodUtils on a host of the same architecture. The
