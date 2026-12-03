@@ -268,9 +268,14 @@ fn the_disk_of_a_vm_holds_the_image_the_agent_and_room() {
     assert!((q.len() as u64) < 64 << 20, "{}", q.len());
     let disk = read_qcow2(&q);
     assert_eq!(disk.len() as u64, bytes);
-    assert_eq!(&disk[1024 + 120..1024 + 135], b"cloudimg-rootfs");
+    // The file system is the one partition of the GPT, from 1 MiB.
+    let (first, last) = parse_gpt(&disk);
+    assert_eq!(first * gpt::SECTOR, gpt::START);
+    let fs = &disk[gpt::START as usize..((last + 1) * gpt::SECTOR) as usize];
+    assert!(fs.len() as u64 >= SPARE, "{}", fs.len());
+    assert_eq!(&fs[1024 + 120..1024 + 135], b"cloudimg-rootfs");
     let img = d.join("disk.raw");
-    std::fs::write(&img, &disk).unwrap();
+    std::fs::write(&img, fs).unwrap();
     drop(disk);
     if let Some(dbg) = ["/usr/sbin/debugfs", "/sbin/debugfs"]
         .iter()
@@ -319,5 +324,167 @@ fn the_disk_of_a_vm_holds_the_image_the_agent_and_room() {
     let mut text = String::new();
     std::io::Read::read_to_string(&mut e, &mut text).unwrap();
     assert!(text.contains("architecture: x86_64\ncreation_date: 1700000000\n"));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// Read the GPT of `disk` as a firmware or a kernel does: the protective
+/// MBR, both headers with their CRC32, both tables, and one partition of
+/// the type "Linux file system" whose name is not empty. Its first and
+/// last sector.
+fn parse_gpt(disk: &[u8]) -> (u64, u64) {
+    let crc = |b: &[u8]| {
+        let mut c = flate2::Crc::new();
+        c.update(b);
+        c.sum()
+    };
+    let le64 = |at: usize| u64::from_le_bytes(disk[at..at + 8].try_into().unwrap());
+    let le32 = |at: usize| u32::from_le_bytes(disk[at..at + 4].try_into().unwrap());
+    let s = gpt::SECTOR as usize;
+    let last = (disk.len() / s - 1) as u64;
+    assert_eq!(disk.len() % s, 0);
+    assert_eq!(&disk[510..512], &[0x55, 0xaa]);
+    assert_eq!(disk[446 + 4], 0xee);
+    assert_eq!(le32(446 + 8), 1);
+    assert_eq!(u64::from(le32(446 + 12)), last.min(u64::from(u32::MAX)));
+    let mut tables = Vec::new();
+    for (me, other) in [(1u64, last), (last, 1)] {
+        let h = me as usize * s;
+        assert_eq!(&disk[h..h + 8], b"EFI PART", "the header at {me}");
+        assert_eq!(le32(h + 12), 92);
+        let mut head = disk[h..h + 92].to_vec();
+        head[16..20].fill(0);
+        assert_eq!(crc(&head), le32(h + 16), "the CRC of the header at {me}");
+        assert_eq!((le64(h + 24), le64(h + 32)), (me, other));
+        assert_eq!((le64(h + 40), le64(h + 48)), (34, last - 33));
+        assert_eq!((le32(h + 80), le32(h + 84)), (128, 128));
+        let t = le64(h + 72) as usize * s;
+        let table = &disk[t..t + 128 * 128];
+        assert_eq!(crc(table), le32(h + 88), "the CRC of the table of {me}");
+        tables.push(table.to_vec());
+    }
+    assert_eq!(tables[0], tables[1]);
+    let e = &tables[0];
+    assert_eq!(&e[..16], &gpt::LINUX_FS);
+    assert!(e[128..].iter().all(|&b| b == 0), "one partition only");
+    assert_ne!(&e[56..58], &[0, 0], "the partition has a name");
+    let (first, end) = (
+        u64::from_le_bytes(e[32..40].try_into().unwrap()),
+        u64::from_le_bytes(e[40..48].try_into().unwrap()),
+    );
+    assert!(
+        34 <= first && first <= end && end <= last - 33,
+        "{first}..{end}"
+    );
+    (first, end)
+}
+
+/// The root disk of a VM survives what incusd does to it (run 47029715614
+/// of kvm.yml): for each size of a file system, the disk is a valid GPT
+/// whose one partition holds each byte of the file system, and qcow2 gives
+/// the same disk back. Where the host has sgdisk, incusd's step after the
+/// grow of the volume (`truncate`, `sgdisk --move-second-header`) keeps
+/// the partition and its bytes; on a disk with no GPT, the same step
+/// writes a new GPT over the superblock.
+#[test]
+fn the_root_disk_keeps_its_file_system_through_the_grow_of_incusd() {
+    let cluster = qcow2::CLUSTER;
+    let sgdisk = ["/usr/sbin/sgdisk", "/sbin/sgdisk", "/usr/bin/sgdisk"]
+        .into_iter()
+        .find(|p| Path::new(p).exists());
+    // (the bytes of the file system, Some(the bytes of the disk) or None
+    // where the layout refuses it)
+    let rows: [(u64, Option<u64>); 8] = [
+        (4096, Some(3 << 20)),
+        ((1 << 20) - 512, Some(3 << 20)),
+        (1 << 20, Some(3 << 20)),
+        ((1 << 20) + 4096, Some(4 << 20)),
+        (5 * cluster + 1536, Some(3 << 20)),
+        ((7 << 20) + 512, Some(10 << 20)),
+        (0, None),
+        (1000, None),
+    ];
+    let d = scratch("gpt");
+    for (k, (fs_bytes, size)) in rows.into_iter().enumerate() {
+        let l = gpt::Layout::of(fs_bytes);
+        let Some(size) = size else {
+            assert!(l.is_err(), "{fs_bytes}: {l:?}");
+            continue;
+        };
+        let l = l.unwrap();
+        assert_eq!(l.size, size, "{fs_bytes}");
+        // A file system with a byte at its start, its middle and its end.
+        let fs_path = d.join(format!("fs-{k}"));
+        let fs = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&fs_path)
+            .unwrap();
+        fs.set_len(fs_bytes).unwrap();
+        for (at, b) in [(0, 0x11u8), (fs_bytes / 2, 0x22), (fs_bytes - 1, 0x33)] {
+            fs.write_all_at(&[b], at).unwrap();
+        }
+        let ids = gpt::Ids {
+            disk: gpt::guid([7; 16]),
+            part: gpt::guid([9; 16]),
+            name: "podvm-root",
+        };
+        let parts = vec![
+            qcow2::Part::Bytes(0, l.head(&ids)),
+            qcow2::Part::File(gpt::START, &fs, fs_bytes),
+            qcow2::Part::Bytes(l.size - cluster, l.tail(&ids, cluster)),
+        ];
+        let disk = qcow2::Disk::new(l.size, parts).unwrap();
+        let q_path = d.join(format!("q-{k}"));
+        let out = std::fs::File::create_new(&q_path).unwrap();
+        qcow2::write_disk(&disk, &out).unwrap();
+        let raw = read_qcow2(&std::fs::read(&q_path).unwrap());
+        assert_eq!(raw.len() as u64, l.size, "{fs_bytes}");
+        let (first, last) = parse_gpt(&raw);
+        assert_eq!((first, last), l.part());
+        let part = |r: &[u8]| r[gpt::START as usize..(gpt::START + fs_bytes) as usize].to_vec();
+        assert_eq!(part(&raw), std::fs::read(&fs_path).unwrap(), "{fs_bytes}");
+        // Two parts that share a cluster are refused.
+        let clash = vec![
+            qcow2::Part::Bytes(0, vec![1; 10]),
+            qcow2::Part::File(cluster / 2, &fs, fs_bytes),
+        ];
+        assert!(qcow2::Disk::new(l.size + cluster, clash).is_err());
+        if let Some(sg) = sgdisk {
+            let img = d.join(format!("img-{k}"));
+            std::fs::write(&img, &raw).unwrap();
+            let grown = l.size + (5 << 20);
+            std::fs::File::options()
+                .write(true)
+                .open(&img)
+                .unwrap()
+                .set_len(grown)
+                .unwrap();
+            let o = std::process::Command::new(sg)
+                .arg("--move-second-header")
+                .arg(&img)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{o:?}");
+            let after = std::fs::read(&img).unwrap();
+            assert_eq!(parse_gpt(&after), l.part(), "{fs_bytes} after sgdisk");
+            assert_eq!(part(&after), part(&raw), "{fs_bytes} after sgdisk");
+        }
+    }
+    // The control: a file system on the whole disk loses its first bytes.
+    if let Some(sg) = sgdisk {
+        let img = d.join("whole");
+        let mut b = vec![0u8; 3 << 20];
+        b[1024..1100].fill(0x53);
+        std::fs::write(&img, &b).unwrap();
+        let o = std::process::Command::new(sg)
+            .arg("--move-second-header")
+            .arg(&img)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+        let after = std::fs::read(&img).unwrap();
+        assert_ne!(&after[1024..1100], &b[1024..1100]);
+    }
     std::fs::remove_dir_all(&d).unwrap();
 }

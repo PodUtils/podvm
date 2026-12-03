@@ -17,8 +17,9 @@ use super::super::run::{Fault, Job};
 use crate::machine::guest::disk::{ext, image, tree};
 use crate::machine::guest::kernel_image;
 
-/// The version of the build: a change of the disk bumps it.
-pub const FORMAT: u32 = 1;
+/// The version of the build: a change of the disk bumps it. 2: the file
+/// system is in a GPT partition ([`super::gpt`]).
+pub const FORMAT: u32 = 2;
 /// The property of the image that holds the bytes of its disk.
 pub const DISK_KEY: &str = "podvm.disk_bytes";
 /// The property of the image that holds the label of its root.
@@ -88,20 +89,39 @@ pub fn disk_plan(
     Ok((t, plan))
 }
 
-/// The names of the disk of `digest`, with `label`.
-fn names_of(digest: &str, label: &str) -> ([u8; 16], [u8; 16], Vec<u8>) {
-    let key = <sha2::Sha256 as sha2::Digest>::digest(format!("{digest} vm {FORMAT}").as_bytes());
-    let (mut uuid, mut seed) = ([0u8; 16], [0u8; 16]);
-    let (a, b) = key.split_at(16);
-    uuid.copy_from_slice(a);
-    seed.copy_from_slice(b);
-    uuid[6] = (uuid[6] & 0x0f) | 0x40;
-    uuid[8] = (uuid[8] & 0x3f) | 0x80;
-    (uuid, seed, label.as_bytes().to_vec())
+/// The names of a disk: the UUID and the seed of the file system, and the
+/// GUIDs of the disk and of its partition.
+struct DiskNames {
+    uuid: [u8; 16],
+    seed: [u8; 16],
+    disk: [u8; 16],
+    part: [u8; 16],
 }
 
-/// Write the raw disk of `rootfs` at `raw` and its qcow2 at `qcow`; the
-/// bytes of the disk.
+/// The names of the disk of `digest`, the same for each build of it.
+fn names_of(digest: &str) -> DiskNames {
+    let key = <sha2::Sha256 as sha2::Digest>::digest(format!("{digest} vm {FORMAT}").as_bytes());
+    let gpt =
+        <sha2::Sha256 as sha2::Digest>::digest(format!("{digest} vm gpt {FORMAT}").as_bytes());
+    let half = |k: &[u8], i: usize| {
+        let mut b = [0u8; 16];
+        b.copy_from_slice(&k[16 * i..16 * i + 16]);
+        b
+    };
+    let mut uuid = half(&key, 0);
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    DiskNames {
+        uuid,
+        seed: half(&key, 1),
+        disk: super::gpt::guid(half(&gpt, 0)),
+        part: super::gpt::guid(half(&gpt, 1)),
+    }
+}
+
+/// Write the disk of `rootfs` as qcow2 at `dir/rootfs.img`: a GPT
+/// ([`super::gpt`]) whose one partition holds the ext4 file system, which
+/// goes first to `dir/root.raw`. The bytes of the disk.
 pub fn write_disk(
     rootfs: &Path,
     digest: &str,
@@ -112,7 +132,7 @@ pub fn write_disk(
     let stage = dir.join("files");
     std::fs::create_dir(&stage).map_err(|e| format!("{}: {e}", stage.display()))?;
     let (t, plan) = disk_plan(rootfs, podvm, &stage)?;
-    let bytes = plan.layout.blocks * ext::BLOCK;
+    let fs_bytes = plan.layout.blocks * ext::BLOCK;
     let data = (plan.layout.blocks - super::SPARE / ext::BLOCK) * ext::BLOCK;
     crate::assets::space_floor(dir, "the disk of the incus VM", data.saturating_mul(2))?;
     let raw_path = dir.join("root.raw");
@@ -124,14 +144,27 @@ pub fn write_disk(
         .mode(0o600)
         .open(&raw_path)
         .map_err(|e| what(&raw_path, e))?;
-    raw.set_len(bytes).map_err(|e| what(&raw_path, e))?;
-    let (uuid, seed, l) = names_of(digest, label);
+    raw.set_len(fs_bytes).map_err(|e| what(&raw_path, e))?;
+    let n = names_of(digest);
     let names = ext::Names {
-        uuid,
-        seed,
-        label: &l,
+        uuid: n.uuid,
+        seed: n.seed,
+        label: label.as_bytes(),
     };
     image::write(&plan, &t, &raw, &names)?;
+    let gpt = super::gpt::Layout::of(fs_bytes)?;
+    let ids = super::gpt::Ids {
+        disk: n.disk,
+        part: n.part,
+        name: label,
+    };
+    let cluster = super::qcow2::CLUSTER;
+    let parts = vec![
+        super::qcow2::Part::Bytes(0, gpt.head(&ids)),
+        super::qcow2::Part::File(super::gpt::START, &raw, fs_bytes),
+        super::qcow2::Part::Bytes(gpt.size - cluster, gpt.tail(&ids, cluster)),
+    ];
+    let whole = super::qcow2::Disk::new(gpt.size, parts)?;
     let qcow_path = dir.join("rootfs.img");
     let qcow = std::fs::OpenOptions::new()
         .read(true)
@@ -140,11 +173,12 @@ pub fn write_disk(
         .mode(0o600)
         .open(&qcow_path)
         .map_err(|e| what(&qcow_path, e))?;
-    super::qcow2::write(&raw, &qcow)?;
+    super::qcow2::write_disk(&whole, &qcow)?;
+    drop(whole);
     drop(raw);
     std::fs::remove_file(&raw_path).map_err(|e| what(&raw_path, e))?;
     qcow.sync_all().map_err(|e| what(&qcow_path, e))?;
-    Ok(bytes)
+    Ok(gpt.size)
 }
 
 /// The metadata tarball of the VM image.

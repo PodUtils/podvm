@@ -81,7 +81,7 @@ cleanup() {
             result=1
         fi
     done
-    for a in $(incus_call image alias list local: --format csv -c n 2>/dev/null | grep '^podvm-vm-' || true); do
+    for a in $(incus_call image alias list local: --format csv -c a 2>/dev/null | grep '^podvm-vm-' || true); do
         incus_call image delete "local:$a" >>"$out" 2>&1 || true
     done
     docker rm -f "$reg" >/dev/null 2>&1 || true

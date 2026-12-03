@@ -5,9 +5,11 @@
 //! `losetup`.
 //!
 //! 1. The image ([`build`]): once for each digest and build of podvm, an
-//!    ext4 root disk of the tree of the image (the writer of the machine
+//!    ext4 file system of the tree of the image (the writer of the machine
 //!    tier, T-1994) with [`SPARE`] free bytes, the files of
-//!    [`agent`], and the label of the root of the image's `/etc/fstab`; as
+//!    [`agent`], and the label of the root of the image's `/etc/fstab`, in
+//!    the one partition of a GPT ([`gpt`]: incusd writes a new GPT over a
+//!    disk with none when it grows the volume); as
 //!    qcow2 ([`qcow2`]) in a split VM image under the alias [`alias`]. The
 //!    kernel and the initrd of the image (the search of the machine tier,
 //!    `kernel_image`) stay in the store beside it. A second run of the
@@ -29,6 +31,7 @@
 
 pub mod agent;
 pub mod build;
+pub mod gpt;
 pub mod qcow2;
 #[cfg(test)]
 mod tests;

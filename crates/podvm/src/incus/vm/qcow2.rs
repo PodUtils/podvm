@@ -188,54 +188,144 @@ fn extents(f: &File, size: u64) -> Vec<(u64, u64)> {
     out
 }
 
-/// The clusters of the raw disk `f` of `size` bytes that hold a byte that
-/// is not zero, sorted.
-pub fn used_clusters(f: &File, size: u64) -> std::io::Result<Vec<u64>> {
-    let mut out: Vec<u64> = Vec::new();
-    let mut buf = vec![0u8; CLUSTER as usize];
-    for (start, end) in extents(f, size) {
-        let mut c = start / CLUSTER;
-        while c * CLUSTER < end {
-            if out.last() != Some(&c) {
-                let n = read_cluster(f, c, size, &mut buf)?;
-                if buf[..n].iter().any(|&b| b != 0) {
-                    out.push(c);
-                }
-            }
-            c += 1;
-        }
-    }
-    Ok(out)
+/// A part of a raw disk: bytes, or the first bytes of a file, at an
+/// offset of the disk. Each part starts on a cluster, and no two parts
+/// share a cluster.
+#[derive(Debug)]
+pub enum Part<'a> {
+    Bytes(u64, Vec<u8>),
+    File(u64, &'a File, u64),
 }
 
-/// Read the cluster `c` of the raw disk into `buf`; the bytes read (the
-/// last cluster can be short).
-fn read_cluster(f: &File, c: u64, size: u64, buf: &mut [u8]) -> std::io::Result<usize> {
-    let n = (size - c * CLUSTER).min(CLUSTER) as usize;
-    buf.fill(0);
-    f.read_exact_at(&mut buf[..n], c * CLUSTER)?;
-    Ok(n)
+impl Part<'_> {
+    fn at(&self) -> u64 {
+        match self {
+            Part::Bytes(at, _) | Part::File(at, _, _) => *at,
+        }
+    }
+    fn len(&self) -> u64 {
+        match self {
+            Part::Bytes(_, b) => b.len() as u64,
+            Part::File(_, _, len) => *len,
+        }
+    }
+    /// The first cluster of the disk past the part.
+    fn end_cluster(&self) -> u64 {
+        (self.at() + self.len()).div_ceil(CLUSTER)
+    }
+    /// Read the part's bytes from `off` (an offset in the part) into `buf`.
+    fn read_at(&self, buf: &mut [u8], off: u64) -> std::io::Result<()> {
+        match self {
+            Part::Bytes(_, b) => {
+                buf.copy_from_slice(&b[off as usize..off as usize + buf.len()]);
+                Ok(())
+            }
+            Part::File(_, f, _) => f.read_exact_at(buf, off),
+        }
+    }
+}
+
+/// A raw disk of `size` bytes made of `parts`; zeros elsewhere.
+pub struct Disk<'a> {
+    pub size: u64,
+    pub parts: Vec<Part<'a>>,
+}
+
+impl<'a> Disk<'a> {
+    /// The disk of `parts`, in order: Err where a part does not start on
+    /// a cluster, shares a cluster with the part before it, or ends past
+    /// `size`.
+    pub fn new(size: u64, parts: Vec<Part<'a>>) -> Result<Disk<'a>, String> {
+        if size == 0 || !size.is_multiple_of(512) {
+            return Err(format!(
+                "the raw disk has {size} bytes, not a whole count of sectors"
+            ));
+        }
+        let mut free = 0u64;
+        for p in &parts {
+            let end = p.at().checked_add(p.len()).filter(|e| *e <= size);
+            if !p.at().is_multiple_of(CLUSTER) || p.at() / CLUSTER < free || end.is_none() {
+                return Err(format!(
+                    "a part of {} bytes at {} of a disk of {size} bytes does not fit its \
+                     clusters",
+                    p.len(),
+                    p.at()
+                ));
+            }
+            free = p.end_cluster();
+        }
+        Ok(Disk { size, parts })
+    }
+
+    /// The clusters that hold a byte that is not zero, sorted.
+    pub fn used_clusters(&self) -> std::io::Result<Vec<u64>> {
+        let mut out: Vec<u64> = Vec::new();
+        let mut buf = vec![0u8; CLUSTER as usize];
+        for p in &self.parts {
+            let base = p.at() / CLUSTER;
+            let spans = match p {
+                Part::Bytes(_, b) => vec![(0, b.len() as u64)],
+                Part::File(_, f, len) => extents(f, *len),
+            };
+            for (start, end) in spans {
+                let mut c = start / CLUSTER;
+                while c * CLUSTER < end {
+                    if out.last() != Some(&(base + c)) {
+                        let n = self.read_cluster(base + c, &mut buf)?;
+                        if buf[..n].iter().any(|&b| b != 0) {
+                            out.push(base + c);
+                        }
+                    }
+                    c += 1;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Read the cluster `c` into `buf`; the bytes of the disk in it (the
+    /// last cluster can be short).
+    fn read_cluster(&self, c: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let at = c * CLUSTER;
+        let n = (self.size - at).min(CLUSTER) as usize;
+        buf.fill(0);
+        if let Some(p) = self
+            .parts
+            .iter()
+            .find(|p| p.at() <= at && c < p.end_cluster())
+        {
+            let off = at - p.at();
+            let k = (p.len() - off).min(n as u64) as usize;
+            p.read_at(&mut buf[..k], off)?;
+        }
+        Ok(n)
+    }
 }
 
 /// Write the qcow2 file of the raw disk `raw` into `out`, a new empty
 /// file. The bytes of the file.
+#[cfg(test)]
 pub fn write(raw: &File, out: &File) -> Result<u64, String> {
+    let size = raw
+        .metadata()
+        .map_err(|e| format!("the qcow2 disk: {e}"))?
+        .len();
+    write_disk(&Disk::new(size, vec![Part::File(0, raw, size)])?, out)
+}
+
+/// Write the qcow2 file of `disk` into `out`, a new empty file. The bytes
+/// of the file.
+pub fn write_disk(disk: &Disk, out: &File) -> Result<u64, String> {
     let io = |e: std::io::Error| format!("the qcow2 disk: {e}");
-    let size = raw.metadata().map_err(io)?.len();
-    if size == 0 || !size.is_multiple_of(512) {
-        return Err(format!(
-            "the raw disk has {size} bytes, not a whole count of sectors"
-        ));
-    }
-    let used = used_clusters(raw, size).map_err(io)?;
-    let l = Layout::of(size, used);
+    let used = disk.used_clusters().map_err(io)?;
+    let l = Layout::of(disk.size, used);
     out.write_all_at(&l.header(), 0).map_err(io)?;
     for (at, bytes) in l.tables() {
         out.write_all_at(&bytes, at).map_err(io)?;
     }
     let mut buf = vec![0u8; CLUSTER as usize];
     for (n, c) in l.data.iter().enumerate() {
-        read_cluster(raw, *c, size, &mut buf).map_err(io)?;
+        disk.read_cluster(*c, &mut buf).map_err(io)?;
         out.write_all_at(&buf, l.data_offset(n)).map_err(io)?;
     }
     let len = l.total() * CLUSTER;
