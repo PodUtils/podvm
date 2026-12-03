@@ -636,6 +636,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
 | #738 | COORD-291: podvm 0.2.0-beta.42: an incus VM of an OCI image with a kernel (podrunner#316), locked mounts (podrunner#378), overlay and owned volumes, stdin without -i (to podrunner) | open | T-1968, T-1991, T-1994, T-1998, T-2101, T-2103, T-2104, T-2105, T-2106 |
 | #739 | COORD-292: the answer to podos#5 (ownership of the distribution): podvm builds no kernel, image or hypervisor; podos builds qemu-pcache and qemu-pcid from podvm's patches (to podos) | open | T-2120, T-2127, T-2129, T-2197 |
+| #740 | COORD-293: the answer to podssh#382: a Unix socket per box that opens a pod-link stream to a guest port, its path in inspect, for podssh -J HOST podvm://BOX (to podssh) | open | T-2198 |
 
 ## Messages whose title does not start with COORD-NNN
 
