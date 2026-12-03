@@ -379,7 +379,7 @@ pub fn spawn(rootfs: &str, plan: &podvm_enter::Plan) -> Result<(i64, PathBuf), S
     let groups = ids.map_or(Vec::new(), |i| image_groups(rootfs, i));
     let args = host_args(rootfs, &base, ids, &groups, plan);
     let mut c = std::process::Command::new(me);
-    c.args(args).env_clear();
+    c.args(podvm_enter::envvar::os(args)).env_clear(); // TODO/cli.md T-2087: bytes
     for e in &plan.env {
         if let Some((k, v)) = podvm_enter::envvar::split(e) {
             c.env(k, v);

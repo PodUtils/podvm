@@ -154,6 +154,9 @@ pub(super) fn follow<G: podvm_enter::abi::GuestRoot + ?Sized>(
     loop {
         let routed = !scripts.is_empty();
         let argv0 = argv.first().cloned().unwrap_or_default();
+        // TODO/cli.md T-2087: the arguments of the payload pass as bytes.
+        crate::names::bytes::program_text(&argv0, "the entry with no chroot")
+            .map_err(|e| (EXIT_CANNOT_INVOKE, e, routed))?;
         let name = podvm_enter::program_in(&argv0, working_dir);
         let resolved = match podvm_enter::ladder::resolve_payload(root, &name, path_dirs) {
             // podcrates `v0.88.0` (T-1895): the host path is bytes. The

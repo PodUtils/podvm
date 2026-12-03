@@ -80,7 +80,7 @@ mod host;
 mod join;
 pub mod lock; // TODO/enter.md T-2105
 pub mod owners;
-mod range;
+pub(crate) mod range;
 pub mod sigrelay;
 mod sweep; // PodUtils/podvm#535
 mod title; // TODO/enter.md T-2054

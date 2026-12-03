@@ -220,6 +220,34 @@ fn only_the_flag_sets_the_mark() {
     assert_eq!(env, v(&["A=1", MARK, "PODVM_INIT_TTY=1"]));
 }
 
+/// TODO/cli.md T-2087: a word of the command that is not UTF-8 reaches the
+/// supervisor as its bytes, and the supervisor gives the same bytes to its
+/// `execve`: podvm starts it with `envvar::os` of its arguments, reads them
+/// with `envvar::carry` (`names::argv`), and `join::run_command` gives each
+/// word its bytes back.
+#[test]
+fn a_word_of_the_command_that_is_not_utf8_reaches_the_supervisor_as_bytes() {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let words: [&[u8]; 4] = [b"sh", b"-c", b"printf %s \"$0\"", b"a\xffb"];
+    let mut plan = plan_of("/", Vec::new(), Vec::new(), false, &[]);
+    plan.argv = words
+        .iter()
+        .map(|w| std::ffi::OsString::from_vec(w.to_vec()))
+        .collect();
+    let args = host_args("/r", Path::new("/cg/podvm-init-2"), None, &[], &plan);
+    // What the kernel gives the new podvm, and what `names::argv` reads.
+    let given = podvm_enter::envvar::os(&args);
+    assert_eq!(given.last().unwrap().as_bytes(), b"a\xffb");
+    let read: Vec<String> = given
+        .iter()
+        .map(|a| crate::names::bytes::carry(a.as_bytes()).unwrap())
+        .collect();
+    let spec = parse(&read[1..]).unwrap();
+    let out = podvm_enter::envvar::os(&spec.argv);
+    let out: Vec<&[u8]> = out.iter().map(|w| w.as_bytes()).collect();
+    assert_eq!(out, words);
+}
+
 /// TODO/enter.md T-2002: the supervisor of a detached run gets the state
 /// file, the cgroups and the tree of the record, and the command after
 /// `--`, also where a word of the command looks like a flag.
