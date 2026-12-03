@@ -4657,7 +4657,7 @@ A `-t` run gets each byte of its stdin, as a run without `-t` does.
 
 ## Prove
 
-`printf 'machine-in\n' | podvm run --rm --podvm-tier=machine -t mirror.gcr.io/library/alpine:3.20 cat` prints `machine-in` and exits 0 under TCG on the cloud host
+`printf 'machine-in\n' | podvm run --rm --podvm-tier=machine -it mirror.gcr.io/library/alpine:3.20 cat` prints `machine-in` and exits 0 under TCG on the cloud host (`-it` since T-2180 of `TODO/cli.md`: with no `-i` the terminal takes no input, as docker's)
 
 ## Correction
 

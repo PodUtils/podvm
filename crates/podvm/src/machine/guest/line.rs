@@ -216,6 +216,7 @@ mod tests {
             mapped: Vec::new(),
             stdin: None,
             tty: false,
+            interactive: false,
             net_none: false,
             channel: None,
             sealed: None,

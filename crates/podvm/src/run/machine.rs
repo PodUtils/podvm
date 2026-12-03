@@ -338,6 +338,7 @@ fn machine_tier_of(
         volumes,
         mapped: o.mapped_volumes.clone(),
         tty: o.tty,
+        interactive: o.interactive, // T-2180
         stdin: p.stdin,
         net_none: o.net_none || o.sealed,
         channel: o.channel.clone(),

@@ -267,7 +267,7 @@ pub fn run_command(
     }
     // The relay starts before the command: it is a process, as this one
     // makes no thread after it took the PID namespace of the init.
-    let relay = match inner.map(super::pty::Inner::relay) {
+    let relay = match inner.map(|p| p.relay(!spec.no_input)) {
         None => None,
         Some(Ok(r)) => Some(r),
         Some(Err(e)) => {

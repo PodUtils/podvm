@@ -142,6 +142,12 @@ pub const RUN_OPTIONS: &str = "\
   --pull WHEN      never | missing (default) | always
   --insecure-registry HOST, --tls-verify=B
                    as `podvm pull`; used only when something must be fetched
+  -i, --interactive
+                   pass stdin to the payload, as docker does. With no -i
+                   a foreground run gives the payload the end of input
+                   (/dev/null) on each tier, and podvm reads nothing of its
+                   own stdin: `... | podvm run IMAGE cat` needs -i. With -t
+                   and no -i the pty takes no input (TODO/cli.md T-2180)
   -t, --tty        refused: REFUSED BY NAME where /dev/ptmx is unusable, rather
                    than silently degraded (TODO/enter.md T-0503)
   --podvm-tier T  podvm's own: machine selects the machine tier, which needs
