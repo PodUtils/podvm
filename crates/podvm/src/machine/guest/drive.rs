@@ -85,11 +85,12 @@ pub(super) fn drive(
         );
     }
     // TODO/machine.md T-1723: the terminal of -t, raw on the host until the
-    // end of the run.
+    // end of the run; with no -i it takes no input, and the host terminal
+    // stays cooked (TODO/cli.md T-2180), as in `run/pty.rs`.
     let (_raw, term) = if r.tty {
         (
-            Some(tty::Raw::new()),
-            Some(tty::pump(tty::socket_path(sock), deadline)),
+            r.interactive.then(tty::Raw::new),
+            Some(tty::pump(tty::socket_path(sock), deadline, r.interactive)),
         )
     } else {
         (None, None)

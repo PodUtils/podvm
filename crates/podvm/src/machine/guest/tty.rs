@@ -145,9 +145,14 @@ pub fn size() -> Option<(u16, u16)> {
 }
 
 /// Connect to the socket as soon as the emulator listens, then copy stdin
-/// to it and it to stdout. The thread of stdout ends when the emulator
-/// closes the port; the thread of stdin is left to the end of podvm.
-pub fn pump(sock: PathBuf, deadline: std::time::Instant) -> std::thread::JoinHandle<()> {
+/// to it (only with `input`, which is `-i`) and it to stdout. The thread of
+/// stdout ends when the emulator closes the port; the thread of stdin is
+/// left to the end of podvm.
+pub fn pump(
+    sock: PathBuf,
+    deadline: std::time::Instant,
+    input: bool,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let conn = loop {
             match std::os::unix::net::UnixStream::connect(&sock) {
@@ -162,7 +167,7 @@ pub fn pump(sock: PathBuf, deadline: std::time::Instant) -> std::thread::JoinHan
         // `guest-tty`; bytes written before it reach a console that no
         // reader holds, and are lost.
         let (open_tx, open_rx) = std::sync::mpsc::channel::<()>();
-        if let Ok(mut w) = conn.try_clone() {
+        if let Some(Ok(mut w)) = input.then(|| conn.try_clone()) {
             std::thread::spawn(move || {
                 if open_rx.recv().is_err() {
                     return;

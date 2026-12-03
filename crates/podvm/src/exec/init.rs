@@ -63,6 +63,7 @@ pub(super) fn exec_if(
             ids,
             rootfs,
             tty: o.tty,
+            interactive: o.interactive, // TODO/cli.md T-2180
         },
     ))
 }

@@ -37,6 +37,7 @@ fn request() -> Request<'static> {
         mapped: Vec::new(),
         stdin: None,
         tty: false,
+        interactive: false,
         net_none: true,
         channel: None,
         sealed: None,

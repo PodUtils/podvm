@@ -14,6 +14,12 @@ pub fn exec(args: &[String]) -> i32 {
         Ok(o) => o,
         Err(code) => return code,
     };
+    // TODO/cli.md T-2180 (QA-B42-07): with no `-i` the command gets the end
+    // of input, on each target, as docker's `exec` (`run` has the same rule).
+    if let Err(line) = crate::names::stdin::detach("exec", o.interactive, o.tty) {
+        eprintln!("{line}");
+        return podvm_image::error::EXIT_RUNTIME_ERROR;
+    }
     // ⭐ TODO/packaging.md T-1003. `exec` re-enters and never reaches the
     // ladder, so a force refused here names that rather than falling through
     // it silently.

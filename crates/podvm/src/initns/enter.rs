@@ -26,6 +26,8 @@ pub struct Ask<'a> {
     /// The tree of the container, for the groups of the user.
     pub rootfs: &'a str,
     pub tty: bool,
+    /// `-i`: with `-t`, the terminal of `exec` goes to the pty (T-2180).
+    pub interactive: bool,
 }
 
 /// The parent of the process `pid`, from the text of its `/proc/PID/stat`:
@@ -92,6 +94,7 @@ pub fn exec(state: &Path, outer: i32, ask: &Ask<'_>) -> i32 {
         ids,
         groups: ids.map_or(Vec::new(), |i| super::image_groups(ask.rootfs, i)),
         tty: ask.tty,
+        no_input: !ask.interactive, // TODO/cli.md T-2180
         argv: ask.command.to_vec(),
         ..Default::default()
     };

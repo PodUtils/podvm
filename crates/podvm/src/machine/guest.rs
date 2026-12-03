@@ -108,6 +108,9 @@ pub struct Request<'a> {
     /// `-t`: the command runs on a terminal of a virtio console, and stdin
     /// goes there live ([`tty`], TODO/machine.md T-1723).
     pub tty: bool,
+    /// `-i`: with `-t`, stdin goes to the terminal; with no `-i` the
+    /// terminal takes no input, as docker's (TODO/cli.md T-2180).
+    pub interactive: bool,
     /// `--podvm-net none`: no NIC, and the init loads no NIC module
     /// (TODO/machine.md T-1751).
     pub net_none: bool,

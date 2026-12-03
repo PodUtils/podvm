@@ -103,6 +103,10 @@ pub struct Spec {
     pub state: Option<PathBuf>,
     /// The command gets a pty of the devpts of the init (`-t`).
     pub tty: bool,
+    /// The relay of `-t` takes no input: `exec -t` with no `-i`, as
+    /// docker's (TODO/cli.md T-2180). A run's own relay feeds the pty of
+    /// this process only with `-i` (`run/pty.rs`).
+    pub no_input: bool,
     pub argv: Vec<String>,
 }
 

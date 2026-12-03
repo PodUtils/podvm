@@ -114,15 +114,17 @@ pub fn take(path: &CStr) -> std::io::Result<()> {
 /// terminal its mode back.
 pub struct Relay {
     pid: i32,
-    _raw: Raw,
+    _raw: Option<Raw>,
 }
 
 impl Inner {
     /// Start the relay. This process keeps no descriptor of the pty: the
     /// master then gives its end when the last process of the command
-    /// closes the slave.
-    pub fn relay(self) -> std::io::Result<Relay> {
-        let raw = Raw::new();
+    /// closes the slave. With no `input` (`exec -t` with no `-i`, TODO/cli.md
+    /// T-2180) the relay reads nothing of descriptor 0, and the terminal
+    /// stays cooked.
+    pub fn relay(self, input: bool) -> std::io::Result<Relay> {
+        let raw = input.then(Raw::new);
         let master = self.master.as_raw_fd();
         // SAFETY: the child makes system calls only, on a buffer of its
         // stack, and ends with `exit_group`.
@@ -132,7 +134,7 @@ impl Inner {
         }
         if pid == 0 {
             let _ = k::set_pdeathsig(SIGKILL as u64);
-            pump(i64::from(master))
+            pump(i64::from(master), input)
         }
         Ok(Relay { pid, _raw: raw })
     }
@@ -173,11 +175,12 @@ fn write_all(fd: i64, mut buf: &[u8]) -> bool {
 /// The relay: 0 to the master, the master to 1, and the window size of 0
 /// onto the master. It ends when the master gives its end (no process
 /// holds the slave), or when 1 is gone. An end of 0 stops only that
-/// direction, and the pty gets the end of input.
-fn pump(master: i64) -> ! {
+/// direction, and the pty gets the end of input. With no `input`, 0 is
+/// never read, and the pty gets no end of input either.
+fn pump(master: i64, input: bool) -> ! {
     let mut buf = [0u8; 8192];
     let mut size = [0u16; 4];
-    let mut input = true;
+    let mut input = input;
     let mut last: Option<u8> = None;
     loop {
         let mut now = [0u16; 4];
