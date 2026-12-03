@@ -268,36 +268,15 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
         // Unresolvable here is `remove`'s own error to report below,
         // once, rather than two refusals for one name.
         if let Ok(records) = store.find(want) {
-            let mut failed = false;
-            let mut referrers: Vec<String> = Vec::new();
-            // PodUtils/podvm#548: a manifest that another record still names
-            // stays, so a removal of this name is an untag, as docker's.
-            let others = store.list().unwrap_or_default();
-            for record in &records {
-                let named_elsewhere = others.iter().any(|o| {
-                    o.manifest_digest == record.manifest_digest
-                        && !records
-                            .iter()
-                            .any(|r| r.repository == o.repository && r.tag == o.tag)
-                });
-                if named_elsewhere {
+            let referrers = match super::rmi_refs::referrers(&store, &records) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("podvm rmi: {e}");
+                    code = EXIT_RUNTIME_ERROR;
                     continue;
                 }
-                match podvm_supervise::referencing(&store, &record.manifest_digest) {
-                    Ok(found) => referrers.extend(found.iter().map(|c| c.name.clone())),
-                    Err(e) => {
-                        eprintln!("podvm rmi: {e}");
-                        code = EXIT_RUNTIME_ERROR;
-                        failed = true;
-                    }
-                }
-            }
-            if failed {
-                continue;
-            }
+            };
             if !referrers.is_empty() {
-                referrers.sort();
-                referrers.dedup();
                 eprintln!(
                     "podvm rmi: {want} is referenced by container {} and was not removed",
                     referrers.join(", ")

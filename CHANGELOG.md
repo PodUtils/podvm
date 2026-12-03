@@ -18,9 +18,32 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
   "Pulling from". The threads of the pull waited for a lock of stderr
   that the run held. They now print their notices, and the run goes on.
 
+### Fixed: `run -t` gives a terminal that the payload can name, 2026-12-03
+
+Record: T-2181.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `run -t` and `run -it` of a user with no root give the payload a pty
+  whose name resolves in its `/dev/pts` again: `tty` prints `/dev/pts/0`.
+  Since podcrates `v0.87.0` it printed "not a tty", and where the
+  `/dev/ptmx` of the host is a bind of another devpts instance (an incus
+  container) the run failed with "podvm could not open a pty: No such
+  file or directory", exit 125 (QA-B42-01 of the twelfth outside pass).
+
+### Fixed: `rmi` of the name of a created container, 2026-12-03
+
+Record: T-2183.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `rmi NAME` refuses a name that a container was made from, also where
+  another name keeps the image, as the help of `rmi` says. Before,
+  `rmi bb:1` untagged the name with exit 0, and `start` of the container
+  then failed with "no such image" (QA-B42-06 of the twelfth outside
+  pass).
+
 ### Fixed: `cp` with a running container after `pivot_root`, 2026-12-03
 
-Record: T-2170.
+Record: T-2170, T-2180.
 Deployed: not deployed; for the next beta after 0.2.0-beta.41.
 
 - `cp` with a running container of the namespace rung works again for a
@@ -28,10 +51,13 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
   `v0.87.0` it failed for a user with "the root of the container is not a
   directory", and for root a copy into `/tmp` exited 0 and landed where
   the run did not see it.
-- A copy onto a mount of the run (its `/tmp`, `/proc`, `/dev`, a volume),
-  of a directory that holds one, or into a `--read-only` root is refused
-  with 125 and a line that names the mount. Stop the container, or use
-  `podvm exec`.
+- A copy onto a mount of the run (its `/tmp`, `/proc`, `/dev`, a volume)
+  or of a directory that holds one goes through the mounts of the run, as
+  docker gives it (QA-B42-03 of the twelfth outside pass): `cp f c:/tmp/x`
+  gives a file that `exec c cat /tmp/x` reads. Where the kernel refuses
+  podvm the join of those mounts (root), and for a copy into a
+  `--read-only` root, the copy is refused with 125 and a line that names
+  the mount. Stop the container, or use `podvm exec`.
 
 ### Fixed: the open findings of the outside passes before 0.2.0-beta.42, 2026-12-03
 

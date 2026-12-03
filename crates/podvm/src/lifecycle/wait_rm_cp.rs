@@ -355,23 +355,30 @@ fn copy_named(
             }
             _ => outside.to_path_buf(),
         };
+        let mut root = std::path::PathBuf::from(&c.rootfs);
+        let mut outside = outside;
         // TODO/cli.md T-2170: a running payload of the namespace rung has a
         // root of `pivot_root`, a bind of the tree, with its own mounts
         // over it; `cp` takes the tree where no mount hides the path.
+        // T-2170 (QA-B42-03): a path on or above a mount of the run goes
+        // through a join of its mounts, where the kernel lets `cp` join.
         if c.state == podvm_supervise::table::State::Running
             && c.rung == "namespace"
-            && let Err(line) = super::cp_mounts::check(&c, &name, &inside, !out_of)
+            && let Err(refused) = super::cp_mounts::check(&c, &name, &inside, !out_of)
         {
-            eprintln!("{line}");
-            return podvm_image::error::EXIT_RUNTIME_ERROR;
+            match refused
+                .mount
+                .then(|| super::cp_join::join(c.pid, &root, &outside))
+                .flatten()
+            {
+                Some((r, o)) => (root, outside) = (r, o),
+                None => {
+                    eprintln!("{}", refused.line);
+                    return podvm_image::error::EXIT_RUNTIME_ERROR;
+                }
+            }
         }
-        return copy_one(
-            std::path::Path::new(&c.rootfs),
-            &inside,
-            &outside,
-            out_of,
-            recursive,
-        );
+        return copy_one(&root, &inside, &outside, out_of, recursive);
     }
     let (image, inside) = match arg.rsplit_once(':') {
         Some((image, inside)) if !image.is_empty() && !inside.is_empty() => (image, inside),

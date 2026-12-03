@@ -311,6 +311,7 @@ pub(crate) fn default_login_server() -> &'static str {
 
 mod archive_exit; // TODO/cli.md T-2062
 mod list;
+mod rmi_refs; // TODO/cli.md T-2183
 pub use list::*;
 
 mod login_extract;

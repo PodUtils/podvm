@@ -7,6 +7,7 @@
 //! The payload reads its own `/proc/self/stat`: the terminal (`tty_nr`)
 //! is not 0, the foreground group of that terminal (`tpgid`) is the group
 //! of the shell, and the leader of its session is the shell or its parent.
+//! `tty` names the terminal (T-2181).
 //! The keys of the terminal then reach the foreground job of the shell:
 //! Ctrl-C ends `sleep 30` and the shell goes on, and Ctrl-Z stops it as a
 //! job of the shell. The image is the one of the host's programs
@@ -41,8 +42,12 @@ const IMAGE: &str = "localhost/t2070:1";
 
 /// The line that the shell types: its own stat and the one of its parent
 /// (none where the parent is outside its PID namespace: `$PPID` is 0).
+/// TODO/cli.md T-2181 (QA-B42-01): and the name of its terminal (`tty`),
+/// which resolves in the `/dev/pts` of the payload only where the pty is of
+/// the devpts instance there.
 const PROBE: &[u8] = b"read s < /proc/self/stat; echo \"S=$s\"; \
-    p=; [ \"$PPID\" != 0 ] && read p < /proc/$PPID/stat; echo \"P=$p\"; echo E$((40+2))N\n";
+    p=; [ \"$PPID\" != 0 ] && read p < /proc/$PPID/stat; echo \"P=$p\"; \
+    echo \"T=$(tty)\"; echo E$((40+2))N\n";
 
 /// The fields of one line of `/proc/PID/stat` that the rule reads.
 #[derive(Debug)]
@@ -87,7 +92,7 @@ fn stat_of(out: &str, tag: &str) -> Option<Stat> {
 /// terminal.
 #[test]
 fn the_pty_of_run_it_and_exec_it_is_the_controlling_terminal() {
-    let Some(tar) = host_image::layout(IMAGE, &["sleep"]) else {
+    let Some(tar) = host_image::layout(IMAGE, &["sleep", "tty"]) else {
         eprintln!("T-2070: this host has no glibc or dash at the x86_64 paths; skipped");
         return;
     };
@@ -174,6 +179,10 @@ fn check(store: &std::path::Path, prep: Prep, args: &[&str]) -> Result<(), Strin
     ];
     let exit: &[(&[u8], &str, usize)] = &[(b"exit 0\n", "exit 0", 1)];
     let mut why = Vec::new();
+    // T-2181: `ttyname` of the pty works in the payload, on each rung.
+    if !out.contains("T=/dev/pts/") {
+        why.push("the name of the terminal does not resolve in the payload (tty)");
+    }
     // The terminal of a payload in the caller's session is the caller's
     // (the fault of a run that did not leave it).
     if caller > 0 && s.session == caller {

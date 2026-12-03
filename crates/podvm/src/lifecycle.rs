@@ -409,6 +409,7 @@ mod logs; // TODO/cli.md T-2046
 pub use logs::*;
 
 mod cp_image;
+mod cp_join; // TODO/cli.md T-2170
 mod wait_rm_cp;
 pub use wait_rm_cp::*;
 mod cp_args;
