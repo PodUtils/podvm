@@ -389,7 +389,11 @@ pub(super) fn acquire(
         _ => {
             // ⛔ The transcript goes to STDERR here, unlike `podvm pull` where
             // it is the output. The payload owns stdout.
-            let mut err = std::io::stderr().lock();
+            // ⛔ Not `stderr().lock()`: the threads of the pull print their
+            // notices to stderr (the HTTPS fallback of an insecure
+            // registry), and a lock held here across the pull blocked each
+            // of them for ever (TODO/machine.md T-1998, experiment 492).
+            let mut err = std::io::stderr();
             match podvm_image::pull::pull(store, image, platform, policy, &mut err) {
                 Ok(done) => Ok(done.record),
                 Err(e) => {

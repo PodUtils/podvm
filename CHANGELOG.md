@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `run` and `create` of an image from an insecure registry hung, 2026-12-03
+
+Record: T-1998.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `run`, `run -d` and `create` of an image that podvm pulled from a
+  registry named by `--insecure-registry` over plain HTTP hung after
+  "Pulling from". The threads of the pull waited for a lock of stderr
+  that the run held. They now print their notices, and the run goes on.
+
 ### Fixed: a child that cannot arm Syscall User Dispatch, 2026-12-03
 
 Record: T-2160.
