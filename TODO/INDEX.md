@@ -767,10 +767,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | partial | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
 | [T-2130](machine.md) | P2 | S | none | machine | open | The test of the disk of an incus VM fills /tmp and leaves its files |
+| [T-2160](enter.md) | P1 | S | none | enter | done | A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths |
 
 ## Counts
 
-701 entries: 27 open, 51 partial, 7 blocked, 616 done.
+702 entries: 27 open, 51 partial, 7 blocked, 617 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -780,10 +781,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 1 | 278 | 305 |
+| P1 | 0 | 26 | 1 | 279 | 306 |
 | P2 | 22 | 20 | 5 | 218 | 265 |
 | P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 27 | 51 | 7 | 616 | 701 |
+| **All** | 27 | 51 | 7 | 617 | 702 |
 
 ## Work order
 

@@ -238,3 +238,25 @@ pub unsafe fn cstr<'a>(p: i64, max: usize) -> Option<&'a [u8]> {
     }
     None
 }
+
+/// The line of a child or a thread that could not arm dispatch.
+pub static ARM_FAILED: [u8; 88] =
+    *b"podvm: a child process or thread could not arm syscall user dispatch; it stops with 125\n";
+
+/// End the process with 125 and [`ARM_FAILED`] (an unarmed child would
+/// reach the host with each call).
+pub fn arm_failed() -> ! {
+    // SAFETY: a write of a static buffer, then exit_group.
+    unsafe {
+        sc(
+            nr::WRITE,
+            2,
+            ARM_FAILED.as_ptr() as i64,
+            ARM_FAILED.len() as i64,
+        );
+        sc(nr::EXIT_GROUP, 125, 0, 0);
+    }
+    loop {
+        core::hint::spin_loop();
+    }
+}

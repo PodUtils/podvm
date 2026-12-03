@@ -452,3 +452,20 @@ fn the_break_of_the_handler_answers_as_the_kernel_does() {
     assert_eq!(probe(&r, &["brk"]), (kernel.clone(), 0));
     assert_eq!(probe_with(&r, &["brk"], Some("1048576")), (kernel, 0));
 }
+
+/// TODO/enter.md T-2160: a child or a thread that cannot arm syscall user
+/// dispatch (here a seccomp filter of the payload refuses the `prctl`) ends
+/// the process with 125; it never reads the host's files unarmed.
+#[test]
+fn a_child_that_cannot_arm_dispatch_ends_with_125() {
+    let Some(r) = root("denyarm") else { return };
+    let (out, _) = probe(&r, &["deny-arm-fork", "/etc/podvm-marker"]);
+    if out.starts_with("SKIP") {
+        eprintln!("{out}");
+        return;
+    }
+    assert_eq!(out, "parent status 125", "fork");
+    let (out, code) = probe(&r, &["deny-arm-thread", "/etc/podvm-marker"]);
+    assert!(!out.contains("unarmed"), "thread: {out}");
+    assert_eq!(code, 125, "thread");
+}

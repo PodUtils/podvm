@@ -1,6 +1,10 @@
 //! A static test payload of the native-static rung. Each verb prints one
 //! answer; the tests of `podvm-dispatch` read it.
 
+#[path = "probe/deny.rs"]
+mod deny;
+
+use deny::deny_arm;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -150,6 +154,29 @@ fn main() {
             // SAFETY: st lives for the call.
             unsafe { waitpid(pid, &mut st, 0) };
             println!("parent status {}", (st >> 8) & 0xff);
+        }
+        // TODO/enter.md T-2160: a seccomp filter of the payload answers
+        // the arm of dispatch with EPERM; a child or a thread that cannot
+        // arm must end the process, not run unarmed.
+        "deny-arm-fork" => {
+            deny_arm();
+            // SAFETY: the child prints and exits with no other thread.
+            let pid = unsafe { fork() };
+            if pid == 0 {
+                println!("child unarmed {}", cat(&arg(2)));
+                // SAFETY: exit the child.
+                unsafe { _exit(7) };
+            }
+            let mut st = 0;
+            // SAFETY: st lives for the call.
+            unsafe { waitpid(pid, &mut st, 0) };
+            println!("parent status {}", (st >> 8) & 0xff);
+        }
+        "deny-arm-thread" => {
+            deny_arm();
+            let p = arg(2);
+            let got = std::thread::spawn(move || cat(&p)).join().unwrap();
+            println!("thread unarmed {got}");
         }
         "thread-cat" => {
             let p = arg(2);

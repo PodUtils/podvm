@@ -6353,3 +6353,36 @@ A tier of its own: the runner named by `PODVM_UNKERNEL` or `unkernel-oci` on PAT
 ## Done
 
 **Partial (2026-12-02).** `f0cb242` (merged in main): `crates/podvm/src/unkernel.rs`, `run/unkernel.rs` and the runner `tools/unkernel-oci/` (the PoC's JavaScript, MIT, with fixes: one daemon per VM shape, a private socket directory, a refusal of a payload that is not aarch64, exit 125 for its own errors). `uname -m` gave `aarch64` and `/proc/version` Linux 7.3.4; a `-v` round trip with exit 42; `:ro` gave EROFS; `--podvm-mem 1g --podvm-cpus 1` gave one CPU. `run --rm alpine:3.21 true`: 819 ms warm, 2743 ms cold, two in parallel 920 ms (medians). Remaining: the runtime of a release (Node.js with JSPI from static-pkgs, COORD-277; the kernel bundle from podos, COORD-276; today `UNKERNEL_KERNEL_WASM` and a local `node_modules`), an image with no `/bin/sh`, and SIGTERM to the runner.
+
+# T-2160: A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (research tracks 02 and 04; `kernel.syscall_user_dispatch`)
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each fork and each new thread starts with Syscall User Dispatch off, so podvm arms it again in each child (`crates/podvm-dispatch/src/handler.rs`: `clone` and the trampoline `podvm_dispatch_clone_thread`). Neither path read the result of that `prctl`. When it failed, the child ran with no dispatch: its system calls went to the host kernel, and its absolute paths resolved on the host. T-1648 refuses with 125 for this reason at the start of a run, but not in a child.
+
+## Premise
+
+Two ways make the `prctl` of a child fail. (1) Since `tip core/entry` of 2026-07-08 (mainline `Documentation/admin-guide/sysctl/kernel.rst`), `kernel.syscall_user_dispatch=0` refuses each new arm with EPERM, and a task that armed keeps it; an operator can set it during a run. (2) podvm passes `seccomp(2)` of the payload through, so a payload can install a filter that answers `prctl` with an errno, then fork. The kernel's documentation says that dispatch is not a security mechanism; the paths of the rung are still a contract (T-1648).
+
+## Approach
+
+Read the result in both paths. On a failure, the child writes one line and ends the process with `exit_group(125)` before it runs payload code. The thread trampoline (which also serves a vfork child on a stack of its own) does the same in assembly, as its stack is the payload's. Ask podcrates for a Syscall User Dispatch leg of `pod-hostprobe` (the errno of an arm in a disposable child, the value of the sysctl) by a COORD issue (rule 2a).
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm-dispatch --test dispatch a_child_that_cannot_arm_dispatch_ends_with_125`: the static probe installs a seccomp filter that answers `prctl(PR_SET_SYSCALL_USER_DISPATCH)` with EPERM, then forks and starts a thread that each read `/etc/podvm-marker`. The fork child ends with 125, the thread ends the process with 125, and neither reads a file.
+
+## Done
+
+**Done (2026-12-03).** `handler.rs`: `clone` ends a fork child whose arm fails (`arm_failed`), and the trampoline jumps to a path in assembly that writes the line and calls `exit_group(125)`. The probe has the verbs `deny-arm-fork` and `deny-arm-thread`. Without the fix the test failed: the fork child printed `child unarmed ERR No such file or directory`, that is, it looked up `/etc/podvm-marker` on the host, and exited 7. With the fix, `parent status 125` and the exit code 125 of the thread case, each with the line `podvm: a child process or thread could not arm syscall user dispatch; it stops with 125`. The leg of `pod-hostprobe` is asked of podcrates.

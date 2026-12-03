@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a child that cannot arm Syscall User Dispatch, 2026-12-03
+
+Record: T-2160.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- On the native-static rung and the syscall tier, a fork child or a new
+  thread whose arm of Syscall User Dispatch fails now ends the process
+  with 125 and one line. Before, it ran unarmed: its calls and absolute
+  paths went to the host. A seccomp filter of the payload or the sysctl
+  `kernel.syscall_user_dispatch=0` can make the arm fail.
+
 ### Changed: podcrates `v0.87.0`, 2026-12-02
 
 Record: T-2128.

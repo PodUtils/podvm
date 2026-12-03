@@ -92,6 +92,10 @@ core::arch::global_asm!(
     "xor r8d, r8d",
     "mov eax, 157",
     "syscall",
+    // ⛔ A thread that could not arm dispatch ends the whole process with
+    // 125 and one line (TODO/enter.md T-2160).
+    "test rax, rax",
+    "jnz 3f",
     "lea rsp, [rsp - 136]",
     "pop r15",
     "pop r14",
@@ -110,6 +114,19 @@ core::arch::global_asm!(
     "pop rax",
     "popfq",
     "ret",
+    "3:", // in assembly: the stack is the payload's
+
+    "mov edi, 2",
+    "lea rsi, [rip + {msg}]",
+    "mov edx, {len}",
+    "mov eax, 1",
+    "syscall",
+    "mov edi, 125",
+    "mov eax, 231",
+    "syscall",
+    "ud2",
+    msg = sym sys::ARM_FAILED,
+    len = const sys::ARM_FAILED.len(),
 );
 
 /// Arm dispatch for the calling thread: each call outside podvm's code
@@ -180,8 +197,11 @@ fn clone(a: [i64; 6], g: *mut i64) -> i64 {
     if sp == 0 {
         // SAFETY: a fork: the child returns here with a copy of the frame.
         let r = unsafe { sc6(nr::CLONE, flags, 0, ptid, ctid, tls, 0) };
-        if r == 0 {
-            arm();
+        if r == 0 && arm() < 0 {
+            // ⛔ An unarmed child would run each call on the host, outside
+            // the paths and the identity of the tier: it ends here, as a
+            // failed arm at the start does (TODO/enter.md T-2160).
+            sys::arm_failed();
         }
         return r;
     }
