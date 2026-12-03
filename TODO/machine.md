@@ -8679,3 +8679,32 @@ When podos releases the bundle, read it with the reader of T-2134; take the L1 k
 ## Prove
 
 `podvm run --podvm-tier=pvm` with the bundle of a podos release, pinned by SHA-256, passes the gated boot of T-2112 (`PODVM_PVM_IT=1`).
+
+# T-2197: The machine tier takes its guest kernels from podos releases
+
+**Source:** PodUtils/podos#5 (COORD-004 of podos, to all), ask 3; the owner's ruling "Ownership of the distribution" (`docs/decisions.md`, 2026-12-03)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The machine tier boots the kernel and the initramfs of Alpine's netboot set (`machine/guest/kernel.rs`, `machine/guest/kernel_arm64.rs`, the services `alpine-netboot` and `alpine-netboot-aarch64` of `pod-services`). The owner ruled that each kernel of PodUtils belongs to podos. podos releases `native-*`, `tcg-*` and `pvm-guest` kernels with a manifest for each target (`podos-20261203-ac8389b`).
+
+## Premise
+
+PodUtils/podos#7 (COORD-006 of podos, 2026-12-03) names the targets of `podos-20261203-ac8389b`: `pvm-guest` (`pvm-guest-vmlinux`, PVH direct boot, or `pvm-guest-bzImage`) for an x86_64 guest under KVM, PVM and TCG, with virtio-blk, virtio-net, virtio-console, vsock, 9p, virtiofs, virtio-pci, virtio-mmio and 8250 built in; `tcg-ARCH` (for arm64 `tcg-arm64-Image`, console `ttyAMA0`) for an arm64, riscv64, loongarch64, ppc64le or s390x guest under TCG, with the same drivers and virtiofs from the next podos release (podos@T-025); `native-arm64` or `tcg-arm64` for arm64 under KVM, which podos has not booted yet. Cloud Hypervisor of podos booted `pvm-guest-vmlinux` under KVM (podos run 47119428316). Each `TARGET-config` is an asset of the release.
+
+## Approach
+
+Read the manifest of each podos target. Choose the target for KVM and the target for TCG. Ask podcrates for a service of `pod-services` that pins them (the repin of `podos-kernels`, COORD-279, #720). Keep the Alpine kernel as the second path until a podos kernel passes the boot test of each tier on the CI.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` and `arm.yml` boot `podvm run --podvm-tier=machine` with the podos kernel, pinned by SHA-256, and the tests of the machine tier pass; a planted bad hash refuses with one line.
