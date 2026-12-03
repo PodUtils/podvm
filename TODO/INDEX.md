@@ -780,7 +780,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
-| [T-2170](cli.md) | P1 | M | none | cli | partial | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
+| [T-2170](cli.md) | P1 | M | none | cli | done | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
 | [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
@@ -792,7 +792,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-723 entries: 36 open, 51 partial, 8 blocked, 628 done.
+723 entries: 36 open, 50 partial, 8 blocked, 629 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -802,10 +802,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 0 | 285 | 311 |
+| P1 | 0 | 25 | 0 | 286 | 311 |
 | P2 | 29 | 20 | 5 | 221 | 275 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 36 | 51 | 8 | 628 | 723 |
+| **All** | 36 | 50 | 8 | 629 | 723 |
 
 ## Work order
 

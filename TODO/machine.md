@@ -8697,7 +8697,7 @@ The machine tier boots the kernel and the initramfs of Alpine's netboot set (`ma
 
 ## Premise
 
-A podos kernel has the drivers that the machine tier needs (virtio-blk, virtio-net, virtio-console, vsock, 9p or virtiofs) built in or as modules that the initramfs of podvm loads (`pod-guest`, the module closure of COORD-269). Not verified: the configuration of each podos target.
+PodUtils/podos#7 (COORD-006 of podos, 2026-12-03) names the targets of `podos-20261203-ac8389b`: `pvm-guest` (`pvm-guest-vmlinux`, PVH direct boot, or `pvm-guest-bzImage`) for an x86_64 guest under KVM, PVM and TCG, with virtio-blk, virtio-net, virtio-console, vsock, 9p, virtiofs, virtio-pci, virtio-mmio and 8250 built in; `tcg-ARCH` (for arm64 `tcg-arm64-Image`, console `ttyAMA0`) for an arm64, riscv64, loongarch64, ppc64le or s390x guest under TCG, with the same drivers and virtiofs from the next podos release (podos@T-025); `native-arm64` or `tcg-arm64` for arm64 under KVM, which podos has not booted yet. Cloud Hypervisor of podos booted `pvm-guest-vmlinux` under KVM (podos run 47119428316). Each `TARGET-config` is an asset of the release.
 
 ## Approach
 
