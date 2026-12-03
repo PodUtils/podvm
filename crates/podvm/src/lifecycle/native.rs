@@ -122,6 +122,7 @@ pub(super) fn enter(
     };
     // TODO/supervise.md T-1786: the pid goes to the hold of a foreground
     // run before the wait.
+    let argv = podvm_enter::envvar::os(argv); // podcrates `v0.88.0` (T-1674)
     let ran = podvm_enter::spawn_userland(root, plan, &userland.maps, argv, word, None, err)
         .and_then(|c| {
             on_spawn(c.pid, err);

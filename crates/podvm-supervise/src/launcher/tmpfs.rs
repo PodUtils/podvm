@@ -30,9 +30,8 @@ pub fn value(mounts: &[TmpfsMount]) -> Option<String> {
 /// The tmpfs mounts of [`VAR`] in `env`. A part that does not read as
 /// `GUEST:size=BYTES` with a limit over 0 is an `Err` that names it: a
 /// record with a damaged limit never runs with no limit.
-pub fn of(env: &[String]) -> Result<Vec<TmpfsMount>, String> {
-    let prefix = format!("{VAR}=");
-    let Some(v) = env.iter().find_map(|e| e.strip_prefix(&prefix)) else {
+pub fn of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Result<Vec<TmpfsMount>, String> {
+    let Some(v) = podvm_enter::envvar::first(env, VAR) else {
         return Ok(Vec::new());
     };
     v.split(',')
@@ -59,9 +58,8 @@ pub fn of(env: &[String]) -> Result<Vec<TmpfsMount>, String> {
 }
 
 /// Drop [`VAR`] from the env of the payload.
-pub fn drop_var(env: &mut Vec<String>) {
-    let prefix = format!("{VAR}=");
-    env.retain(|e| !e.starts_with(&prefix));
+pub fn drop_var<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) {
+    podvm_enter::envvar::remove(env, VAR);
 }
 
 #[cfg(test)]

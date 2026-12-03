@@ -228,15 +228,15 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     }
     let pid_init = pid_ns::wanted(&p);
     let mut plan = Plan {
-        argv: p.argv.clone(),
-        env,
+        argv: podvm_enter::envvar::os(p.argv.clone()),
+        env: podvm_enter::envvar::os(env),
         working_dir: p.working_dir.clone(),
-        fds: Fds { pass },
+        fds: Fds { pass, ctty: None },
         // ⚠ Empty, and that is the same reason the launcher's is: `prepare`
         // printed the banner, because T-0412's steps run inside the rootfs
         // after it and every one of them has to be named before it runs.
         banner: String::new(),
-        path_dirs: Plan::path_from(&p.env),
+        path_dirs: podvm_enter::path_from(&p.env),
         names: podvm_enter::NAMES,
         limits: p.hardening.limits(),
         no_new_privs: p.hardening.no_new_privs,
@@ -278,9 +278,9 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                 return podvm_image::error::EXIT_RUNTIME_ERROR;
             }
         },
-        // podcrates `v0.87.0` (T-2128): podvm's own seal makes the root
-        // read-only (`super::read_only::seal_foreground`, T-2108).
-        read_only_root: false,
+        read_only_root: false, // T-2128: podvm's own seal (`read_only::seal_foreground`)
+        qemu: None,            // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
     // TODO/cli.md T-2181 (QA-B42-01): the slave of `-t` resolves by name.
     if pty.is_some() && p.rung.as_str() == podvm_probe::select::Rung::Namespace.word() {
@@ -345,7 +345,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                 mode.name()
             );
             // T-1707: a relative program resolves against the workdir.
-            let argv0 = plan.argv.first().cloned().unwrap_or_default();
+            let argv0 = p.argv.first().cloned().unwrap_or_default();
             let argv0 = podvm_enter::program_in(&argv0, &plan.working_dir);
             // TODO/supervise.md T-1786: the hold, as on the other rungs.
             let hold = &mut fg.hold;
@@ -476,11 +476,14 @@ pub(crate) fn push_guest_exe<G: podvm_enter::abi::GuestRoot + ?Sized>(
     env: &mut Vec<String>,
     root: &G,
     argv0: &str,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) {
     let ours = [podvm_enter::ladder::GUEST_EXE_VAR, podvm_dispatch::SELF_VAR];
     env.retain(|e| !ours.contains(&e.split('=').next().unwrap_or("")));
-    if let Some(g) = podvm_enter::ladder::guest_exe(root, argv0, path_dirs) {
+    // T-2200: a guest path that is not UTF-8 is not pushed (this env is text).
+    if let Some(g) =
+        podvm_enter::ladder::guest_exe(root, argv0, path_dirs).and_then(|g| g.into_string().ok())
+    {
         env.push(format!("{}={g}", podvm_enter::ladder::GUEST_EXE_VAR));
     }
     // TODO/enter.md T-1724: a static child of the loader family enters the

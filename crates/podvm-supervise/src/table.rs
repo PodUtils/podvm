@@ -234,11 +234,8 @@ pub fn memo_fd_env() -> String {
 ///
 /// Decimal digits only, within `c_int` range; the interposer parses the same
 /// grammar, so anything else is no descriptor rather than a guess at one.
-pub fn memo_fd_of(env: &[String]) -> Option<i64> {
-    let v = env
-        .iter()
-        .rev()
-        .find_map(|e| e.strip_prefix(&format!("{MEMO_FD_VAR}=")))?;
+pub fn memo_fd_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Option<i64> {
+    let v = podvm_enter::envvar::last(env, MEMO_FD_VAR)?;
     if v.is_empty() || v.len() > 10 || !v.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }

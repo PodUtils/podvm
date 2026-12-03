@@ -56,7 +56,7 @@ fn plan_of(
     argv: &[&str],
 ) -> podvm_enter::Plan {
     podvm_enter::Plan {
-        argv: v(argv),
+        argv: podvm_enter::envvar::os(v(argv)),
         env: Vec::new(),
         working_dir: cwd.to_string(),
         fds: podvm_enter::Fds::default(),
@@ -73,7 +73,9 @@ fn plan_of(
         pid_namespace: false,
         relay_title: None,
         tmpfs: Vec::new(),
-        read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        read_only_root: false,            // podcrates `v0.87.0` (T-2128)
+        qemu: None,                       // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     }
 }
 

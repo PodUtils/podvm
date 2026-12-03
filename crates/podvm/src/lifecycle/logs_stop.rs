@@ -5,7 +5,7 @@ pub(super) fn command_of(c: &Container) -> String {
     // falls between two of them. A byte index cut a multibyte character in
     // two, and the release build aborted on the panic.
     // TODO/supervise.md T-1858: the cut counts the columns of the terminal.
-    crate::width::cut(&c.argv.join(" "), 20)
+    crate::width::cut(&podvm_enter::envvar::lossy(&c.argv).join(" "), 20)
 }
 
 pub(super) fn ps_field_names() -> Vec<&'static str> {

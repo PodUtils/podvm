@@ -202,7 +202,8 @@ fn enter_in_launcher(
             container.rung
         ));
     }
-    env.retain(|e| !e.starts_with("PODVM_BINDS=") && !e.starts_with("PODVM_BINDS_BASE="));
+    podvm_enter::envvar::remove(&mut env, "PODVM_BINDS");
+    podvm_enter::envvar::remove(&mut env, "PODVM_BINDS_BASE");
     // TODO/machine.md T-1968: the size-limited tmpfs mounts, as the volumes.
     let tmpfs = tmpfs::of(&env)?;
     tmpfs::drop_var(&mut env);
@@ -213,12 +214,12 @@ fn enter_in_launcher(
         argv: container.argv.clone(),
         env: env.clone(),
         working_dir: container.working_dir.clone(),
-        fds: Fds { pass },
+        fds: Fds { pass, ctty: None },
         // ⚠ Empty: the banner was printed by the process the caller was
         // watching, before it forked the launcher. Printing it again here
         // would put it in the container's LOG.
         banner: String::new(),
-        path_dirs: Plan::path_from(&env),
+        path_dirs: podvm_enter::path_from(&env),
         names: podvm_enter::NAMES,
         limits: container.of.hardening.limits(),
         no_new_privs: container.of.hardening.no_new_privs,
@@ -232,11 +233,7 @@ fn enter_in_launcher(
         // namespace rung (podcrates v0.52.0, `Plan::hostname`); each other
         // entry refuses a plan with a name and holds it by its env.
         hostname: (container.rung == "namespace")
-            .then(|| {
-                env.iter()
-                    .find_map(|e| e.strip_prefix("PODVM_HOSTNAME="))
-                    .map(str::to_string)
-            })
+            .then(|| podvm_enter::envvar::first(&env, "PODVM_HOSTNAME").map(str::to_string))
             .flatten(),
         // TODO/enter.md T-1920: pod-enter binds them on the namespace
         // rung (podcrates `v0.59.0`); the loader family keeps its table.
@@ -268,6 +265,8 @@ fn enter_in_launcher(
         // read-only (`podvm_enter::read_only::seal`, T-2108); the take of
         // `Plan::read_only_root` in its place is T-2105.
         read_only_root: false,
+        qemu: None,                       // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
@@ -328,7 +327,7 @@ fn enter_in_launcher(
                 layers[0].host, layers[0].guest, container.rung
             ));
         }
-        let base = env.iter().find_map(|e| e.strip_prefix("PODVM_BINDS_BASE="));
+        let base = podvm_enter::envvar::first(&env, "PODVM_BINDS_BASE");
         // TODO/enter.md T-2107: and the devices of the host, which pod-enter
         // binds only in a user namespace of its own, not in this one.
         let lines =
@@ -380,7 +379,7 @@ fn enter_in_launcher(
             &root,
             &plan,
             &maps,
-            container.userland_exec.clone(),
+            podvm_enter::envvar::os(container.userland_exec.clone()),
             podvm_probe::select::Rung::Userland.word(),
             None,
             log,
@@ -423,13 +422,13 @@ fn under(host: &str, base: &str) -> bool {
 
 /// The volumes of `PODVM_BINDS` (`GUEST:HOST[:ro]`, comma separated), as
 /// pod-enter binds them (TODO/enter.md T-1920).
-pub fn binds_of(env: &[String]) -> Vec<podvm_enter::VolumeBind> {
-    let Some(v) = env.iter().find_map(|e| e.strip_prefix("PODVM_BINDS=")) else {
+pub fn binds_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Vec<podvm_enter::VolumeBind> {
+    let Some(v) = podvm_enter::envvar::first(env, "PODVM_BINDS") else {
         return Vec::new();
     };
     // PodUtils/podrunner#277: a source under the base opens under it with
     // no symbolic link, and pod-enter binds that descriptor.
-    let base = env.iter().find_map(|e| e.strip_prefix("PODVM_BINDS_BASE="));
+    let base = podvm_enter::envvar::first(env, "PODVM_BINDS_BASE");
     v.split(',')
         .filter_map(|p| {
             let (guest, rest) = p.split_once(':')?;
@@ -459,8 +458,8 @@ const OVERLAY_SUFFIX: &str = ":overlay";
 /// The overlay volumes of `PODVM_BINDS` (`GUEST:HOST:overlay`), in their
 /// order, which the launcher mounts itself; [`binds_of`] leaves them out
 /// (TODO/enter.md T-2101).
-pub fn overlays_of(env: &[String]) -> Vec<podvm_enter::userland::Volume> {
-    let Some(v) = env.iter().find_map(|e| e.strip_prefix("PODVM_BINDS=")) else {
+pub fn overlays_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Vec<podvm_enter::userland::Volume> {
+    let Some(v) = podvm_enter::envvar::first(env, "PODVM_BINDS") else {
         return Vec::new();
     };
     v.split(',')

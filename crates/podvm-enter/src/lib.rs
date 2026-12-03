@@ -11,6 +11,7 @@
 //! [`Error::Runtime`]; [`ExitCode::exit_code`] maps each error to docker's
 //! code, and [`runtime`] makes one from podvm's text.
 
+pub use pod_enter::PtsSource;
 pub use pod_enter::{
     abi, binfmt, block_forwarded, check_exec, check_exec_argv, check_exec_guest, check_workdir,
     chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, ns_setup_step,
@@ -19,7 +20,9 @@ pub use pod_enter::{
     Child, Error, Fds, Member, Names, NsMount, Plan, Program, Result, RootDir, VolumeBind,
     DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
 };
-pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0
+pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0 // the devpts of `run -t`, podcrates v0.88.0
+
+pub mod envvar; // podcrates v0.88.0: the environment as bytes
 
 /// The title and the empty environment of a process of podvm in the PID
 /// namespace of a payload (TODO/enter.md T-2054): `pod_enter::title`, the
@@ -66,6 +69,30 @@ pub const NAMES: Names = Names {
 };
 
 pub use pod_enter::{Limit, Resource};
+
+/// [`Plan::argv_for`] in podvm's words (podcrates `v0.88.0` gives bytes):
+/// each word in is a [`envvar::Word`], and each word out has the type of
+/// the caller's words.
+pub fn argv_for<I: AsRef<std::ffi::OsStr>, W: envvar::Word>(
+    entrypoint: Option<&[I]>,
+    cmd: Option<&[I]>,
+    caller: &[W],
+    override_entrypoint: Option<&str>,
+) -> Vec<W> {
+    let over = override_entrypoint.map(std::ffi::OsStr::new);
+    envvar::words(Plan::argv_for(entrypoint, cmd, caller, over))
+}
+
+/// [`Plan::env_for`] with podvm's names, in the words of the caller.
+pub fn env_for<I: AsRef<std::ffi::OsStr>, W: envvar::Word>(image: &[I], caller: &[W]) -> Vec<W> {
+    envvar::words(Plan::env_for(&NAMES, image, caller))
+}
+
+/// [`Plan::path_from`] for an environment of any [`envvar::Word`].
+pub fn path_from<W: envvar::Word>(env: &[W]) -> Vec<std::ffi::OsString> {
+    let env: Vec<std::ffi::OsString> = env.iter().map(|w| w.as_ref().into()).collect();
+    Plan::path_from(&env)
+}
 
 /// The guest name of the first program for its resolution.
 ///
@@ -181,16 +208,21 @@ pub mod device {
     /// The serve table, built beside the descriptors by the entering process.
     pub const SERVE_VAR: &str = NAMES.device_fds;
 
-    pub fn specs_of(env: &[String]) -> crate::Result<Vec<Mapping>> {
-        pod_enter::device::specs_of(&NAMES, env)
+    use crate::envvar::{self, Word};
+
+    pub fn specs_of<W: Word>(env: &[W]) -> crate::Result<Vec<Mapping>> {
+        let env: Vec<std::ffi::OsString> = env.iter().map(|w| w.as_ref().into()).collect();
+        pod_enter::device::specs_of(&NAMES, &env)
     }
 
-    pub fn push_spec(env: &mut Vec<String>, specs: &[Mapping]) {
-        pod_enter::device::push_spec(&NAMES, env, specs)
+    pub fn push_spec<W: Word>(env: &mut Vec<W>, specs: &[Mapping]) {
+        envvar::with_os(env, |env| pod_enter::device::push_spec(&NAMES, env, specs))
     }
 
-    pub fn push_serve(env: &mut Vec<String>, opened: &Opened) {
-        pod_enter::device::push_serve(&NAMES, env, opened)
+    pub fn push_serve<W: Word>(env: &mut Vec<W>, opened: &Opened) {
+        envvar::with_os(env, |env| {
+            pod_enter::device::push_serve(&NAMES, env, opened)
+        })
     }
 
     pub fn banner_line(m: &Mapping) -> String {
@@ -213,24 +245,24 @@ pub mod userland {
 
     /// The environment of a payload that runs through the image's loader,
     /// with podvm's variable for the library path of the interposer.
-    pub fn host_env(
+    pub fn host_env<W: crate::envvar::Word>(
         rootfs: &str,
         guest_preload: &str,
-        env: &[String],
+        env: &[W],
         lib_dirs: &[String],
-    ) -> (Vec<String>, Option<String>) {
-        pod_enter::userland::host_env(&super::NAMES, rootfs, guest_preload, env, lib_dirs)
+    ) -> (Vec<W>, Option<String>) {
+        let env: Vec<std::ffi::OsString> = env.iter().map(|w| w.as_ref().into()).collect();
+        let (env, dropped) =
+            pod_enter::userland::host_env(&super::NAMES, rootfs, guest_preload, &env, lib_dirs);
+        (crate::envvar::words(env), dropped)
     }
 
     /// The volume pairs of the table that `env` carries: each pair but the
     /// root pair, TODO/enter.md T-1653. A container record carries the
     /// table of its entry, and `exec` takes the volumes of the container
     /// from it, as docker's `exec` sees the mounts of the container.
-    pub fn volumes_of(env: &[String]) -> Vec<Volume> {
-        let Some(table) = env
-            .iter()
-            .find_map(|e| e.strip_prefix(MAPS_VAR).and_then(|r| r.strip_prefix('=')))
-        else {
+    pub fn volumes_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Vec<Volume> {
+        let Some(table) = crate::envvar::first(env, MAPS_VAR) else {
             return Vec::new();
         };
         table
@@ -268,9 +300,12 @@ mod tests {
     /// and the entered rung is reported under `PODVM_ACTIVE_MODE`.
     #[test]
     fn podvm_names_reach_the_payload() {
-        let mut env = vec!["PODVM_MODE=memfd".to_string()];
+        let mut env = vec![std::ffi::OsString::from("PODVM_MODE=memfd")];
         Plan::set_active_mode(&NAMES, &mut env, "chroot");
-        assert_eq!(env, vec!["PODVM_ACTIVE_MODE=chroot".to_string()]);
+        assert_eq!(
+            env,
+            vec![std::ffi::OsString::from("PODVM_ACTIVE_MODE=chroot")]
+        );
         assert_eq!(userland::MAPS_VAR, "PODVM_MAPS");
         assert_eq!(userland::LIB_PATH_VAR, "PODVM_LIB_PATH");
         assert_eq!(device::SPEC_VAR, "PODVM_DEVICE_SPEC");
@@ -340,7 +375,7 @@ mod tests {
         let maps = userland::Maps::new(&NAMES, "/store/rootfs/", &vs).unwrap();
         let t = table(&maps);
         assert_eq!(t, "/:/store/rootfs,/data:/host/dir,/hostroot:/");
-        let env = [format!("PODVM_MAPS={t}"), "PATH=/bin".to_string()];
+        let env = envvar::os([format!("PODVM_MAPS={t}"), "PATH=/bin".to_string()]);
         assert_eq!(
             userland::volumes_of(&env),
             vec![vol("/host/dir", "/data"), vol("/", "/hostroot")]
@@ -349,7 +384,7 @@ mod tests {
         let maps = userland::Maps::new(&NAMES, "/store/rootfs", &vs[..1]).unwrap();
         let t = userland::userland_volume_table(&NAMES, &maps).unwrap();
         assert_eq!(t, "/data:/host/dir");
-        assert!(userland::volumes_of(&["PATH=/bin".to_string()]).is_empty());
+        assert!(userland::volumes_of(&["PATH=/bin"]).is_empty());
     }
 
     /// TODO/enter.md T-1653. Each spelling that the table cannot carry, or
@@ -423,7 +458,7 @@ mod tests {
         assert_eq!(std::path::Path::new(&got), prog.as_path());
         assert_eq!(
             ladder::guest_exe(&maps, "/data/prog", &path).as_deref(),
-            Some("/data/prog")
+            Some(std::ffi::OsStr::new("/data/prog"))
         );
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -306,7 +306,7 @@ pub fn decide_entry_prefer(
         }
         return Ok(None);
     }
-    let path_dirs = podvm_enter::Plan::path_from(env);
+    let path_dirs = podvm_enter::path_from(env);
     let no_chroot = |code: i32, family_note: String, routed: bool| {
         // Where chroot works, a payload that no userland family takes runs
         // on the chroot rung, which then refuses the volume by name.
@@ -452,12 +452,14 @@ pub fn decide_entry_prefer(
     // That path is what was executed, and the banner says so. Where the
     // payload resolved to busybox through another name, the invoked name
     // rides beside the opened file so the applet selection survives.
-    let (mut loader_argv, applet) = podvm_enter::userland::loader_argv_for(
-        &plan.loader_host,
-        &plan.payload_host,
-        argv0,
-        f.argv.get(1..).unwrap_or(&[]),
+    // T-2200: the loader argv is bytes; each word here is text.
+    let (rest, a0) = (
+        podvm_enter::envvar::os(f.argv.iter().skip(1)),
+        argv0.as_ref(),
     );
+    let (loader_argv, applet) =
+        podvm_enter::userland::loader_argv_for(&plan.loader_host, &plan.payload_host, a0, &rest);
+    let mut loader_argv: Vec<String> = podvm_enter::envvar::words(loader_argv);
     // T-1719 (no ld.so.cache of the host) and T-1660 (argv[0] is the guest name).
     let (host, cache) = (&plan.loader_host, plan.inhibit_cache);
     super::argv0::options(&mut loader_argv, host, cache, argv0, applet);
@@ -478,7 +480,7 @@ pub fn decide_entry_prefer(
              libuv uses its thread pool (TODO/enter.md T-1317, T-1407, \
              T-1411; TODO/interpose.md T-1646, T-1697){script_note}",
             plan.loader_host,
-            plan.payload_host,
+            plan.payload_host.display(),
             if applet {
                 format!(
                     "; the invoked name {argv0:?} rides as the applet the resolved \

@@ -2832,3 +2832,92 @@ the payload writes `/tmp`, and an image whose `/tmp` is a link is refused
 with 125 and pod-enter's words. The security fix (PodUtils/podvm#695) is
 in the binary now; the measurement of experiments 489 and 490 against it
 stays with T-2105 and T-2106.
+
+# T-2200: Take podcrates `v0.88.0` in each crate
+
+**Source:** PodUtils/podcrates `v0.88.0` (`ccfca29`), docs/releases/v0.88.0.md of the tag
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+podvm depends on podcrates `v0.87.0`. `v0.88.0` answers COORD-188 (#584),
+COORD-208 (#604), COORD-260 (#680), COORD-269 to COORD-275 (#697, #698,
+#701, #703, #705, #708, #709), COORD-278 (#719), COORD-279 (#720) and
+COORD-289 (#736), and it changes the API that podvm calls: the argv, the
+environment and the guest paths of `pod_enter::Plan` are bytes
+(`OsString`), the record of `pod-supervise` holds the argv and the
+environment as bytes, `Plan` has the fields `qemu` and `pts`, `Fds` has
+the field `ctty`, `pod_hostprobe::binfmt::Registration` has the fields
+`offset`, `magic` and `mask`, and the service `static-pkgs-qemu` pins the
+release `qemu-11.1.3.1`.
+
+## Premise
+
+The section "Breaking changes" of the release notes gives the fix of each
+change. This entry moves podvm to the tag with podvm's behaviour kept. The
+adoption of each answered ask is the entry of that ask.
+
+## Approach
+
+Move each `pod-*` dependency, `Cargo.lock`, the lock of `podvm-interpose`,
+`issue-sync.yml`, `docs/code-map.md`, `docs/runtime-state.md` and the link
+of the session protocol in `docs/hosted-sessions.md` to `v0.88.0`. Give
+each new field the value that keeps podvm's behaviour, and keep podvm's
+own text where podvm reads its argv and its environment as text.
+
+## Decision
+
+* `podvm_enter::envvar` reads podvm's variables in an environment of
+  `String` or of `OsString` entries, by the bytes of the name and its `=`.
+  The trait `envvar::Word` is the word of a call: `OsString` for the
+  record and for `Plan`, `String` for podvm's own text. The helpers of
+  `podvm-supervise` and `podvm-enter` (`binds_of`, `overlays_of`,
+  `tmpfs::of`, `hand_memo`, `drop_host_paths`, `userns_ids_of`,
+  `memo_fd_of`, `read_only::take`, `device::push_spec`, `host_env`,
+  `volumes_of`) take either word, so the launcher reads the record of
+  bytes and the foreground run keeps its text.
+* `podvm_enter::argv_for`, `env_for` and `path_from` call the methods of
+  `Plan` and give back the words of the caller. A `Plan` takes
+  `envvar::os` of podvm's text. podvm gives no word that is not UTF-8 to
+  the payload yet: the CLI still refuses it (OR-B40-09). That is the
+  adoption of COORD-271, not of this entry.
+* A guest path of the ladder is bytes (T-1895). The entry with no chroot
+  rewrites guest paths as text: a host path of the payload that is not
+  UTF-8 is refused with 126 and one line (`script::follow`), a directory
+  of `PATH` that is not UTF-8 is passed over in `interpose::resolve`, and
+  a guest path of `PODVM_GUEST_EXE` that is not UTF-8 is not pushed.
+* `Plan::qemu`: `None`; `Plan::pts`: `PtsSource::New` (the devpts of
+  `v0.87.0`); `Fds::ctty`: `None` (podvm makes the pty the controlling
+  terminal itself, as before). Their takes are COORD-278, COORD-289 and
+  COORD-188.
+* `Registration { offset, magic, mask }` of `crossarch/host.rs`: the
+  values of the file. The take of `pod_hostprobe::binfmt::find_for_header`
+  in place of `crossarch` is COORD-278.
+* `podvm-windows/src/tools.rs` takes the archives of `qemu-11.1.3.1` (the
+  facts of `pod-services`). The members of the data archive have the
+  sizes and the sha256 of `qemu-11.1.3` (measured 2026-12-03 on the
+  archive of the release), so the table of the data keeps its rows.
+* `pod_guest::scratch_dir` names a directory `PREFIX` + `TAG-RANDOM`: the
+  test `podvm_gives_its_names_to_the_guest` reads the prefix and 16 hex
+  digits, and `experiments/lib/kvm-guest-base.sh` and
+  `experiments/452-windows-install.sh` look for `podvm-windows-run-*`.
+
+## Prove
+
+`cargo check --workspace --all-targets` and `sh scripts/dev/checks.sh`.
+
+## Done
+
+**Done (2026-12-03).** The commit "Take podcrates v0.88.0 in each crate
+(T-2200)" does each item of the Decision. Proof: `cargo check --workspace
+--all-targets` 0; `sh scripts/dev/checks.sh` 0 (the 723 unit tests of
+podvm and `cli_contract`, as root); the tests of `podvm-enter`,
+`podvm-supervise`, `podvm-windows`, `podvm-probe` and `podvm-complete`
+(154 passed, 0 failed), with the table test
+`a_variable_matches_by_its_bytes_and_its_equals_sign` of `envvar` and
+`the_store_copy_of_qemu_holds_the_facts_of_pod_services` against the pins
+of `qemu-11.1.3.1`. No run of the binary on a constrained host.

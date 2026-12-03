@@ -181,7 +181,7 @@ pub(crate) fn prepare(
     // --------------------------------------------------------------- the plan
     let cfg = config_of(verb, store, &record)?;
     let (image_entry, entry) = super::entrypoints(cfg.config.entrypoint.as_deref(), &o);
-    let argv = Plan::argv_for(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
+    let argv = podvm_enter::argv_for(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
     let argv = super::wrapped(&o, argv); // T-1654: `fs.wrap`
     if argv.is_empty() {
         eprintln!("{}", super::nothing_to_run(verb, &image, o.init_image));
@@ -205,7 +205,7 @@ pub(crate) fn prepare(
     let tmp_cap = o.tmp_size.unwrap_or(crate::lifecycle::syscall::TMP_CAP);
     let sized = super::tmpfs::take(verb, syscall, &mut o)?; // TODO/machine.md T-1968
     add_tmpfs(verb, store, &mut o)?; // TODO/cli.md T-1655
-    let mut env = Plan::env_for(&podvm_enter::NAMES, &cfg.config.env, &o.env);
+    let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
     super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
     let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;
     env.extend(crate::sandprobe::host_env(store.root())); // T-1666
@@ -305,7 +305,7 @@ pub(crate) fn prepare(
         env = hosted;
         dropped_preload = dropped;
     }
-    let path_dirs = Plan::path_from(&env);
+    let path_dirs = podvm_enter::path_from(&env);
     let devices = super::devices::push_spec(verb, &o, &mut env)?; // TODO/enter.md T-0501
                                                                   // ⭐ TODO/complete.md T-0413, T-1707. The payload's guest path for the
                                                                   // interposer's `/proc/self/exe`; a caller's value is scrubbed first.

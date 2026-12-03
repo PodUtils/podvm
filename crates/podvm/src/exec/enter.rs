@@ -27,6 +27,9 @@ pub(super) fn enter(
             return podvm_image::error::EXIT_RUNTIME_ERROR;
         }
     };
+    // podcrates `v0.88.0` (T-1674): the record holds the environment as
+    // bytes. podvm reads its variables as text (`envvar::Word`).
+    let container_env: Vec<String> = podvm_enter::envvar::words(container.env.clone());
     // TODO/enter.md T-1910: a run in a user namespace of podvm's own.
     if state == State::Running && container.rung == "namespace" {
         crate::userns::rejoin(container.pid);
@@ -36,8 +39,7 @@ pub(super) fn enter(
     // `exec`. podvm's own variables of the run (`PODVM_*`, its
     // `LD_PRELOAD`) are made again for this entry, and not inherited. The
     // processes still share only the filesystem (T-0505).
-    let inherited: Vec<String> = container
-        .env
+    let inherited: Vec<String> = container_env
         .iter()
         // T-1908: the name of `--hostname` stays the container's.
         .filter(|e| {
@@ -46,7 +48,7 @@ pub(super) fn enter(
         })
         .cloned()
         .collect();
-    let mut env = podvm_enter::Plan::env_for(&podvm_enter::NAMES, &inherited, &o.env);
+    let mut env = podvm_enter::env_for(&inherited, &o.env);
     // ⭐ T-0711: the requested identity, resolved against the re-entered
     // rootfs exactly as `run` resolves it against the extracted one.
     if let Err(code) = crate::lifecycle::apply_user("exec", rootfs, o.user.as_ref(), &mut env) {
@@ -67,7 +69,7 @@ pub(super) fn enter(
       // (docker's `exec` sees them), so the spec is read from the record
       // and opened fresh here rather than inherited. A spec gone bad
       // since `create` refuses the exec naming it.
-    let exec_devices = match podvm_enter::device::specs_of(&container.env) {
+    let exec_devices = match podvm_enter::device::specs_of(&container_env) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("podvm exec: {e}");
@@ -79,7 +81,7 @@ pub(super) fn enter(
     // too: docker's `exec` sees the mounts of the container, so the pairs
     // come from the table in the record, and the table is built again. The
     // payload and the working directory resolve through it.
-    let mut volumes = podvm_enter::userland::volumes_of(&container.env);
+    let mut volumes = podvm_enter::userland::volumes_of(&container_env);
     // TODO/cli.md T-1830: a `--tmpfs` directory ends with its run. After
     // that end the record still names it, and `exec` sees the tree of the
     // image there; during the run it sees the directory. The device pairs
@@ -132,11 +134,11 @@ pub(super) fn enter(
     let userland = if joins_the_run(state, &container.rung, container.pid) {
         None
     } else {
-        if let Err(code) = super::ns::layers_need_join(&container.env) {
+        if let Err(code) = super::ns::layers_need_join(&container_env) {
             return code; // TODO/enter.md T-2101
         }
         match crate::lifecycle::syscall::exec_entry(
-            &container.env,
+            &container_env,
             &maps,
             &o.command,
             &working_dir,
@@ -160,7 +162,7 @@ pub(super) fn enter(
     // under a `:ro` volume (PodUtils/podrunner#62).
     if let Err(code) = crate::lifecycle::volume::container_read_only(
         "exec",
-        &container.env,
+        &container_env,
         userland.as_ref(),
         &mut env,
     ) {
@@ -200,7 +202,7 @@ pub(super) fn enter(
         env = hosted;
         dropped_preload = dropped;
     }
-    let path_dirs = podvm_enter::Plan::path_from(&env);
+    let path_dirs = podvm_enter::path_from(&env);
     // ⭐ TODO/complete.md T-0413: the re-entered payload's guest path, as in
     // `run`'s `prepare`. A fresh chroot re-entry is a fresh payload.
     crate::run::push_guest_exe(
@@ -237,7 +239,7 @@ pub(super) fn enter(
         }
     }
     // ⭐ T-1412: the workdir is checked before the fork and any fixup.
-    if !super::in_bind(&container.env, &working_dir) // OR-04 (T-1970): a bind holds it
+    if !super::in_bind(&container_env, &working_dir) // OR-04 (T-1970): a bind holds it
         && let Err(e) = podvm_enter::check_workdir(&maps, &working_dir, &container.image)
     {
         eprintln!("podvm exec: {e}");
@@ -390,10 +392,10 @@ pub(super) fn enter(
             .flatten(),
     );
     let mut plan = Plan {
-        argv: o.command.clone(),
-        env: super::host_paths_out(env, userland.is_none()), // T-2054
+        argv: podvm_enter::envvar::os(o.command.clone()),
+        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
         working_dir,
-        fds: Fds { pass },
+        fds: Fds { pass, ctty: None },
         // ⚠ Empty: the banner was printed above, before the steps.
         banner: String::new(),
         path_dirs,
@@ -405,7 +407,7 @@ pub(super) fn enter(
         hostname: None, // T-1908: `exec` joins the UTS namespace of the run
         // T-1920, OR-04; T-1830: the `--tmpfs` directory of an ended run is
         // gone, so its bind stays out, as in the table above.
-        volumes: podvm_supervise::launcher::binds_of(&container.env)
+        volumes: podvm_supervise::launcher::binds_of(&container_env)
             .into_iter()
             .filter(|b| {
                 let h = std::path::Path::new(&b.host);
@@ -416,10 +418,12 @@ pub(super) fn enter(
         pid_namespace: false, // podcrates `v0.65.0`; T-1930 sets it for `run -d`
         // T-2054: the relay of a join of the run (PodUtils/podvm#646).
         relay_title: Some(podvm_enter::TITLE_EXEC.into()),
-        tmpfs: Vec::new(),     // podcrates `v0.86.0` (T-2102)
-        read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        tmpfs: Vec::new(),                // podcrates `v0.86.0` (T-2102)
+        read_only_root: false,            // podcrates `v0.87.0` (T-2128)
+        qemu: None,                       // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
-    let sealed = |p: &Plan| super::ns::seal_for_join(p, &container.env, rootfs); // T-2108
+    let sealed = |p: &Plan| super::ns::seal_for_join(p, &container_env, rootfs); // T-2108
     if let Err(c) = serve_devices(&mut plan).and_then(|()| sealed(&plan)) {
         return c;
     }

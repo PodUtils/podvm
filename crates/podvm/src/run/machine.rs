@@ -67,7 +67,7 @@ pub(super) fn prepare_image(
     let (rootfs, _) = podvm_extract::paths(store, &record.manifest_digest);
     let cfg = config_of(verb, store, &record)?;
     let (image_entry, entry) = super::entrypoints(cfg.config.entrypoint.as_deref(), o);
-    let argv = Plan::argv_for(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
+    let argv = podvm_enter::argv_for(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
     let argv = super::wrapped(o, argv); // T-1654: `fs.wrap`
     if argv.is_empty() {
         eprintln!("{}", super::nothing_to_run(verb, &image, o.init_image));
@@ -95,7 +95,7 @@ pub(super) fn prepare_image(
     } else {
         workdir
     };
-    let env = Plan::env_for(&podvm_enter::NAMES, &cfg.config.env, &o.env);
+    let env = podvm_enter::env_for(&cfg.config.env, &o.env);
     // TODO/machine.md T-1885: with -t the guest's terminal takes stdin
     // live (`machine/guest/tty.rs`); a read here left the pump nothing but
     // the end of input.

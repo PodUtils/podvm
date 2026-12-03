@@ -233,7 +233,7 @@ fn enter_staged(
 fn memfd_payload(
     rootfs: &str,
     argv0: &str,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) -> Result<(ladder::Payload, Option<MemfdRefusal>), podvm_enter::Error> {
     let payload = ladder::payload_head(rootfs, argv0, path_dirs)
         .map_err(|e| podvm_enter::runtime(format!("PODVM_MODE=memfd was forced but {e}")))?;
@@ -251,7 +251,7 @@ pub(crate) fn enter_forced(
     mode: Mode,
     rootfs: &str,
     argv0: &str,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
     findings: &Findings,
     store_root: &std::path::Path,
     cache_digest: &str,

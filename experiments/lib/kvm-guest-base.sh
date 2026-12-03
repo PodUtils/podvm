@@ -137,7 +137,7 @@ if [ "$fail" -eq 0 ]; then
   # guest each 30 s (lib/qmp-screendump.py), so a run that does not power
   # off leaves pictures of its screen.
   (n=0; while :; do
-    for d in "$XDG_RUNTIME_DIR"/podvm-windows-*-run; do
+    for d in "$XDG_RUNTIME_DIR"/podvm-windows-run-*; do
       [ -f "$d/serial.log" ] && cp "$d/serial.log" "$KVM/ver-serial.log" 2>/dev/null
       if [ -n "${PODVM_392_SHOTS:-}" ] && [ -S "$d/qmp.sock" ] && [ $((n % 15)) -eq 0 ]; then
         python3 "${PODVM_392_LIB:-.}/qmp-screendump.py" "$d/qmp.sock" "$PODVM_392_SHOTS/ver-$(printf %04d "$n").ppm" 2>/dev/null
@@ -191,7 +191,7 @@ if [ "$fail" -eq 0 ]; then
   # already succeeded. Its copy also opens with the console clear and mode
   # set escape bytes the raw capture does not carry.
   (n=0; while [ "$n" -lt 55 ]; do sleep 10; n=$((n + 1));
-    for d in "$XDG_RUNTIME_DIR"/podvm-windows-*-run; do
+    for d in "$XDG_RUNTIME_DIR"/podvm-windows-run-*; do
       [ -f "$d/serial.log" ] && cp "$d/serial.log" "$KVM/serial-watch.log" 2>/dev/null
     done; done) &
   watchpid=$!
@@ -231,7 +231,7 @@ else
 fi
 
 say "== residue"
-left=$(ls -d "$XDG_RUNTIME_DIR"/podvm-windows-*-run 2>/dev/null || true)
+left=$(ls -d "$XDG_RUNTIME_DIR"/podvm-windows-run-* 2>/dev/null || true)
 if [ -z "$left" ]; then
   ok "no per-run scratch directory remains"
 else

@@ -72,7 +72,7 @@ pub(super) fn runsc_tier(
     if o.init_image {
         let maps = podvm_enter::userland::Maps::of_root(&p.rootfs.to_string_lossy());
         let program = p.argv.first().cloned().unwrap_or_default();
-        let dirs = Plan::path_from(&p.env);
+        let dirs = podvm_enter::path_from(&p.env);
         if podvm_enter::ladder::guest_exe(&maps, &program, &dirs).is_none() {
             eprintln!("podvm {verb}: runsc tier: exec: {program:?}: no such program in the image");
             return 127;

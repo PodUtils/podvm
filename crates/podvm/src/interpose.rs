@@ -140,7 +140,7 @@ fn is_go(elf: &podvm_enter::abi::Elf) -> bool {
 fn resolve<G: GuestRoot + ?Sized>(
     root: &G,
     argv0: &str,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) -> Result<String, String> {
     use podvm_enter::abi::{resolve_in, ResolveKind};
     if !root.root().is_dir() {
@@ -164,6 +164,12 @@ fn resolve<G: GuestRoot + ?Sized>(
     }
     let mut refused: Option<String> = None;
     for d in path_dirs {
+        // podcrates `v0.88.0` (T-1895): a directory of `PATH` is bytes;
+        // this resolution is text, so a directory that is not UTF-8 is
+        // passed over, as one where the name is absent.
+        let Some(d) = d.to_str() else {
+            continue;
+        };
         let guest = format!("{}/{argv0}", d.trim_end_matches('/'));
         match resolve_in(root, &guest) {
             Ok(p) => return Ok(p.display().to_string()),
@@ -185,7 +191,11 @@ fn resolve<G: GuestRoot + ?Sized>(
 /// ⭐ Advisory, and the safe direction on every doubt. A wrong decline costs
 /// one stderr line; a wrong preload hands the payload's loader an object it
 /// cannot load, which fails the payload for the tier's sake.
-pub fn classify<G: GuestRoot + ?Sized>(root: &G, argv0: &str, path_dirs: &[String]) -> Reach {
+pub fn classify<G: GuestRoot + ?Sized>(
+    root: &G,
+    argv0: &str,
+    path_dirs: &[std::ffi::OsString],
+) -> Reach {
     let path = match resolve(root, argv0, path_dirs) {
         Ok(p) => shebang::effective(root, p),
         Err(why) => return Reach::Declined(why),
@@ -396,7 +406,7 @@ pub fn apply<G: GuestRoot + ?Sized>(
         let (k, v) = e.split_once('=')?;
         (k == IDENTITY_VAR && !v.is_empty()).then(|| v.to_string())
     });
-    let path_dirs = podvm_enter::Plan::path_from(env);
+    let path_dirs = podvm_enter::path_from(env);
     let rootfs = root.root().to_string_lossy();
     match classify(root, first, &path_dirs) {
         Reach::Preload { libc, object } => {

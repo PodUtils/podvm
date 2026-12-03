@@ -108,6 +108,10 @@ pub fn find_in(dir: &Path, arch: &Arch) -> (Option<Registration>, usize) {
                 enabled: true,
                 fix_binary: e.flags.contains('F'),
                 machine: Some(arch.machine),
+                // podcrates `v0.88.0` (T-1730): the rule of the kernel.
+                offset: e.offset,
+                mask: e.mask.clone().unwrap_or_else(|| vec![0xff; e.magic.len()]),
+                magic: e.magic.clone(),
             });
         }
     }

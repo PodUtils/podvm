@@ -53,7 +53,7 @@ pub(super) fn ps_fields(c: &Container, no_trunc: bool, now: i64) -> Vec<(&'stati
         ("ID", if no_trunc { c.id.clone() } else { c.short_id() }),
         ("Names", c.name.clone()),
         ("Image", c.image.clone()),
-        ("Command", c.argv.join(" ")),
+        ("Command", podvm_enter::envvar::lossy(&c.argv).join(" ")),
         ("CreatedAt", c.created_at.clone()),
         (
             "RunningFor",

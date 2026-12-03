@@ -70,7 +70,7 @@ fn a_script_runs_its_interpreter_from_the_image() {
         ],
     );
     let root = d.to_string_lossy().to_string();
-    let path = vec!["/bin".to_string()];
+    let path: Vec<std::ffi::OsString> = vec!["/bin".into()];
     let f = follow(&root, &words(&["tool.sh", "a", "b"]), &path, "/")
         .unwrap_or_else(|e| panic!("{}", e.1));
     assert_eq!(f.argv, words(&["/bin/sh", "-e", "/bin/tool.sh", "a", "b"]));
@@ -108,7 +108,7 @@ fn a_script_whose_interpreter_is_not_in_the_image_refuses() {
         ],
     );
     let root = d.to_string_lossy().to_string();
-    let path = vec!["/bin".to_string()];
+    let path: Vec<std::ffi::OsString> = vec!["/bin".into()];
     for (name, want) in [
         ("bash.sh", "does not resolve inside the image"),
         ("rel.sh", "relative path"),
@@ -140,7 +140,7 @@ fn an_entrypoint_script_refusal_names_the_entrypoint_flag() {
         )],
     );
     let root = d.to_string_lossy().to_string();
-    let path = vec!["/usr/local/bin".to_string()];
+    let path: Vec<std::ffi::OsString> = vec!["/usr/local/bin".into()];
     let argv = words(&["docker-entrypoint.sh", "node", "-e", "console.log(1)"]);
     let Err((code, note, routed)) = follow(&root, &argv, &path, "/") else {
         panic!("the image holds no /bin/sh, so the route refuses");
@@ -183,7 +183,7 @@ fn a_script_in_a_volume_runs_from_the_volume() {
         host: host.clone(),
     }];
     let maps = podvm_enter::userland::Maps::new(&podvm_enter::NAMES, &root, &vols).unwrap();
-    let path = vec!["/bin".to_string(), "/data".to_string()];
+    let path: Vec<std::ffi::OsString> = vec!["/bin".into(), "/data".into()];
     // The image has no /data/tool.sh: without the table it is absent.
     let Err((code, _, _)) = follow(&root, &words(&["/data/tool.sh"]), &path, "/") else {
         panic!("the rootfs alone resolved a file of the volume");
@@ -220,7 +220,7 @@ fn a_relative_program_resolves_against_the_working_directory() {
         ],
     );
     let root = d.to_string_lossy().to_string();
-    let path = vec!["/bin".to_string()];
+    let path: Vec<std::ffi::OsString> = vec!["/bin".into()];
     let f = follow(&root, &words(&["./prog", "a"]), &path, "/opt/x")
         .unwrap_or_else(|e| panic!("{}", e.1));
     assert_eq!(f.resolved, format!("{root}/opt/x/prog"));

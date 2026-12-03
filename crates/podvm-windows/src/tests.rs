@@ -20,7 +20,12 @@ fn podvm_gives_its_names_to_the_guest() {
     assert_eq!(s.marker, b"podvm");
     let dir = scratch_dir("names").expect("a scratch directory");
     let name = dir.file_name().unwrap().to_string_lossy().to_string();
-    assert_eq!(name, format!("podvm-windows-{}-names", std::process::id()));
+    // podcrates `v0.88.0` (T-1343): `PREFIX` + `TAG-RANDOM`, 16 hex digits.
+    let random = name.strip_prefix("podvm-windows-names-").expect(&name);
+    assert!(
+        random.len() == 16 && random.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{name}"
+    );
     let m = mailbox(
         agent::AGENT_CMD,
         &Request {

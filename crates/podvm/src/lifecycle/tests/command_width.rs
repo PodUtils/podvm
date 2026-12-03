@@ -4,7 +4,7 @@ pub(super) fn with_argv(argv: &[&str]) -> Container {
     Container {
         id: "a".repeat(64),
         name: "n".into(),
-        argv: argv.iter().map(|s| s.to_string()).collect(),
+        argv: argv.iter().map(Into::into).collect(),
         env: Vec::new(),
         working_dir: "/".into(),
         created_at: "now".into(),

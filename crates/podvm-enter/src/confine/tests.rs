@@ -199,7 +199,7 @@ fn the_first_program_takes_the_rule_of_exec() {
         working_dir: "/tmp".to_string(),
         fds: pod_enter::Fds::default(),
         banner: String::new(),
-        path_dirs: vec!["/bin".to_string(), "/sc".to_string()],
+        path_dirs: vec!["/bin".into(), "/sc".into()],
         names: crate::NAMES,
         limits: Vec::new(),
         no_new_privs: false,
@@ -210,10 +210,12 @@ fn the_first_program_takes_the_rule_of_exec() {
         userns_ids: None,
         pid_namespace: false,
         relay_title: None,
-        tmpfs: Vec::new(),     // podcrates `v0.86.0` (T-2102)
-        read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        tmpfs: Vec::new(),          // podcrates `v0.86.0` (T-2102)
+        read_only_root: false,      // podcrates `v0.87.0` (T-2128)
+        qemu: None,                 // podcrates `v0.88.0` (T-2200)
+        pts: crate::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
-    let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let v = |xs: &[&str]| crate::envvar::os(xs.iter().copied());
     let ld = "/lib64/ld-linux-x86-64.so.2";
     // (argv, the rule holds)
     for (argv, holds) in [

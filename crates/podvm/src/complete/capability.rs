@@ -67,7 +67,7 @@ pub fn loader_gaps<G: podvm_enter::abi::GuestRoot + ?Sized>(
     root: &G,
     argv: &[String],
     routed: bool,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) -> Vec<Gap> {
     let cmds = commands(argv, routed);
     LOADER_GAPS
@@ -224,7 +224,7 @@ fn split_commands(s: &str) -> Vec<Vec<String>> {
 fn static_hit<G: podvm_enter::abi::GuestRoot + ?Sized>(
     root: &G,
     cmds: &[Vec<String>],
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) -> Option<String> {
     for cmd in cmds.iter().skip(1) {
         let words = program_words(cmd);
@@ -249,7 +249,7 @@ fn static_hit<G: podvm_enter::abi::GuestRoot + ?Sized>(
 /// The head of a file that [`static_head`] reads.
 const STATIC_HEAD: u64 = 64 * 1024;
 
-fn static_file(path: &str) -> Option<bool> {
+fn static_file(path: &std::path::Path) -> Option<bool> {
     let mut head = Vec::new();
     std::fs::File::open(path)
         .ok()?

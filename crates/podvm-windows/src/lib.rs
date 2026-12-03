@@ -9,7 +9,7 @@
 //! of a base image with its pinned digest.
 //!
 //! This crate gives podvm's names and places to it ([`settings`]): the
-//! per-run directory `podvm-windows-PID-TAG` under `$XDG_RUNTIME_DIR`,
+//! per-run directory `podvm-windows-TAG-RANDOM` under `$XDG_RUNTIME_DIR`,
 //! `PODVM_WINDOWS_KEEP`, the marker `podvm` (`podvm-dos` for DOS) and the
 //! OEM name `PODVM`. It keeps the base caches (`PODVM_WINDOWS_BASE`,
 //! `PODVM_DOS_BASE`) and docker's range of exit codes ([`cap_status`]).
@@ -124,7 +124,8 @@ pub fn cleanup(plan: &Plan) {
     pod_guest::cleanup(&settings(), plan)
 }
 
-/// A per-run directory, mode 0700, `podvm-windows-PID-TAG`.
+/// A per-run directory, mode 0700, `podvm-windows-TAG-RANDOM` (16 hex
+/// digits, podcrates `v0.88.0`): a new name for each call.
 pub fn scratch_dir(tag: &str) -> Result<PathBuf> {
     pod_guest::scratch_dir(&settings(), tag)
 }

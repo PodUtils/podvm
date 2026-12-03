@@ -50,7 +50,7 @@ pub fn decide(
             "the tier runs on the native-static rung, and {why}"
         ));
     }
-    let path_dirs = podvm_enter::Plan::path_from(env);
+    let path_dirs = podvm_enter::path_from(env);
     let f = match script::follow(maps, argv, &path_dirs, working_dir) {
         Ok(f) => f,
         Err((code, note, _)) => {
@@ -118,10 +118,8 @@ pub fn tier_env(
 /// TODO/enter.md T-1935: the cap of `/tmp` of a container whose run took
 /// the syscall tier, from the variable of the tier in its record; `None`
 /// for each other container.
-pub fn cap_of(record_env: &[String]) -> Option<u64> {
-    let v = record_env
-        .iter()
-        .find_map(|e| e.strip_prefix(podvm_dispatch::TIER_VAR)?.strip_prefix('='))?;
+pub fn cap_of<S: AsRef<std::ffi::OsStr>>(record_env: &[S]) -> Option<u64> {
+    let v = podvm_enter::envvar::first(record_env, podvm_dispatch::TIER_VAR)?;
     v.split(':').next()?.parse().ok()
 }
 

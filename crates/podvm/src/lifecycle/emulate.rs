@@ -72,7 +72,7 @@ pub fn decide(
         Ok(q) => q,
         Err(why) => return refuse(why),
     };
-    let path_dirs = podvm_enter::Plan::path_from(env);
+    let path_dirs = podvm_enter::path_from(env);
     let f = match script::follow(maps, argv, &path_dirs, working_dir) {
         Ok(f) => f,
         Err((code, note, _)) => {

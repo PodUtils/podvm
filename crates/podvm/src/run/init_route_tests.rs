@@ -113,7 +113,7 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
         })
         .collect();
     let plan = podvm_enter::Plan {
-        argv: v(&["true"]),
+        argv: podvm_enter::envvar::os(v(&["true"])),
         env: Vec::new(),
         working_dir: "/".into(),
         fds: podvm_enter::Fds::default(),
@@ -130,7 +130,9 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
         pid_namespace: false,
         relay_title: None,
         tmpfs: Vec::new(),
-        read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        read_only_root: false,            // podcrates `v0.87.0` (T-2128)
+        qemu: None,                       // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
     let base = std::path::Path::new("/c");
     let args = crate::initns::host_args("/r", base, None, &[], &plan);

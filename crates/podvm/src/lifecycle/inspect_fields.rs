@@ -167,12 +167,12 @@ pub(super) fn container_fields(
         // report says devices exist when they do not.
         ("Complete.Fixups", c.completion_note()),
         ("Complete.Degraded", c.completion_degraded.to_string()),
-        ("Command", c.argv.join(" ")),
+        ("Command", podvm_enter::envvar::lossy(&c.argv).join(" ")),
         // T-2060: docker's `.Config`. The strings are the flat text; the
         // typed values come from `typed::fields`.
         ("Config", String::new()),
-        ("Config.Env", c.env.join(" ")),
-        ("Config.Cmd", c.argv.join(" ")),
+        ("Config.Env", podvm_enter::envvar::lossy(&c.env).join(" ")),
+        ("Config.Cmd", podvm_enter::envvar::lossy(&c.argv).join(" ")),
         ("Config.Image", c.image.clone()),
         ("Config.WorkingDir", c.working_dir.clone()),
         ("Config.Labels", c.hardening.labels.join(",")),

@@ -45,9 +45,9 @@ pub(crate) fn view(r: &Record, running: bool) -> Container {
         // T-2100 (OR-B41-17): the command of the guest where the keeper
         // wrote it; a Windows or DOS machine has none.
         argv: if r.command.is_empty() {
-            vec![format!("({} guest)", r.flavor)]
+            vec![format!("({} guest)", r.flavor).into()]
         } else {
-            r.command.split(' ').map(str::to_string).collect()
+            r.command.split(' ').map(Into::into).collect()
         },
         env: Vec::new(),
         working_dir: String::new(),

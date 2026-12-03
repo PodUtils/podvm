@@ -73,12 +73,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let root = RootDir::open(dir.to_str().unwrap()).unwrap();
         let plan = Plan {
-            argv: vec!["true".to_string()],
+            argv: vec!["true".into()],
             env: Vec::new(),
             working_dir: "/".to_string(),
             fds: podvm_enter::Fds::default(),
             banner: String::new(),
-            path_dirs: vec!["/bin".to_string()],
+            path_dirs: vec!["/bin".into()],
             names: podvm_enter::NAMES,
             limits: Vec::new(),
             no_new_privs: false,
@@ -90,7 +90,9 @@ mod tests {
             pid_namespace: true,
             relay_title: None,
             tmpfs: Vec::new(),
-            read_only_root: false, // podcrates `v0.87.0` (T-2128)
+            read_only_root: false,            // podcrates `v0.87.0` (T-2128)
+            qemu: None,                       // podcrates `v0.88.0` (T-2200)
+            pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
         };
         let mut out = Vec::new();
         let e = podvm_enter::spawn(&root, &plan, &mut out).unwrap_err();

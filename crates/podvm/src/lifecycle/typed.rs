@@ -103,16 +103,19 @@ fn labels(c: &Container) -> Value {
 /// The variables that the caller can see: the image's and the `-e` of the
 /// run. The `PODVM_*` of the entry and its `LD_PRELOAD` are podvm's own, and
 /// `exec` does not inherit them either (`exec::enter`).
-fn visible_env(c: &Container) -> Vec<&String> {
-    let own = |e: &&String| e.starts_with("PODVM_") || e.starts_with("LD_PRELOAD=");
-    c.env.iter().filter(|e| !own(e)).collect()
+fn visible_env(c: &Container) -> Vec<String> {
+    let own = |e: &String| e.starts_with("PODVM_") || e.starts_with("LD_PRELOAD=");
+    podvm_enter::envvar::lossy(&c.env)
+        .into_iter()
+        .filter(|e| !own(e))
+        .collect()
 }
 
 /// docker's `Config` of a container.
 fn config(c: &Container) -> Value {
     json!({
         "Env": visible_env(c),
-        "Cmd": c.argv,
+        "Cmd": podvm_enter::envvar::lossy(&c.argv),
         "Image": c.image,
         "WorkingDir": c.working_dir,
         "Labels": labels(c),
@@ -130,7 +133,7 @@ pub(super) fn fields(text: &[(&'static str, String)], c: &Container) -> Vec<(&'s
                 "Labels" | "Config.Labels" => labels(c),
                 "Config" => config(c),
                 "Config.Env" => json!(visible_env(c)),
-                "Config.Cmd" => json!(c.argv),
+                "Config.Cmd" => json!(podvm_enter::envvar::lossy(&c.argv)),
                 "Tmpfs" => json!(crate::run::tmpfs::words(&c.env)), // T-1968
                 // TODO/cli.md T-2108: docker's mounts of the record.
                 "Mounts" => super::mounts::mounts_json(&mounts),

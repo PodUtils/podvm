@@ -221,7 +221,7 @@ pub(super) fn push(env: &mut Vec<String>, mounts: &[TmpfsMount], banner: &mut St
 
 /// The words of each mount in `env` for `inspect` and `--report`:
 /// `GUEST:size=BYTES (memory)`.
-pub(crate) fn words(env: &[String]) -> Vec<String> {
+pub(crate) fn words<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Vec<String> {
     podvm_supervise::launcher::tmpfs::of(env)
         .unwrap_or_default()
         .iter()

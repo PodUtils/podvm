@@ -31,8 +31,14 @@ pub fn fsize_soft(limits: &[podvm_enter::Limit]) -> Option<u64> {
 /// Is the payload a .NET program: a `DOTNET_` variable, or a `.dll` beside
 /// the program in the image (`guest_exe` is its guest path, `rootfs` the
 /// host path of the image root)?
-pub fn is_dotnet(env: &[String], rootfs: &str, guest_exe: Option<&str>) -> bool {
-    env.iter().any(|e| e.starts_with("DOTNET_"))
+pub fn is_dotnet<S: AsRef<std::ffi::OsStr>>(
+    env: &[S],
+    rootfs: &str,
+    guest_exe: Option<&str>,
+) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    env.iter()
+        .any(|e| e.as_ref().as_bytes().starts_with(b"DOTNET_"))
         || guest_exe.is_some_and(|g| {
             let p = format!("{}{g}.dll", rootfs.trim_end_matches('/'));
             std::path::Path::new(&p).is_file()
@@ -70,8 +76,7 @@ pub fn note(code: i32, plan: &podvm_enter::Plan, rootfs: &str, err: &mut dyn Wri
     if code != SIGXFSZ_EXIT {
         return;
     }
-    let var = format!("{}=", podvm_enter::ladder::GUEST_EXE_VAR);
-    let guest = plan.env.iter().find_map(|e| e.strip_prefix(var.as_str()));
+    let guest = podvm_enter::envvar::first(&plan.env, podvm_enter::ladder::GUEST_EXE_VAR);
     let dotnet = is_dotnet(&plan.env, rootfs, guest);
     for l in lines(code, fsize_soft(&plan.limits), dotnet) {
         let _ = writeln!(err, "{l}");
@@ -96,8 +101,8 @@ mod tests {
         std::fs::create_dir_all(d.join("bin")).unwrap();
         std::fs::write(d.join("bin/App.dll"), b"").unwrap();
         let root = d.to_string_lossy().to_string();
-        assert!(is_dotnet(&[], &root, Some("/bin/App")));
-        assert!(!is_dotnet(&[], &root, Some("/bin/Other")));
+        assert!(is_dotnet::<String>(&[], &root, Some("/bin/App")));
+        assert!(!is_dotnet::<String>(&[], &root, Some("/bin/Other")));
         assert!(is_dotnet(&["DOTNET_X=1".to_string()], &root, None));
         let _ = std::fs::remove_dir_all(&d);
         let l = podvm_enter::ulimit("fsize=4096").unwrap();

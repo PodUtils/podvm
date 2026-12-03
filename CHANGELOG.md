@@ -8,6 +8,22 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.88.0`, 2026-12-03
+
+Record: T-2200.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- podvm takes the shared crates at `v0.88.0`. The crates give the command
+  and the environment of the payload to the kernel as bytes; podvm still
+  refuses a word of the payload that is not UTF-8 (OR-B40-09).
+- The entry with no chroot refuses a payload whose host path is not UTF-8
+  with 126 and one line.
+- The store copy of QEMU is the release `qemu-11.1.3.1` of
+  PodUtils/static-pkgs: QEMU 11.1.3 built from the upstream tag with no
+  patch. The firmware files are the same.
+- The per-run directory of a Windows or DOS guest is
+  `podvm-windows-TAG-RANDOM`, a new name for each run.
+
 ## 0.2.0-beta.42 (2026-12-03)
 
 ### Known gaps: what the checks of 0.2.0-beta.42 prove, and what stays open, 2026-12-03

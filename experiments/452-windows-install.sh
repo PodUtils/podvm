@@ -93,7 +93,7 @@ for name in $NAMES; do
 		[ "$vrc" -eq 0 ] && printf '%s' "$ver" | grep -qi "version" || { bad "clause 5 ($name)"; tail -5 "$ROOT/experiments/results/windows-install-$name-run.err" | tee -a "$OUT"; }
 		# TODO/machine.md T-1932: the overlay of the run went into the store,
 		# and its work directory is gone after the run.
-		left=$(ls -d "$STORE"/podvm-windows-*-run 2>/dev/null | wc -l)
+		left=$(ls -d "$STORE"/podvm-windows-run-* 2>/dev/null | wc -l)
 		say "$name     work directories of a run left in the store: $left"
 		[ "$left" -eq 0 ] || bad "clause 5 ($name): a work directory of the run stayed"
 		machines=$("$BIN" ps -a 2>/dev/null | grep -c ' win-')

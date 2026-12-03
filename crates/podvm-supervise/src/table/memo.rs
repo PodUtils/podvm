@@ -180,7 +180,10 @@ pub const MEMO_ID_VAR: &str = "PODVM_MEMO_ID";
 
 /// Make the memo at `path` where it is missing, and hand it in `env`:
 /// `PODVM_MEMO_FD` and `PODVM_MEMO_ID`, each in place of an older value.
-pub fn hand_memo(env: &mut Vec<String>, path: &std::path::Path) -> Result<(), String> {
+pub fn hand_memo<S: AsRef<std::ffi::OsStr> + From<String>>(
+    env: &mut Vec<S>,
+    path: &std::path::Path,
+) -> Result<(), String> {
     ensure_memo_file(path)?;
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     hand_memo_meta(env, &meta, path);
@@ -189,8 +192,8 @@ pub fn hand_memo(env: &mut Vec<String>, path: &std::path::Path) -> Result<(), St
 
 /// [`hand_memo`] for a memo that is open from `path`: the identity of the
 /// file that the payload gets on its descriptor.
-pub fn hand_memo_file(
-    env: &mut Vec<String>,
+pub fn hand_memo_file<S: AsRef<std::ffi::OsStr> + From<String>>(
+    env: &mut Vec<S>,
     memo: &std::fs::File,
     path: &std::path::Path,
 ) -> Result<(), String> {
@@ -215,29 +218,27 @@ pub const DISPATCH_SELF_VAR: &str = "PODVM_DISPATCH_SELF";
 /// that names a host path for the interposer of the loader family: the
 /// memo's path (T-2000) and podvm's own (T-1724). Neither resolves in the
 /// root, and the payload read the paths of the store and of podvm in them.
-pub fn drop_host_paths(env: &mut Vec<String>) {
-    let host = [MEMO_PATH_VAR, DISPATCH_SELF_VAR];
-    env.retain(|e| {
-        !host
-            .iter()
-            .any(|v| e.strip_prefix(v).is_some_and(|r| r.starts_with('=')))
-    });
+pub fn drop_host_paths<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) {
+    for v in [MEMO_PATH_VAR, DISPATCH_SELF_VAR] {
+        podvm_enter::envvar::remove(env, v);
+    }
 }
 
-fn hand_memo_meta(env: &mut Vec<String>, meta: &std::fs::Metadata, path: &std::path::Path) {
+fn hand_memo_meta<S: AsRef<std::ffi::OsStr> + From<String>>(
+    env: &mut Vec<S>,
+    meta: &std::fs::Metadata,
+    path: &std::path::Path,
+) {
     use std::os::unix::fs::MetadataExt;
-    let (fd, id, at) = (
-        format!("{}=", super::MEMO_FD_VAR),
-        format!("{MEMO_ID_VAR}="),
-        format!("{MEMO_PATH_VAR}="),
-    );
-    env.retain(|e| !e.starts_with(&fd) && !e.starts_with(&id) && !e.starts_with(&at));
-    env.push(super::memo_fd_env());
-    env.push(format!("{id}{}:{}", meta.dev(), meta.ino()));
+    for v in [super::MEMO_FD_VAR, MEMO_ID_VAR, MEMO_PATH_VAR] {
+        podvm_enter::envvar::remove(env, v);
+    }
+    env.push(super::memo_fd_env().into());
+    env.push(format!("{MEMO_ID_VAR}={}:{}", meta.dev(), meta.ino()).into());
     // An absolute path in UTF-8 only; else the descriptor is the one way.
     let abs = std::path::absolute(path).ok();
     if let Some(p) = abs.as_deref().and_then(|p| p.to_str()) {
-        env.push(format!("{at}{p}"));
+        env.push(format!("{MEMO_PATH_VAR}={p}").into());
     }
 }
 
@@ -249,11 +250,8 @@ fn hand_memo_meta(env: &mut Vec<String>, meta: &std::fs::Metadata, path: &std::p
 pub const USERNS_IDS_VAR: &str = "PODVM_USERNS_IDS";
 
 /// The ids of [`USERNS_IDS_VAR`] in `env`, or `None`.
-pub fn userns_ids_of(env: &[String]) -> Option<(u32, u32)> {
-    let v = env
-        .iter()
-        .rev()
-        .find_map(|e| e.strip_prefix(&format!("{USERNS_IDS_VAR}=")))?;
+pub fn userns_ids_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Option<(u32, u32)> {
+    let v = podvm_enter::envvar::last(env, USERNS_IDS_VAR)?;
     let (u, g) = v.split_once(':')?;
     Some((u.parse().ok()?, g.parse().ok()?))
 }

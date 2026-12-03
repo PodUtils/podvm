@@ -12,12 +12,12 @@ fn findings_with(rows: Vec<(&'static str, Outcome)>) -> Findings {
 /// The plan of each test of this file: `program` on the root of the test.
 fn plan_of(program: &str) -> Plan {
     Plan {
-        argv: vec![program.to_string()],
+        argv: vec![program.into()],
         env: Vec::new(),
         working_dir: "/".to_string(),
         fds: podvm_enter::Fds::default(),
         banner: String::new(),
-        path_dirs: vec!["/bin".to_string()],
+        path_dirs: vec!["/bin".into()],
         names: podvm_enter::NAMES,
         limits: Vec::new(),
         no_new_privs: false,
@@ -30,6 +30,8 @@ fn plan_of(program: &str) -> Plan {
         relay_title: None,     // podcrates `v0.82.1`: no init and no relay here
         tmpfs: Vec::new(),     // podcrates `v0.86.0` (T-2102)
         read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        qemu: None,            // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     }
 }
 

@@ -81,7 +81,7 @@ fn the_loader_gaps_name_their_entries_and_their_hits() {
     std::fs::write(d.join("bin/stat"), elf(1)).unwrap();
     std::fs::write(d.join("bin/dyn"), elf(3)).unwrap();
     let root = d.to_string_lossy().to_string();
-    let path = vec!["/bin".to_string()];
+    let path = vec![std::ffi::OsString::from("/bin")];
     let gaps = loader_gaps(
         &root,
         &words(&["sh", "-c", "/bin/dyn; stat x"]),

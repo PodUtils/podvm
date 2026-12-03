@@ -260,7 +260,9 @@ pub fn host_args(
         a.extend(["--bind".to_string(), format!("{}:{}{ro}", b.guest, b.host)]);
     }
     a.push("--".into());
-    a.extend(plan.argv.iter().cloned());
+    // podcrates `v0.88.0` (T-1674): the words of the plan are bytes; the
+    // supervisor reads its arguments as text, and podvm gives it text.
+    a.extend(podvm_enter::envvar::words::<String>(plan.argv.clone()));
     a
 }
 
@@ -370,10 +372,7 @@ pub fn spawn(rootfs: &str, plan: &podvm_enter::Plan) -> Result<(i64, PathBuf), S
     let nonce = crate::machine::guest::init::nonce()?;
     cgroup::sweep(delegated);
     let base = delegated.join(format!("{}{nonce}", cgroup::BASE_PREFIX));
-    let ids = plan
-        .env
-        .iter()
-        .find_map(|e| e.strip_prefix("PODVM_IDENTITY="))
+    let ids = podvm_enter::envvar::first(&plan.env, "PODVM_IDENTITY")
         .and_then(|v| v.split_once(':'))
         .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?)));
     let me = std::env::current_exe().map_err(|e| format!("the path of podvm: {e}"))?;
@@ -382,7 +381,7 @@ pub fn spawn(rootfs: &str, plan: &podvm_enter::Plan) -> Result<(i64, PathBuf), S
     let mut c = std::process::Command::new(me);
     c.args(args).env_clear();
     for e in &plan.env {
-        if let Some((k, v)) = e.split_once('=') {
+        if let Some((k, v)) = podvm_enter::envvar::split(e) {
             c.env(k, v);
         }
     }

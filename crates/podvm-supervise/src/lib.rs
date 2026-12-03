@@ -156,8 +156,8 @@ pub fn create(
     Ok(pod_supervise::create(
         &settings(store),
         name,
-        argv,
-        env,
+        podvm_enter::envvar::os(argv),
+        podvm_enter::envvar::os(env),
         working_dir,
         of,
     )?)

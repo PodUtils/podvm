@@ -191,7 +191,7 @@ pub fn exec(args: &[String]) -> i32 {
     // command given and nothing around it, and an entrypoint that wraps a
     // second entry is a process the caller did not write.
     let argv = o.command.clone();
-    let mut env = Plan::env_for(&podvm_enter::NAMES, &cfg.config.env, &o.env);
+    let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
     // ⭐ T-0711: the one call, as on the container path above: a second
     // spelling of the same resolve-and-set would be the second copy
     // `docs/conventions/code.md` refuses.
@@ -272,7 +272,7 @@ pub fn exec(args: &[String]) -> i32 {
         env = hosted;
         dropped_preload = dropped;
     }
-    let path_dirs = Plan::path_from(&env);
+    let path_dirs = podvm_enter::path_from(&env);
     // ⭐ TODO/complete.md T-0413: the re-entered payload's guest path, as in
     // `run`'s `prepare` and the container path above.
     crate::run::push_guest_exe(
@@ -421,15 +421,14 @@ pub fn exec(args: &[String]) -> i32 {
             return podvm_image::error::EXIT_RUNTIME_ERROR;
         }
     };
-    use std::os::fd::AsRawFd;
-    let memo_host = memo.as_raw_fd() as i64;
+    let memo_host = std::os::fd::AsRawFd::as_raw_fd(&memo) as i64;
     let mut pass = vec![(podvm_supervise::table::MEMO_CHILD_FD, memo_host)];
     pass.extend(term.as_ref().map(tty::Term::pass).into_iter().flatten());
     let mut plan = Plan {
-        argv,
-        env: super::host_paths_out(env, userland.is_none()), // T-2054
+        argv: podvm_enter::envvar::os(argv),
+        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
         working_dir,
-        fds: Fds { pass },
+        fds: Fds { pass, ctty: None },
         // ⚠ Empty: the banner was printed above, before the steps.
         banner: String::new(),
         path_dirs,
@@ -445,6 +444,8 @@ pub fn exec(args: &[String]) -> i32 {
         relay_title: None,   // podcrates `v0.82.1`: no init and no relay here
         tmpfs: Vec::new(),   // podcrates `v0.86.0` (T-2102)
         read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        qemu: None,          // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
     if let Err(c) = serve_devices(&mut plan) {
         drop(memo);

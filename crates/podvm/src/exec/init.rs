@@ -34,19 +34,13 @@ pub(super) fn exec_if(
     }
     // The environment of the container, then each `-e` of `exec`, as
     // docker's `exec` (TODO/cli.md T-1765).
-    let env = podvm_enter::Plan::env_for(&podvm_enter::NAMES, &c.env, &o.env);
+    let env = podvm_enter::env_for(&c.env, &o.env);
     let ids = match o.user.as_deref() {
         Some(spec) => match crate::lifecycle::resolve_user("exec", rootfs, spec) {
             Ok(ids) => Some(ids),
             Err(code) => return Some(code),
         },
-        None => c
-            .env
-            .iter()
-            .find_map(|e| {
-                e.strip_prefix(crate::interpose::IDENTITY_VAR)?
-                    .strip_prefix('=')
-            })
+        None => podvm_enter::envvar::first(&c.env, crate::interpose::IDENTITY_VAR)
             .and_then(|v| v.split_once(':'))
             .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?))),
     };

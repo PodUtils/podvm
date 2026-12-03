@@ -13,7 +13,7 @@ fn push_guest_exe_sets_scrubs_and_skips() {
     std::fs::create_dir_all(d.join("bin")).unwrap();
     std::fs::write(d.join("bin/prog"), b"\x7fELF").unwrap();
     let root = d.to_string_lossy().to_string();
-    let dirs = vec!["/bin".to_string()];
+    let dirs = vec![std::ffi::OsString::from("/bin")];
     let mut env = vec![
         "PODVM_GUEST_EXE=/stale".to_string(),
         "PATH=/bin".to_string(),

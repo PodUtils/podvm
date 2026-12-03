@@ -122,9 +122,13 @@ pub(super) fn kernel_argv(
 fn invoked_path<G: podvm_enter::abi::GuestRoot + ?Sized>(
     root: &G,
     argv0: &str,
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
 ) -> String {
-    podvm_enter::ladder::guest_invoked(root, argv0, path_dirs).unwrap_or_else(|| argv0.to_string())
+    // podcrates `v0.88.0` (T-1895): the join is bytes; a join that is not
+    // UTF-8 keeps the name as invoked, as a name with no join.
+    podvm_enter::ladder::guest_invoked(root, argv0, path_dirs)
+        .and_then(|p| p.into_string().ok())
+        .unwrap_or_else(|| argv0.to_string())
 }
 
 /// Resolve the payload, read it, and follow each `#!` level to the program
@@ -142,7 +146,7 @@ fn invoked_path<G: podvm_enter::abi::GuestRoot + ?Sized>(
 pub(super) fn follow<G: podvm_enter::abi::GuestRoot + ?Sized>(
     root: &G,
     argv: &[String],
-    path_dirs: &[String],
+    path_dirs: &[std::ffi::OsString],
     working_dir: &str,
 ) -> Result<Followed, Refusal> {
     let mut argv = argv.to_vec();
@@ -152,7 +156,23 @@ pub(super) fn follow<G: podvm_enter::abi::GuestRoot + ?Sized>(
         let argv0 = argv.first().cloned().unwrap_or_default();
         let name = podvm_enter::program_in(&argv0, working_dir);
         let resolved = match podvm_enter::ladder::resolve_payload(root, &name, path_dirs) {
-            Ok(p) => p,
+            // podcrates `v0.88.0` (T-1895): the host path is bytes. The
+            // entry with no chroot rewrites guest paths as text, so a host
+            // path that is not UTF-8 is refused here, not changed.
+            Ok(p) => match p.into_os_string().into_string() {
+                Ok(p) => p,
+                Err(p) => {
+                    return Err((
+                        EXIT_CANNOT_INVOKE,
+                        format!(
+                            "{argv0} resolves to the host path {}, which is not UTF-8: \
+                             the entry with no chroot takes a UTF-8 path only",
+                            p.to_string_lossy()
+                        ),
+                        routed,
+                    ));
+                }
+            },
             Err(e) => {
                 return Err(match scripts.last() {
                     None => (

@@ -450,13 +450,13 @@ fn one_step(
         &mut step_env,
         rootfs,
         s.argv.first().map(String::as_str).unwrap_or(""),
-        &podvm_enter::Plan::path_from(env),
+        &podvm_enter::path_from(env),
     );
     let plan = podvm_enter::Plan {
-        argv: s.argv.clone(),
-        env: step_env,
+        argv: podvm_enter::envvar::os(s.argv.clone()),
+        env: podvm_enter::envvar::os(step_env),
         working_dir: "/".to_string(),
-        fds: podvm_enter::Fds { pass },
+        fds: podvm_enter::Fds { pass, ctty: None },
         // ⚠ Empty: the banner named this step before podvm got here.
         banner: String::new(),
         path_dirs: Vec::new(),
@@ -472,6 +472,8 @@ fn one_step(
         relay_title: None,     // podcrates `v0.82.1`: no init and no relay here
         tmpfs: Vec::new(),     // podcrates `v0.86.0` (T-2102)
         read_only_root: false, // podcrates `v0.87.0` (T-2128)
+        qemu: None,            // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
     let mut sink = std::io::sink();
     let spawned = podvm_enter::spawn(root, &plan, &mut sink);

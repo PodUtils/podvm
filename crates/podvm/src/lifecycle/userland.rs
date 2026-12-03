@@ -160,7 +160,8 @@ pub fn enter_userland_with(
     // tier (`pod_enter::check_exec_guest`, podcrates `v0.80.0`). The argv
     // of the family (for a script: the interpreter first) gets the same
     // check.
-    let checked = [&plan.argv, &userland.guest_argv]
+    let guest_argv = podvm_enter::envvar::os(userland.guest_argv.iter().cloned());
+    let checked = [&plan.argv, &guest_argv]
         .into_iter()
         .try_for_each(|argv| podvm_enter::check_exec_guest(plan, &userland.maps, argv));
     if let Err(e) = checked {
@@ -209,6 +210,7 @@ pub fn enter_userland_with(
     };
     // ⭐ TODO/enter.md T-1653: the child enters the working directory that
     // the walk through the table resolved, also one in a volume.
+    let exec_argv = podvm_enter::envvar::os(exec_argv); // podcrates `v0.88.0` (T-1674)
     let ran = podvm_enter::spawn_userland(root, plan, &userland.maps, exec_argv, active, fd, err)
         .and_then(|c| {
             on_spawn(c.pid, err);

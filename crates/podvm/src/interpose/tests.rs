@@ -1,4 +1,5 @@
 use super::*;
+use std::ffi::OsString;
 
 /// ⭐ **The assertion that would have caught two glibc objects**, which is
 /// the failure `scripts/build-interpose.sh` records as its own reason for
@@ -207,7 +208,7 @@ fn a_script_is_declined_with_the_readers_reason() {
     std::fs::create_dir_all(d.join("bin")).unwrap();
     std::fs::write(d.join("bin/tool.sh"), b"#!/bin/sh\necho hi\n").unwrap();
     let root = d.to_string_lossy().to_string();
-    let why = declined_name(classify(&root, "tool.sh", &["/bin".to_string()]));
+    let why = declined_name(classify(&root, "tool.sh", &["/bin".into()]));
     assert!(why.contains("not an ELF file"), "{why}");
     // ⛔ And the decline wrote nothing into the image.
     assert!(!d.join(".podvm").exists());
@@ -227,7 +228,7 @@ fn resolve_finds_a_real_elf_along_path_dirs() {
     let root = d.to_string_lossy().to_string();
     let dirs = ["/usr/local/sbin", "/usr/bin", "/bin"]
         .iter()
-        .map(|s| (*s).to_string())
+        .map(OsString::from)
         .collect::<Vec<_>>();
     let got = resolve(&root, "prog", &dirs).unwrap();
     assert!(got.ends_with("bin/prog"), "{got}");
@@ -245,7 +246,7 @@ fn a_missing_payload_is_declined() {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let root = d.to_string_lossy().to_string();
-    let why = declined_name(classify(&root, "absent", &["/bin".to_string()]));
+    let why = declined_name(classify(&root, "absent", &["/bin".into()]));
     assert!(why.contains("names no file"), "{why}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -265,7 +266,7 @@ fn an_absolute_link_resolves_under_the_rootfs() {
     let root = d.to_string_lossy().to_string();
     // ⚠ The answer is the target, not the link: it is the file the guest
     // kernel would run, and reading it answers about that file.
-    let got = resolve(&root, "sh", &["/sbin".to_string(), "/bin".to_string()]).unwrap();
+    let got = resolve(&root, "sh", &["/sbin".into(), "/bin".into()]).unwrap();
     assert!(got.ends_with("bin/busybox"), "{got}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -280,7 +281,7 @@ fn a_payload_escaping_the_image_is_refused() {
     std::fs::create_dir_all(d.join("bin")).unwrap();
     std::os::unix::fs::symlink("../../outside", d.join("bin/evil")).unwrap();
     let root = d.to_string_lossy().to_string();
-    let why = declined_name(classify(&root, "evil", &["/bin".to_string()]));
+    let why = declined_name(classify(&root, "evil", &["/bin".into()]));
     assert!(why.contains("escapes the image"), "{why}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -295,7 +296,7 @@ fn a_link_loop_is_refused() {
     std::os::unix::fs::symlink("b", d.join("bin/a")).unwrap();
     std::os::unix::fs::symlink("a", d.join("bin/b")).unwrap();
     let root = d.to_string_lossy().to_string();
-    let why = declined_name(classify(&root, "a", &["/bin".to_string()]));
+    let why = declined_name(classify(&root, "a", &["/bin".into()]));
     assert!(why.contains("too many levels of symlinks"), "{why}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -354,7 +355,7 @@ fn a_caller_preload_survives_behind_podvms() {
 #[test]
 fn the_memo_descriptor_parses_as_decimal_or_not_at_all() {
     assert_eq!(memo_fd_of(&["PODVM_MEMO_FD=17".to_string()]), Some(17));
-    assert_eq!(memo_fd_of(&[]), None);
+    assert_eq!(memo_fd_of::<String>(&[]), None);
     assert_eq!(memo_fd_of(&["PODVM_MEMO_FD=".to_string()]), None);
     assert_eq!(memo_fd_of(&["PODVM_MEMO_FD=nobody".to_string()]), None);
     assert_eq!(memo_fd_of(&["PODVM_MEMO_FD=-1".to_string()]), None);
@@ -379,7 +380,7 @@ fn a_reachable_payload_without_a_memo_is_refused_not_declined() {
     // the refusal cannot fire. The end-to-end refusal is asserted by
     // `experiments/105-interpose-ownership.sh` check G's harness, which
     // hands fd 17 where the tier loads.
-    assert!(memo_fd_of(&[]).is_none());
+    assert!(memo_fd_of::<String>(&[]).is_none());
     assert_eq!(podvm_supervise::table::memo_fd_env(), "PODVM_MEMO_FD=17");
     assert_eq!(MEMO_CHILD_FD, 17);
 }

@@ -173,7 +173,7 @@ mod tests {
                 id: "a".repeat(64),
                 name: "n".into(),
                 argv: Vec::new(),
-                env: env.clone(),
+                env: podvm_enter::envvar::os(env.clone()),
                 working_dir: "/".into(),
                 created_at: "now".into(),
                 started_at: None,

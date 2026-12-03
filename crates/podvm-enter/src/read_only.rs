@@ -37,15 +37,16 @@ use crate::{TmpfsMount, VolumeBind};
 pub const VAR: &str = "PODVM_RO_ROOT";
 
 /// True where `env` asks for the read-only root; the variable leaves `env`.
-pub fn take(env: &mut Vec<String>) -> bool {
+pub fn take<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) -> bool {
     let wanted = wanted(env);
-    env.retain(|e| !e.starts_with(&format!("{VAR}=")));
+    crate::envvar::remove(env, VAR);
     wanted
 }
 
 /// True where `env` asks for the read-only root.
-pub fn wanted(env: &[String]) -> bool {
-    env.iter().any(|e| e.strip_prefix(VAR) == Some("=1"))
+pub fn wanted<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> bool {
+    env.iter()
+        .any(|e| crate::envvar::value(e, VAR) == Some("1"))
 }
 
 /// The kind of a mount point that the seal makes.

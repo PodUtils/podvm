@@ -126,7 +126,9 @@ pub fn args(job: &InitJob<'_>, base: &Path) -> Vec<String> {
     let h = &c.of.hardening;
     a.extend(super::harden::args(&h.limits(), h.no_new_privs));
     a.push("--".into());
-    a.extend(c.argv.iter().cloned());
+    // podcrates `v0.88.0` (T-1674): the record holds bytes; the supervisor
+    // reads its arguments as text, and podvm gave the record text.
+    a.extend(podvm_enter::envvar::words::<String>(c.argv.clone()));
     a
 }
 
@@ -154,7 +156,12 @@ pub fn spawn(job: &InitJob<'_>) -> Result<InitStarted, String> {
     let base = Base(delegated.join(format!("{}{nonce}", cgroup::BASE_PREFIX)));
     let mut c = std::process::Command::new(me);
     c.args(args(job, &base.0)).env_clear();
-    for (k, v) in job.container.env.iter().filter_map(|e| e.split_once('=')) {
+    for (k, v) in job
+        .container
+        .env
+        .iter()
+        .filter_map(podvm_enter::envvar::split)
+    {
         c.env(k, v);
     }
     let pass = job.pass.to_vec();
