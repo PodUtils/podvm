@@ -2114,7 +2114,7 @@ On a rung that denies user namespaces, `probe` states that a nested Landlock wor
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2137,5 +2137,7 @@ One decision in `podvm-probe` (`leaf::decide`), and not a field from `pod-hostpr
 A table test of the field for each case of `why`, and `probe --json` on a host that delegates gives the path and the controllers.
 
 ## Done
+
+**Done (2026-12-03).** Run 47173383728 of `kvm.yml` (`only=cgroup`, on `fc895a9d`), job `cgroup` after a rerun (job 144501714562), on a hosted runner with a delegated subtree: clause 6 of experiment 459 PASS: `probe --json` gave `cgroup` `/sys/fs/cgroup/podvm-ci` with `memory cpu pids` and `why` null, the directory of the leaf of clause 1 (`podvm-ci/podvm-ae3efe5dd0c6`). Clauses 1 to 5 PASS. The first attempt of the same job failed clause 5 (the report of `run -d` had no end); the same job passed on `200988eb` and `ebf1ec4b` (runs 47174244622, 47174250472) and in the rerun, so that clause is flaky, not changed by this entry: [T-2201](supervise.md).
 
 **Partial (2026-12-03).** `crates/podvm-probe/src/leaf.rs` holds the decision; `run/cgroup.rs` takes it, and `probe --json` writes it as the key `cgroup` (`delegated`, `controllers`, `why`, `reason`), measured at each probe, also with `--cached`. The decision found one fault: where the nearest writable cgroup is the root of the hierarchy (root in a container with a cgroup namespace), `run --memory` refused with an empty reason; it now says `root`. The table test `leaf::tests::the_leaf_or_the_why_follows_the_host` has a row for each of the nine words of `why` and two rows of a leaf; `the_probe_names_the_controllers_that_a_leaf_gets`, `the_dry_enable_writes_nothing` and `report::tests::the_cgroup_key_has_the_leaf_or_the_why` hold the subset of the controllers, the read-only check and the shape of the key. Measured on the cloud host (a cgroup v1 hybrid): as root and as uid 1000, `why` `cgroup-v1`; in a mount namespace with cgroup2 at `/sys/fs/cgroup` (it offers only `hugetlb`), `missing-controllers` as root at the root and as uid 1000 in a directory that uid 1000 owns. Remaining clause: a host that delegates gives the path and the controllers. Clause 6 of experiment 459 (job `cgroup` of `kvm.yml`) checks that `delegated` is the directory of the leaf of clause 1 with `memory cpu pids`; it has not run yet.

@@ -751,7 +751,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2112](machine.md) | P2 | L | none | machine | partial | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
 | [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
 | [T-2114](machine.md) | P2 | S | none | machine | done | The bytes in use of the root disk of an incus instance in `inspect` |
-| [T-2115](probe.md) | P2 | S | none | probe | partial | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
+| [T-2115](probe.md) | P2 | S | none | probe | done | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
 | [T-2117](machine.md) | P2 | L | none | machine | open | Throwaway test machines from a podos image on every host, to replace Incus |
 | [T-2118](enter.md) | P1 | M | none | enter | partial | Foreign images through binfmt_misc in podvm's own user namespace |
@@ -790,10 +790,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2197](machine.md) | P2 | M | none | machine | open | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
+| [T-2201](supervise.md) | P2 | S | none | supervise | open | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
+| [T-2202](cli.md) | P3 | S | none | cli | open | `run` with a name in use exits 1; docker's `run` exits 125 |
 
 ## Counts
 
-724 entries: 35 open, 50 partial, 8 blocked, 631 done.
+726 entries: 37 open, 49 partial, 8 blocked, 632 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -804,9 +806,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 28 | 20 | 5 | 223 | 276 |
-| P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 35 | 50 | 8 | 631 | 724 |
+| P2 | 29 | 19 | 5 | 224 | 277 |
+| P3 | 8 | 5 | 3 | 47 | 63 |
+| **All** | 37 | 49 | 8 | 632 | 726 |
 
 ## Work order
 

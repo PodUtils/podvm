@@ -7724,3 +7724,32 @@ The reproducer refuses with exit 1 and the name of the container, and `start` wo
 ## Done
 
 **Done (2026-12-03, commit `1da7a6e3`).** `images/rmi_refs.rs` (split out of `images/list.rs`): `referrers` filters the containers of the manifest by their image name (`names_one_of`) where the manifest has another name. Measured as uid 1000 with `mirror.gcr.io/library/busybox:latest`: before, "Untagged: bb:2", exit 0, then `start hold2` "no such image", 125; after, "podvm rmi: bb:3 is referenced by container hold3 and was not removed", exit 1, and `start hold3` exits 0. Proof: the table test `rmi_refuses_the_name_that_a_container_was_made_from` (`tests/rmi_referenced.rs`: a name of the container with a second name, a name that the container does not need, a container made from an id, the last name) passes as uid 1000 and as root, and fails on the binary of `d0a2b6c7`.
+
+# T-2202: `run` with a name in use exits 1; docker's `run` exits 125
+
+**Source:** the worker of T-2180 (2026-12-03), from the source of the docker CLI (`toStatusError`)
+**Category:** cli
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The exit table gives 1 for `run --name N` where N is in use. docker's `run` maps each failure before the start to 125. Not measured with docker.
+
+## Premise
+
+T-2180 (QA-B42-13) made each failure of the reference and of the pull of `run` exit 125, and kept 1 for `create` and `pull`, as docker's verbs do.
+
+## Approach
+
+Give `run` (foreground, `-d`, `container run`) 125 for a name in use; keep 1 for `create`. Update the exit table of `podvm-probe/src/exit.rs` and experiment 330.
+
+## Decision
+
+-
+
+## Prove
+
+The table test of the exit codes has a row for a name in use for `run` (125) and for `create` (1), and experiment 330 passes.
