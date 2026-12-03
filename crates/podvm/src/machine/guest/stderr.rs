@@ -85,13 +85,28 @@ impl Crlf {
     }
 }
 
+/// Where the stderr of the command goes: podvm's stderr, or for the keeper
+/// of `run -d` its stdout (TODO/machine.md T-1954, PodUtils/podvm#540).
+/// The stdout of the keeper is `serial.log`, the log that `logs` reads, so
+/// the log holds stdout and stderr of the command in the order they came,
+/// as the log of a container of the other tiers does. The stderr of the
+/// keeper (`keeper.log`) keeps podvm's own lines.
+pub fn sink(keeper: bool) -> Box<dyn Write + Send> {
+    if keeper {
+        Box::new(std::io::stdout())
+    } else {
+        Box::new(std::io::stderr())
+    }
+}
+
 /// Connect to `sock` as soon as QEMU listens there, then copy each byte to
-/// podvm's stderr until the emulator closes the port. `gone` stops the
+/// `out` ([`sink`]) until the emulator closes the port. `gone` stops the
 /// wait for a connection where the emulator ended before it listened.
 pub fn pump(
     sock: PathBuf,
     deadline: Instant,
     gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut out: Box<dyn Write + Send>,
 ) -> std::thread::JoinHandle<()> {
     use std::sync::atomic::Ordering;
     std::thread::spawn(move || {
@@ -112,8 +127,7 @@ pub fn pump(
                 Ok(n) => (crlf.feed(&buf[..n]), false),
             };
             if !b.is_empty() {
-                let mut e = std::io::stderr().lock();
-                let _ = e.write_all(&b).and_then(|()| e.flush());
+                let _ = out.write_all(&b).and_then(|()| out.flush());
             }
             if done {
                 break;
@@ -126,6 +140,43 @@ pub fn pump(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sink that a test reads.
+    #[derive(Clone, Default)]
+    struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// TODO/machine.md T-1954 (PodUtils/podvm#540, #537): the pump gives
+    /// its sink each byte of the port, the tty's `\r` out, until the
+    /// emulator closes the port; the keeper's sink is the log.
+    #[test]
+    fn the_pump_gives_its_sink_the_bytes_of_the_port() {
+        use std::os::unix::net::UnixListener;
+        let sock = std::env::temp_dir().join(format!("podvm-t1954-{}.err", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let l = UnixListener::bind(&sock).unwrap();
+        let got = Shared::default();
+        let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let h = pump(sock.clone(), deadline, gone, Box::new(got.clone()));
+        let (mut s, _) = l.accept().unwrap();
+        s.write_all(b"err1\r\n\xff\r").unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        s.write_all(b"\nlast\r").unwrap();
+        drop(s);
+        h.join().unwrap();
+        assert_eq!(*got.0.lock().unwrap(), b"err1\n\xff\nlast\r");
+        assert!(!sock.exists());
+    }
 
     /// TODO/gate.md T-2067: each socket of a run fits `sun_path`; a
     /// `TMPDIR` that is too long gives `/tmp`.

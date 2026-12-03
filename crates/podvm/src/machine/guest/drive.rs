@@ -62,7 +62,12 @@ pub(super) fn drive(
     // PodUtils/podrunner#198: why the wait for the console ended.
     let mut console_closed = false;
     let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let errs = stderr::pump(sock.to_path_buf(), deadline, gone.clone());
+    let errs = stderr::pump(
+        sock.to_path_buf(),
+        deadline,
+        gone.clone(),
+        stderr::sink(r.keeper.is_some()),
+    );
     let mut channel = super::channel::starter(r, sock, deadline, gone.clone());
     if warm.is_none()
         && let Some(start) = channel.take()
