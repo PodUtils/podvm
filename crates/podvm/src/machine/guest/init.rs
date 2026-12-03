@@ -347,7 +347,7 @@ fn body(
         "\"$@\"".to_string()
     };
     s.push_str(&format!(
-        "{} >/podvm-out 2>/podvm-err\nrc=$?\nwait $o $e\n",
+        "{} >/podvm-out 2>/podvm-err\nrc=$?\n{REAP}\nwait $o $e\n",
         super::signals::wrap(&run) // T-2041: the pid of the command
     ));
     s.push_str(&format!("{OOM}\necho; echo PODVM-EXIT-{nonce} $rc $o\n"));
@@ -478,6 +478,17 @@ pub fn nonce() -> Result<String, String> {
 /// line. The exit marker carries it after the code.
 const OOM: &str =
     "o=; while read -r k v; do [ \"$k\" = oom_kill ] && o=$v; done </proc/vmstat 2>/dev/null";
+
+/// TODO/machine.md T-1954 (PodUtils/podvm#539): when the command ends,
+/// each other process of the guest ends with SIGKILL, but the init and the
+/// two `cat` of the FIFOs, as docker ends each process of a container with
+/// its command. A process that the command left (`sleep 120 &`) holds the
+/// FIFOs open: the `cat` then waited for it, and the guest gave no exit
+/// code. The `cat` read what the FIFOs still hold, then end. Shell builtins
+/// only; a kernel thread ignores the signal.
+const REAP: &str =
+    "for p in /proc/[0-9]*; do p=${p#/proc/}; [ \"$p\" = $$ ] || [ \"$p\" = \"$o\" ] \
+     || [ \"$p\" = \"$e\" ] || kill -9 \"$p\" 2>/dev/null; done";
 
 /// The second port of the guest, the one of stderr, into `$E`: `ttyS1` on
 /// x86_64; on arm64 the virtio port named `podvm.err` (TODO/machine.md

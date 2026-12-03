@@ -159,6 +159,29 @@ fn the_output_of_a_guest_is_the_bytes_of_the_command() {
     }
 }
 
+/// TODO/machine.md T-1954 (PodUtils/podvm#539): when the command ends, the
+/// init ends each process that it left, but itself and the two `cat`,
+/// before it waits for the `cat`: a process left by the command held the
+/// FIFOs, and the guest gave no exit code. ⛔ The loop is not run here: on
+/// the host it would end each process of the user.
+#[test]
+fn the_init_ends_what_the_command_left_before_it_waits_for_the_output() {
+    let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
+    let rc = s.find("rc=$?\n").expect("the code of the command");
+    let reap = s.find("for p in /proc/[0-9]*;").expect("the loop");
+    let wait = s.find("wait $o $e").expect("the wait for the cat");
+    assert!(rc < reap && reap < wait, "{s}");
+    let line = &s[reap..wait];
+    for spared in [
+        "[ \"$p\" = $$ ]",
+        "[ \"$p\" = \"$o\" ]",
+        "[ \"$p\" = \"$e\" ]",
+    ] {
+        assert!(line.contains(spared), "{spared}: {line}");
+    }
+    assert!(line.contains("kill -9 \"$p\""), "{line}");
+}
+
 /// TODO/machine.md T-1954 (PodUtils/podvm#538): a sealed bundle that does
 /// not unpack in the guest ends the wait for the channel at once, and the
 /// run with 125 and the reason that the guest wrote; it does not wait 120 s

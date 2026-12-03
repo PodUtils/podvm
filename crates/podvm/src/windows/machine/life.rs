@@ -71,7 +71,7 @@ pub(super) fn remove(verb: &str, name: &str, force: bool) -> i32 {
             );
             return EXIT_RUNTIME_ERROR;
         }
-        let _ = stop_record(&root, name);
+        let _ = stop_record(&root, name, STOP_GRACE);
     }
     // A keeper that saw its emulator end writes the end and exits.
     let t0 = Instant::now();

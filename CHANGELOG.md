@@ -31,6 +31,13 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   payload with its stdout, in the order they came (#540). Before, the log
   held stdout only, and the stderr of the payload went to a file of the
   keeper that `logs` did not read. `--tail N` counts the lines of both.
+- `stop -t N` of a machine-tier container of `run -d` gives the payload
+  SIGTERM, waits N seconds, and records the exit code of the payload
+  (#539). Before, podvm waited 10 s whatever `-t` said. When the command
+  of a guest ends, each process that it left now ends too, as docker ends
+  them: before, a process left by the command (`sleep 120 &`) held the
+  output open, so a payload that ended on SIGTERM gave no exit code, and
+  `stop` recorded 137.
 
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 

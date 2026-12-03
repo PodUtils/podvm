@@ -112,7 +112,7 @@ pub fn stop(args: &[String]) -> i32 {
     for want in &names {
         // TODO/machine.md T-1870: a detached Windows or DOS machine.
         if let Some(r) = crate::windows::machine::find(want) {
-            let c = crate::windows::machine::stop(&r.name);
+            let c = crate::windows::machine::stop(&r.name, std::time::Duration::from_millis(grace));
             if c != 0 {
                 code = c;
             }

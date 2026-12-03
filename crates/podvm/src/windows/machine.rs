@@ -195,7 +195,7 @@ fn create(
         Ok(()) => Ok(name),
         Err(why) => {
             eprintln!("podvm {verb}: {name}: {why}");
-            let _ = stop_record(&root, &name);
+            let _ = stop_record(&root, &name, STOP_GRACE);
             let _ = std::fs::remove_dir_all(&dir);
             Err(EXIT_RUNTIME_ERROR)
         }
@@ -352,7 +352,7 @@ pub(crate) fn find(name: &str) -> Option<Record> {
 /// full Windows guest (T-1868), then ACPI power-off, then QMP `quit`, then
 /// SIGKILL to its process group; then wait for the keeper. Gives the end
 /// that it wrote, or `None` where the machine did not run.
-fn stop_record(root: &Path, name: &str) -> Option<String> {
+fn stop_record(root: &Path, name: &str, grace: Duration) -> Option<String> {
     let r = machines::read(root, name)?;
     if !r.running() {
         return None;
@@ -365,8 +365,10 @@ fn stop_record(root: &Path, name: &str) -> Option<String> {
     // TODO/machine.md T-1994: a guest of `run -d` gets SIGTERM, as `docker
     // stop` gives one: the keeper forwards it to the command in the guest
     // (T-2041), and the exit code of the command ends the record.
+    // TODO/machine.md T-1954 (PodUtils/podvm#539): the grace is the one of
+    // `stop -t`, as docker's is.
     let termed = r.flavor == "linux" && machines::alive(r.keeper_pid, r.keeper_start);
-    if termed && life::sigterm_keeper(&r, STOP_GRACE) {
+    if termed && life::sigterm_keeper(&r, grace) {
         return machines::read(root, name).map(|now| now.ended);
     }
     let qmp = r
@@ -405,7 +407,7 @@ fn stop_record(root: &Path, name: &str) -> Option<String> {
         // As `docker stop` after its grace: the exit code of a SIGKILL.
         format!(
             "stopped by podvm stop ({how}) after {} s of SIGTERM, exit code 137",
-            STOP_GRACE.as_secs()
+            grace.as_secs()
         )
     } else if r.flavor == "linux" {
         // No keeper got the SIGTERM: say so, with the code of a SIGKILL.
@@ -420,9 +422,9 @@ fn stop_record(root: &Path, name: &str) -> Option<String> {
     Some(end)
 }
 
-/// `podvm stop NAME` of a machine.
-pub(crate) fn stop(name: &str) -> i32 {
-    let _ = stop_record(&machines::root(), name);
+/// `podvm stop [-t N] NAME` of a machine: `grace` is the time of `-t`.
+pub(crate) fn stop(name: &str, grace: Duration) -> i32 {
+    let _ = stop_record(&machines::root(), name, grace);
     println!("{name}");
     0
 }
