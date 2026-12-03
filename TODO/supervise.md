@@ -2149,7 +2149,7 @@ A test of `pod-supervise`: a payload that opens a PID namespace, starts its init
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2170,3 +2170,7 @@ Reproduce in a loop on a delegated cgroup2 subtree (a test machine of the fleet 
 ## Prove
 
 The job `cgroup` of `kvm.yml` passes clause 5 in ten runs in a row.
+
+## Done
+
+**Partial (2026-12-03).** The cause, by the code and by the lesson of the incus tier (not reproduced here: this host has cgroup v1 and no delegated cgroup2 subtree, so `run --memory` refuses): `run -d` moved podvm into the leaf before the fork of the launcher, and the launcher stayed in the leaf of 32 MiB for the whole run. Where the payload passes `--memory`, the kernel can give two OOM events some milliseconds apart; the second comes before the memory of the first victim is free, and the largest task left is then the launcher. The killer takes it: no end goes into the record (`ps -a` gives `Dead`), none into the report, and `die_with_parent` ends the payload. The incus tier measured the same two events for its PID 1 (`incus/oom.rs`, [T-2077](machine.md), 12 of 44 runs). Ruled out: an order of the two writers of the report. `pod-supervise` writes the end into the record before it drops `Payload::keep`, and `run -d` writes the report before it reads the record, so where the launcher found no report, `run -d` found the end. The fix (`podvm-supervise/src/leaf.rs`): `run/cgroup.rs` notes the leaf; the launcher leaves it for the cgroup that podvm came from right after the spawn of the payload, before its answer `ok`, as a foreground `run` does (T-1747); `run -d` leaves it after the start (`cgroup::hand_over`). The leaf then holds only the processes of the payload. `report::finish` takes the leaf as an argument, as no writer stays in it, and the leaf stays for the sweep of the next run, as before. Proof here: the unit test `the_launcher_leaves_the_leaf_and_keeps_its_path`; `sh scripts/dev/checks.sh` passes. Clause 1 of experiment 459 now also fails where the leaf holds the pid of the launcher (`inspect --format '{{.LauncherPid}}'`). Remaining: the Prove, ten runs in a row of the job `cgroup` of `kvm.yml` with clause 5 and the new check of clause 1. Known, not changed: a run with a limit sweeps each empty leaf, so a concurrent run can remove the leaf between the end of a payload and the read of its OOM kills, as for a foreground run; the report then has no `oom_kills`.

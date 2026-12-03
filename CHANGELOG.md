@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the launcher of `run -d` is out of the cgroup of the payload, 2026-12-03
+
+Record: T-2201.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With `--memory`, `--cpus` or `--pids-limit`, the launcher of `run -d`
+  and `run -d` itself leave the cgroup of the run after the payload
+  starts; only the payload stays in it. Before, an OOM kill of a payload
+  that passed `--memory` could also end the launcher: the record then
+  read `Dead` with no exit code, and the `--report` had no end. The
+  threads of the launcher no longer count against `--pids-limit`.
+
 ### Fixed: `run` with a name in use exits 125, as docker's, 2026-12-03
 
 Record: T-2202.

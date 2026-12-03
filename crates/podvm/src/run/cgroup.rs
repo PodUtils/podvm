@@ -6,7 +6,10 @@
 //! podvm makes one leaf `podvm-ID` for the run under the delegated
 //! directory, writes `memory.max`, `cpu.max` and `pids.max`, and moves
 //! itself into it (`0` to `cgroup.procs`) before the payload or its
-//! launcher is forked, so that each process of the run inherits it. At its
+//! launcher is forked, so that each process of the run inherits it. podvm
+//! and the launcher of `run -d` leave the leaf right after the spawn, so
+//! that an OOM event of the leaf takes no process but the payload's
+//! (TODO/supervise.md T-2201). At its
 //! exit, podvm names an OOM kill of the leaf (`memory.events`), moves back
 //! and removes the leaf; the leaf of a detached run stays until its
 //! processes ended, and the next use removes each empty `podvm-*` leaf
