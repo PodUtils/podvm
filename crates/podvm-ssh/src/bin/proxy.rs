@@ -44,7 +44,7 @@ fn main() {
 
 fn run(argv: &[String]) -> i32 {
     match run_inner(argv) {
-        Ok(()) => 0,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("{e}");
             e.exit_code()
@@ -52,7 +52,9 @@ fn run(argv: &[String]) -> i32 {
     }
 }
 
-fn run_inner(argv: &[String]) -> Result<(), Error> {
+/// The exit code of the proxy: that of the program of `exec` (128 plus
+/// its signal), else 0 (PodUtils/podvm#502).
+fn run_inner(argv: &[String]) -> Result<i32, Error> {
     let args = parse_args(argv)?;
     let dialer = Dialer::new(DIAL_TIMEOUT);
     let mut stream = dialer.dial(&args.target)?;
@@ -62,7 +64,8 @@ fn run_inner(argv: &[String]) -> Result<(), Error> {
     if let Some(secs) = args.hold_secs {
         podvm_ssh::hold_until_banner(&mut stdio, &mut *stream, secs)?;
     }
-    podvm_ssh::pump(&mut stdio, &mut *stream)
+    podvm_ssh::pump(&mut stdio, &mut *stream)?;
+    Ok(stream.exit_code().unwrap_or(0))
 }
 
 /// Parse the proxy command line into a target plus the banner hold.

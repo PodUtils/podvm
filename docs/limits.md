@@ -638,9 +638,11 @@ states:
   connection to `HOST_SOCKET` on the host (T-1751, T-1778).
 - `--podvm-sealed` takes the run as a tar bundle on stdin: a file
   `.podvm-run.json` with `argv`, `env` and `workdir`, and the files of
-  the guest (T-1751). The bundle reaches the guest through the one
-  `virtio-serial` port only. The guest has no NIC, no 9p volume and no
-  stdin file. A command, `-e`, `-w`, `-v`, `-t` and `--network broker`
+  the guest (T-1751). An empty, missing or null `argv` runs the command
+  of the image, as a run with no command does, and a missing `workdir`
+  keeps the directory of the image (#517). The bundle reaches the guest
+  through the one `virtio-serial` port only. The guest has no NIC, no 9p
+  volume and no stdin file. A command, `-e`, `-w`, `-v`, `-t` and `--network broker`
   are refused. Experiment 445 finds no value of the bundle in a host
   process or a host file, during and after the run.
 - `--podvm-engine` loads the modules of a container engine (a bridge,

@@ -222,7 +222,9 @@ pub(super) fn write_out<W: Write>(
                 .map_err(io);
         }
         if kind.is_symlink() {
-            let target = std::fs::read_link(&item.host).map_err(io)?;
+            // #495 (TODO/cli.md T-2088): the target as the container reads it.
+            let target =
+                super::copy_tree::guest_of(&std::fs::read_link(&item.host).map_err(io)?, root);
             let mut h = header(&item.meta, 0);
             h.set_entry_type(tar::EntryType::Symlink);
             return b.append_link(&mut h, &item.name, &target).map_err(io);

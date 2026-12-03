@@ -7,7 +7,7 @@ start.
 
 ## State
 
-714 entries: 34 open, 50 partial, 9 blocked, 621 done.
+716 entries: 34 open, 51 partial, 9 blocked, 622 done.
 
 * The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-257 (#676) asks
@@ -57,12 +57,13 @@ status with `podvm-count` in the same commit as the work.
    xattr proof, [T-1994](machine.md) and [T-1998](machine.md)), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 is
    [T-2115](probe.md) and #364 is [T-2114](machine.md).
-3. The open findings of the outside passes: [T-2070](cli.md),
-   [T-2054](enter.md), [T-2044](cli.md).
+3. The open findings of the outside passes: [T-2170](cli.md) (P1: `cp`
+   onto a mount of a running container), [T-2171](cli.md),
+   [T-2070](cli.md), [T-2054](enter.md), [T-2044](cli.md).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of
    `docs/maintenance.md`, "Releases". Work the open entries of the external
-   QA of `0.2.0-beta.31` (T-2088, T-1938 to T-1941 and T-1952 to T-1954)
+   QA of `0.2.0-beta.31` (T-1938 to T-1941 and T-1952 to T-1954)
    by their class. The harness of the CLI (`tests/cli_contract.rs`) and the
    table of the number flags (`number::tests`) guard the surface.
 5. [T-1911](probe.md): `-u UID` in the user namespace (the range is opt-in

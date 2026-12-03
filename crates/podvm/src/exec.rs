@@ -3,10 +3,11 @@
 //! ⛔ **`docker exec` enters the container's namespaces. podvm has none to
 //! enter.** Its `exec` re-runs the `TOOL.md` section 6.5 sequence against the
 //! same rootfs, so it shares the filesystem tree with whatever else is in that
-//! rootfs and **nothing else**: not the process table, not `/proc`, not
-//! signals. A caller that assumes otherwise gets a process that cannot see
-//! any of them. It takes the environment that the container started with,
-//! from the record, as docker's `exec` does (TODO/cli.md T-1765).
+//! rootfs, and it opens no namespace: a fresh entry takes the chroot or the
+//! userland rung, so it is in the process table of this machine and can see
+//! and signal each process that its caller can (TODO/cli.md T-2088, #510).
+//! It takes the environment that the container started with, from the
+//! record, as docker's `exec` does (TODO/cli.md T-1765).
 //!
 //! ⭐ That difference is said in three places a caller can reach, and the three
 //! agree because they read one pair of constants: the banner of a `--verbose` run
@@ -65,11 +66,12 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    unusable, and in a guest of the machine or incus tier,
                    rather than silently degraded (TODO/enter.md T-0503)
   --podvm-tier T  `exec NAME` enters a running guest of `run -d
-                   --podvm-tier=machine` (TODO/machine.md T-1750);
-                   machine with no such guest, and emulate, are
-                   refused; each
-                   other value is a flag error; with no flag the ladder
-                   selects (TODO/machine.md T-1302, TODO/cli.md T-1712)
+                   --podvm-tier=machine` (TODO/machine.md T-1750), and
+                   `--podvm-tier=incus` an instance of podvm in incus;
+                   machine with no such guest, emulate, syscall, runsc
+                   and unkernel are refused; an unknown value is a flag
+                   error; with no flag the ladder selects (TODO/machine.md
+                   T-1302, TODO/cli.md T-1712, T-2087)
   --podvm-qemu-arg A
                    as in run: machine tier only and refused elsewhere, one
                    emulator token per occurrence, repeatable, never split
@@ -83,7 +85,8 @@ usage: podvm exec [options] <container|image> <command> [arg...]
     the exit code in 0-124; -e is refused (TODO/machine.md T-1868).
 
   refused: This is a FRESH CHROOT re-entry, not an entry into a running container.
-    It shares the filesystem tree and nothing else. `podvm inspect --format
+    It shares the filesystem tree, and it is in the process table of this
+    machine, not in a PID namespace of the container. `podvm inspect --format
     '{{.Exec.Mode}}'` says the same thing to a program.
 
   refused: The image must already be extracted. `podvm exec` never pulls and never
@@ -98,10 +101,11 @@ usage: podvm exec [options] <container|image> <command> [arg...]
 pub fn degradation() -> String {
     format!(
         "podvm exec: this is a {} re-entry and not an entry into a running \
-         container. It shares {} with anything else in this rootfs and nothing \
-         else: not the process table, not /proc, not signals. It takes the \
-         environment that the container started with (TODO/enter.md T-0505, \
-         TODO/cli.md T-1765)\n",
+         container. It shares {} with anything else in this rootfs. It opens \
+         no namespace: it is in the process table of this machine, as the \
+         pids of the mode line say, and it can see and signal each process \
+         that its caller can. It takes the environment that the container \
+         started with (TODO/enter.md T-0505, TODO/cli.md T-1765, T-2088)\n",
         crate::images::EXEC_MODE,
         crate::images::EXEC_SHARES,
     )

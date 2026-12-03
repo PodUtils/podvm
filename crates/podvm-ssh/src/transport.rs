@@ -48,6 +48,12 @@ pub trait Stream: Read + Write + Send {
     fn describe(&self) -> &'static str {
         "stream"
     }
+    /// The exit code of the program behind the stream, after the pump
+    /// ended: its code, or 128 plus the signal that ended it. `None` for a
+    /// stream with no program (a socket). PodUtils/podvm#502.
+    fn exit_code(&mut self) -> Option<i32> {
+        None
+    }
 }
 
 impl std::fmt::Debug for dyn Stream {

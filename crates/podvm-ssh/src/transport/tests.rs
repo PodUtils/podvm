@@ -167,6 +167,29 @@ fn exec_carries_bytes_through_cat() {
     assert_eq!(&buf, b"through-the-pipe");
 }
 
+/// PodUtils/podvm#502: the stream of an `exec` target gives the code of
+/// its program, and 128 plus the signal that ended it.
+#[test]
+fn exec_gives_the_code_of_its_program() {
+    let dialer = Dialer::new(Duration::from_secs(5));
+    for (script, want) in [
+        ("exit 0", 0),
+        ("exit 3", 3),
+        ("exit 255", 255),
+        ("kill -TERM $$", 143),
+        ("kill -KILL $$", 137),
+        ("cat >/dev/null; exit 5", 5),
+    ] {
+        let mut s = dialer
+            .dial(&Target::Exec {
+                program: "sh".to_string(),
+                args: vec!["-c".to_string(), script.to_string()],
+            })
+            .unwrap();
+        assert_eq!(s.exit_code(), Some(want), "{script}");
+    }
+}
+
 #[test]
 fn dial_exec_missing_program_is_a_dial_error() {
     let dialer = Dialer::new(Duration::from_secs(2));

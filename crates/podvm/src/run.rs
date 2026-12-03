@@ -29,10 +29,11 @@ pub const RUN_OPTIONS: &str = "\
                    it as Exited and `logs` reads its output
                    (TODO/supervise.md T-1421). `container prune` removes
                    each exited record and its tree (T-1848)
-  --rm             remove the extracted rootfs when the payload exits,
-                   unless a container record references it: the rootfs is
-                   shared, and a failed run must not delete what `keeper`
-                   needs (TODO/image.md T-1322)
+  --rm             remove the record of the container and its tree when
+                   the payload exits. The extracted rootfs of the image
+                   stays in the store for the next run of the image, as
+                   docker keeps an image; `rmi` or `image prune` removes it
+                   (TODO/image.md T-1322, TODO/cli.md T-2087)
   -e, --env K=V    set an environment variable. Repeatable; a later one wins.
                    The container record keeps each value under the store
                    root (mode 0700): pass a secret in a file, not here
@@ -284,7 +285,8 @@ pub const RUN_OPTIONS: &str = "\
                    bundle on stdin (.podvm-run.json with argv, env and
                    workdir, and the files of the guest), and reaches the
                    guest through the channel only: no NIC, no host file of
-                   the run (TODO/machine.md T-1751)
+                   the run. An empty, missing or null argv runs the command
+                   of the image (TODO/machine.md T-1751)
   --label K[=V]    a label of the container, repeatable; a repeated key
                    keeps its last value. `ps --filter label=K[=V]` matches
                    it and `inspect` prints .Labels (TODO/cli.md T-1695)

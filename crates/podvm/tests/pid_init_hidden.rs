@@ -4,9 +4,10 @@
 //! payload. Since podcrates `v0.82.1` pod-enter sets the title of its init
 //! and of its relay itself, and makes both not dumpable (podcrates@T-1112,
 //! podcrates@T-1113). A caller with no root then cannot open the
-//! namespaces of the init, so each join of podvm (`exec`, `exec -t`, `cp`,
-//! the UTS namespace of `--hostname`) opens the payload of the run
-//! (`pod_enter::joinable`). One table holds each rule for each caller.
+//! namespaces of the init, so each join of podvm (`exec`, `exec -t`, the
+//! UTS namespace of `--hostname`) opens the payload of the run
+//! (`pod_enter::joinable`); `cp` reads the mounts of the payload
+//! (TODO/cli.md T-2170). One table holds each rule for each caller.
 //!
 //! The image is an OCI layout with the host's `dash` as `/bin/sh`, `cat`,
 //! `sleep` and `readlink`. A host with no glibc or no `dash` at the x86_64
@@ -78,8 +79,13 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     }
     let file = dir.join("in.txt");
     std::fs::write(&file, b"t2054-copied\n").unwrap();
-    let to = format!("{NAME}:/tmp/in.txt");
+    // TODO/cli.md T-2170: `cp` writes the tree, which is the root of the
+    // run where no mount of the run is over the path (`/etc`), and
+    // refuses a path on a mount of the run (`/tmp`) by name.
+    let to = format!("{NAME}:/etc/in.txt");
     let cp = podvm(&store, &["cp", file.to_str().unwrap(), &to]);
+    let to_tmp = format!("{NAME}:/tmp/in.txt");
+    let cp_tmp = podvm(&store, &["cp", file.to_str().unwrap(), &to_tmp]);
 
     // Each process of the run: its pid and its command line, one a line.
     let each = "for p in /proc/[0-9]*; do printf '%s ' ${p#/proc/}; cat $p/cmdline; echo; done";
@@ -140,8 +146,8 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
             |o| o == "hunter2-t2054\n",
         ),
         (
-            "cp joins the mounts of the run",
-            &["exec", NAME, "cat", "/tmp/in.txt"],
+            "cp writes the root of the run",
+            &["exec", NAME, "cat", "/etc/in.txt"],
             |o| o == "t2054-copied\n",
         ),
         (
@@ -160,6 +166,13 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     let mut failures = Vec::new();
     if !cp.status.success() {
         failures.push(format!("cp: {}", text(&cp.stderr)));
+    }
+    if cp_tmp.status.code() != Some(125) || !text(&cp_tmp.stderr).contains("mount /tmp") {
+        failures.push(format!(
+            "cp onto the /tmp of the run: exit {:?}, err {:?}",
+            cp_tmp.status.code(),
+            text(&cp_tmp.stderr)
+        ));
     }
     for (what, args, rule) in cases {
         let r = podvm(&store, args);

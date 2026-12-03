@@ -121,8 +121,32 @@ impl Error {
     }
 }
 
+/// A writer of a line that a terminal shows: each control character of
+/// the text but a new line and a tab goes as its escape (`\u{1b}`), so a
+/// text of an outside file (the header of a tar, a name, an answer of a
+/// registry) cannot move the cursor or hide a part of the line
+/// (TODO/cli.md T-2087, OR-B40-22).
+pub struct Printable<W>(pub W);
+
+impl<W: fmt::Write> fmt::Write for Printable<W> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        for c in s.chars() {
+            if c.is_control() && c != '\n' && c != '\t' {
+                for e in c.escape_default() {
+                    self.0.write_char(e)?;
+                }
+            } else {
+                self.0.write_char(c)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use fmt::Write;
+        let mut f = Printable(f);
         match self {
             Error::Usage(m) => write!(f, "{m}"),
             Error::Reference(m) => write!(f, "invalid reference: {m}"),
@@ -152,6 +176,46 @@ impl fmt::Display for Error {
                  (`podvm login` for a private one)"
             ),
             Error::Image(failure) => write!(f, "{failure}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod printable_tests {
+    use super::*;
+
+    /// OR-B40-22 (TODO/cli.md T-2087): each variant that carries a text
+    /// shows its control characters as escapes, and keeps each other
+    /// character, a new line and a tab as they are.
+    #[test]
+    fn each_message_shows_a_control_character_as_its_escape() {
+        let raw = "a\u{1b}[2Jb\u{0}c\u{7f}d\u{fffd}e\u{9b}f\ng\th";
+        let errors = [
+            Error::Usage(raw.into()),
+            Error::Oci(raw.into()),
+            Error::Store(raw.into()),
+            Error::NoSpace(raw.into()),
+            Error::Http {
+                what: raw.into(),
+                detail: raw.into(),
+            },
+            Error::Io {
+                path: raw.into(),
+                source: std::io::Error::other(raw),
+            },
+        ];
+        for e in errors {
+            let shown = e.to_string();
+            assert!(
+                !shown
+                    .chars()
+                    .any(|c| c.is_control() && c != '\n' && c != '\t'),
+                "{shown:?}"
+            );
+            assert!(
+                shown.contains("a\\u{1b}[2Jb\\u{0}c\\u{7f}d\u{fffd}e\\u{9b}f\ng\th"),
+                "{shown:?}"
+            );
         }
     }
 }

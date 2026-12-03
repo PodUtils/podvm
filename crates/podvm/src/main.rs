@@ -74,7 +74,7 @@ fn main() -> std::process::ExitCode {
         return exit(machine::guest::disk::guest_root_main(&args));
     }
     names::start(); // T-1652 (the native-static rung) and SIGPIPE (T-1769)
-    let argv: Vec<String> = names::store::take(names::argv()); // T-1913, #505
+    let argv: Vec<String> = names::help_verb(names::store::take(names::argv())); // T-1913, #505, OR-B38-18
     if let Some(code) = names::bytes::gate(&argv) {
         return exit(code); // TODO/cli.md T-2087
     }

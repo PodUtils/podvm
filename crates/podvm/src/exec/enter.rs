@@ -487,4 +487,4 @@ pub(super) fn enter(
     code
 }
 
-pub(crate) use super::ns::{join_mounts, joins_the_run};
+pub(crate) use super::ns::joins_the_run;

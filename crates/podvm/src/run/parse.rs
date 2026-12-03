@@ -104,7 +104,7 @@ fn parse_flags_with(
                 },
                 // TODO/cli.md T-1695: the record keeps each label.
                 "--label" => push_label(&mut o.hardening.labels, label(verb, a)?),
-                "-w" => o.workdir = Some(a.clone()),
+                "-w" => o.workdir = opts::workdir_arg(verb, a)?, // OR-B40-24
                 "--entrypoint" => o.entrypoint = Some(a.clone()),
                 "--platform" => o.platform = Some(a.clone()),
                 "--pull" => o.pull = a.clone(),
@@ -336,7 +336,9 @@ fn parse_flags_with(
             other if other.starts_with("--hostname=") => {
                 o.hostname = Some(opts::hostname_arg(verb, &other[11..])?)
             }
-            other if other.starts_with("--workdir=") => o.workdir = Some(other[10..].to_string()),
+            other if other.starts_with("--workdir=") => {
+                o.workdir = opts::workdir_arg(verb, &other[10..])?
+            }
             other if other.starts_with("--device=") => {
                 match podvm_enter::device::parse(&other[9..]) {
                     Ok(_) => o.devices.push(other[9..].to_string()),

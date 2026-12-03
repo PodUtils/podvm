@@ -215,6 +215,23 @@ impl Opts {
     }
 }
 
+/// `-w DIR` (OR-B40-24, TODO/cli.md T-2087): an absolute path, as docker
+/// refuses a relative one; an empty value leaves the directory of the
+/// image, as with no `-w`.
+pub(super) fn workdir_arg(verb: &str, a: &str) -> Result<Option<String>, i32> {
+    if a.is_empty() {
+        return Ok(None);
+    }
+    if a.starts_with('/') {
+        return Ok(Some(a.to_string()));
+    }
+    eprintln!(
+        "podvm {verb}: -w takes an absolute path, not {a:?}: docker refuses a relative \
+         working directory too"
+    );
+    Err(podvm_image::error::EXIT_FLAG_ERROR)
+}
+
 /// `--hostname NAME` (TODO/enter.md T-1908): a host name of 1 to 63
 /// letters, digits, dots and hyphens, as the nodename of `uname` holds.
 pub(super) fn hostname_arg(verb: &str, a: &str) -> Result<String, i32> {

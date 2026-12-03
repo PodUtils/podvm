@@ -342,3 +342,47 @@ fn the_stop_grace_is_checked_seconds_and_zero_is_valid() {
         assert_eq!(wait_forever(&a(no)), None, "{no:?}");
     }
 }
+
+/// PodUtils/podvm#495 (TODO/cli.md T-2088): a link target under the root
+/// of the container goes as the path of the container, also where the
+/// root is given through a link; each other target goes as it is.
+#[test]
+fn a_link_target_under_the_root_goes_as_the_path_of_the_container() {
+    use std::path::Path;
+    let dir = std::env::temp_dir().join(format!("podvm-guest-of-{}", std::process::id()));
+    let root = dir.join("tree/rootfs");
+    std::fs::create_dir_all(&root).unwrap();
+    let alias = dir.join("alias");
+    std::os::unix::fs::symlink(dir.join("tree"), &alias).unwrap();
+    let real = root.canonicalize().unwrap();
+    let under = |r: &Path, rest: &str| r.join(rest).display().to_string();
+    for (given_root, target, want) in [
+        (root.clone(), under(&root, "tmp/f"), "/tmp/f".to_string()),
+        (root.clone(), root.display().to_string(), "/".to_string()),
+        (
+            alias.join("rootfs"),
+            under(&real, "tmp/f"),
+            "/tmp/f".to_string(),
+        ),
+        (root.clone(), "/tmp/f".to_string(), "/tmp/f".to_string()),
+        (
+            root.clone(),
+            "../lib/x.so".to_string(),
+            "../lib/x.so".to_string(),
+        ),
+        (
+            root.clone(),
+            under(&dir, "tree/rootfs2/x"),
+            under(&dir, "tree/rootfs2/x"),
+        ),
+        (
+            Path::new("/").to_path_buf(),
+            "/tmp/f".to_string(),
+            "/tmp/f".to_string(),
+        ),
+    ] {
+        let got = copy_tree::guest_of(Path::new(&target), &given_root);
+        assert_eq!(got, Path::new(&want), "{given_root:?} {target}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
