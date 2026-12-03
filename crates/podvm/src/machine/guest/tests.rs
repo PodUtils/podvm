@@ -84,19 +84,25 @@ fn kvm_asked_and_closed_refuses_and_never_falls_back() {
 #[test]
 fn the_exit_marker_needs_the_nonce_of_the_run() {
     let mut c = Console::new("n1");
-    assert_eq!(c.line("[    0.1] Linux version"), Line::Before);
+    assert_eq!(c.line(b"[    0.1] Linux version"), Line::Before);
     // A marker of another run before the ready marker is noise.
-    assert_eq!(c.line("PODVM-EXIT-n1 3"), Line::Before);
-    assert_eq!(c.line("PODVM-READY-n1x"), Line::Before);
+    assert_eq!(c.line(b"PODVM-EXIT-n1 3"), Line::Before);
+    assert_eq!(c.line(b"PODVM-READY-n1x"), Line::Before);
     // T-1994: the queries of systemd before the marker, on its line.
     assert_eq!(
-        c.line("\u{1b}[6n\u{1b}]3008;type=boot\u{1b}\\PODVM-READY-n1\r"),
+        c.line(b"\x1b[6n\x1b]3008;type=boot\x1b\\PODVM-READY-n1\r"),
         Line::Ready
     );
-    assert_eq!(c.line("hello\r"), Line::Out("hello"));
+    assert_eq!(c.line(b"hello\r"), Line::Out(b"hello"));
     // A forged marker without the nonce is output.
-    assert_eq!(c.line("PODVM-EXIT-xx 9"), Line::Out("PODVM-EXIT-xx 9"));
-    assert_eq!(c.line("tailPODVM-EXIT-n1 7\r"), Line::Exit(7, "tail"));
+    assert_eq!(c.line(b"PODVM-EXIT-xx 9"), Line::Out(b"PODVM-EXIT-xx 9"));
+    assert_eq!(c.line(b"tailPODVM-EXIT-n1 7\r"), Line::Exit(7, b"tail"));
+    // T-1954: an early exit after the ready marker gives it again; that
+    // line is no output.
+    let mut c = Console::new("n1");
+    assert_eq!(c.line(b"PODVM-READY-n1"), Line::Ready);
+    assert_eq!(c.line(b"PODVM-READY-n1\r"), Line::Ready);
+    assert_eq!(c.line(b"xPODVM-READY-n1"), Line::Out(b"xPODVM-READY-n1"));
 }
 
 /// T-1969: the exit marker carries the OOM kills of the guest after the
@@ -113,8 +119,8 @@ fn the_exit_marker_carries_the_oom_kills_of_the_guest() {
         ("PODVM-EXIT-n1 x 1", 125, Some(1)),
     ] {
         let mut c = Console::new("n1");
-        assert_eq!(c.line("PODVM-READY-n1"), Line::Ready);
-        assert_eq!(c.line(line), Line::Exit(code, ""), "{line}");
+        assert_eq!(c.line(b"PODVM-READY-n1"), Line::Ready);
+        assert_eq!(c.line(line.as_bytes()), Line::Exit(code, b""), "{line}");
         assert_eq!(c.oom_kills, oom, "{line}");
     }
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
@@ -229,7 +235,6 @@ fn stderr_has_its_own_port() {
         .ends_with("podvm-guest-0123456789abcdef.err"));
     let a = stderr::argv(&sock).join(" ");
     assert!(a.contains("server=on,wait=on") && a.ends_with("-serial chardev:podvmerr"));
-    assert_eq!(stderr::strip_cr(b"e1\r\ne2\r\n"), b"e1\ne2\n");
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
     assert!(
         s.contains("E=/dev/ttyS1; [") && s.contains("ttyS1/type") && s.contains("podvm.err"),

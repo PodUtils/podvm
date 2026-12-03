@@ -258,7 +258,7 @@ pub(crate) fn end_run(nonce: &str, line: &str) -> ! {
     if to_port.is_err() {
         eprint!("{line}");
     }
-    say(&format!("\nPODVM-EXIT-{nonce} 125\n"));
+    say(&format!("PODVM-EXIT-{nonce} 125\n"));
     const RB_AUTOBOOT: i32 = 0x0123_4567;
     // SAFETY: sync(2) and reboot(2) take no pointer.
     unsafe {

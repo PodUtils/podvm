@@ -6,7 +6,7 @@
 //! chardev with `server=on,wait=on`: QEMU starts the guest only when podvm
 //! has connected, so no early byte of stderr is lost. `/podvm-init` sends
 //! the command's stderr there, and podvm copies it to its own stderr as it
-//! comes, without the `\r` that the tty puts before each `\n`.
+//! comes, without the `\r` that the tty puts before each `\n` ([`Crlf`]).
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -49,18 +49,64 @@ pub fn argv(sock: &Path) -> Vec<String> {
     ]
 }
 
-/// Bytes of the guest's stderr for the host: each `\r` goes.
-pub fn strip_cr(bytes: &[u8]) -> Vec<u8> {
-    bytes.iter().copied().filter(|&b| b != b'\r').collect()
+/// The undo of the tty's `\r` before each `\n` on the port of stderr
+/// (TODO/machine.md T-1954, PodUtils/podvm#537): `\r\n` gives `\n`, and
+/// each other byte stays, a `\r` of the command too. A `\r` at the end of
+/// one read waits for the first byte of the next.
+#[derive(Debug, Default)]
+pub struct Crlf {
+    cr: bool,
+}
+
+impl Crlf {
+    /// The bytes of `b` for the host.
+    pub fn feed(&mut self, b: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(b.len() + 1);
+        for &c in b {
+            if std::mem::take(&mut self.cr) && c != b'\n' {
+                out.push(b'\r');
+            }
+            if c == b'\r' {
+                self.cr = true;
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// The `\r` that waits at the end of the stream, if one does.
+    pub fn end(&mut self) -> Vec<u8> {
+        if std::mem::take(&mut self.cr) {
+            vec![b'\r']
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// Where the stderr of the command goes: podvm's stderr, or for the keeper
+/// of `run -d` its stdout (TODO/machine.md T-1954, PodUtils/podvm#540).
+/// The stdout of the keeper is `serial.log`, the log that `logs` reads, so
+/// the log holds stdout and stderr of the command in the order they came,
+/// as the log of a container of the other tiers does. The stderr of the
+/// keeper (`keeper.log`) keeps podvm's own lines.
+pub fn sink(keeper: bool) -> Box<dyn Write + Send> {
+    if keeper {
+        Box::new(std::io::stdout())
+    } else {
+        Box::new(std::io::stderr())
+    }
 }
 
 /// Connect to `sock` as soon as QEMU listens there, then copy each byte to
-/// podvm's stderr until the emulator closes the port. `gone` stops the
+/// `out` ([`sink`]) until the emulator closes the port. `gone` stops the
 /// wait for a connection where the emulator ended before it listened.
 pub fn pump(
     sock: PathBuf,
     deadline: Instant,
     gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut out: Box<dyn Write + Send>,
 ) -> std::thread::JoinHandle<()> {
     use std::sync::atomic::Ordering;
     std::thread::spawn(move || {
@@ -74,14 +120,17 @@ pub fn pump(
             }
         };
         let mut buf = [0u8; 4096];
+        let mut crlf = Crlf::default();
         loop {
-            match s.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    let mut e = std::io::stderr().lock();
-                    let _ = e.write_all(&strip_cr(&buf[..n]));
-                    let _ = e.flush();
-                }
+            let (b, done) = match s.read(&mut buf) {
+                Ok(0) | Err(_) => (crlf.end(), true),
+                Ok(n) => (crlf.feed(&buf[..n]), false),
+            };
+            if !b.is_empty() {
+                let _ = out.write_all(&b).and_then(|()| out.flush());
+            }
+            if done {
+                break;
             }
         }
         let _ = std::fs::remove_file(&sock);
@@ -91,6 +140,43 @@ pub fn pump(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sink that a test reads.
+    #[derive(Clone, Default)]
+    struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// TODO/machine.md T-1954 (PodUtils/podvm#540, #537): the pump gives
+    /// its sink each byte of the port, the tty's `\r` out, until the
+    /// emulator closes the port; the keeper's sink is the log.
+    #[test]
+    fn the_pump_gives_its_sink_the_bytes_of_the_port() {
+        use std::os::unix::net::UnixListener;
+        let sock = std::env::temp_dir().join(format!("podvm-t1954-{}.err", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let l = UnixListener::bind(&sock).unwrap();
+        let got = Shared::default();
+        let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let h = pump(sock.clone(), deadline, gone, Box::new(got.clone()));
+        let (mut s, _) = l.accept().unwrap();
+        s.write_all(b"err1\r\n\xff\r").unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        s.write_all(b"\nlast\r").unwrap();
+        drop(s);
+        h.join().unwrap();
+        assert_eq!(*got.0.lock().unwrap(), b"err1\n\xff\nlast\r");
+        assert!(!sock.exists());
+    }
 
     /// TODO/gate.md T-2067: each socket of a run fits `sun_path`; a
     /// `TMPDIR` that is too long gives `/tmp`.

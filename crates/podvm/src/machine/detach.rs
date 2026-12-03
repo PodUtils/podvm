@@ -4,7 +4,9 @@
 //! foreground boot): the
 //! keeper runs the foreground boot with an exec port, a QMP monitor and a
 //! pid file ([`super::guest::exec::Keeper`]), its stdout in `serial.log`
-//! of the machine, so that `logs` reads the payload. The record is the one
+//! of the machine, so that `logs` reads the payload. The stderr of the
+//! payload goes there too, in the order it came (T-1954); `keeper.log`
+//! keeps podvm's own lines. The record is the one
 //! of the Windows machines (`podvm_windows::machines`, flavor `linux`), so
 //! `ps`, `stop`, `rm` and `logs` serve it.
 //!

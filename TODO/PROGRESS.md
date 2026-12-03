@@ -7,7 +7,7 @@ start.
 
 ## State
 
-724 entries: 36 open, 50 partial, 8 blocked, 630 done.
+724 entries: 35 open, 50 partial, 8 blocked, 631 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -64,7 +64,7 @@ status with `podvm-count` in the same commit as the work.
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of
    `docs/maintenance.md`, "Releases". Work the open entries of the external
-   QA of `0.2.0-beta.31` (T-1938 to T-1941 and T-1952 to T-1954)
+   QA of `0.2.0-beta.31` (T-1938, T-1940, T-1941 and T-1952)
    by their class. The harness of the CLI (`tests/cli_contract.rs`) and the
    table of the number flags (`number::tests`) guard the surface.
 5. [T-1911](probe.md): `-u UID` in the user namespace (the range is opt-in

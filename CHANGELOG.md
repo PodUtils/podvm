@@ -72,6 +72,37 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   "not in the store" (QA-B42-13 of the twelfth outside pass). `create`
   and `pull` keep 1, as docker's.
 
+### Fixed: the machine tier after the external QA of 0.2.0-beta.31, 2026-12-03
+
+Record: T-1954.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-sealed` takes the bundle of `tar -C DIR -cf bundle.tar .`
+  (#516). Before, podvm refused its root entry `./` and blamed `..` or a
+  leading `/`. The root entry now changes nothing in the guest, and a
+  refusal names its true cause: `..`, a leading `/`, or an empty path.
+- A sealed bundle with a directory member over a link of the image to a
+  directory (`./var/run/` on Alpine) runs (#538). Before, the guest did
+  not unpack it, and podvm waited 120 s and blamed the transport. A bundle
+  that does not unpack in the guest now ends the run at once with 125 and
+  the reason of the guest.
+- stdout and stderr of a machine-tier guest are the bytes of the command
+  (#537). Before, podvm replaced each byte that is not UTF-8 with U+FFFD,
+  dropped each `\r`, and added a newline after a last line with none.
+  podvm now takes away only the `\r` that the tty of the guest puts before
+  each `\n`.
+- `logs` of a machine-tier container of `run -d` gives the stderr of the
+  payload with its stdout, each line whole (#540). Before, the log
+  held stdout only, and the stderr of the payload went to a file of the
+  keeper that `logs` did not read. `--tail N` counts the lines of both.
+- `stop -t N` of a machine-tier container of `run -d` gives the payload
+  SIGTERM, waits N seconds, and records the exit code of the payload
+  (#539). Before, podvm waited 10 s whatever `-t` said. When the command
+  of a guest ends, each process that it left now ends too, as docker ends
+  them: before, a process left by the command (`sleep 120 &`) held the
+  output open, so a payload that ended on SIGTERM gave no exit code, and
+  `stop` recorded 137.
+
 ### Added: the unkernel tier takes the kernel bundle of podos and boots with `kw.cache=build`, 2026-12-03
 
 Record: T-2119, T-2120.

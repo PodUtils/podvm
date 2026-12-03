@@ -5322,7 +5322,7 @@ With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5340,11 +5340,15 @@ One change for each item; each is measured on `kvm.yml` (a cloud session starts 
 
 ## Decision
 
--
+The authorization of the lead on 2026-12-03 let this session start guests: each repro ran on a guest under TCG with the static QEMU 11.1.3 that podvm fetches (the host has no `/dev/kvm`), one guest at a time, each bounded by `timeout`. The log of `run -d` holds stdout and stderr of the payload in one file (`serial.log`), as the log of the other tiers does (pod-supervise: "what its payload wrote to stdout and stderr"). The guest init ends each process that the command left when the command ends, as docker does.
 
 ## Prove
 
-`kvm.yml` runs the repro of each issue, and each gives the result of the fix.
+On a guest under TCG, the repro of each issue gives the result of the fix, and the beta.42 binary gives the fault; `cargo test -p podvm --bin podvm -- machine::` passes the table tests of the fix.
+
+## Done
+
+**Done (2026-12-03).** Commits `0d4ca738`, `43d66bfa` (516, 538), `d4b4f06c`, `d110dc7f`, `741ef985` (537), `ddbf4c31` (540) and `ed905b03` (539). Each repro ran on a guest of `alpine:3.20` under TCG, as root, against the beta.42 binary (before) and the fix (after). 516: the bundle of `tar -C DIR -cf X .` was refused with the cause `..` or a leading `/` and exit 125; after, it runs and the guest reads `/d/f`. 538: a bundle with the directory member `./var/run/` (a link to `/run` in Alpine) gave `does not unpack` and `did not reach the guest`; after, it runs and the link stays. A bundle that does not unpack (a file member `etc`) ended with 125 after 132 s; after, with 125 after 3 s and the line `a member of the bundle does not unpack: is a directory`. The table test `each_form_of_a_member_name_lands_or_refuses_by_one_rule` holds the forms `./`, `.`, `./d/`, `d/`, `././d/./f`, `..`, `/abs`, a symbolic link, a hard link, two run files, and a directory member over a link of the image. 537: `printf '\377\376a\r\nb'` gave `U+FFFD U+FFFD a \n b \n` on stdout; after, the 6 bytes. `printf 'e\377\r' >&2` lost the `\r`; after, the 3 bytes. The console of a guest is raw (`stty` in the guest: `-opost` on `ttyS0`), the port of stderr cooked (`opost onlcr` on `ttyS1`); the table test `the_output_of_a_guest_is_the_bytes_of_the_command` runs each payload through both. 540: `logs` of `run -d` gave the five lines of stdout and no line of stderr; after, both, each line whole, and `logs --tail 3` gives the last three. 539: `stop -t 3` of a payload with a trap of TERM and `sleep 120 &` took 10.5 s and recorded 137, though the payload wrote `got-term`; after, it took 0.2 s and recorded `the guest ended, exit code 7`. A payload that ignores TERM: `stop -t 2` took 2.5 s and recorded 137. `kvm.yml` did not run these repros. Not released: it ships in the beta after `0.2.0-beta.42`.
 
 # T-1959: The donor study: the machine tier
 

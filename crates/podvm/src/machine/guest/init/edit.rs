@@ -24,7 +24,7 @@ pub fn early_exit_with(nonce: &str, why: &str, file: Option<&str>) -> String {
     };
     format!(
         "{{ echo PODVM-READY-{nonce}; {ERR_PORT}; if [ -c \"$E\" ]; then echo {line} >\"$E\";\
-         {to_port} else echo {line} >&2;{to_err} fi; echo; echo PODVM-EXIT-{nonce} 125; sync; \
+         {to_port} else echo {line} >&2;{to_err} fi; echo PODVM-EXIT-{nonce} 125; sync; \
          reboot -f; echo b > /proc/sysrq-trigger; }}"
     )
 }

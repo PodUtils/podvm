@@ -405,7 +405,7 @@
 513 issue closed
 514 issue closed
 515 issue closed
-516 issue open
+516 issue closed
 517 issue closed
 518 issue closed
 519 issue closed
@@ -426,10 +426,10 @@
 534 issue closed
 535 issue closed
 536 issue closed
-537 issue open
-538 issue open
-539 issue open
-540 issue open
+537 issue closed
+538 issue closed
+539 issue closed
+540 issue closed
 541 issue closed
 542 issue closed
 543 issue closed

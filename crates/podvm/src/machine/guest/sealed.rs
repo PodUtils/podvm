@@ -70,6 +70,59 @@ pub fn parse_run(bytes: &[u8]) -> Result<Run, String> {
     })
 }
 
+/// What one member of the bundle is.
+#[derive(Debug, PartialEq, Eq)]
+enum Member {
+    /// The entry of the root itself (`./`), which `tar -C DIR -cf X .`
+    /// writes first (PodUtils/podvm#516). It lands nowhere: its mode and
+    /// owner are the ones of DIR on the host, and the guest's `/` keeps its
+    /// own.
+    Root,
+    /// [`RUN_JSON`], at the top, with or without `./` before it.
+    Run,
+    /// A file, a directory or a link of the guest.
+    Plain,
+}
+
+/// The kind of the member of `path`, or why it is refused. TODO/machine.md
+/// T-1810: a member lands in the guest root or the run is refused, so `..`
+/// and a leading `/` are refused on the host, before the boot, each with
+/// its own cause. `.` components are the ones that `tar ... .` writes
+/// (T-1954). ⛔ The cause names no member.
+fn member(path: &Path, dir: bool) -> Result<Member, &'static str> {
+    use std::path::Component;
+    let mut names = Vec::new();
+    for c in path.components() {
+        match c {
+            Component::Normal(n) => names.push(n),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                return Err("a member of the bundle has a `..` component, which would \
+                            leave the guest root")
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return Err(
+                    "a member of the bundle has a leading `/`, which would leave \
+                            the guest root",
+                )
+            }
+        }
+    }
+    match names.as_slice() {
+        [] if path.as_os_str().is_empty() => Err("a member of the bundle has an empty path"),
+        [] if dir => Ok(Member::Root),
+        [] => Err("a member of the bundle that is not a directory has the path `.`"),
+        [n] if *n == RUN_JSON => Ok(Member::Run),
+        _ => Ok(Member::Plain),
+    }
+}
+
+/// True for a directory member: its type, or a name that ends with `/` in
+/// an old header.
+fn is_dir(h: &tar::Header) -> bool {
+    h.entry_type().is_dir() || h.path_bytes().ends_with(b"/")
+}
+
 /// Check the bundle on the host: a tar stream with one [`RUN_JSON`].
 pub fn check(bundle: &[u8]) -> Result<Run, String> {
     if bundle.is_empty() {
@@ -82,20 +135,14 @@ pub fn check(bundle: &[u8]) -> Result<Run, String> {
         .map_err(|_| "the bundle is not a tar stream".to_string())?
     {
         let mut e = e.map_err(|_| "the bundle is not a tar stream".to_string())?;
+        let dir = is_dir(e.header());
         let path = e
             .path()
             .map_err(|_| "a member of the bundle has no path".to_string())?;
-        // TODO/machine.md T-1810: a member lands in the guest root or the
-        // run is refused. `..`, a leading `/` and each component that is
-        // not a plain name are refused here, on the host, before the boot.
-        if !inside(&path) {
-            return Err(
-                "a member of the bundle has a path with `..` or a leading `/`, which \
-                        would leave the guest root"
-                    .to_string(),
-            );
-        }
-        if path.as_os_str() == RUN_JSON || path.as_os_str() == "./.podvm-run.json" {
+        if member(&path, dir)? == Member::Run {
+            if run.is_some() {
+                return Err(format!("the bundle holds {RUN_JSON} two times"));
+            }
             let mut b = Vec::new();
             e.read_to_end(&mut b)
                 .map_err(|_| format!("{RUN_JSON} does not read"))?;
@@ -105,20 +152,15 @@ pub fn check(bundle: &[u8]) -> Result<Run, String> {
     run.ok_or(format!("the bundle holds no {RUN_JSON}"))
 }
 
-/// True where `path` has only plain names, with `.` allowed.
-fn inside(path: &Path) -> bool {
-    use std::path::Component;
-    path.components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
-        && path.components().any(|c| matches!(c, Component::Normal(_)))
-}
-
 /// Unpack the bundle into `root`, the guest's root, and give the run.
 /// [`check`] refuses each member that would leave `root`, and a member that
 /// `tar` does not land is an error, never a member left out (T-1810). A
 /// member keeps the mtime of its header. A member
 /// belongs to the uid and gid of its header; a header with no number in
-/// the field (a `tar::Builder` that set none) gives root's.
+/// the field (a `tar::Builder` that set none) gives root's. A directory
+/// member over a directory of the image, or over a link of the image to a
+/// directory (`/bin` of a merged `/usr`), keeps the one of the image, and
+/// its members land through it (T-1954).
 pub fn unpack(bundle: &[u8], root: &Path) -> Result<Run, String> {
     let run = check(bundle)?;
     let mut a = tar::Archive::new(bundle);
@@ -126,21 +168,29 @@ pub fn unpack(bundle: &[u8], root: &Path) -> Result<Run, String> {
     a.set_overwrite(true);
     for e in a.entries().map_err(|e| e.to_string())? {
         let mut e = e.map_err(|e| e.to_string())?;
+        let dir = is_dir(e.header());
         let Ok(path) = e.path().map(|p| p.into_owned()) else {
             return Err("a member of the bundle has no path".to_string());
         };
-        if path.as_os_str() == RUN_JSON || path.as_os_str() == "./.podvm-run.json" {
+        if member(&path, dir)? != Member::Plain {
+            continue;
+        }
+        let at = root.join(&path);
+        if dir && at.is_dir() {
             continue;
         }
         let owner = (e.header().uid().unwrap_or(0), e.header().gid().unwrap_or(0));
-        let landed = e
-            .unpack_in(root)
-            .map_err(|_| "a member of the bundle does not unpack".to_string())?;
+        // ⛔ The text of the error of `tar` names the member: the kind only.
+        let landed = e.unpack_in(root).map_err(|e| {
+            format!(
+                "a member of the bundle does not unpack: {}",
+                std::io::Error::from(e.kind())
+            )
+        })?;
         if !landed {
             return Err("a member of the bundle would leave the guest root".to_string());
         }
         if owner != (0, 0) {
-            let at = root.join(&path);
             std::os::unix::fs::lchown(&at, Some(owner.0 as u32), Some(owner.1 as u32))
                 .map_err(|_| "a member of the bundle takes no owner".to_string())?;
         }
@@ -257,9 +307,18 @@ mod tests {
         assert!(e.contains("holds no") && !e.contains("canary"), "{e}");
     }
 
-    /// A bundle with a member whose header name is `name`, written into the
-    /// raw field: `tar::Builder` itself refuses `..`.
-    fn raw_member(name: &str) -> Vec<u8> {
+    /// The kind of a member of a raw bundle; a link names its target.
+    #[derive(Clone, Copy)]
+    enum K {
+        File,
+        Dir,
+        Sym(&'static str),
+        Hard(&'static str),
+    }
+
+    /// A bundle of [`RUN_JSON`] and `members`, each name written into the
+    /// raw field of its header: `tar::Builder` itself refuses `..`.
+    fn raw(members: &[(&str, K)]) -> Vec<u8> {
         let mut t = tar::Builder::new(Vec::new());
         let run = br#"{"argv":["true"]}"#;
         let mut h = tar::Header::new_gnu();
@@ -267,47 +326,131 @@ mod tests {
         h.set_mode(0o600);
         h.set_cksum();
         t.append_data(&mut h, RUN_JSON, &run[..]).unwrap();
-        let mut h = tar::Header::new_gnu();
-        h.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name.as_bytes());
-        h.set_size(1);
-        h.set_mode(0o600);
-        h.set_mtime(1_700_000_000);
-        h.set_cksum();
-        t.append(&h, &b"x"[..]).unwrap();
+        for &(name, kind) in members {
+            let mut h = tar::Header::new_gnu();
+            h.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name.as_bytes());
+            let (ty, link) = match kind {
+                K::File => (tar::EntryType::Regular, None),
+                K::Dir => (tar::EntryType::Directory, None),
+                K::Sym(l) => (tar::EntryType::Symlink, Some(l)),
+                K::Hard(l) => (tar::EntryType::Link, Some(l)),
+            };
+            if let Some(l) = link {
+                h.as_gnu_mut().unwrap().linkname[..l.len()].copy_from_slice(l.as_bytes());
+            }
+            let data: &[u8] = if ty == tar::EntryType::Regular {
+                b"x"
+            } else {
+                b""
+            };
+            h.set_entry_type(ty);
+            h.set_size(data.len() as u64);
+            h.set_mode(if ty == tar::EntryType::Directory {
+                0o755
+            } else {
+                0o600
+            });
+            h.set_mtime(1_700_000_000);
+            h.set_cksum();
+            t.append(&h, data).unwrap();
+        }
         t.into_inner().unwrap()
     }
 
-    /// TODO/machine.md T-1810: a member with `..` or a leading `/` refuses
-    /// the bundle on the host, naming no member; a plain member lands with
-    /// the mtime of its header.
+    /// A new empty directory for one case.
+    fn fresh(tag: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("podvm-t1954-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// TODO/machine.md T-1810 and T-1954 (PodUtils/podvm#516, #538): one
+    /// rule for each form of a member name. The `./` forms that `tar -C DIR
+    /// -cf X .` writes, the root entry `./` among them, land; `..` and a
+    /// leading `/` refuse the bundle on the host with their own cause and
+    /// name no member; a link lands as a link.
     #[test]
-    fn sealed_members_that_leave_the_root_refuse_the_bundle() {
-        for name in [
-            "../canary-escape",
-            "d/../../canary-deep",
-            "/canary-abs",
-            "..",
-        ] {
-            let e = check(&raw_member(name)).unwrap_err();
-            assert!(e.contains("leave the guest root"), "{name}: {e}");
-            assert!(!e.contains("canary"), "{name}: {e}");
-            let root = std::env::temp_dir().join(format!("podvm-t1810-{}", std::process::id()));
-            assert!(unpack(&raw_member(name), &root).is_err(), "{name}");
+    fn each_form_of_a_member_name_lands_or_refuses_by_one_rule() {
+        type Members = &'static [(&'static str, K)];
+        type Case = (Members, Result<&'static [&'static str], &'static str>);
+        let cases: &[Case] = &[
+            (
+                &[("./", K::Dir), ("./d/", K::Dir), ("./d/f", K::File)],
+                Ok(&["d/f"]),
+            ),
+            (
+                &[(".", K::Dir), ("d/", K::Dir), ("d/f", K::File)],
+                Ok(&["d/f"]),
+            ),
+            (&[("././d/./f", K::File)], Ok(&["d/f"])),
+            (&[("e/f", K::File)], Ok(&["e/f"])),
+            (&[("./d/", K::Dir), ("./d/", K::Dir)], Ok(&["d"])),
+            (&[("./d/f", K::File), ("./l", K::Sym("d/f"))], Ok(&["l"])),
+            (&[("./d/f", K::File), ("./h", K::Hard("./d/f"))], Ok(&["h"])),
+            (
+                &[(".", K::File)],
+                Err("that is not a directory has the path `.`"),
+            ),
+            (&[("../canary-escape", K::File)], Err("`..` component")),
+            (&[("d/../../canary-deep", K::File)], Err("`..` component")),
+            (&[("..", K::Dir)], Err("`..` component")),
+            (&[("/canary-abs", K::File)], Err("leading `/`")),
+            (&[("/", K::Dir)], Err("leading `/`")),
+        ];
+        for (i, (members, want)) in cases.iter().enumerate() {
+            let b = raw(members);
+            let root = fresh(&i.to_string());
+            match want {
+                Ok(paths) => {
+                    check(&b).unwrap_or_else(|e| panic!("{i}: {e}"));
+                    unpack(&b, &root).unwrap_or_else(|e| panic!("{i}: {e}"));
+                    for p in *paths {
+                        assert!(root.join(p).symlink_metadata().is_ok(), "{i}: {p}");
+                    }
+                    assert!(!root.join(RUN_JSON).exists(), "{i}");
+                }
+                Err(cause) => {
+                    let e = check(&b).expect_err(&i.to_string());
+                    assert!(e.contains(cause), "{i}: {e}");
+                    assert!(!e.contains("canary"), "{i}: {e}");
+                    assert!(unpack(&b, &root).is_err(), "{i}");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&root);
         }
+        // A member keeps the mtime of its header; the root entry leaves the
+        // mode of the root as it was.
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let root = fresh("mtime");
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o751)).unwrap();
+        unpack(&raw(&[("./", K::Dir), ("d/plain", K::File)]), &root).unwrap();
+        let m = std::fs::metadata(root.join("d/plain")).unwrap();
+        assert_eq!(m.mtime(), 1_700_000_000);
+        assert_eq!(std::fs::metadata(&root).unwrap().mode() & 0o777, 0o751);
+        let _ = std::fs::remove_dir_all(&root);
+        // A directory member over a link of the image to a directory (`/bin`
+        // of a merged `/usr`) keeps the link; its member lands through it.
+        let root = fresh("usr");
+        std::fs::create_dir_all(root.join("usr/bin")).unwrap();
+        std::os::unix::fs::symlink("usr/bin", root.join("bin")).unwrap();
+        unpack(&raw(&[("./bin/", K::Dir), ("./bin/x", K::File)]), &root).unwrap();
+        assert!(root.join("bin").symlink_metadata().unwrap().is_symlink());
+        assert!(root.join("usr/bin/x").exists());
+        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             check(b"").unwrap_err(),
             "the bundle is empty: stdin gave no bytes"
         );
-        let root = std::env::temp_dir().join(format!("podvm-t1810-ok-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        for name in ["d/plain", "./dot"] {
-            unpack(&raw_member(name), &root).unwrap();
+        // Two of RUN_JSON, in two spellings, refuse: one run only.
+        let mut two = tar::Builder::new(Vec::new());
+        for p in [RUN_JSON, "./.podvm-run.json"] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(2);
+            h.set_cksum();
+            two.append_data(&mut h, p, &b"{}"[..]).unwrap();
         }
-        let m = std::fs::metadata(root.join("d/plain")).unwrap();
-        use std::os::unix::fs::MetadataExt;
-        assert_eq!(m.mtime(), 1_700_000_000);
-        assert!(root.join("dot").exists());
-        let _ = std::fs::remove_dir_all(&root);
+        let e = check(&two.into_inner().unwrap()).unwrap_err();
+        assert!(e.contains("two times"), "{e}");
     }
 }
