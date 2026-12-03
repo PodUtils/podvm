@@ -258,7 +258,7 @@ for r in ns ul; do
 	t run.cmd-default.$r $r "python image Cmd runs python3 (stdin empty): rc 0" '[ $rc -eq 0 ]' '$X $PB run --rm $PY'
 	t run.stdin.$r $r "abc" '[ "$out" = abc ]' "printf 'abc\\n' | \$X \$PB run --rm -i \$A cat"
 	t run.stdin-deb.$r $r "abc" '[ "$out" = abc ]' "printf 'abc\\n' | \$X \$PB run --rm -i \$D cat"
-	t run.stdin-noi.$r $r "docker without -i: empty stdin" INFO "printf 'abc\\n' | \$X \$PB run --rm \$A cat"
+	t run.stdin-noi.$r $r "empty stdin with no -i, as docker (T-2180)" '[ $rc -eq 0 ] && [ -z "$out" ]' "printf 'abc\\n' | \$X \$PB run --rm \$A cat"
 	t run.stdin-big.$r $r "1048576 bytes through" '[ "$out" = 1048576 ]' "head -c 1048576 /dev/zero | \$X \$PB run --rm -i \$A wc -c"
 	t run.streams.$r $r "stdout=out, err on stderr only" '[ "$out" = out ] && has "$err" err1' "\$X \$PB run --rm \$A sh -c 'echo out; echo err1 >&2'"
 	t run.streams-pipe.$r $r "pipe gets payload bytes only" '[ "$out" = 2 ]' "\$X \$PB run --rm \$A sh -c 'echo a; echo b' | wc -l"
@@ -409,7 +409,7 @@ for r in ns ul; do
 	t life.ps-multibyte.$r $r "ps with a multibyte command exits 0 (T-1800)" '[ $rc -eq 0 ]' "\$PB rm -f qa-$r-u >/dev/null 2>&1; \$X \$PB run --name qa-$r-u \$A echo AAAAAAAAAAA\$(printf '\303\251')BCDEF >/dev/null 2>&1; \$X \$PB ps -a >/dev/null; r=\$?; \$PB rm -f qa-$r-u >/dev/null; exit \$r"
 	t life.full-stdout.$r $r "a full stdout exits 125 and names the error (T-1816)" '[ $rc -eq 125 ] && has "$err" "No space left"' "\$X \$PB version >/dev/full"
 	t life.detach-tty.$r $r "-d -t is refused by name (T-1815)" '[ $rc -eq 125 ] && has "$err" -e "-t is refused"' "\$X \$PB run -d -t \$A true"
-	TO=30 t life.tty-eof.$r $r "-t ends the input of the payload (T-1817)" '[ $rc -eq 0 ]' "\$X \$PB run --rm -t \$A cat </dev/null"
+	TO=30 t life.tty-eof.$r $r "-it ends the input of the payload (T-1817; with no -i the pty takes no input, T-2180)" '[ $rc -eq 0 ]' "\$X \$PB run --rm -it \$A cat </dev/null"
 	t life.probe-cached.$r $r "probe --cached gives the rung of probe (T-1812)" '[ "$out" = same ]' "a=\$(\$X \$PB probe 2>/dev/null); b=\$(\$X \$PB probe --cached 2>/dev/null); [ \"\$a\" = \"\$b\" ] && echo same || echo \"diff \$a \$b\""
 	t life.exec-rc.$r $r "rc 4" '[ $rc -eq 4 ]' "\$X \$PB exec $n sh -c 'exit 4'"
 	t life.exec-e-w.$r $r "1 /tmp" '[ "$out" = "1 /tmp" ]' "\$X \$PB exec -e QX=1 -w /tmp $n sh -c 'echo \$QX \$(pwd)'"

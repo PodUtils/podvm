@@ -6821,14 +6821,14 @@ Fix the two P1 findings and the P2 findings that the lead marked "fix"; give OR-
 | OR-B38-10, `probe` says mount only, no user or PID isolation and no `/proc`, where `run` enters user+pid+uts+mount with `/proc` | P2 | fix | [T-2070](cli.md) | done (2026-11-27): the banner of `probe` read no facts of an entry (`Opened::NONE`), so it named the rung only. It now gives the parts of a foreground `run` of its caller (`isolation::of_entry` with the facts of the user namespace that `probe` took, as `run` does, T-1713), of an image with a `/proc`, and a line that says so. As uid 1000 on the host of the checkout, `probe` and `run --verbose` give the same `namespaces: user+pid+uts+mount`, `pids: private` and "does NOT provide: network isolation". Proof: the table test `each_statement_of_an_entry_reads_its_facts` checks the banner of `probe` for each shape |
 | OR-B38-11, `--env-file`: a line with no `=` refuses the run (docker passes the host value); a UTF-8 BOM on line 1 stays | P3 | fix | [T-2070](cli.md) | done: a line with a name and no `=` takes the value of the name from the environment of the caller, and gives nothing where the caller has none, as docker and `-e NAME` do; a UTF-8 byte order mark on line 1 is not part of the first name; white space in a bare name is refused with its line number. Proof: the unit test `an_env_file_is_read_as_docker_reads_it`, and `run --env-file` as uid 1000 |
 | OR-B38-12, `run -d IMAGE /nonexistent` exits 125, a foreground run 127 (docker: 127) | P3 | fix | [T-2070](cli.md) | done: `run -d IMAGE /nonexistent` ends with 127, and with 126 for a command that is not invocable, as the foreground run and docker do; the line is the same as the foreground line. The launcher sends the code with the sentence (`start_coded` of podvm-supervise); a fix in podcrates is a code in the ready pipe of `pod-supervise` (not yet asked). Proof: the unit test `a_failed_spawn_keeps_the_exit_code_of_a_foreground_run`, and `run -d` as uid 1000 |
-| OR-B38-13, `run` with no `-i` passes stdin; `run -it` with a stdin that is no terminal is accepted with no line (docker refuses) | P3 | known gap | [T-2070](cli.md) | partial (2026-12-03): a fault of the class fixed: `echo x \| run --rm -it IMAGE sh -c 'cat; echo done'` printed `done`, then podvm ended with 129 and the record of `run --rm` stayed `Dead` (3 of 3, as uid 1000, also with `setsid`). podvm leads the session of the pty, the relay of the input closed its master at the end of the pipe, and the reader of the output closed the last master after the payload: the hangup sent SIGHUP to podvm before its record. The relay of the input now keeps its master until podvm exits, as while a terminal gives keys (`run/pty.rs`). After: exit 3 for `cat; exit 3`, no record, as uid 1000 and as root, for `run --rm -it` and `exec -it`. The test `run_it_and_exec_it_give_the_code_of_the_payload_after_a_pipe_on_stdin` (`tests/it_pipe_stdin.rs`). Remaining: with no `-i` stdin still reaches the payload (docker attaches none), and `-it` on a stdin that is no terminal is accepted, where docker refuses with "the input device is not a TTY"; experiment 465 clause 11 uses `-it` with a pipe on purpose, so the refusal needs a call of the lead |
+| OR-B38-13, `run` with no `-i` passes stdin; `run -it` with a stdin that is no terminal is accepted with no line (docker refuses) | P3 | known gap | [T-2070](cli.md) | partial (2026-12-03): a fault of the class fixed: `echo x \| run --rm -it IMAGE sh -c 'cat; echo done'` printed `done`, then podvm ended with 129 and the record of `run --rm` stayed `Dead` (3 of 3, as uid 1000, also with `setsid`). podvm leads the session of the pty, the relay of the input closed its master at the end of the pipe, and the reader of the output closed the last master after the payload: the hangup sent SIGHUP to podvm before its record. The relay of the input now keeps its master until podvm exits, as while a terminal gives keys (`run/pty.rs`). After: exit 3 for `cat; exit 3`, no record, as uid 1000 and as root, for `run --rm -it` and `exec -it`. The test `run_it_and_exec_it_give_the_code_of_the_payload_after_a_pipe_on_stdin` (`tests/it_pipe_stdin.rs`). Remaining: `-it` on a stdin that is no terminal is accepted, where docker refuses with "the input device is not a TTY"; experiment 465 clause 11 uses `-it` with a pipe on purpose, so the refusal needs a call of the lead. **Amended (2026-12-03, QA-B42-07 of [T-2180](cli.md), commit `555db9a1`).** Stdin reaches the payload only with `-i`, as docker's: with no `-i`, foreground `run` on each tier and `exec` give descriptor 0 of podvm `/dev/null` after the parse and before the tier dispatch (`names::stdin::detach`; a pipe with no writer where `/dev/null` does not open; `--podvm-sealed` and `run -d` keep their own rules). With `-t` and a terminal on stdin, descriptor 0 stays for the window size, and each relay of a pty takes no input with no `-i`: the relay of the rootfs rungs did so before (#545); the pump of the machine tier (`machine/guest/tty.rs`) and the relay of `exec -t` into an init of the image (`initns/pty.rs`) now do. Migration: a caller that pipes data into `run` or `exec` adds `-i`. Proof: the table test `stdin_reaches_the_payload_only_with_i` (`tests/stdin_without_i.rs`) runs (verb, `-i`, `-t`) on each tier that the host enters, with stdin a file that the test shares with podvm: the data reaches the payload and the file is read to its end only with `-i`. It passes as root (the namespace rung of root, `PODVM_USERNS=0`, the syscall tier) and as uid 1000 (podvm's user namespace, the userland rung of a host with no user namespace, the syscall tier); it fails with the binary of `44f55065` on each row with no `-i` and no `-t`. The machine tier (no `/dev/kvm` on the host of the checkout), incus, runsc and unkernel were not measured: they read stdin through `read_stdin` after the detach, so they get none |
 | OR-B38-14, `cp` prints paths of the store; `cp FILE CTR:/missing/dir/file` makes the parents (docker: an error) | P3 | fix | [T-2070](cli.md) | done: the parent of the destination was refused already (OR-B39-14, T-2079); the lines of `cp` now name the path of the container (`/tmp/tree`), never a path of the store. Proof: the unit test `a_line_of_cp_names_the_path_of_the_container`, and `cp` as uid 1000 |
 | OR-B38-15, gaps of docker's `--format`, `--filter` and flags, each refused with a true line | P3 | documented | - | open |
 | OR-B38-16, `--tmpfs P:mode=1777` drops the mode with no line | P3 | fix | [T-2070](cli.md) | done: `--tmpfs P:mode=M` gives M to the directory of the run; a mode that is not octal up to 7777 is refused by name (125); a mount with a limit has the mode 1777 of the kernel, and a mode that it cannot give is refused by name, not dropped. A mode for the mount needs `TmpfsMount::mode` in pod-enter (not yet asked of podcrates). Proof: the unit test `a_tmpfs_mode_is_given_or_refused_never_dropped`, and `run --tmpfs` as uid 1000 |
 | OR-B38-17, `run -it sh` and `exec -it CTR sh`: "can't access tty; job control turned off" (the pty is no controlling terminal) | P3 | fix | [T-2070](cli.md) | partial (2026-11-27; COORD-188, #584, still open at podcrates `v0.87.0` on 2026-12-03): podvm makes the pty the controlling terminal of a new session of its own (`TIOCSCTTY`), and the payload, a member of it, has the pty as its terminal (`run/pty/session.rs`). Where podvm leads its process group (a shell or a terminal emulator started it: each run of root, and the userland rung of a host with no user namespace), `setsid` fails, so `split_if` forks first in `main` for `run` and `exec` with `-t` and `-i`: the parent stays in the caller's session and relays the signals of a process and the exit code, and the child leads the new session. Before, on such a run the payload stayed in the caller's session, its terminal was the caller's, and the shell said "can't access tty; job control turned off": the fault of the gate run 45988037109 on the GitHub runner (userland rung), not a path of the interposer (`/dev/tty` opens the pty on that rung with no change of the interposer). The keys of `-i` go to the foreground group of the terminal (`run/pty/keys.rs` `targets`). The table test `the_pty_of_run_it_and_exec_it_is_the_controlling_terminal` (`crates/podvm/tests/tty_ctty.rs`) has a row for the rung of the host and a row for a host with no user namespace (a user namespace of the test that allows no child, so the userland rung), each with `run -it IMAGE sh -i` and `exec -it CTR sh -i` into a `run -d`: the session of the shell is not the caller's, `tty_nr` is not 0, `tpgid` is the group of the shell, podvm (the parent) leads the session, no "can't access tty" line, Ctrl-C ends the foreground job `sleep 30` and the shell goes on, and Ctrl-Z stops it as job 1. It passes as uid 1000, as uid 1000 where the host gives no user namespace, and as root; with the fork off it fails on the userland row (the caller's session) and on the root row (the caller's terminal). Remaining (a gap): on the namespace rung of root the payload is in a PID namespace of `pod-enter` that holds no process of podvm. Its first group is podvm's, which it cannot name: with the pty as its terminal, `sh -i` said "Cannot set tty process group (No such process)" at its end and exited with 2 for `exit 0`. So there the payload gets no terminal (`ctty_holds`), and job control is off; the test checks that gap as such (no terminal, Ctrl-C, exit 0). With `-t` and no `-i` the pty is the terminal of no process. Both, and the payload as the leader of its own session as in docker, need the session of the payload in the fork of `pod-enter` (COORD-188, #584; podcrates@T-927, open at `v0.86.0`) |
 | OR-B38-18, texts: 14 spaces in the note of an exec into a created container; `/proc/mounts` of `--read-only`; `--cap-drop ALL`; `pull http://x/y` names registry-1.docker.io; `system df --verbose`; `podvm help run`; `system df` after a refused extraction; the text of a refused hard link; `ps -a` on a store with no write; `rmi -f`; `pull -a` and schema 1; `HOSTNAME` and `hostname` with no `--hostname` | P3 | known gap | [T-2070](cli.md) | partial (2026-12-03), as uid 1000 on `11bbdbaa`: done: `podvm help run` printed the usage of podvm, and now gives the usage of `run`, as docker's `help VERB` (`names::help_verb`, the table test `help_of_a_verb_is_the_help_flag_of_the_verb`); `system df --verbose` refused with the usage of `system info`, and now with that of `system df`; the 14 spaces and `system df` after a refused extraction (OR-B41-17 and OR-B41-14 of T-2100); `rmi -f` by design (OR-B41-17). Open: `pull http://x/y` names registry-1.docker.io; with no `--hostname`, `$HOSTNAME` and `hostname` give the name of the host; `--cap-drop ALL` leaves `CapEff` full in the user namespace; `/proc/mounts` of `--read-only` names the device of the host; `ps -a` on a store with no write (a list with no lock in `pod-supervise`); the text of a refused hard link and `pull -a` with schema 1 (not measured again) |
 
-Remaining (2026-12-03), each P2 or P3: OR-B38-08 (the ping of COORD-266, #692), OR-B38-09 (by design until a call of the lead), OR-B38-13 (stdin with no `-i`, and the refusal of `-it` on a stdin that is no terminal), OR-B38-15 (documented gaps), OR-B38-17 (COORD-188, #584) and the open items of OR-B38-18.
+Remaining (2026-12-03), each P2 or P3: OR-B38-08 (the ping of COORD-266, #692), OR-B38-09 (by design until a call of the lead), OR-B38-13 (the refusal of `-it` on a stdin that is no terminal; stdin with no `-i` is done, T-2180), OR-B38-15 (documented gaps), OR-B38-17 (COORD-188, #584) and the open items of OR-B38-18.
 
 Proof of the fixes (2026-11-23, on `160c5567`): `sh scripts/dev/checks.sh` passes; `cargo check --target aarch64-unknown-linux-musl --workspace` passes; `cargo test --workspace --no-fail-fast` gives 1136 passed, 0 failed, 1 ignored. The release binary is 9 050 328 bytes (the ceiling is 9 500 000). The reproducers of the pass, as uid 1000 through `setpriv` with a store root of root with mode 777 under `/var/tmp`, on the binary of the pass and on the new one: OR-B38-01, `exec -it ex1 sh` through a pty: no input after the prompt, now `echo one` to `exit 0` run and exit 0, and `sh -c 'set -m; cat'` gives each line; OR-B38-02, the second `run --name dup`: the line of the owner, now "the name \"dup\" is already used", and a cut `containers.json` gives "does not parse ... move it aside"; OR-B38-03: the `/etc/hosts` after an `exec` had no `1.1.1.1 a` and no `127.0.0.1 hx`, now both; OR-B38-04: `ps -a` listed the container of `run --rm -d` after its end, now not; OR-B38-06: `-v DIR:/etc` left six entries of podvm in DIR and `-v DIR:/dev` ten, now DIR holds its own file alone. Left: the findings of the table that are open.
 
@@ -7528,7 +7528,7 @@ gives `mode=namespace` and a read-only root.
 
 # T-2170: `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0`
 
-**Source:** the check of the open findings before 0.2.0-beta.42 (2026-12-03): `cp` into and out of a running container, as uid 1000 and as root, on `11bbdbaa`; the test `the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works` (`crates/podvm/tests/pid_init_hidden.rs`) failed as root on `11bbdbaa`
+**Source:** the check of the open findings before 0.2.0-beta.42 (2026-12-03): `cp` into and out of a running container, as uid 1000 and as root, on `11bbdbaa`; the test `the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works` (`crates/podvm/tests/pid_init_hidden.rs`) failed as root on `11bbdbaa`; QA-B42-03 of the twelfth outside pass ([T-2180](cli.md))
 **Category:** cli
 **Milestone:** none
 **Priority:** P1
@@ -7559,6 +7559,8 @@ As uid 1000 and as root with a running `run -d`, `cp` into and out of `/etc` giv
 
 **Partial (2026-12-03).** The fault-safe part: `cp` with a running container of the namespace rung goes through the tree where no mount of the payload is on the path or under it, and refuses each other path by name, with the mount (`podvm cp: m1: /tmp/x is on the mount /tmp of the running container; ...`, 125), and a write into a read-only root. Measured as uid 1000 and as root on the release binary of the fix: `cp f m1:/etc/x` gives a file that `exec m1 ls -la /etc/x` shows, `cp m1:/etc/hostname out` and `cp m1:/etc -` work, `cp f m1:/tmp/x` and `cp m1:/ out` are refused with the mount, and `cp f m2:/etc/x` of a `--read-only` run is refused while `cp m2:/etc/hostname out` works. The table test `a_path_under_or_above_a_mount_of_the_run_is_refused` (`lifecycle/cp_mounts.rs`); `pid_init_hidden` now copies into `/etc` and checks the refusal of `/tmp`, and passes as root and as uid 1000. Remaining: a copy onto a mount of the run (its `/tmp`, a volume) and of a tree that holds one, as docker gives it.
 
+Amended (2026-12-03, QA-B42-03 of the twelfth outside pass, [T-2180](cli.md), commit `1da7a6e3`). A copy onto a mount of the run, or of a tree that holds one, goes through a join of the mounts of the payload (`lifecycle/cp_join.rs`): `cp_mounts::check` names such a refusal (`Refused::mount`), and `cp` then joins the mount namespace of the payload (after the start again in the user namespace of the run, T-1910). The join moves the root of `cp` to the root of the container, so the root of the copy is `/`, and the host side is a path relative to a descriptor of the host's root, which `cp` opens before the join and makes its working directory after it. Each link of the host path before its last name is resolved on the host before the join, so no link of the host resolves in the container. A line of `cp` names the host path as the caller knows it. Where the namespace still holds the tree at its path of the store (the same device and inode as before the join), the copy uses that path. Where the kernel refuses the join, or the host root is not reachable after it, the refusal of the fault-safe part stays. A write into a `--read-only` root is no such case and stays refused. Measured as uid 1000 on the host of the checkout with `mirror.gcr.io/library/alpine:3.20` and `run -d -v DIR:/vol`: before (the binary of `d0a2b6c7`), `cp f c:/tmp/x` gave "the root of the container is not a directory", exit 1; after, `cp f c:/tmp/x`, `cp f c:/vol/x`, `cp -r DIR c:/tmp/dd` and `cp c:/tmp/x out`, `cp -r c:/tmp/dd out`, `cp c:/proc/1/status out` exit 0, and `exec c cat` reads each file; with `--read-only`, `cp f ro1:/tmp/x` exits 0 and `cp f ro1:/etc/x` is refused with 125. As root the kernel refuses the join (`setns` gives EPERM; the likely cause: the process of the join is in the user namespace of the run, and the init of the run, whose pidfd it uses, is not dumpable), so `cp f rc:/tmp/x` keeps the refusal with 125. Proof: the table test `a_path_under_or_above_a_mount_of_the_run_is_refused` checks `on_a_mount` for each row; `pid_init_hidden` copies onto the `/tmp` of the run and reads it back as uid 1000, and accepts the refusal as root; it fails on the binary of `d0a2b6c7` as uid 1000. Remaining: the copy onto a mount of the run for root (a join through the payload, not the init, or a tar stream through a process of the run).
+
 # T-2171: `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung
 
 **Source:** the check of the open findings before 0.2.0-beta.42 (2026-12-03): `cargo test --release -p podvm --test tty_ctty` as root on `11bbdbaa`, with no change of the tree
@@ -7587,3 +7589,130 @@ Find where the input or the shell goes after the Ctrl-C (the key goes to the for
 ## Prove
 
 `cargo test --release -p podvm --test tty_ctty` passes as root and as uid 1000.
+
+# T-2180: The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42)
+
+**Source:** the twelfth outside pass, [report](../docs/history/outside-pass-2026-12-03.md): a blind agent with the bundle only, as uid 1000 on a test machine of the fleet (PodUtils/podvm#734), on the candidate `b6f7ffea`
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+The pass gives 21 findings, QA-B42-01 to QA-B42-21, with no P0. Two P1 findings are regressions against the release binary of 0.2.0-beta.41, which the lead checked as uid 1000 on the host of the checkout: `run -t` under a real pty (QA-B42-01) and `cp` with a running container (QA-B42-03). Both came after podcrates `v0.87.0` (T-2128), which enters the tree with `pivot_root`.
+
+## Premise
+
+Each finding has a reproducer in the report. The severity is the tester's.
+
+## Approach
+
+Find the cause of each P1 finding, fix it with a table-driven test of its class, and give each other finding a disposition: a documented design (with the place of the manual), or open with its level.
+
+## Decision
+
+-
+
+## Prove
+
+Each fixed finding: its reproducer before and after as uid 1000, and a test that fails on the candidate; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Partial (2026-12-03).** The three P1 findings that are faults are fixed in commit `1da7a6e3` (branch `wip/b42-qa`). The state of each finding:
+
+| Finding | Sev | Triage | Entry | State |
+| --- | --- | --- | --- | --- |
+| QA-B42-01, `run -t` and `run -it` under a real pty: "not a tty", or "could not open a pty: No such file or directory", 125 | P1 | fix | [T-2181](cli.md) | done (`1da7a6e3`): before, `tty` in `run --rm -it` gave `not a tty` as uid 1000; after, `/dev/pts/0`, also with `-t`, `--read-only`, a volume, and as root (`/dev/pts/1`). Proof: the row rule "the name of the terminal resolves" of `the_pty_of_run_it_and_exec_it_is_the_controlling_terminal` (fails on `d0a2b6c7`), and `the_tree_of_run_t_gets_the_devpts_of_its_slave` |
+| QA-B42-02, `run -dit` is refused | P1 | documented | [T-1815](cli.md) | by design: `-t` with `-d` or on `create` is refused by name, with the line "podvm gives a terminal to a foreground run only" (`run/parse/values.rs`) |
+| QA-B42-03, `cp` to or from a running container: "the root of the container is not a directory", 1 | P1 | fix | [T-2170](cli.md) | done for a user (`1da7a6e3`): a path that no mount of the run covers goes through the tree (T-2170), a path on a mount through a join of the mounts of the run; as root a copy onto a mount stays refused with 125 by name (T-2170 remaining) |
+| QA-B42-04, `/tmp` is a tmpfs of each run; with `--read-only` it stays writable | P1 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`/tmp` is the tmpfs of the rung; "Docker differs at `/tmp`") |
+| QA-B42-05, redis and postgres exit (no second uid in a map of one id); nginx cannot bind port 80 | P1 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload": `-u UID` other than 0 is faked unless a subordinate range is mapped (T-1911); no entry makes a network namespace, so a port below `ip_unprivileged_port_start` stays the host's rule. Open (P2): `run -d` gives no line for either |
+| QA-B42-06, `rmi` of a tag that a created container uses untags; `start` then gives "no such image" | P1 | fix | [T-2183](cli.md) | done (`1da7a6e3`): `rmi bb:1` is refused with exit 1 and the name of the container; `start` works. Proof: `rmi_refuses_the_name_that_a_container_was_made_from` (fails on `d0a2b6c7`) |
+| QA-B42-07, without `-i` the payload reads the caller's stdin | P1 | fix | [T-2070](cli.md) | done (`555db9a1`, OR-B38-13 of T-2070): with no `-i`, `run` (foreground, each tier) and `exec` give the payload `/dev/null` and read nothing of the caller's stdin (`names/stdin.rs`). As uid 1000 and as root with `mirror.gcr.io/library/alpine:3.20`, `(read l; podvm run --rm IMAGE cat; cat) < lines` printed the rest of the file in the payload before; after, the payload prints nothing and the last `cat` prints the rest. Proof: the table test `stdin_reaches_the_payload_only_with_i` (`tests/stdin_without_i.rs`) |
+| QA-B42-08, refused docker flags and verbs, each with 125 and a reason | P1 | documented | - | by design: each refusal comes from the parity table with its reason (T-1330); `volume ls` answers with the line of `volume rm` (open, P3) |
+| QA-B42-09, the payload takes the caller's umask | P2 | - | - | open (P2) |
+| QA-B42-10, the host name of a run is the host's | P2 | known gap | [T-2070](cli.md) | open (P2), OR-B38-18 of T-2070 (no `--hostname`) |
+| QA-B42-11, the payload has descriptor 17 open on `staging/memo-2-N.tmp`; `/.podvm/interpose.so` is visible; `/` has mode 775 | P2 | known gap | [T-2054](enter.md) | open (P2): descriptor 17 is the memo of the interposer (T-0710, `MEMO_CHILD_FD`), passed on purpose, not a missing `O_CLOEXEC`; T-2054 item 2 holds it |
+| QA-B42-12, `exec -it` with stdin a pipe exits 129 | P2 | fix | [T-2070](cli.md) | done in T-2070 (`f0f8292a`): the code of the payload; the refusal "the input device is not a TTY" stays open (OR-B38-13) |
+| QA-B42-13, a malformed image reference exits 1 (docker 125) | P2 | - | - | open (P2) |
+| QA-B42-14, missing `logs -t`, `--since`, `--until`, `ps` filters, `ps -n`, `restart -t`, `version --format`, `inspect --type`, inspect fields | P2 | - | - | open (P2); each flag is refused by name (OR-B38-15 of T-2070) |
+| QA-B42-15, `--tmpfs PATH` with no `size=` is a directory of the store | P2 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`--tmpfs` with no `size=` stays a directory of a foreground run) |
+| QA-B42-16, lines that docker does not print (`cp: N bytes`, the `-u` note, "probed this machine", ...) | P2 | - | - | open (P3) |
+| QA-B42-17, `-u` is virtual | P2 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`-u UID` other than 0 is faked by the interposer view, T-1911) |
+| QA-B42-18, with `HOME` unset the store moves to `~/podvm` with no word; a relative `PODVM_STORE` fails in the middle of a pull | P2 | - | - | open (P2) |
+| QA-B42-19, `kill -9` of a foreground `run --rm` leaves a record `Dead` | P2 | - | - | open (P2) |
+| QA-B42-20, `images -q` gives two ids for a tag of two platforms; `pull -a` stops at the first schema-1 tag | P2 | - | - | open (P2) |
+| QA-B42-21, `apt-get update` over HTTPS in `debian:13` fails certificate checks | P2 | - | - | open (P2), not compared with docker |
+
+Remaining: QA-B42-03 for root (T-2170), and each finding that is open above.
+
+**The lead's recheck (2026-12-03).** The binary of `62dfab51` on the machine of the pass (PodUtils/podvm#734: Debian 13 in an incus container, Linux 6.12, uid 1000): QA-B42-01 `run --rm -it alpine sh -c tty` prints `/dev/pts/0`; QA-B42-03 `cp FILE RUNNING:/tmp/` and `cp RUNNING:/etc/os-release OUT` exit 0, and `exec cat` reads the file; QA-B42-06 `rmi bb:1` exits 1 with "bb:1 is referenced by container hold1 and was not removed", and `start hold1` exits 0. No process stayed. The ask of the devpts to pod-enter is COORD-289 (#736).
+
+# T-2181: `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload
+
+**Source:** QA-B42-01 of the twelfth outside pass ([T-2180](cli.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+As uid 1000, `script -q -e -c "podvm run --rm -it alpine sh -c tty" /dev/null` printed `not a tty` on the candidate `b6f7ffea`, and `/dev/pts/0` with 0.2.0-beta.41. On the QA machine (Linux 6.12, an incus container) the run failed with "podvm could not open a pty: No such file or directory (os error 2)", exit 125. `exec -it` worked.
+
+## Premise
+
+podvm's user namespace mounts a new devpts instance on its `/dev/pts` (T-2107, `podvm_enter::devices::new_pts`), and podcrates `v0.85.0` bound that `/dev/pts` on the tree. podcrates `v0.87.0` (`ns_optional::mount_each`, `NsMount::userns`) mounts one more new instance on the `/dev/pts` of the tree where the caller is in a user namespace. podvm opened the pty from `/dev/ptmx`: a real node takes the instance on `/dev/pts` beside it (podvm's), and the bind of incus takes the instance of the container. So the slave was in no instance of the payload (`ttyname` fails), or, on incus, in another instance than podvm's `/dev/pts`, where the open of `/dev/pts/N` by name failed.
+
+## Approach
+
+Open the pty from `/dev/pts/ptmx` first, then from `/dev/ptmx`, and take the slave from the master with `TIOCGPTPEER` (by name only where the kernel has no `TIOCGPTPEER`). For `-t` on the namespace rung in podvm's user namespace, give the tree podvm's `/dev/pts` and its `ptmx` as `Plan::volumes`, which pod-enter binds after its own mounts. Ask podcrates for a field of the plan that binds the caller's `/dev/pts` (the COORD draft is with the lead).
+
+## Decision
+
+-
+
+## Prove
+
+`tty` in `run -t` and `run -it` names `/dev/pts/N` as uid 1000 and as root; the test `tty_ctty` checks the name for each rung and fails on the candidate.
+
+## Done
+
+**Done (2026-12-03, commit `1da7a6e3`).** `run/pty.rs`: `Pty::open` takes the instance on `/dev/pts` first and `open_at` takes the slave with `TIOCGPTPEER`; `pts_binds` gives the two binds, and `run/foreground.rs` adds them to the plan of `-t`. No bind where the `/dev/pts` of the tree is no directory or a link; no `ptmx` bind where `/dev/ptmx` of the tree is a link or missing. Measured on the host of the checkout (Linux 6.18) with `mirror.gcr.io/library/alpine:3.20`: before, as uid 1000, `run --rm -it ... sh -c tty` and `run --rm -t` gave `not a tty`; after, `/dev/pts/0`, and `ls /dev/pts` lists `0` and `ptmx`; with `--read-only -v DIR:/vol` and with `-v DIR:/tmp/vol`, `/dev/pts/0`; a run with no `-t` keeps pod-enter's own instance; as root, `/dev/pts/1` (the host's instance). The QA machine was not measured again. Proof: the table test `the_tree_of_run_t_gets_the_devpts_of_its_slave` (eight shapes of the `/dev` of a tree); the rule "the name of the terminal resolves in the payload" of `the_pty_of_run_it_and_exec_it_is_the_controlling_terminal` (`tests/tty_ctty.rs`, the image now holds `tty`) passes as uid 1000 (both rows) and fails with the binary of `d0a2b6c7`; as root its `run -it` row passes, and its `exec -it` row fails as T-2171 records.
+
+# T-2183: `rmi` untags the name that a created container was made from
+
+**Source:** QA-B42-06 of the twelfth outside pass ([T-2180](cli.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podvm tag busybox:latest bb:1; podvm create --name hold1 bb:1 echo held; podvm rmi bb:1` printed "Untagged: bb:1" with exit 0, and `podvm start hold1` then failed with "no such image: bb:1", exit 125. The help of `rmi` says that an image that a container references stays.
+
+## Premise
+
+`start` finds the image of a container by the name that it was made from. `rmi` checked the references of a manifest only where no other name keeps it (PodUtils/podvm#548), so a second name made the removal an untag with no check.
+
+## Approach
+
+Where another name keeps the manifest, `rmi` still refuses a name that a container was made from, where that name resolves only to the names that `rmi` removes. An id, or a name that stays, needs no refusal.
+
+## Decision
+
+-
+
+## Prove
+
+The reproducer refuses with exit 1 and the name of the container, and `start` works; a table test.
+
+## Done
+
+**Done (2026-12-03, commit `1da7a6e3`).** `images/rmi_refs.rs` (split out of `images/list.rs`): `referrers` filters the containers of the manifest by their image name (`names_one_of`) where the manifest has another name. Measured as uid 1000 with `mirror.gcr.io/library/busybox:latest`: before, "Untagged: bb:2", exit 0, then `start hold2` "no such image", 125; after, "podvm rmi: bb:3 is referenced by container hold3 and was not removed", exit 1, and `start hold3` exits 0. Proof: the table test `rmi_refuses_the_name_that_a_container_was_made_from` (`tests/rmi_referenced.rs`: a name of the container with a second name, a name that the container does not need, a container made from an id, the last name) passes as uid 1000 and as root, and fails on the binary of `d0a2b6c7`.

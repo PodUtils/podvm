@@ -6453,3 +6453,32 @@ Only after T-1740 gives the share of the SIGSYS path in a real workload: rewrite
 ## Blocker
 
 **Blocked (2026-12-03)** on [T-1740](enter.md): no rewrite before a measurement shows that the trap path costs more than 10% of a workload (an estimate of the threshold; the owner can change it). Clears when T-1740 records that share.
+
+# T-2195: On the syscall tier, `timeout` does not end its command
+
+**Source:** the owner's session of 2026-12-03 (the test of QA-B42-07, T-2180)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On the syscall tier (`podvm-dispatch`), `timeout 2 sleep 10` of coreutils in the payload exits 0 after 10 s: the command is not ended at its bound, and the exit code is not 124. A payload that bounds a step with `timeout` runs past its bound.
+
+## Premise
+
+`timeout` arms a timer (`timer_create` or `alarm`) and sends SIGTERM to its child on SIGALRM. The handler of the tier serves the calls of the payload; a timer, a signal or a `kill` of a child that it serves in its own way can lose the signal or its target.
+
+## Approach
+
+Trace `timeout 2 sleep 10` on the tier and on the host, and compare the calls (`strace -f` of the run, or the trace of the handler). Fix the call that loses the signal or the target, and pin the class with a table of payloads that bound a child by a signal (`timeout`, `kill`, `alarm`).
+
+## Decision
+
+-
+
+## Prove
+
+On the syscall tier, `timeout 2 sleep 10` in the payload exits 124 within 3 s, and a table test of `podvm-dispatch` passes for `timeout`, `kill -TERM` of a child and `alarm`.

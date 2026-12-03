@@ -30,8 +30,10 @@ pub const EXEC_USAGE: &str = "\
 usage: podvm exec [options] <container|image> <command> [arg...]
 
   -i, --interactive
-                   with -t, the pty takes stdin; with no -t a no-op: stdin
-                   is always passed
+                   pass stdin to the command, as docker does. With no -i
+                   the command reads the end of input (/dev/null), and
+                   podvm reads nothing of its own stdin; with -t and no -i
+                   the pty takes no input (TODO/cli.md T-2180)
   -e, --env K=V    set an environment variable. Repeatable; a later one wins
   --env-file PATH  read KEY=VALUE lines from PATH, as in run: a secret then
                    stays out of the argv of podvm. Repeatable
@@ -149,7 +151,8 @@ struct Opts {
     workdir: Option<String>,
     platform: Option<String>,
     tty: bool,
-    /// `-i`: with `-t`, stdin goes to the pty (T-2043), as in `run`.
+    /// `-i`: stdin goes to the command, or with `-t` to the pty (T-2043);
+    /// with no `-i` none goes (TODO/cli.md T-2180), as in `run`.
     interactive: bool,
     image: Option<String>,
     command: Vec<String>,
@@ -172,6 +175,13 @@ struct Opts {
 #[cfg(test)]
 pub(crate) fn parse_probe(args: &[String]) -> std::result::Result<(), i32> {
     parse(args).map(drop)
+}
+
+/// TODO/cli.md T-2180 (QA-B42-07): with no `-i` the command gets the end
+/// of input on each target, as docker's `exec` (`names::stdin`); `run`
+/// has the same rule.
+fn no_stdin_without_i(o: Opts) -> std::result::Result<Opts, i32> {
+    crate::names::stdin::detach("exec", false, o.interactive, o.tty).map(|()| o)
 }
 
 /// ⛔ Parsing stops at the image name, exactly as `run`'s does: everything
@@ -251,9 +261,9 @@ fn parse(args: &[String]) -> std::result::Result<Opts, i32> {
             "-t" | "--tty" => o.tty = true,
             "-q" | "--quiet" => o.ask.quiet = true,
             "--verbose" => o.ask.verbose = true,
-            // ⚠ With no `-t` a no-op, as in `run`: podvm does not detach
-            // stdin, so it is already interactive when the caller's is.
-            // With `-t` the pty takes stdin only with `-i` (T-2043).
+            // TODO/cli.md T-2180 (QA-B42-07): with no `-i` the command
+            // gets the end of input (`names::stdin`), as in `run`; with
+            // `-t` the pty takes stdin only with `-i` (T-2043).
             "-i" | "--interactive" => o.interactive = true,
             "-e" | "--env" => expecting = Some("-e"),
             "--env-file" => expecting = Some("--env-file"),

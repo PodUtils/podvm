@@ -17,11 +17,33 @@ use super::*;
 /// `p` is under its root `root` (`/tmp/x`), and `p` as it is where not.
 /// A line never names a path of the store (TODO/cli.md T-2070, OR-B38-14).
 pub(super) fn shown(root: &Path, p: &Path) -> String {
+    // TODO/cli.md T-2170: a host path relative to the host's root, after
+    // the join of a container whose root is `/` (`cp_join`).
+    if p.is_relative() && root == Path::new("/") {
+        return host_named(root, p);
+    }
     match p.strip_prefix(root) {
         Ok(rel) if rel.as_os_str().is_empty() => "/".to_string(),
         Ok(rel) => format!("/{}", rel.display()),
         Err(_) => p.display().to_string(),
     }
+}
+
+/// The words for the host path `outside`: as the caller named it, also
+/// where it is relative to the host's root after the join of a container
+/// whose root is `/` (TODO/cli.md T-2170, `cp_join`).
+fn host_named(root: &Path, outside: &Path) -> String {
+    let s = outside.to_string_lossy();
+    if outside.is_relative()
+        && root == Path::new("/")
+        && outside != Path::new(super::cp_tar::STREAM)
+    {
+        return match s.as_ref() {
+            "." => "/".into(),
+            rel => format!("/{rel}"),
+        };
+    }
+    s.into_owned()
 }
 
 /// The host path of the container path `inside` under `root`.
@@ -160,9 +182,9 @@ pub(super) fn copy_one(
         (outside.to_path_buf(), target)
     };
     let (src_named, dest_named) = if out_of {
-        (inside.to_string(), outside.to_string_lossy().into_owned())
+        (inside.to_string(), host_named(root, outside))
     } else {
-        (outside.to_string_lossy().into_owned(), inside.to_string())
+        (host_named(root, outside), inside.to_string())
     };
     // ⚠ Stat the SOURCE side first: its kind decides the shape of the copy,
     // and a missing source makes nothing on the other side.

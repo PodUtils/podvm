@@ -10,7 +10,7 @@ machine, so podvm cannot allocate a pty. It refuses rather than running without 
 letting the payload discover it (TODO/enter.md T-0503)";
 
 pub fn exec(args: &[String]) -> i32 {
-    let o = match parse(args) {
+    let o = match parse(args).and_then(no_stdin_without_i) {
         Ok(o) => o,
         Err(code) => return code,
     };

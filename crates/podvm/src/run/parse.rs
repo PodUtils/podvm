@@ -219,9 +219,11 @@ fn parse_flags_with(
             "-t" | "--tty" => o.tty = true,
             "-q" | "--quiet" => o.ask.quiet = true,
             "--verbose" => o.ask.verbose = true,
-            // podvm does not detach stdin, so a foreground run is already
-            // interactive; `run -d -i` of the incus tier pushes the piped
-            // stdin into the instance (TODO/machine.md T-1777).
+            // TODO/cli.md T-2180 (QA-B42-07): with no `-i` a foreground
+            // run gives the payload the end of input (`names::stdin`), as
+            // docker attaches no stdin; `run -d -i` of the incus tier
+            // pushes the piped stdin into the instance (TODO/machine.md
+            // T-1777).
             "-i" | "--interactive" => o.interactive = true,
             "-e" | "--env" => expecting = Some("-e"),
             "--env-file" => expecting = Some("--env-file"),

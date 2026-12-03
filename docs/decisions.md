@@ -107,8 +107,22 @@ Each call stays in force until the owner rules otherwise.
 | 2026-11-23 | C29 | The ceiling of the size of the release `podvm` (`CEILING_BYTES` of `experiments/110-bloat-delta.sh`, T-0910) moves from 9 000 000 to 9 500 000 bytes. On 2026-11-23 the release `podvm` of `ed4c530` with the interposer objects measured 8 980 664 bytes on the cloud host, 19 336 under the old ceiling. The take of podcrates `v0.81.0` (branch `wip/podcrates-081`: the bounded monitor connect of pod-guest, the streamed log of pod-supervise, `pod_core::files::replace`) measured 9 005 240 bytes, and the fixes of the sixth outside pass (branch `wip/oq-run`, OQ-05 to OQ-11) measured 8 997 080 bytes after a cut of 16 KiB; together they are over the old ceiling by about 22 000 bytes (an estimate from the two deltas). The release profile already has `opt-level = "z"`, LTO, one codegen unit and a strip, and each growth since C24 is a feature that podrunner, podcrates or an outside pass asked for. The rule stays: a later growth is measured against the new ceiling, and a raise is a call with its delta. |
 | 2026-11-26 | C30 | A foreground `run` on the namespace rung opens a PID namespace also where podvm opens no user namespace of its own (a caller of uid 0, and `PODVM_USERNS=0`), as `run -d` does since T-1930 and as docker does (T-2054 item 1). Before, the payload of such a run saw each process of the host, podvm's argv, and the descriptor of the lock of the image. pod-enter's init is PID 1 (`podvm-init`), podvm keeps the lock, and an entry that pod-enter puts on the chroot fall back (an image with no `/tmp`) enters again with no PID namespace and gives the lock to the payload, with the same one line as before. Measured: 20 runs of `run --rm alpine true` as root, median 530 ms before and 554 ms after, within the noise of the host (an estimate). C21 opened the namespaces for a caller that is not uid 0 and did not rule that uid 0 has no PID namespace. In the same change, podvm's pid 2 is no longer the child subreaper in its own PID namespace: pid 1 reaps each orphan at once, and the end of the payload sends SIGKILL to each process of the namespace (OR-B40-05, T-1708 holds). |
 | 2026-12-03 | C31 | A guest under TCG has the grade `emulated_vm` whatever `--podvm-net` is, and `hardware_vm` needs hardware KVM (T-2113). Requirement 3 of PodUtils/podvm#714 maps "KVM or TCG + `--podvm-net none`" to `hardware_vm`; the emulator process is the boundary of a TCG guest, and the network does not change it (`crates/podvm-probe/src/kvm.rs`, T-2112). The grades add `emulated_vm`, `pvm_vm`, `unknown_vm` and `host` to the three of the issue. The owner confirmed it on 2026-12-03 (the ruling "TCG grade"). |
+| 2026-12-03 | C32 | No new translator for now (T-2125). The patched qemu-user of T-2127 gives 1.64 to 1.74 times on a riscv64 build on GitHub runners (1.72 times with a restored cache), and 98.9 to 99.8% of blocks come from its cache; the next lever is the lookup of the next block in the same QEMU (T-2140), which each target shares. A new translator is decided again after T-2140. Question Q13 asks the owner. |
 
 ## Questions for the owner
+
+Q13 (2026-12-03, T-2125, call C32): the decision on a new translator in
+the style of r64m waited for the gain of the patched qemu-user (T-2127).
+On eight GitHub runs of a riscv64 xz build it is 1.64 to 1.74 times the
+stock qemu-user, 1.72 times with a cache that `actions/cache` restored,
+with 98.9 to 99.8% of blocks from the cache. So translation is mostly
+gone from the cost; the lookup of the next block (19 to 28% of the time
+in experiment 501) and the translated code stay. The recommendation, by
+the criteria "maximum gain for the littlest effort" and "a part that a
+kernel or OS of PodUtils can take anywhere": no new translator now; make
+the lookup of the next block cheaper in the same patched QEMU (T-2140),
+which serves each target at once, and decide again on its numbers. Until
+the owner answers, T-2125 follows the recommendation.
 
 Q10 (2026-11-20, T-2008, call C27): the machine tier now saves the state
 of a guest that booted the init of an image, by default, and each later

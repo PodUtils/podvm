@@ -27,6 +27,10 @@ const NAME: &str = "t2054";
 const CALLER: &str = "PODVM_T2054_CALLER=caller-token-t2054";
 const SECRET: &str = "hunter2-t2054";
 
+unsafe extern "C" {
+    fn geteuid() -> u32;
+}
+
 /// podvm with `args`, with the variable of the caller.
 fn podvm(store: &Path, args: &[&str]) -> Output {
     let (k, v) = CALLER.split_once('=').unwrap();
@@ -80,8 +84,8 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     let file = dir.join("in.txt");
     std::fs::write(&file, b"t2054-copied\n").unwrap();
     // TODO/cli.md T-2170: `cp` writes the tree, which is the root of the
-    // run where no mount of the run is over the path (`/etc`), and
-    // refuses a path on a mount of the run (`/tmp`) by name.
+    // run where no mount of the run is over the path (`/etc`); a path on a
+    // mount of the run (`/tmp`) goes through a join of its mounts (T-2170).
     let to = format!("{NAME}:/etc/in.txt");
     let cp = podvm(&store, &["cp", file.to_str().unwrap(), &to]);
     let to_tmp = format!("{NAME}:/tmp/in.txt");
@@ -167,7 +171,18 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     if !cp.status.success() {
         failures.push(format!("cp: {}", text(&cp.stderr)));
     }
-    if cp_tmp.status.code() != Some(125) || !text(&cp_tmp.stderr).contains("mount /tmp") {
+    // TODO/cli.md T-2170 (QA-B42-03): a caller with no root joins the
+    // mounts of the run, and the copy lands in its `/tmp`; where the kernel
+    // refuses the join (root), the refusal of T-2170 names the mount.
+    let in_tmp = || {
+        let r = podvm(&store, &["exec", NAME, "cat", "/tmp/in.txt"]);
+        text(&r.stdout) == "t2054-copied\n"
+    };
+    // SAFETY: geteuid takes nothing and cannot fail.
+    let root = unsafe { geteuid() } == 0;
+    let refused = cp_tmp.status.code() == Some(125) && text(&cp_tmp.stderr).contains("mount /tmp");
+    let copied = cp_tmp.status.success() && in_tmp();
+    if !(copied || root && refused) {
         failures.push(format!(
             "cp onto the /tmp of the run: exit {:?}, err {:?}",
             cp_tmp.status.code(),

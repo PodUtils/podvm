@@ -281,6 +281,12 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         // read-only (`super::read_only::seal_foreground`, T-2108).
         read_only_root: false,
     };
+    // TODO/cli.md T-2181 (QA-B42-01): the slave of `-t` resolves by name.
+    if pty.is_some() && p.rung.as_str() == podvm_probe::select::Rung::Namespace.word() {
+        let own = crate::userns::active();
+        plan.volumes
+            .extend(super::pty::pts_binds(std::path::Path::new(&p.rootfs), own));
+    }
     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
     // before the fork that leads to its exec, and to nothing else.
     // ⭐ TODO/supervise.md T-1421. The foreground record is created

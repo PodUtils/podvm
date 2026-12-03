@@ -53,6 +53,9 @@ const TIOCSPTLCK: c_ulong = 0x4004_5431;
 const TIOCGWINSZ: c_ulong = 0x5413;
 const TIOCSWINSZ: c_ulong = 0x5414;
 const O_NOCTTY: i32 = 0o400;
+const TIOCGPTPEER: c_ulong = 0x5441;
+const O_RDWR: c_int = 0o2;
+const O_CLOEXEC: c_int = 0o2_000_000;
 
 /// The master and the slave of one pty.
 pub struct Pty {
@@ -62,8 +65,16 @@ pub struct Pty {
 
 impl Pty {
     /// Open a pty, unlocked, with the window size of podvm's terminal.
+    ///
+    /// TODO/cli.md T-2181 (QA-B42-01): the `ptmx` of the devpts instance
+    /// on `/dev/pts` first, so that the slave is a terminal of that
+    /// instance, the one that the tree of a run gets on its `/dev/pts`
+    /// ([`pts_binds`]). podvm's user namespace mounts a new instance there
+    /// (`podvm_enter::devices`), and a `/dev/ptmx` of the host can be a
+    /// bind of another instance (an incus container). Where it does not
+    /// open (`ptmxmode=000` of the host, no root), `/dev/ptmx`.
     pub fn open() -> std::io::Result<Pty> {
-        Pty::open_in("/dev")
+        Pty::open_at("/dev/pts/ptmx", "/dev/pts").or_else(|_| Pty::open_in("/dev"))
     }
 
     /// [`Pty::open`] in the devpts instance of `dev` (`dev/pts/ptmx`, or
@@ -71,11 +82,16 @@ impl Pty {
     /// namespace rung takes one of its `/dev/pts`, so that the name of the
     /// slave resolves in the container (TODO/cli.md T-2043).
     pub fn open_in(dev: &str) -> std::io::Result<Pty> {
-        let ptmx = if dev == "/dev" {
-            "/dev/ptmx".to_string()
+        let pts = format!("{dev}/pts");
+        if dev == "/dev" {
+            Pty::open_at("/dev/ptmx", &pts)
         } else {
-            format!("{dev}/pts/ptmx")
-        };
+            Pty::open_at(&format!("{pts}/ptmx"), &pts)
+        }
+    }
+
+    /// A pty of the `ptmx` at `ptmx`, whose slave has its name in `pts`.
+    fn open_at(ptmx: &str, pts: &str) -> std::io::Result<Pty> {
         let master = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -90,20 +106,30 @@ impl Pty {
         {
             return Err(std::io::Error::last_os_error());
         }
-        let slave = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(O_NOCTTY)
-            .open(format!("{dev}/pts/{n}"))?;
+        // TODO/cli.md T-2181 (QA-B42-01): the slave from the master
+        // (`TIOCGPTPEER`, Linux 4.13), not by a name: a name resolves in
+        // the devpts instance on `pts`, which can be another one than the
+        // instance of the `ptmx` (ENOENT on the QA machine). By the name
+        // only where the kernel has no `TIOCGPTPEER`.
+        // SAFETY: TIOCGPTPEER takes the flags of the new descriptor.
+        let peer = unsafe { ioctl(fd, TIOCGPTPEER, O_RDWR | O_NOCTTY | O_CLOEXEC) };
+        let slave: OwnedFd = if peer >= 0 {
+            // SAFETY: the kernel gave this new descriptor to this call.
+            unsafe { std::os::fd::FromRawFd::from_raw_fd(peer) }
+        } else {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(O_NOCTTY)
+                .open(format!("{pts}/{n}"))?
+                .into()
+        };
         let mut size = [0u16; 4];
         // SAFETY: `struct winsize` is four unsigned shorts.
         if unsafe { ioctl(0, TIOCGWINSZ, size.as_mut_ptr()) } == 0 {
             unsafe { ioctl(fd, TIOCSWINSZ, size.as_ptr()) };
         }
-        Ok(Pty {
-            master,
-            slave: slave.into(),
-        })
+        Ok(Pty { master, slave })
     }
 
     /// TODO/enter.md T-2002: the slave in raw mode, before a byte goes
@@ -281,6 +307,37 @@ impl Relay {
     }
 }
 
+/// TODO/cli.md T-2181 (QA-B42-01): the binds that give the tree of a run
+/// with `-t` the devpts instance of its slave, where podvm owns a user
+/// namespace (`own`): `/dev/pts` of podvm's mount namespace, which holds
+/// the instance of [`Pty::open`], on the `/dev/pts` of the tree, and its
+/// `ptmx` on the `/dev/ptmx` of the tree. pod-enter mounts a new instance
+/// on the `/dev/pts` of a tree in a user namespace (podcrates `v0.87.0`),
+/// so with no bind the name of the slave resolves in no instance of the
+/// payload, and `ttyname` fails ("not a tty"). The binds are volumes of the
+/// plan, which pod-enter binds after its own mounts.
+///
+/// The tree takes no bind where its `/dev/pts` is no directory or a link
+/// (pod-enter mounts nothing there), and no `ptmx` bind where its
+/// `/dev/ptmx` is a link (`pts/ptmx` of the image follows the bind of
+/// `/dev/pts`) or is missing.
+pub fn pts_binds(rootfs: &std::path::Path, own: bool) -> Vec<podvm_enter::VolumeBind> {
+    let kind = |p: &str| std::fs::symlink_metadata(rootfs.join(p)).map(|m| m.file_type());
+    if !own || !kind("dev/pts").is_ok_and(|t| t.is_dir()) {
+        return Vec::new();
+    }
+    let bind = |host: &str, guest: &str| podvm_enter::VolumeBind {
+        host: host.into(),
+        guest: guest.into(),
+        ..Default::default()
+    };
+    let mut out = vec![bind("/dev/pts", "/dev/pts")];
+    if kind("dev/ptmx").is_ok_and(|t| !t.is_symlink() && !t.is_dir()) {
+        out.push(bind("/dev/pts/ptmx", "/dev/ptmx"));
+    }
+    out
+}
+
 /// A descriptor of the slave as the raw number that `Fds::pass` takes; the
 /// caller keeps the `OwnedFd` until the payload exits.
 pub fn raw(fd: &OwnedFd) -> i64 {
@@ -319,6 +376,50 @@ mod tests {
             }
         }
         assert_eq!(&buf[..n], b"hi\r\n", "the line discipline maps NL to CR NL");
+    }
+
+    /// TODO/cli.md T-2181 (QA-B42-01): one rule for each shape of the
+    /// `/dev` of a tree: where podvm owns a user namespace and the tree has
+    /// a `/dev/pts` directory, the tree takes podvm's `/dev/pts`, and its
+    /// `ptmx` where `/dev/ptmx` is a node or a file; else no bind.
+    #[test]
+    fn the_tree_of_run_t_gets_the_devpts_of_its_slave() {
+        // (own user namespace, dev/pts, dev/ptmx, the guest paths)
+        #[derive(Clone, Copy)]
+        enum Is {
+            Dir,
+            File,
+            Link,
+            None,
+        }
+        let both: &[&str] = &["/dev/pts", "/dev/ptmx"];
+        let cases: [(bool, Is, Is, &[&str]); 8] = [
+            (true, Is::Dir, Is::File, both),
+            (true, Is::Dir, Is::Link, &["/dev/pts"]),
+            (true, Is::Dir, Is::None, &["/dev/pts"]),
+            (true, Is::Dir, Is::Dir, &["/dev/pts"]),
+            (true, Is::Link, Is::File, &[]),
+            (true, Is::File, Is::File, &[]),
+            (true, Is::None, Is::None, &[]),
+            (false, Is::Dir, Is::File, &[]),
+        ];
+        let base = std::env::temp_dir().join(format!("t2181-{}", std::process::id()));
+        for (i, (own, pts, ptmx, want)) in cases.into_iter().enumerate() {
+            let root = base.join(i.to_string());
+            std::fs::create_dir_all(root.join("dev")).unwrap();
+            for (name, is) in [("dev/pts", pts), ("dev/ptmx", ptmx)] {
+                let p = root.join(name);
+                match is {
+                    Is::Dir => std::fs::create_dir(&p).unwrap(),
+                    Is::File => std::fs::write(&p, b"").unwrap(),
+                    Is::Link => std::os::unix::fs::symlink("/proc", &p).unwrap(),
+                    Is::None => {}
+                }
+            }
+            let got: Vec<String> = pts_binds(&root, own).into_iter().map(|b| b.guest).collect();
+            assert_eq!(got, want, "row {i}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T-2052 (OQ-05): the keys that send a signal, as a fresh pty gives
