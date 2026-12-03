@@ -456,7 +456,7 @@
 564 issue closed
 565 issue closed
 566 issue closed
-567 issue open
+567 issue closed
 568 issue closed
 569 issue closed
 570 issue open
@@ -472,7 +472,7 @@
 580 issue open
 581 issue open
 582 issue closed
-583 issue open
+583 issue closed
 584 issue open
 585 issue closed
 586 issue closed
@@ -578,8 +578,8 @@
 686 issue closed
 687 issue closed
 688 issue closed
-689 issue open
-690 issue open
+689 issue closed
+690 issue closed
 691 issue closed
 692 issue open
 693 issue open
@@ -612,7 +612,7 @@
 720 issue open
 721 issue closed
 722 issue closed
-723 issue open
+723 issue closed
 724 issue closed
 725 issue closed
 726 issue open
@@ -623,3 +623,4 @@
 731 issue open
 732 issue open
 733 issue open
+734 issue open

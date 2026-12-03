@@ -465,7 +465,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #564 | Under a low `RLIMIT_NOFILE`, a run prints that its record is not live, exits 0, and leaves no record | closed (by design: the record lands at the end of the run, T-1950) | T-1950 |
 | #565 | `-v` with a file, FIFO or device host path fails with `bind: Not a directory` and names the guest path | closed (T-1953, be808de7; checked 2026-11-24 on 0.2.0-beta.40: a `-v` of two kinds names both paths and kinds) | T-2090 |
 | #566 | SIGTERM to a foreground Windows/DOS guest kills podvm and leaves QEMU running, and Ctrl-C to the group does not stop it | closed (T-1953 (2026-11-27, podvm's half; tests of `windows/stop.rs`; as uid 1000 with an emulator stand-in, SIGTERM, SIGINT and SIGHUP end the emulator and its children, remove the run directory and end podvm with 143, 130 and 129; no real guest was booted)) | T-1953 |
-| #567 | COORD-180: podvm called beta.31 ready and an outside tester confirmed 37 faults in one hour; what podvm changes (to all) | open | T-1946, T-1947, T-1948, T-1949 |
+| #567 | COORD-180: podvm called beta.31 ready and an outside tester confirmed 37 faults in one hour; what podvm changes (to all) | closed (2026-12-03: answered by PodUtils/podssh#311, PodUtils/podnet#711, PodUtils/podcrates#260 and #262) | T-1946, T-1947, T-1948, T-1949 |
 | #568 | COORD-181: five faults of the external QA of podvm that are in crates of podcrates: the table's temp file, the exec probe's name, a helper's ServerURL, run -d --rm, a -v source with no link (to podcrates) | closed (podcrates@T-872 to @T-876 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1938, T-1939, T-1944, T-1945 |
 | #569 | COORD-182: ten more faults of the external QA of podvm in crates of podcrates: signals, the entered rung, logs, mtab, the probe key, census and guest (to podcrates) | closed (podcrates@T-884 to @T-895 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1953 |
 | #570 | COORD-183: the answer to PodUtils/podcrates#221: the two rulings are in podvm's AGENTS.md; the four copies go at the next take (to podcrates) | open | T-1955 |
@@ -481,7 +481,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #580 | [Donor] Research backlog: UML, VM islands, checkpoint, translators, record and replay | open | T-1963 |
 | #581 | [Donor] Index: the podvm donor study of 2026-11-17 | open | T-1956 to T-1963 |
 | #582 | COORD-186: pod-incus: the state of an instance (CPU time, peak memory, disk) and the pool of its root disk, for asks 1, 2 and 6 of PodUtils/podrunner#296 (to podcrates) | closed (podcrates@T-925 in podcrates `v0.71.0`, PodUtils/podcrates#228, taken in `c213375`) | T-1964, T-1965, T-1969 |
-| #583 | COORD-187: the answer to PodUtils/podrunner#296: the state of each of the seven asks, and when each comes (to podrunner) | open | T-1964 to T-1969 |
+| #583 | COORD-187: the answer to PodUtils/podrunner#296: the state of each of the seven asks, and when each comes (to podrunner) | closed (2026-12-03: PodUtils/podrunner#296 took asks 1 to 4 and 7 and answered ask 5) | T-1964 to T-1969 |
 | #584 | COORD-188: pod-enter: a session with the pty as the controlling terminal of the payload (Fds), so that Ctrl-C and job control work under run -t (to podcrates) | open | T-1970, T-2070, T-2087 |
 | #585 | COORD-189: the answer to PodUtils/podrunner#300: --env-file0 is on main; --env-file holds on the machine and incus tiers; --podvm-volume-base off the namespace rung is T-1972 (to podrunner) | closed (released in `v0.2.0-beta.33` (T-1971) and `v0.2.0-beta.37` (T-1972); PodUtils/podrunner#300 lists the takes podrunner@T-405 and podrunner@T-532) | T-1971, T-1972 |
 | #586 | COORD-190: the answer to PodUtils/podrunner#301: the syscall tier now maps the path of a Unix socket (on main, for the next beta) (to podrunner) | closed (podrunner closed PodUtils/podrunner#301 with `v0.2.0-beta.33`) | T-1973 |
@@ -587,8 +587,8 @@ lands on `main` as its own commit, and its pull request then closes.
 | #686 | [gh action] requested | closed (gate 45843797814 passed on `f9ffcaa`) | the gate after the fix of the syscall tier's `brk` (T-1991) and the native-tier fixes |
 | #687 | COORD-263: the answer to PodUtils/podcrates#273: podvm's copy of ext.rs records 65535 past group 65535 (846e733); podvm takes pod_guest::ext4 at the next tag (to podcrates) | closed (PodUtils/podcrates#273 is closed; the take of pod_guest::ext4 stays with COORD-260, #680) | T-1968, T-1994 |
 | #688 | [gh action] requested | closed (on `f8b2d9e`: gate 45857683010 and kvm `init` 45857688665 passed) | the gate and the `init` job of `kvm.yml` after T-1994 steps 2 and 3 and T-2054 item 1 |
-| #689 | COORD-264: pod-enter: an overlay kind of volume in Plan::volumes (to podcrates) | open | T-2101, T-2107 |
-| #690 | COORD-265: podvm took podcrates v0.86.0 (T-2102) and answers #667 with --tmpfs GUEST:size=N (to podcrates) | open | T-2102, T-1968 |
+| #689 | COORD-264: pod-enter: an overlay kind of volume in Plan::volumes (to podcrates) | closed (2026-12-03: PodUtils/podcrates#286, v0.87.0; podvm took it in T-2128) | T-2101, T-2107 |
+| #690 | COORD-265: podvm took podcrates v0.86.0 (T-2102) and answers #667 with --tmpfs GUEST:size=N (to podcrates) | closed (2026-12-03: PodUtils/podcrates#272 lists the take) | T-2102, T-1968 |
 | #691 | [gh action] requested | closed (on `04d8e00`: gate 45899896587, kvm `init` 45899901002 and `guest` 45903501515 passed) | the gate and the `kvm.yml` jobs `init` and `guest` after the saved state on the disk root (T-1994, T-2008) |
 | #692 | COORD-266: four asks from podvm's docker-parity fixes: a /v2/ ping in pod-oci, a tmpfs mode in pod-enter, the exit code of a failed spawn in pod-supervise, an /etc/hosts that pod-rootfs keeps (to podcrates) | open | T-2070, T-2079, T-2087 |
 | #693 | COORD-267: the answer to PodUtils/podrunner#378: confirmed, a payload on the namespace rung can remount a :ro volume writable; podvm fixes it as P1 (T-2105) (to podrunner) | open | T-2105, T-2106 |
@@ -619,7 +619,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122 |
 | #721 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against nested KVM, the machine tier on KVM, and a QEMU TCG PCID patch (T-2112, T-2122, T-2121) | closed (withdrawn: a VM is at most `m`; #724 asks again) | |
 | #722 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on CPUs that no other work shares, with binfmt_misc as root and runner parity as uid 1000 | closed (withdrawn: a VM is at most `m`; #725 asks again) | |
-| #723 | COORD-280: podvm took the test machines of COORD-161 (to podcrates) | open | T-2128 |
+| #723 | COORD-280: podvm took the test machines of COORD-161 (to podcrates) | closed (2026-12-03: PodUtils/podcrates#287 lists the take) | T-2128 |
 | #724 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against the TCG instance, and the machine tier on KVM (T-2112, T-2122, T-2121) | closed (released; Destroyed: eph-12021444-2060) | |
 | #725 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on 4 CPUs that no other work shares, and runner parity as uid 1000 | closed (released) | |
 | #726 | COORD-281: a QEMU 11.1.3 patch that gives TCG the PCID of x86, for a branch and a test build (to static-pkgs) | open | T-2129 |
@@ -630,6 +630,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #731 | COORD-286: a Syscall User Dispatch leg of pod-hostprobe, with kernel.syscall_user_dispatch (to podcrates) | open | T-2160 |
 | #732 | COORD-287: the podinit CLI patch of the breakthrough kit of 2026-12-02, and AC 1 of podinit#5 (to podinit) | open | T-2141 |
 | #733 | COORD-288: the breakthrough kit's QEMU cross-LKL patch is not for the static QEMU series (to static-pkgs) | open | T-2141 |
+| #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | open | |
 
 ## Messages whose title does not start with COORD-NNN
 
