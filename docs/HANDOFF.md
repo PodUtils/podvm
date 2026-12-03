@@ -8,8 +8,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## State
 
-* `v0.2.0-beta.41` is the newest release. Each change after it is in the
-  `## Unreleased` sections of `CHANGELOG.md`.
+* `v0.2.0-beta.42` is the newest release (2026-12-03, release run
+  47110210670 on `88c0222`). Each change after it is in the
+  `## Unreleased` sections of `CHANGELOG.md`. COORD-291 (#738) tells
+  podrunner what it delivers.
 * A root payload on the namespace rung gets no controlling terminal for
   `run -it` (job control is off; Ctrl-C works). COORD-188 (#584) names the
   place in `launch::spawn_with`.
@@ -41,12 +43,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`, or request it where the probe
    fails.
-2. `0.2.0-beta.42`: take the podcrates tag, prove experiments 489 and 490
-   with no OPEN row, run a blind QA of the candidate, and run the gate of
-   the beta (`docs/maintenance.md`, "Releases"). Then answer each ask of
-   podrunner that the beta delivers (T-1968, T-2101, T-2103, T-2104,
-   T-1991, T-1994, T-1998, T-2105, T-2106).
-3. Sweep the open issues (`AGENTS.md`, section 8, item 7), and take each
+2. Sweep the open issues (`AGENTS.md`, section 8, item 7), and take each
    podcrates tag that answers a COORD issue.
-4. The open rows of T-2070, T-2087, T-2100 and T-2108, then T-1990, T-2088,
+3. The open rows of T-2070, T-2087, T-2100 and T-2108, then T-1990, T-2088,
    T-2054 (items 2 and 3), and the work order of `TODO/PROGRESS.md`.
