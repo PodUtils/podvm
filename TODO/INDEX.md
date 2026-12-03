@@ -782,10 +782,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
 | [T-2170](cli.md) | P1 | M | none | cli | partial | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
 | [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
+| [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
+| [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
+| [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
 
 ## Counts
 
-716 entries: 34 open, 50 partial, 9 blocked, 623 done.
+719 entries: 34 open, 51 partial, 9 blocked, 625 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -795,10 +798,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 0 | 281 | 307 |
+| P1 | 0 | 27 | 0 | 283 | 310 |
 | P2 | 28 | 19 | 5 | 220 | 272 |
 | P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 34 | 50 | 9 | 623 | 716 |
+| **All** | 34 | 51 | 9 | 625 | 719 |
 
 ## Work order
 

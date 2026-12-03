@@ -268,41 +268,15 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
         // Unresolvable here is `remove`'s own error to report below,
         // once, rather than two refusals for one name.
         if let Ok(records) = store.find(want) {
-            let mut failed = false;
-            let mut referrers: Vec<String> = Vec::new();
-            // PodUtils/podvm#548: a manifest that another record still names
-            // stays, so a removal of this name is an untag, as docker's.
-            let others = store.list().unwrap_or_default();
-            for record in &records {
-                let named_elsewhere = others.iter().any(|o| {
-                    o.manifest_digest == record.manifest_digest
-                        && !records
-                            .iter()
-                            .any(|r| r.repository == o.repository && r.tag == o.tag)
-                });
-                // TODO/cli.md T-2183 (QA-B42-06): an untag still refuses a
-                // name that a container was made from: `start` finds its
-                // image by that name.
-                let by_name = |c: &&podvm_supervise::table::Container| {
-                    !named_elsewhere || names_one_of(&store, &c.image, &records)
-                };
-                match podvm_supervise::referencing(&store, &record.manifest_digest) {
-                    Ok(found) => {
-                        referrers.extend(found.iter().filter(by_name).map(|c| c.name.clone()))
-                    }
-                    Err(e) => {
-                        eprintln!("podvm rmi: {e}");
-                        code = EXIT_RUNTIME_ERROR;
-                        failed = true;
-                    }
+            let referrers = match super::rmi_refs::referrers(&store, &records) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("podvm rmi: {e}");
+                    code = EXIT_RUNTIME_ERROR;
+                    continue;
                 }
-            }
-            if failed {
-                continue;
-            }
+            };
             if !referrers.is_empty() {
-                referrers.sort();
-                referrers.dedup();
                 eprintln!(
                     "podvm rmi: {want} is referenced by container {} and was not removed",
                     referrers.join(", ")
@@ -332,20 +306,6 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
         }
     }
     code
-}
-
-/// TODO/cli.md T-2183 (QA-B42-06): does the image name `image` of a
-/// container resolve only to names of `records`, so that it resolves in
-/// nothing after their removal? An id that another name keeps resolves.
-fn names_one_of(store: &podvm_image::Store, image: &str, records: &[podvm_image::Record]) -> bool {
-    store.find(image).is_ok_and(|found| {
-        !found.is_empty()
-            && found.iter().all(|f| {
-                records
-                    .iter()
-                    .any(|r| r.repository == f.repository && r.tag == f.tag)
-            })
-    })
 }
 
 /// `podvm tag`.
