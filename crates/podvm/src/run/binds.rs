@@ -126,11 +126,37 @@ pub(super) fn push_volume_base(
     }
 }
 
-/// The volumes at or under `/tmp`, and the others: in the user namespace of
-/// a foreground run, the first go to pod-enter (OQ-01, T-1970). With the
-/// init of the image (`init_image`), also each one at or under `/dev` and
-/// `/run`, which the supervisor binds after the mounts of the init there
-/// (TODO/enter.md T-2017: a `--device` on its `/dev`).
+/// The guest paths under which pod-enter makes mounts of its own in the
+/// user namespace of a foreground run: its tmpfs on `/tmp`, and on `/dev`
+/// the devpts instance and the binds of the host's devices (podcrates
+/// `v0.87.0`, PodUtils/podvm#689), each with an empty file as its mount
+/// point where the tree has no node.
+const LATE: [&str; 2] = ["/tmp", "/dev"];
+
+/// Does pod-enter bind the volume at `guest` after its own mounts? Each one
+/// at or under [`LATE`] (OQ-01, T-1970; TODO/enter.md T-2196); with the
+/// init of the image (`init_image`), each one at or under `/tmp`, `/dev`
+/// and `/run`, which the supervisor binds after the mounts of the init
+/// there (TODO/enter.md T-2017: a `--device` on its `/dev`).
+fn late(guest: &str, init_image: bool) -> bool {
+    if init_image {
+        return crate::initns::mounts::late(guest);
+    }
+    LATE.iter().any(|d| {
+        guest
+            .strip_prefix(d)
+            .is_some_and(|r| r.is_empty() || r.starts_with('/'))
+    })
+}
+
+/// The volumes that pod-enter binds after its own mounts ([`late`]), and
+/// the others, in the user namespace of a foreground run.
+/// ⛔ TODO/enter.md T-2196: before, a volume at `/dev` was bound by podvm
+/// before the entry, and pod-enter made the mount points of its device
+/// binds (`null`, `zero`, `full`, `random`, `urandom`, `tty`) as empty
+/// files in the caller's directory. Now pod-enter binds the devices on the
+/// `/dev` of the tree, and the volume over them: podvm writes no file
+/// through a volume (T-2072).
 pub(super) fn split_tmp(
     volumes: &[podvm_enter::userland::Volume],
     init_image: bool,
@@ -138,17 +164,13 @@ pub(super) fn split_tmp(
     Vec<podvm_enter::userland::Volume>,
     Vec<podvm_enter::userland::Volume>,
 ) {
-    let at_tmp = |g: &str| {
-        if init_image {
-            crate::initns::mounts::late(g)
-        } else {
-            g == "/tmp" || g.starts_with("/tmp/")
-        }
-    };
     if !crate::userns::active() {
         return (Vec::new(), volumes.to_vec());
     }
-    volumes.iter().cloned().partition(|v| at_tmp(&v.guest))
+    volumes
+        .iter()
+        .cloned()
+        .partition(|v| late(&v.guest, init_image))
 }
 
 /// `PODVM_BINDS` of the volumes of a foreground run that pod-enter binds
@@ -264,6 +286,34 @@ pub(super) fn covered(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-2196: one rule for each guest path: pod-enter binds a volume at
+    /// or under each directory where it mounts after podvm (`/tmp`,
+    /// `/dev`; with the init of the image, `/run` too), and no other.
+    #[test]
+    fn a_volume_over_a_mount_of_the_entry_goes_to_pod_enter() {
+        // (guest, init_image, late)
+        let cases: &[(&str, bool, bool)] = &[
+            ("/tmp", false, true),
+            ("/tmp/", false, true),
+            ("/tmp/a", false, true),
+            ("/dev", false, true),
+            ("/dev/", false, true),
+            ("/dev/pts", false, true),
+            ("/dev/shm/x", false, true),
+            ("/devices", false, false),
+            ("/tmpx", false, false),
+            ("/run", false, false),
+            ("/etc", false, false),
+            ("/data/dev", false, false),
+            ("/run", true, true),
+            ("/dev", true, true),
+            ("/etc", true, false),
+        ];
+        for (guest, init, want) in cases {
+            assert_eq!(late(guest, *init), *want, "{guest} init={init}");
+        }
+    }
 
     /// T-2072: one rule for each fixup target and each volume: a volume
     /// names each fixup at or under its guest path, and no other.
