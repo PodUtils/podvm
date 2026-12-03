@@ -24,7 +24,11 @@
 #   4. after `rm -f` and one more run, no leaf `podvm-*` stays;
 #   5. the `--report` of the run of clause 3, and of the same payload as
 #      `run -d`, has `oom_kills` greater than 0 (TODO/supervise.md T-1969,
-#      PodUtils/podrunner#296 ask 6).
+#      PodUtils/podrunner#296 ask 6);
+#   6. `probe --json` names the directory of the leaf of clause 1 (the
+#      parent of the cgroup of the shell, which holds a process) in
+#      `cgroup.delegated`, with the controllers memory, cpu and pids and a
+#      null `why` (TODO/probe.md T-2115, PodUtils/podrunner#363).
 
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +52,10 @@ say "date      $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 say "podvm     $("$BIN" version 2>/dev/null)"
 say "cgroup    $own (parent $(cat "$PARENT/cgroup.subtree_control"))"
 timeout 300 "$BIN" pull -q "$IMG" >/dev/null 2>&1
+
+cg=$(timeout 120 "$BIN" probe --json 2>/dev/null | python3 -I -c 'import json,sys; c=json.load(sys.stdin)["cgroup"]; print(c["delegated"], " ".join(c["controllers"]), c["why"])')
+say "probe     cgroup: $cg"
+[ "$cg" = "$PARENT memory cpu pids None" ] || bad "clause 6"
 
 id=$(timeout 120 "$BIN" run -d --memory 64m --cpus 0.5 --pids-limit 32 "$IMG" sleep 60 2>"$OUT.1.err")
 rc=$?

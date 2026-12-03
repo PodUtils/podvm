@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use podvm_image::error::EXIT_FLAG_ERROR;
-use podvm_probe::cgroup::{self, Delegation};
+use podvm_probe::cgroup;
+use podvm_probe::leaf;
 
 /// The leaf of this run, the cgroup that podvm came from, and its pid.
 static LEAF: Mutex<Option<(PathBuf, PathBuf, u32)>> = Mutex::new(None);
@@ -74,7 +75,7 @@ pub(crate) fn files(limits: &[(String, &'static str, String)]) -> Vec<(&'static 
 
 /// Make the controllers of `needed` reach a child of `dir`: they are in its
 /// `cgroup.subtree_control`, or this process writes them there.
-fn give_controllers(dir: &Path, needed: &[&str]) -> Result<(), String> {
+fn give_controllers(dir: &Path, needed: &[&str]) -> Result<(), (leaf::Why, String)> {
     let control = dir.join("cgroup.subtree_control");
     let on = std::fs::read_to_string(&control).unwrap_or_default();
     let missing: Vec<String> = needed
@@ -85,14 +86,8 @@ fn give_controllers(dir: &Path, needed: &[&str]) -> Result<(), String> {
     if missing.is_empty() {
         return Ok(());
     }
-    std::fs::write(&control, missing.join(" ")).map_err(|e| {
-        format!(
-            "{} refused {:?} ({e}): a cgroup that holds a process gives no controller to a \
-             child (cgroup v2), and neither it nor its parent took them",
-            control.display(),
-            missing.join(" ")
-        )
-    })
+    let words = missing.join(" ");
+    std::fs::write(&control, &words).map_err(|e| leaf::refused_write(&control, &words, &e))
 }
 
 /// Remove each empty `podvm-*` leaf under `dir`: a detached run that ended.
@@ -164,60 +159,23 @@ pub(super) fn limits(
         .iter()
         .map(|(f, _)| f.split('.').next().unwrap_or(f))
         .collect();
+    // TODO/probe.md T-2115: the decision of `probe --json` (key
+    // `cgroup`), with the write of the controllers.
     let leg = cgroup::probe();
-    // A directory that lacks only controllers that these flags do not
-    // need serves too (systemd delegates memory and pids by default).
-    let path = match &leg.verdict {
-        Delegation::Delegated { path, .. } => path.clone(),
-        Delegation::None(cgroup::Reason::MissingControllers { path, missing, .. })
-            if !missing.iter().any(|m| needed.contains(&m.as_str())) =>
-        {
-            path.clone()
-        }
-        v => return Err(refuse(verb, &v.words())),
-    };
-    let own = leg.own.as_deref().unwrap_or("/");
-    let home = Path::new(cgroup::ROOT).join(own.trim_start_matches('/'));
-    // The leaf goes where the controllers reach a child: the delegated
-    // directory, or its parent where the directory holds a process (the
-    // scope of a shell under systemd): cgroup v2 gives no controller to
-    // the child of a cgroup with a process.
-    let mut last = String::new();
-    let mut target = None;
-    for dir in [Some(path.as_path()), path.parent()].into_iter().flatten() {
-        if !dir.starts_with(cgroup::ROOT) || dir == Path::new(cgroup::ROOT) {
-            break;
-        }
-        // ⛔ Not by the controllers alone: `pids` and `cpu` enable on a
-        // cgroup that holds a process, and the move into its child then
-        // fails with EOPNOTSUPP (run 43726504386, clause 2). podvm's own
-        // cgroup holds a process (podvm); `cgroup.procs` names the others
-        // that this PID namespace can see.
-        if dir == home || holds_process(dir) {
-            last = format!("{} holds a process", dir.display());
-            continue;
-        }
-        match give_controllers(dir, &needed) {
-            Ok(()) => {
-                target = Some(dir.to_path_buf());
-                break;
-            }
-            Err(e) => last = e,
-        }
-    }
-    let Some(target) = target else {
-        return Err(refuse(verb, &last));
-    };
+    let place = leaf::decide(
+        &leg,
+        Path::new(cgroup::ROOT),
+        &needed,
+        &leaf::holds_process,
+        &mut |d: &Path, n: &[&str]| give_controllers(d, n),
+    )
+    .map_err(|r| refuse(verb, &r.detail))?;
+    let (target, home) = (place.dir, place.home);
     sweep(&target);
     if let Ok(mut p) = PLAN.lock() {
         *p = Some((target, home, files));
     }
     Ok(())
-}
-
-/// Does the cgroup `dir` hold a process that this process can see?
-fn holds_process(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join("cgroup.procs")).is_ok_and(|s| !s.trim().is_empty())
 }
 
 /// Right before the payload (or its launcher) is forked: the leaf of the

@@ -270,7 +270,19 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   is a second daemon. Guest ASLR is off by default (`PODVM_UNKERNEL_ASLR`,
   T-2120): the JIT then reuses the code of each process of a build in the
   next one, 6 to 40 % of the time of a C build. It changes guest addresses
-  only; `PODVM_UNKERNEL_ASLR=1` keeps it on, in a second daemon. It serves
+  only; `PODVM_UNKERNEL_ASLR=1` keeps it on, in a second daemon. The
+  kernel is the bundle of the podos release `podos-20261203-ac8389b`
+  (ABI 5): at the first run, podvm fetches `unkernel.wasm`, `alpine.erofs`
+  and `distros.json` (16 MiB) into `<store>/tools/podos-unkernel-*/`, each
+  file pinned by its SHA-256 and its length. A file of another hash or
+  length, a break after the tries, or a refusal of the host stops the run
+  with one line and exit 125; a break keeps the partial file, so that the
+  next run resumes it. `UNKERNEL_KERNEL_WASM` names another kernel, and
+  podvm then fetches nothing. The VM boots with `kw.cache=build`
+  (`PODVM_UNKERNEL_KWCACHE`, T-2120): 16 MiB of JIT caches for each vCPU, so
+  that a build keeps more of its code compiled; `0` or `off` keeps the
+  default sizes, `big` takes 32 MiB, and a VM of another setting is a second
+  daemon. It serves
   a foreground `run` only, with no terminal,
   a numeric `--user`, and no `--timeout`, `--tmpfs`, `--network broker`,
   `--podvm-confine` or `--podvm-init`. A `-v` directory is a 9p mount; a
@@ -954,6 +966,15 @@ run, writes `memory.max`, `cpu.max` and `pids.max`, and names an OOM kill
 ([cli](../TODO/cli.md) T-1747). Each other case (no delegation, a cgroup
 v1 host, `create`, the machine tier) refuses each of them with exit 125
 and a named reason, instead of an accepted flag that does nothing.
+`podvm probe --json` gives the same decision in the key `cgroup`
+(T-2115): `delegated` is the directory where a run makes its leaf, or
+null; `controllers` lists the controllers of the three limits that a leaf
+there gets (a limit whose controller is not in the list refuses with exit
+125); `why` is null, or one word of `no-mount`, `cgroup-v1`,
+`no-membership`, `no-write`, `missing-controllers`, `root`,
+`holds-process`, `other-owner` and `controllers-refused`; `reason` is the
+line that `run` prints. The probe writes no controller: it makes and
+removes one test cgroup, and opens `cgroup.subtree_control` for write.
 `podvm update --podvm-tier=incus` changes the three limits of a running
 incus container (T-2093; [the incus tier](incus.md#change-live-resource-limits-t-2093));
 `update` has no other tier.

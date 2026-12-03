@@ -46,9 +46,11 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
 
   An instance of the incus tier: .Id .Name .Image .State .State.Status
     .State.Running .State.ExitCode .Status .Running .ExitCode .Created
-    .Cmd .EnteredRung .CpuSeconds .PeakMemoryBytes .OomKills. A stopped
-    instance gives the usage that its init wrote at the end of its
-    command; a dash is a value that is not known, and --verbose says why.
+    .Cmd .EnteredRung .CpuSeconds .PeakMemoryBytes .OomKills
+    .RootDiskBytes .RootDiskLimitBytes. A stopped instance gives the usage
+    that its init wrote at the end of its command; the root disk (the bytes
+    in use and the quota) is a value of a running instance only. A dash is
+    a value that is not known, and --verbose says why.
 
   Without --format, one JSON array, as docker prints.
 ";

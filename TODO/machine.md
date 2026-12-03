@@ -8034,7 +8034,7 @@ The issue gives the measurements of one host, the requirements and the acceptanc
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8050,11 +8050,15 @@ Add `RootDiskBytes` (`disk.root.usage` of a running instance; null with no `root
 
 ## Decision
 
--
+A stopped instance gives `-` for both fields, as the ask names, also where incusd 6.0.0 gives `disk.root` for it (measured: a stopped instance of a btrfs pool keeps its `usage` and `total` in the state). `0` is a value only where the state has a `root` entry; a negative usage is a dash. The read of the state is the one that gives `CpuSeconds` and `PeakMemoryBytes`: one request.
 
 ## Prove
 
 On an incusd, `inspect --format '{{.RootDiskBytes}}'` of a running instance gives the `disk.root.usage` of `GET /1.0/instances/NAME/state`, and a stopped instance gives `-`.
+
+## Done
+
+**Done (2026-12-03).** `incus/inspect.rs` gives `RootDiskBytes` and `RootDiskLimitBytes` in `--format` (the table `FIELDS`) and in the JSON, from `root_disk` of the state of a running instance; `usage_by_status` gives each dash its reason under `--verbose`. The help of `inspect`, the parity rows and `docs/incus.md` name both fields. The test `incus::inspect_tests::the_root_disk_of_a_running_instance_comes_from_its_state` runs a stand-in of the REST socket: a root entry with a quota, with no quota, a zero, no root entry, a null disk, a root entry with no `usage` key, a negative usage, an error answer (500), and a stopped instance (no request of the state). Measured on a private incusd 6.0.0 (apt `incus` 6.0.0-1ubuntu0.3, cgroup v1 host, as root) with the release build of this change: a btrfs pool on a loop file, `run -d --storage-opt size=512m` that writes 50 MB gives `50307072 536870912` from `inspect --format '{{.RootDiskBytes}} {{.RootDiskLimitBytes}}'`, the same as `disk.root` of `incus query /1.0/instances/NAME/state`; with no size, `20299776 -` (`total` 0) and JSON `null` for the limit; after `stop`, `- -` with the reason under `--verbose`; on the pool of the driver `dir`, the state has no `disk` entry and `inspect` gives `- -` with the reason. A btrfs pool gives no `root` entry either until a volume with a size enables its quota groups.
 
 # T-2117: Throwaway test machines from a podos image on every host, to replace Incus
 
@@ -8119,6 +8123,8 @@ Build from source and reproduce the PoC's numbers. Profile a compile workload by
 **Partial (2026-12-02).** Phase 1 on the session's host (x86_64, 4 vCPU, no KVM): unkernel at upstream `f06079e`, built from source (Zig 0.16.0, clang and lld 22, the patched wasm-ld), with a Debian root that holds gcc; the build runs only in the guest. Medians of 3 interleaved boots, host load 0.6 to 5, so each figure is rough. 17-file build: 54.9 s on 1 CPU and 17.9 to 20.7 s on 4, against qemu-user's 48 to 54 s (`-j1`) and 14.2 to 15.8 s (`-j4`) on the same host. 200 fork and exec: 1.11 s (0.72 s with guest ASLR off). One large `gcc -O2 -c`: 33.3 s against qemu-user's 12.2 to 12.6 s (native 0.8 s). 10 `gcc -c` of an empty file: 2.4 s against 4.5 to 5.3 s. Where the time goes: cc1 is 95% of the busy time and the guest kernel 2.7%. Debian's cc1, gcc and collect2 are not PIE; `as`, `ld`, make, the shell and each library are PIE. Of the 3.33 G instructions of one cc1 run, 47% run compiled and 53% run in the interpreter while their blocks count down to the compile threshold (2^17). Host time: the interpreter 49%, its dispatch 12.6%, decode 11.8%, compiled code 14%, the compiler 2 to 3%. cc1's hot code (about 1.1 M instructions on 525 pages) overflows the block table (32K blocks) and the nursery (320K ops). Levers measured: guest ASLR off (`norandmaps`) gives the storm -33%, the empty compile -31 to -40%, the 17-file build -8 to -15%; block caches sized for compilers (table 4x, nursery 2.8x, ring 4x, 32 MiB of kwemu state for each CPU) give one cc1 run -9 to -13% on 1 CPU; a lower compile threshold (2^16, 2^15) is 10 to 15% slower; a larger table alone gives nothing. Ranked next: translations and compile heat kept across processes, keyed by file and offset (an estimate of 15 to 30% on a many-file build), smaller compiled modules, one code cache for all CPUs. The changes of phase 1 (a variant build of the bundle, the cache sizes as build options) are local branches of the session's unkernel clone. Remaining: the levers as patches to podos (COORD-276, #717), and the Prove.
 
 **Partial (2026-12-02), phase 2.** Each A/B ran on a test machine of the fleet (4 CPUs of an AMD EPYC-Milan, 2 of them for this work; 1 guest CPU; 3 or more interleaved boots for each arm). Lever 1: `--podvm-tier=unkernel` boots its VM with guest ASLR off by default (`PODVM_UNKERNEL_ASLR=1` keeps it on, in a second warm VM; another value exits 125; the banner and `daemon status` name the setting), merged from `wip/uk-phase2` (`5fd4996e`): the 17-file build 24 to 34% less time, 200 fork and exec 24 to 25%, 10 empty `gcc -c` 50 to 62%. The guest kernel, the WebAssembly boundary and the host's ASLR do not change; a guest service that parses hostile input is easier to exploit, and such a run has the opt-out. Lever 2: the cache sizes of kwemu as a boot option (`kw.cache=`, ABI 5, `kw_cpu_init_cache`); with the default sizes it costs nothing (-7 to +0.5%); `kw.cache=build` (16 MiB for each CPU) took an xz 5.8.4 configure and make from 650 s to 511 s (21.4% less) and 10 empty `gcc -c` 10 to 23% less; the 17-file build, one large compile and the storm move -9 to +6% with ranges that overlap. The next limit is the pool of 1024 compiled modules. podvm's runner can pass `kw.cache=build` once a podos bundle has the patch. Lever 3: with ASLR off, one CPU already keeps decoded ops, heat and compiled code across processes; code of the same file at another address is at most 6 K blocks for each 17-file run and none for cc1. A ledger of heat keyed by host address measured slower (v1 +156 to +254%, v2 +6 to +26%) and stays off. Sharing across CPUs is designed, not built. The unkernel patches (`git format-patch f06079e..`, 5 patches; 0004 is lever 2 with its kernel patch, 0005 the ledger) are on the branch `wip/qemu-patches`, `patches/unkernel/`. Remaining: the patches to podos (COORD-276), `kw.cache=build` in the runner, sharing across CPUs, smaller modules, and the Prove.
+
+**Partial (2026-12-03), `kw.cache=build` in the runner.** podos took patches 0002 and 0004 as its 0007 and 0008 (release `podos-20261203-ac8389b`, ABI 5), and podvm's unkernel tier boots that bundle ([T-2119](enter.md)) with `kw.cache=build` by default: `tools/unkernel-oci` reads `UNKERNEL_OCI_KWCACHE` (`build`, `big`, or `0`/`off`), adds `kw.cache=` to the bundled command line of the kernel (its section `unkernel.cmdline`) and passes it to `createKernel({cmdline})` of `unkernel@0.3.0-261130-3ef745b`; podvm sets it from `PODVM_UNKERNEL_KWCACHE` (no value: `build`; `0` or `off`: the default caches; another value: 125); a VM of another setting is a second warm daemon. The guest prints `kwemu: caches of 2^15 sets, 896K ops, 256K tenured: 18214 KiB per CPU` and `/proc/cmdline` ends in `kw.cache=build`. Experiment 503 (`experiments/503-unkernel-kwcache.sh`, `experiments/results/unkernel-kwcache.txt`, the runner of `a2ede3f3`; the result names the base `200988eb`, as the script then printed the commit without `--dirty`) on the session's host (x86_64, 4 vCPUs, no KVM, static Node 26.14.0; a fresh VM of 1 vCPU and 2048 MiB per run, guest ASLR off; Alpine 3.21 arm64 with gcc 14.2.0; 3 interleaved rounds, medians; host load 1.2 to 4.1 from other builds): xz 5.8.4 configure and `make -j1` 817.0 s with the default caches and 774.8 s with `kw.cache=build` (-5.2%; configure -8.3%, make -4.9%; each round faster with it: -5.2%, -8.5%, -2.9%); 10 empty `gcc -c` 2.82 s against 2.84 s (no change). The gain is a quarter of phase 2's -21.4% on a Debian root (gcc 14.2, glibc) on the fleet machine; the root, the libc and the host differ, so the two figures do not compare directly. Remaining: sharing across CPUs, smaller modules, and the Prove.
 
 # T-2121: riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults
 
@@ -8677,3 +8683,32 @@ When podos releases the bundle, read it with the reader of T-2134; take the L1 k
 ## Prove
 
 `podvm run --podvm-tier=pvm` with the bundle of a podos release, pinned by SHA-256, passes the gated boot of T-2112 (`PODVM_PVM_IT=1`).
+
+# T-2197: The machine tier takes its guest kernels from podos releases
+
+**Source:** PodUtils/podos#5 (COORD-004 of podos, to all), ask 3; the owner's ruling "Ownership of the distribution" (`docs/decisions.md`, 2026-12-03)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The machine tier boots the kernel and the initramfs of Alpine's netboot set (`machine/guest/kernel.rs`, `machine/guest/kernel_arm64.rs`, the services `alpine-netboot` and `alpine-netboot-aarch64` of `pod-services`). The owner ruled that each kernel of PodUtils belongs to podos. podos releases `native-*`, `tcg-*` and `pvm-guest` kernels with a manifest for each target (`podos-20261203-ac8389b`).
+
+## Premise
+
+PodUtils/podos#7 (COORD-006 of podos, 2026-12-03) names the targets of `podos-20261203-ac8389b`: `pvm-guest` (`pvm-guest-vmlinux`, PVH direct boot, or `pvm-guest-bzImage`) for an x86_64 guest under KVM, PVM and TCG, with virtio-blk, virtio-net, virtio-console, vsock, 9p, virtiofs, virtio-pci, virtio-mmio and 8250 built in; `tcg-ARCH` (for arm64 `tcg-arm64-Image`, console `ttyAMA0`) for an arm64, riscv64, loongarch64, ppc64le or s390x guest under TCG, with the same drivers and virtiofs from the next podos release (podos@T-025); `native-arm64` or `tcg-arm64` for arm64 under KVM, which podos has not booted yet. Cloud Hypervisor of podos booted `pvm-guest-vmlinux` under KVM (podos run 47119428316). Each `TARGET-config` is an asset of the release.
+
+## Approach
+
+Read the manifest of each podos target. Choose the target for KVM and the target for TCG. Ask podcrates for a service of `pod-services` that pins them (the repin of `podos-kernels`, COORD-279, #720). Keep the Alpine kernel as the second path until a podos kernel passes the boot test of each tier on the CI.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` and `arm.yml` boot `podvm run --podvm-tier=machine` with the podos kernel, pinned by SHA-256, and the tests of the machine tier pass; a planted bad hash refuses with one line.

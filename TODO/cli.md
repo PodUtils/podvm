@@ -7533,7 +7533,7 @@ gives `mode=namespace` and a read-only root.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -7549,13 +7549,15 @@ The root of the payload is a bind of the tree (`/proc/PID/mountinfo`: the first 
 
 ## Decision
 
--
+The join of the mounts of the run goes first through a descriptor of `/proc/PID/ns/mnt`, which podvm opens before it joins the user namespace of the run, and then through the pidfd, as before. A refused join keeps the refusal by name with 125.
 
 ## Prove
 
 As uid 1000 and as root with a running `run -d`, `cp` into and out of `/etc` gives what `exec` sees, and `cp` onto `/tmp`, a volume and a `--read-only` root gives docker's result; the tests `pid_init_hidden` and `a_path_under_or_above_a_mount_of_the_run_is_refused` pass.
 
 ## Done
+
+**Done (2026-12-03, root).** The cause of the EPERM, measured as root on kernel 6.18 with `run -d -v DIR:/vol` of `mirror.gcr.io/library/alpine:3.20`: the init of the run (pid 1 of its PID namespace) is in the user namespace of the run (an identity map of 0 to 4294967295), and that user namespace owns the mount namespace of the run (`NS_GET_USERNS`). `cp` starts again in the namespaces of the run (T-1910): `setns(pidfd, CLONE_NEWUSER | CLONE_NEWPID)` of the init works, and the later `setns(pidfd, CLONE_NEWNS)` of the same init gives EPERM (strace). `setns(2)` with a pidfd checks that the caller can trace the process (`PTRACE_MODE_READ_REALCREDS`). The init is not dumpable (podcrates `v0.82.1`, T-2054), so the check needs `CAP_SYS_PTRACE` in the user namespace of the memory of the init, the host's; after the join of the user namespace of the run, the caller has no capability there. A probe in the same order: after the join of the user namespace, `setns` of the pidfd of the init gives EPERM, `setns` of the pidfd of the payload works, and `setns` of a descriptor of `/proc/INIT/ns/mnt` that the probe opened before the join works (the open does the check of the trace, while the caller is still root of the host; `setns` of the descriptor checks only the capabilities in the owner of the mounts). The fix (`userns/join.rs`, `cp_join.rs`): the start again opens `/proc/PID/ns/mnt` of the process that it joins before the join, and reads the pid of its pidfd before and after the open (`/proc/self/fdinfo`), so that the open names no other process; `cp` joins the mounts through that descriptor first, and through the pidfd second. Where both are refused, the refusal by name with 125 stays. Measured on the release binary of the fix, as root and as uid 1000 (`setpriv`, a fresh store under `/var/tmp`): `cp f c:/tmp/x`, `cp g c:/vol/x`, `cp c:/tmp/x out`, `cp -r DIR c:/tmp/dd`, `cp -r c:/tmp/dd out`, `cp c:/tmp/x -` and `cp f c:/etc/x` exit 0, and `exec c cat /tmp/x /vol/x` and `exec c cat /etc/x` read each file; with `--read-only`, `cp f ro1:/tmp/x` exits 0 and `exec ro1 cat /tmp/x` reads it, and `cp f ro1:/etc/x` is refused with 125 (docker also refuses a copy into a read-only root). Before (the binary of `200988eb`), as root `cp f rc:/tmp/x` exited 125 with the line of the mount. Proof: `pid_init_hidden` now requires the copy onto the `/tmp` of the run and back out of it for each caller; it passes as root and as uid 1000, and fails as root with the `cp_join.rs` of `200988eb` (exit 125 for both copies). `a_path_under_or_above_a_mount_of_the_run_is_refused` passes.
 
 **Partial (2026-12-03).** The fault-safe part: `cp` with a running container of the namespace rung goes through the tree where no mount of the payload is on the path or under it, and refuses each other path by name, with the mount (`podvm cp: m1: /tmp/x is on the mount /tmp of the running container; ...`, 125), and a write into a read-only root. Measured as uid 1000 and as root on the release binary of the fix: `cp f m1:/etc/x` gives a file that `exec m1 ls -la /etc/x` shows, `cp m1:/etc/hostname out` and `cp m1:/etc -` work, `cp f m1:/tmp/x` and `cp m1:/ out` are refused with the mount, and `cp f m2:/etc/x` of a `--read-only` run is refused while `cp m2:/etc/hostname out` works. The table test `a_path_under_or_above_a_mount_of_the_run_is_refused` (`lifecycle/cp_mounts.rs`); `pid_init_hidden` now copies into `/etc` and checks the refusal of `/tmp`, and passes as root and as uid 1000. Remaining: a copy onto a mount of the run (its `/tmp`, a volume) and of a tree that holds one, as docker gives it.
 
@@ -7631,7 +7633,7 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 | --- | --- | --- | --- | --- |
 | QA-B42-01, `run -t` and `run -it` under a real pty: "not a tty", or "could not open a pty: No such file or directory", 125 | P1 | fix | [T-2181](cli.md) | done (`1da7a6e3`): before, `tty` in `run --rm -it` gave `not a tty` as uid 1000; after, `/dev/pts/0`, also with `-t`, `--read-only`, a volume, and as root (`/dev/pts/1`). Proof: the row rule "the name of the terminal resolves" of `the_pty_of_run_it_and_exec_it_is_the_controlling_terminal` (fails on `d0a2b6c7`), and `the_tree_of_run_t_gets_the_devpts_of_its_slave` |
 | QA-B42-02, `run -dit` is refused | P1 | documented | [T-1815](cli.md) | by design: `-t` with `-d` or on `create` is refused by name, with the line "podvm gives a terminal to a foreground run only" (`run/parse/values.rs`) |
-| QA-B42-03, `cp` to or from a running container: "the root of the container is not a directory", 1 | P1 | fix | [T-2170](cli.md) | done for a user (`1da7a6e3`): a path that no mount of the run covers goes through the tree (T-2170), a path on a mount through a join of the mounts of the run; as root a copy onto a mount stays refused with 125 by name (T-2170 remaining) |
+| QA-B42-03, `cp` to or from a running container: "the root of the container is not a directory", 1 | P1 | fix | [T-2170](cli.md) | done (`1da7a6e3` for a user, T-2170 for root): a path that no mount of the run covers goes through the tree (T-2170), a path on a mount through a join of the mounts of the run; as root the join goes through a descriptor of the mount namespace that podvm opens before the join of the user namespace of the run |
 | QA-B42-04, `/tmp` is a tmpfs of each run; with `--read-only` it stays writable | P1 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`/tmp` is the tmpfs of the rung; "Docker differs at `/tmp`") |
 | QA-B42-05, redis and postgres exit (no second uid in a map of one id); nginx cannot bind port 80 | P1 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload": `-u UID` other than 0 is faked unless a subordinate range is mapped (T-1911); no entry makes a network namespace, so a port below `ip_unprivileged_port_start` stays the host's rule. Open (P2): `run -d` gives no line for either; left open by the work of 2026-12-03 (branch `work/qa-b42`): a line after the detach is not possible, and a note in `ps` or `logs` needs the cause of the exit, which podvm does not know (the payload's exit code only) |
 | QA-B42-06, `rmi` of a tag that a created container uses untags; `start` then gives "no such image" | P1 | fix | [T-2183](cli.md) | done (`1da7a6e3`): `rmi bb:1` is refused with exit 1 and the name of the container; `start` works. Proof: `rmi_refuses_the_name_that_a_container_was_made_from` (fails on `d0a2b6c7`) |
@@ -7651,7 +7653,7 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 | QA-B42-20, `images -q` gives two ids for a tag of two platforms; `pull -a` stops at the first schema-1 tag | P2 | - | - | open (P2) |
 | QA-B42-21, `apt-get update` over HTTPS in `debian:13` fails certificate checks | P2 | - | - | open (P2), not compared with docker |
 
-Remaining: QA-B42-03 for root (T-2170), and each finding that is open above.
+Remaining: each finding that is open above.
 
 **The lead's recheck (2026-12-03).** The binary of `62dfab51` on the machine of the pass (PodUtils/podvm#734: Debian 13 in an incus container, Linux 6.12, uid 1000): QA-B42-01 `run --rm -it alpine sh -c tty` prints `/dev/pts/0`; QA-B42-03 `cp FILE RUNNING:/tmp/` and `cp RUNNING:/etc/os-release OUT` exit 0, and `exec cat` reads the file; QA-B42-06 `rmi bb:1` exits 1 with "bb:1 is referenced by container hold1 and was not removed", and `start hold1` exits 0. No process stayed. The ask of the devpts to pod-enter is COORD-289 (#736).
 

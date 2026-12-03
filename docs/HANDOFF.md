@@ -36,10 +36,13 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 0. Cross-architecture: run 47032545840 restored a saved translation cache
    (1.72 times for the riscv64 xz build; eight runs 1.64 to 1.74 times).
    Q13 asks the owner about a new translator (call C32: no, T-2140 first).
-   Take the static-pkgs builds of COORD-281 (the PCID build is proved,
-   T-2129) and COORD-282 (14 patches) into a release of static-pkgs and
-   podvm's store, and the `kw.cache=build` bundle of podos into the
-   unkernel runner.
+   The builds of COORD-281 and COORD-282 are static-pkgs test builds only
+   (runs 47016492217 and 46977349611; their artifacts expire on 2026-12-17
+   and 2026-12-16). By the ruling "Ownership of the distribution"
+   (2026-12-03) podos releases `qemu-pcache` and `qemu-pcid` (podos@T-022,
+   COORD-292). Take the podos release `podos-20261203-ac8389b` (the
+   `kw.cache=build` bundle) into the unkernel runner (T-2120), and the
+   podos kernels into the machine tier (T-2197).
 1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`, or request it where the probe
    fails.
