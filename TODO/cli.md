@@ -7649,6 +7649,8 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 
 Remaining: QA-B42-03 for root (T-2170), and each finding that is open above.
 
+**The lead's recheck (2026-12-03).** The binary of `62dfab51` on the machine of the pass (PodUtils/podvm#734: Debian 13 in an incus container, Linux 6.12, uid 1000): QA-B42-01 `run --rm -it alpine sh -c tty` prints `/dev/pts/0`; QA-B42-03 `cp FILE RUNNING:/tmp/` and `cp RUNNING:/etc/os-release OUT` exit 0, and `exec cat` reads the file; QA-B42-06 `rmi bb:1` exits 1 with "bb:1 is referenced by container hold1 and was not removed", and `start hold1` exits 0. No process stayed. The ask of the devpts to pod-enter is COORD-289 (#736).
+
 # T-2181: `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload
 
 **Source:** QA-B42-01 of the twelfth outside pass ([T-2180](cli.md))
