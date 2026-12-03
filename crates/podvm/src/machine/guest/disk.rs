@@ -2,8 +2,8 @@
 //! the guest, TODO/machine.md T-1968 (PodUtils/podrunner#296 ask 5).
 //!
 //! podvm makes a sparse file of N bytes in the directory of the run, writes
-//! an empty ext4 file system into it with no tool of the host ([`ext`]),
-//! and gives it to the guest as a virtio disk with the serial
+//! an empty ext4 file system into it with no tool of the host
+//! (`pod_guest::ext4::write_empty`), and gives it to the guest as a virtio disk with the serial
 //! [`SERIAL`]. In the guest, the init execs `podvm guest-disk` ([`guest`])
 //! after its first mounts: it loads the modules of the pinned modloop,
 //! mounts the disk, mounts an overlay with the root of the initramfs as the
@@ -16,17 +16,13 @@
 //! disk does not bound it. The disk goes with the directory of the run.
 //!
 //! TODO/machine.md T-1994: the root disk of an image ([`root`]) is a
-//! read-only ext4 of the image's tree ([`tree`], [`image`], [`inode`]),
+//! read-only ext4 of the image's tree ([`walk`], `pod_guest::ext4::image`),
 //! built once for each digest. A guest of it boots `podvm guest-root`
 //! from an initramfs of podvm's files only, with the same modules; the
 //! upper layer of its root is the sized disk where the run has one.
 
-pub(crate) mod ext;
 mod guest;
-pub(crate) mod image;
-mod inode;
 pub mod root;
-pub(crate) mod tree;
 
 use std::path::{Path, PathBuf};
 
@@ -35,6 +31,22 @@ pub use guest::main as guest_main;
 #[cfg(test)]
 pub(crate) use guest::root_args;
 pub use guest::root_main as guest_root_main;
+
+/// The tree of the image at `rootfs` for a disk of it
+/// (`pod_guest::ext4::tree`), with the owners, the modes and the
+/// attributes of the sidecar `.meta.jsonl` beside it. With no sidecar,
+/// each file is root's, with the mode of the tree. podvm reads the sidecar
+/// as its incus tier does (`incus::image::intended`,
+/// `incus::xattrs::unset_of`): a line that does not parse is passed over.
+pub(crate) fn walk(rootfs: &Path) -> Result<pod_guest::ext4::tree::Tree, String> {
+    let text = std::fs::read_to_string(rootfs.with_file_name(".meta.jsonl")).unwrap_or_default();
+    let meant = pod_guest::ext4::tree::Meant {
+        owners: crate::incus::image::intended(&text),
+        unset: crate::incus::xattrs::unset_of(&text),
+    };
+    pod_guest::ext4::tree::Tree::walk(rootfs, &meant)
+        .map_err(|e| format!("the root disk of {}: {e}", rootfs.display()))
+}
 
 /// The modules of the disk, out of the pinned modloop, with each module
 /// that `modules.dep` names for them. `crc32c_generic` comes first: ext4
@@ -93,7 +105,7 @@ pub fn refusal(amd64: bool, pinned: bool, bytes: u64) -> Option<String> {
          PODVM_MACHINE_KERNEL names another kernel"
             .to_string()
     } else {
-        ext::Layout::of(bytes).err()?
+        pod_guest::ext4::Layout::of(whole(bytes)).err()?.to_string()
     };
     Some(format!(
         "--storage-opt size={bytes}: {why} (TODO/machine.md T-1968)"
@@ -222,12 +234,21 @@ pub fn init(script: String, load: &[String], nonce: &str) -> std::io::Result<(St
     Ok((init, more))
 }
 
-/// Make the disk of a run in `dir`: a new sparse file of `bytes` with an
-/// empty ext4 file system. A disk of an earlier boot of the same run goes
-/// first (TODO/machine.md T-2016): a guest that crashed leaves no layer.
+/// The bytes of the disk of `--storage-opt size=N`: N in whole blocks of
+/// the file system. The rest of a block (at most 4095 bytes) holds no
+/// block, so the disk leaves it out.
+pub fn whole(bytes: u64) -> u64 {
+    bytes - bytes % pod_guest::ext4::BLOCK
+}
+
+/// Make the disk of a run in `dir`: a new sparse file of `bytes` (in whole
+/// blocks, [`whole`]) with an empty ext4 file system. A disk of an earlier
+/// boot of the same run goes first (TODO/machine.md T-2016): a guest that
+/// crashed leaves no layer.
 pub fn make(dir: &Path, bytes: u64) -> Result<PathBuf, String> {
     use std::os::unix::fs::OpenOptionsExt;
-    let layout = ext::Layout::of(bytes)?;
+    let bytes = whole(bytes);
+    pod_guest::ext4::Layout::of(bytes).map_err(|e| e.to_string())?;
     // The host must hold each byte that the guest can write: a write past
     // the free space of the host is EIO in the guest, not ENOSPC.
     crate::assets::space_floor(dir, "the disk of --storage-opt size=", bytes)?;
@@ -240,28 +261,14 @@ pub fn make(dir: &Path, bytes: u64) -> Result<PathBuf, String> {
         .mode(0o600)
         .open(&path)
         .map_err(what)?;
-    let made = random()
-        .and_then(|(uuid, seed)| {
-            file.set_len(bytes)?;
-            ext::write(&file, &layout, uuid, seed)
-        })
-        .map_err(what);
+    // A random UUID and seed of the directory hashes for each disk.
+    let made = pod_guest::ext4::Names::random("podvm-disk")
+        .and_then(|names| pod_guest::ext4::write_empty(&file, bytes, &names))
+        .map_err(|e| format!("the disk {}: {e}", path.display()));
     if made.is_err() {
         let _ = std::fs::remove_file(&path);
     }
     made.map(|()| path)
-}
-
-/// The UUID of a file system and the seed of its directory hashes.
-fn random() -> std::io::Result<([u8; 16], [u8; 16])> {
-    use std::io::Read;
-    let (mut uuid, mut seed) = ([0u8; 16], [0u8; 16]);
-    let mut urandom = std::fs::File::open("/dev/urandom")?;
-    urandom.read_exact(&mut uuid)?;
-    urandom.read_exact(&mut seed)?;
-    uuid[6] = (uuid[6] & 0x0f) | 0x40; // version 4
-    uuid[8] = (uuid[8] & 0x3f) | 0x80;
-    Ok((uuid, seed))
 }
 
 /// The emulator's arguments of the disk. A write error of the host goes to

@@ -1697,6 +1697,7 @@ dependencies = [
  "pod-beneath",
  "pod-broker",
  "pod-core",
+ "pod-guest",
  "pod-gzip",
  "pod-hostprobe",
  "pod-incus",
