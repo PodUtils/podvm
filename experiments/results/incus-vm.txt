@@ -1,0 +1,60 @@
+question  does --podvm-vm boot an OCI image with a kernel as an incus VM?
+date      2026-12-03T08:47:15Z
+host      Linux 7.0.0-1020-azure x86_64
+revision  2e511b791721a5e5ee8086a5b2cf90b95004cb34
+drivers   lxc | qemu
+sha256:5e025944b8aa4330c34efb99d562a37fcff0ead38cf32f65a88b7a01fe216aac
+Unable to find image 'mirror.gcr.io/library/registry:2' locally
+2: Pulling from library/registry
+44cf07d57ee4: Pulling fs layer
+bbbdd6c6894b: Pulling fs layer
+8e82f80af0de: Pulling fs layer
+3493bf46cdec: Pulling fs layer
+6d464ea18732: Pulling fs layer
+3493bf46cdec: Waiting
+6d464ea18732: Waiting
+bbbdd6c6894b: Verifying Checksum
+bbbdd6c6894b: Download complete
+8e82f80af0de: Verifying Checksum
+8e82f80af0de: Download complete
+44cf07d57ee4: Verifying Checksum
+44cf07d57ee4: Download complete
+3493bf46cdec: Download complete
+44cf07d57ee4: Pull complete
+6d464ea18732: Verifying Checksum
+6d464ea18732: Download complete
+bbbdd6c6894b: Pull complete
+8e82f80af0de: Pull complete
+3493bf46cdec: Pull complete
+6d464ea18732: Pull complete
+Digest: sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+Status: Downloaded newer image for mirror.gcr.io/library/registry:2
+443afcf5fec39306ae03cb9056ca26f642cbb40fa4b75e18b5df6b546e457177
+localhost:5492/podvm492:1
+podvm: localhost:5492 is configured as an insecure registry: its certificate is NOT verified, plain HTTP is permitted if HTTPS cannot connect
+1: Pulling from podvm492
+podvm: localhost:5492 did not answer over HTTPS (tls failed: received corrupt message of type InvalidContentType), and it is configured as an insecure registry, so this and every later request to it use http://
+podvm: localhost:5492 did not answer over HTTPS (tls failed: received corrupt message of type InvalidContentType), and it is configured as an insecure registry, so this and every later request to it use http://
+podvm: localhost:5492 did not answer over HTTPS (tls failed: received corrupt message of type InvalidContentType), and it is configured as an insecure registry, so this and every later request to it use http://
+podvm: localhost:5492 did not answer over HTTPS (tls failed: received corrupt message of type InvalidContentType), and it is configured as an insecure registry, so this and every later request to it use http://
+19d292854cf7: Pull complete
+1a749d13cf9f: Pull complete
+Digest: sha256:1eb9934b00bc8597b3308b15a9f9100b71332fc39e3a64b2aa5915e1e5061370
+Status: Downloaded newer image for localhost:5492/podvm492:1
+19d292854cf7: Extracted (3442 entries, 0 whiteouts)
+1a749d13cf9f: Extracted (3179 entries, 0 whiteouts)
+podvm run: incus tier: incusd 6.0.0 at /var/lib/incus/unix.socket, image podvm-vm-1eb9934b00bc8597-53a6200ecdc71a75-v2 imported now (TODO/machine.md T-1718)
+clause 1  first run -d took 17 s
+clause 1  PASS: a virtual-machine, image imported now
+clause 2  systemctl is-system-running: running
+clause 2  PASS
+clause 3  losetup -f: /dev/loop0
+clause 3  PASS
+6.8.0-151-generic
+clause 4  wait: 7
+clause 4  PASS: exit 7, the VM stopped after 1 s
+podvm run: incus tier: incusd 6.0.0 at /var/lib/incus/unix.socket, image podvm-vm-1eb9934b00bc8597-53a6200ecdc71a75-v2 from incus (TODO/machine.md T-1718)
+clause 5  PASS: the VM image of incusd, exit 0
+vm492a
+vm492b
+PASS: THE INCUS VM MODE RUNS

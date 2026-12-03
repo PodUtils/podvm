@@ -13,9 +13,6 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * A root payload on the namespace rung gets no controlling terminal for
   `run -it` (job control is off; Ctrl-C works). COORD-188 (#584) names the
   place in `launch::spawn_with`.
-* T-1998 (an OCI image with a kernel as an incus VM) passes on a test
-  host with nested KVM: experiment 492 passes each clause there. The
-  hosted job (`kvm.yml` with `-f only=incusvm`) has not run with the fix.
 * T-2017 Prove: experiment 465 clause 12 needs a host whose user has a
   subordinate id range. Clauses 2 and 3 (cgroup2 limits, the runsc and
   machine tiers) are open.
@@ -44,16 +41,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`, or request it where the probe
    fails.
-2. T-1998: dispatch `kvm.yml` with `-f only=incusvm` and read the result
-   file (the artifact `incus-vm`). On the test host the guest booted in
-   about 10 minutes; a hosted runner that ends the boot at the default
-   bound of 180 s needs a larger `PODVM_INIT_BOOT_TIMEOUT` in the job.
-3. `0.2.0-beta.42`: take the podcrates tag, prove experiments 489 and 490
+2. `0.2.0-beta.42`: take the podcrates tag, prove experiments 489 and 490
    with no OPEN row, run a blind QA of the candidate, and run the gate of
    the beta (`docs/maintenance.md`, "Releases"). Then answer each ask of
    podrunner that the beta delivers (T-1968, T-2101, T-2103, T-2104,
    T-1991, T-1994, T-1998, T-2105, T-2106).
-4. Sweep the open issues (`AGENTS.md`, section 8, item 7), and take each
+3. Sweep the open issues (`AGENTS.md`, section 8, item 7), and take each
    podcrates tag that answers a COORD issue.
-5. The open rows of T-2070, T-2087, T-2100 and T-2108, then T-1990, T-2088,
+4. The open rows of T-2070, T-2087, T-2100 and T-2108, then T-1990, T-2088,
    T-2054 (items 2 and 3), and the work order of `TODO/PROGRESS.md`.
