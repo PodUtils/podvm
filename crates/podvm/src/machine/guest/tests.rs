@@ -108,8 +108,8 @@ fn the_exit_marker_needs_the_nonce_of_the_run() {
 /// TODO/machine.md T-1954 (PodUtils/podvm#537): stdout and stderr of a
 /// guest are the bytes of the command. One rule for each payload: the
 /// console that the tty of the guest gives, raw (as `podvm guest-signals`
-/// leaves it) or cooked (one `\r` before each `\n`), with the newline of
-/// the init and the exit marker, cut into lines as the reader of the
+/// leaves it) or cooked (one `\r` before each `\n`), with the exit marker
+/// right after the last byte, cut into lines as the reader of the
 /// emulator cuts it, gives the payload back, byte for byte; so does the
 /// cooked port of stderr, cut at each place.
 #[test]
@@ -140,16 +140,15 @@ fn the_output_of_a_guest_is_the_bytes_of_the_command() {
     {
         let mut console = mode(b"PODVM-READY-n1\n");
         console.extend(mode(p));
-        console.extend(mode(b"\nPODVM-EXIT-n1 0 \n"));
+        console.extend(mode(b"PODVM-EXIT-n1 0 \n"));
         let mut c = Console::new("n1");
-        let (mut bytes, mut got) = (init::Stdout::default(), Vec::new());
+        let mut got = Vec::new();
         for line in console.split(|&b| b == b'\n') {
-            match c.line(line) {
-                Line::Out(b) => got.extend(bytes.out(b)),
-                Line::Exit(0, before) => {
-                    got.extend(bytes.exit(before));
-                    break;
-                }
+            let seen = c.line(line);
+            got.extend(init::stdout_bytes(&seen));
+            match seen {
+                Line::Out(_) => {}
+                Line::Exit(0, _) => break,
                 Line::Ready if got.is_empty() => {}
                 other => panic!("{how} {p:?}: {other:?}"),
             }

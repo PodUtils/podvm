@@ -77,7 +77,7 @@ pub fn disk_fail(nonce: &str) -> String {
         "#!/bin/sh\n{{ echo PODVM-READY-{nonce}; {ERR_PORT}; \
          l=\"podvm: machine tier: --storage-opt size=: the root of the guest is not on its \
          disk: $(cat {err} 2>/dev/null) (TODO/machine.md T-1968)\"; \
-         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else echo \"$l\" >&2; fi; echo; \
+         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else echo \"$l\" >&2; fi; \
          echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; }}\n"
     )
 }
@@ -233,7 +233,7 @@ fn body(
         };
         s.push_str(&format!(
             "/podvm/podvm guest-9p {hold}{} 2>/podvm-9p.err || {{ echo PODVM-READY-{nonce}; \
-             cat /podvm-9p.err; echo; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
+             cat /podvm-9p.err; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
              echo b > /proc/sysrq-trigger; }}\n",
             args.join(" ")
         ));
@@ -296,7 +296,7 @@ fn body(
                 "--podvm-channel: the guest channel did not start"
             };
             s.push_str(&format!(
-                "[ -e {r} ] || {{ echo 'podvm: {why}'; echo; \
+                "[ -e {r} ] || {{ echo 'podvm: {why}'; \
                  echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; exit 125; }}\n",
                 r = super::channel::READY
             ));
@@ -320,7 +320,7 @@ fn body(
             format!("{} ", sh_quote(size))
         };
         s.push_str(&format!(
-            "{}\nrc=$?\n{OOM}\necho; echo PODVM-EXIT-{nonce} $rc $o\n",
+            "{}\nrc=$?\n{OOM}\necho PODVM-EXIT-{nonce} $rc $o\n",
             super::signals::wrap(&format!("/podvm/podvm guest-tty {size}-- \"$@\""))
         ));
         s.push_str("sync\nreboot -f 2>/dev/null\necho b > /proc/sysrq-trigger\n");
@@ -350,7 +350,7 @@ fn body(
         "{} >/podvm-out 2>/podvm-err\nrc=$?\n{REAP}\nwait $o $e\n",
         super::signals::wrap(&run) // T-2041: the pid of the command
     ));
-    s.push_str(&format!("{OOM}\necho; echo PODVM-EXIT-{nonce} $rc $o\n"));
+    s.push_str(&format!("{OOM}\necho PODVM-EXIT-{nonce} $rc $o\n"));
     s.push_str("sync\nreboot -f 2>/dev/null\necho b > /proc/sysrq-trigger\n");
     s
 }
@@ -436,40 +436,17 @@ impl Console {
     }
 }
 
-/// The bytes of stdout from the lines of the console after the ready
-/// marker (TODO/machine.md T-1954, PodUtils/podvm#537). A line gets its
-/// newline only when the next line comes: the init writes one newline
-/// before the exit marker, so the last line of a command that ends with no
-/// newline gets none, as in docker.
-#[derive(Debug, Default)]
-pub struct Stdout {
-    /// A line of output was written, and its newline waits.
-    held: bool,
-    /// The empty lines after it.
-    blanks: usize,
-}
-
-impl Stdout {
-    /// The bytes to write for the output line `line`.
-    pub fn out(&mut self, line: &[u8]) -> Vec<u8> {
-        if line.is_empty() {
-            self.blanks += 1;
-            return Vec::new();
-        }
-        let mut b = vec![b'\n'; usize::from(self.held) + self.blanks];
-        b.extend_from_slice(line);
-        (self.held, self.blanks) = (true, 0);
-        b
-    }
-
-    /// The bytes to write at the exit marker, with `before`, the output on
-    /// the line of the marker: each newline that waits but the one of the
-    /// init.
-    pub fn exit(&mut self, before: &[u8]) -> Vec<u8> {
-        let mut b = vec![b'\n'; (usize::from(self.held) + self.blanks).saturating_sub(1)];
-        b.extend_from_slice(before);
-        (self.held, self.blanks) = (false, 0);
-        b
+/// The bytes of stdout for one line of the console after the ready marker
+/// (TODO/machine.md T-1954, PodUtils/podvm#537): an output line with its
+/// newline, at once, so that it keeps its place before stderr; at the exit
+/// marker, the output before it on its line, with no newline. The init
+/// writes the marker right after the last byte of the command, so a
+/// command that ends with no newline gets none, as in docker.
+pub fn stdout_bytes(line: &Line) -> Vec<u8> {
+    match line {
+        Line::Out(b) => [b, &b"\n"[..]].concat(),
+        Line::Exit(_, before) => before.to_vec(),
+        Line::Before | Line::Ready => Vec::new(),
     }
 }
 

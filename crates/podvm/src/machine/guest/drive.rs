@@ -116,7 +116,6 @@ pub(super) fn drive(
     // ready marker, for the message of a guest that gave no exit code.
     let mut boot = std::collections::VecDeque::with_capacity(BOOT_LINES);
     let mut ready = false;
-    let mut bytes = init::Stdout::default();
     let mut code: Option<i32> = None;
     let stdout = std::io::stdout();
     // A guest from a state gives its ready marker in seconds, or never.
@@ -205,15 +204,17 @@ pub(super) fn drive(
                     }
                 }
                 init::Line::Ready => ready = true,
-                // A line with no newline yet is flushed: its bytes are the
-                // command's now.
-                init::Line::Out(b) => {
+                out @ init::Line::Out(_) => {
                     let mut o = stdout.lock();
-                    let _ = o.write_all(&bytes.out(b)).and_then(|()| o.flush());
+                    let _ = o
+                        .write_all(&init::stdout_bytes(&out))
+                        .and_then(|()| o.flush());
                 }
-                init::Line::Exit(c, before) => {
+                exit @ init::Line::Exit(c, _) => {
                     let mut o = stdout.lock();
-                    let _ = o.write_all(&bytes.exit(before)).and_then(|()| o.flush());
+                    let _ = o
+                        .write_all(&init::stdout_bytes(&exit))
+                        .and_then(|()| o.flush());
                     code = Some(c);
                     if let Some(n) = console.oom_kills {
                         crate::run::cgroup::set_guest_oom_kills(n);
