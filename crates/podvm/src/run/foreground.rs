@@ -280,15 +280,14 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         },
         read_only_root: false, // T-2128: podvm's own seal (`read_only::seal_foreground`)
         qemu: None,            // podcrates `v0.88.0` (T-2200)
-        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
+        // TODO/cli.md T-2181 (QA-B42-01, COORD-289): with `-t` the tree
+        // gets the caller's `/dev/pts`, the instance of the slave, so its
+        // name resolves in the payload; a volume there wins (T-2196).
+        pts: match pty {
+            Some(_) => podvm_enter::PtsSource::Caller,
+            None => podvm_enter::PtsSource::New,
+        },
     };
-    // TODO/cli.md T-2181 (QA-B42-01): the slave of `-t` resolves by name.
-    if pty.is_some() && p.rung.as_str() == podvm_probe::select::Rung::Namespace.word() {
-        let own = crate::userns::active();
-        let guests: Vec<&str> = plan.volumes.iter().map(|v| v.guest.as_str()).collect();
-        let pts = super::pty::pts_binds(std::path::Path::new(&p.rootfs), own, &guests);
-        plan.volumes.extend(pts);
-    }
     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
     // before the fork that leads to its exec, and to nothing else.
     // ⭐ TODO/supervise.md T-1421. The foreground record is created

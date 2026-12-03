@@ -27,10 +27,8 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
-mod binds;
 mod keys;
 pub(crate) mod session;
-pub use binds::pts_binds;
 use session::leave_the_session;
 
 unsafe extern "C" {
@@ -71,7 +69,8 @@ impl Pty {
     /// TODO/cli.md T-2181 (QA-B42-01): the `ptmx` of the devpts instance
     /// on `/dev/pts` first, so that the slave is a terminal of that
     /// instance, the one that the tree of a run gets on its `/dev/pts`
-    /// ([`pts_binds`]). podvm's user namespace mounts a new instance there
+    /// (`PtsSource::Caller` of pod-enter, COORD-289). podvm's user
+    /// namespace mounts a new instance there
     /// (`podvm_enter::devices`), and a `/dev/ptmx` of the host can be a
     /// bind of another instance (an incus container). Where it does not
     /// open (`ptmxmode=000` of the host, no root), `/dev/ptmx`.
