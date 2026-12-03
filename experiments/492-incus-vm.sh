@@ -126,8 +126,19 @@ run_vm vm492a sh -c 'while [ ! -e /run/podvm492.go ]; do sleep 1; done; exit 7' 
     incus_call image list --format csv -c lfs >>"$out" 2>&1 || true
     df -h /var/lib/incus "$work" >>"$out" 2>&1 || true
     # The console of the guest: where its boot and its agent stopped.
-    show "console   the last 120 lines of the console of vm492a:"
-    incus_call console vm492a --show-log 2>&1 | tail -n 120 >>"$out" || true
+    # incus 6.0 keeps no console log of a VM (`console --show-log` is for
+    # containers), so each source that can hold the boot is read, bounded.
+    show "console   incus info --show-log vm492a:"
+    incus_call info vm492a --show-log 2>&1 | tail -n 60 >>"$out" || true
+    show "console   a short attach to the console of vm492a:"
+    timeout -k 5 15 script -q -e -c "incus --project default console vm492a" /dev/null \
+        </dev/null 2>&1 | tr -d '\r' | tail -n 150 >>"$out" || true
+    for f in /var/log/incus/vm492a/qemu.log /var/log/incus/vm492a/qemu.early.log; do
+        show "console   $f:"
+        sudo -n tail -n 60 "$f" >>"$out" 2>&1 || true
+    done
+    show "console   the journal of incusd:"
+    sudo -n journalctl -u incus --no-pager -n 40 >>"$out" 2>&1 || true
     fail "clause 1: the first run -d failed"
 }
 cat "$work/run1.err" >>"$out"
