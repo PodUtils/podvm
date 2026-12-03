@@ -7588,7 +7588,7 @@ Find where the input or the shell goes after the Ctrl-C (the key goes to the for
 
 ## Decision
 
-2026-12-03, the session's call. The cause is the gap of COORD-188, not a second fault: the payload of root had no terminal (`ctty_holds`), and podvm took the interrupt key out of the input and signalled the group of the payload. podvm takes `Fds::ctty` of pod-enter (podcrates `v0.88.0`, T-927) with `-it`: the payload leads a session of its own with the slave as its terminal, as in docker, and podvm drops its own session of the pty (`leave_the_session`, the fork `split_if` in `main`, `ctty_holds`). With `-t` and no `-i` the payload stays in the caller's session: in a session of its own it would not get the interrupt key of the caller's cooked terminal, as the waiter of pod-enter forwards no SIGINT of a terminal ([T-2205](cli.md)).
+2026-12-03, the session's call. The cause is the gap of COORD-188, not a second fault: the payload of root had no terminal (`ctty_holds`), and podvm took the interrupt key out of the input and signalled the group of the payload. podvm takes `Fds::ctty` of pod-enter (podcrates `v0.88.0`, podcrates@T-927) with `-it`: the payload leads a session of its own with the slave as its terminal, as in docker, and podvm drops its own session of the pty (`leave_the_session`, the fork `split_if` in `main`, `ctty_holds`). With `-t` and no `-i` the payload stays in the caller's session: in a session of its own it would not get the interrupt key of the caller's cooked terminal, as the waiter of pod-enter forwards no SIGINT of a terminal ([T-2205](cli.md)).
 
 ## Prove
 
@@ -7627,9 +7627,9 @@ Ask podcrates (a COORD issue, the lead): where the plan has `Fds::ctty`, the wai
 
 As root and as uid 1000, in a pty: `run --rm -t IMAGE sh -c 'read s < /proc/self/stat; echo $s'` gives a `tty_nr` that is not 0 and a session that is the shell's; `run --rm -t IMAGE sh -c 'trap "echo got-INT; exit 9" INT; sleep 6'` and a Ctrl-C of the caller's terminal after 2 s gives `got-INT` and 9 in about 2 s.
 
-## Done
+## Blocker
 
-**Blocked (2026-12-03).** pod-enter forwards no SIGINT of a terminal to a payload in a session of its own (the Premise). Clears when a tag of podcrates gives the waiter that forward or a hook, and podvm takes it.
+Blocked (2026-12-03): pod-enter forwards no SIGINT of a terminal to a payload in a session of its own (the Premise). Clears when a tag of podcrates gives the waiter that forward or a hook, and podvm takes it.
 
 # T-2180: The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42)
 

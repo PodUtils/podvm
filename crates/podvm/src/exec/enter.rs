@@ -397,8 +397,8 @@ pub(super) fn enter(
         working_dir,
         fds: Fds {
             pass,
-            ctty: term.as_ref().and_then(|t| t.ctty(o.interactive)), // T-2171
-        },
+            ctty: super::tty::ctty(term.as_ref(), o.interactive),
+        }, // T-2171
         // ⚠ Empty: the banner was printed above, before the steps.
         banner: String::new(),
         path_dirs,

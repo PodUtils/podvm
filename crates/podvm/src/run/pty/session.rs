@@ -54,7 +54,11 @@ mod tests {
             (false, true, None),
         ];
         for (stdin, carry_only, want) in cases {
-            assert_eq!(ctty(stdin, carry_only), want, "-i {stdin}, carry {carry_only}");
+            assert_eq!(
+                ctty(stdin, carry_only),
+                want,
+                "-i {stdin}, carry {carry_only}"
+            );
         }
     }
 }

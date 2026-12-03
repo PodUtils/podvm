@@ -227,18 +227,12 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         }
     }
     let pid_init = pid_ns::wanted(&p);
+    let ctty = super::pty::session::ctty(p.tty && p.interactive, crate::initns::takes(&p.env));
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(p.argv.clone()),
         env: podvm_enter::envvar::os(env),
         working_dir: p.working_dir.clone(),
-        // TODO/cli.md T-2171 (COORD-188): with `-it` the payload leads a
-        // session of its own with the slave as its terminal, as in docker.
-        fds: Fds {
-            pass,
-            ctty: pty.as_ref().and_then(|_| {
-                super::pty::session::ctty(p.interactive, crate::initns::takes(&p.env))
-            }),
-        },
+        fds: Fds { pass, ctty }, // T-2171: with `-it` the payload's session
         // ⚠ Empty, and that is the same reason the launcher's is: `prepare`
         // printed the banner, because T-0412's steps run inside the rootfs
         // after it and every one of them has to be named before it runs.

@@ -394,7 +394,8 @@ mod tests {
         const TIOCSCTTY: c_ulong = 0x540E;
         let [a, _b, _c] = p.slaves().unwrap();
         let mut cmd = std::process::Command::new("/bin/sh");
-        cmd.args(["-c", "sleep 5"]).stdin(std::process::Stdio::from(a));
+        cmd.args(["-c", "sleep 5"])
+            .stdin(std::process::Stdio::from(a));
         // SAFETY: the hook makes two system calls on descriptor 0.
         unsafe {
             cmd.pre_exec(|| {

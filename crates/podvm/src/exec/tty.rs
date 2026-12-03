@@ -96,13 +96,6 @@ impl Term {
         [(0, fd(0)), (1, fd(1)), (2, fd(2))]
     }
 
-    /// The descriptor of the command that is its controlling terminal
-    /// (`Fds::ctty`): the slave with `-i` (`stdin`), as `run -it` gives it
-    /// (TODO/cli.md T-2171).
-    pub(crate) fn ctty(&self, stdin: bool) -> Option<i64> {
-        crate::run::pty::session::ctty(stdin, false)
-    }
-
     /// Start the relay of `run -t`; stdin goes to the pty only with `-i`.
     pub(crate) fn start(self, stdin: bool) -> Running {
         Running {
@@ -129,6 +122,13 @@ impl Running {
             }
         }
     }
+}
+
+/// The descriptor of the command that is its controlling terminal
+/// (`Fds::ctty`): the slave of `term` with `-i` (`stdin`), as `run -it`
+/// gives it (TODO/cli.md T-2171).
+pub(crate) fn ctty(term: Option<&Term>, stdin: bool) -> Option<i64> {
+    crate::run::pty::session::ctty(term.is_some() && stdin, false)
 }
 
 /// Start the relay where a pty is open; the target of the interrupt key
