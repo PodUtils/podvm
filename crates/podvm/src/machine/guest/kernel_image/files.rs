@@ -10,7 +10,6 @@ use super::{is_release, Want, VAR};
 
 /// The bounds of the files that podvm reads out of the image.
 const MAX_KERNEL: u64 = 256 << 20;
-const MAX_MODULE: u64 = 64 << 20;
 const MAX_TEXT: u64 = 16 << 20;
 
 /// The releases of the kernels of an image: each `boot/vmlinuz-RELEASE`
@@ -126,40 +125,6 @@ pub(crate) fn check_bzimage(p: &Path) -> Result<(), String> {
             p.display()
         )),
     }
-}
-
-/// The bytes of a module file, decompressed by its suffix, at most
-/// [`MAX_MODULE`] each way.
-pub fn read_module(p: &Path) -> Result<Vec<u8>, String> {
-    read_module_within(p, MAX_MODULE)
-}
-
-/// [`read_module`] with the bound `max`.
-pub(super) fn read_module_within(p: &Path, max: u64) -> Result<Vec<u8>, String> {
-    let raw = read_bounded(p, max)?;
-    let name = p.to_string_lossy();
-    let what = |e: std::io::Error| format!("{}: {e}", p.display());
-    let mut out = Vec::new();
-    let raw = std::io::Cursor::new(raw);
-    let r: Box<dyn Read> = if name.ends_with(".ko.gz") {
-        Box::new(flate2::read::MultiGzDecoder::new(raw))
-    } else if name.ends_with(".ko.xz") {
-        Box::new(xz4rust::XzReader::new(raw))
-    } else if name.ends_with(".ko.zst") {
-        let d = ruzstd::decoding::StreamingDecoder::new(raw)
-            .map_err(|e| format!("{}: {e}", p.display()))?;
-        Box::new(d)
-    } else {
-        return Ok(raw.into_inner());
-    };
-    r.take(max + 1).read_to_end(&mut out).map_err(what)?;
-    if out.len() as u64 > max {
-        return Err(format!(
-            "{}: decompressed to more than {max} bytes",
-            p.display()
-        ));
-    }
-    Ok(out)
 }
 
 /// The text of the first of `paths` (image paths) that is a file, or none.
