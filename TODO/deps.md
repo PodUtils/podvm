@@ -2832,3 +2832,14 @@ the payload writes `/tmp`, and an image whose `/tmp` is a link is refused
 with 125 and pod-enter's words. The security fix (PodUtils/podvm#695) is
 in the binary now; the measurement of experiments 489 and 490 against it
 stays with T-2105 and T-2106.
+
+**Done (2026-12-03), the second pin of the test machines.** PodUtils/podcrates#287
+names the commit `5def3ef5` (the same bytes as `v0.88.0`).
+`scripts/test-machine.sh` and `scripts/test-machine-test.sh` are the files of
+that commit and pass `sha256sum -c` (`166e7821...` and `58a4f14f...`); the
+self-test passes. The usage text writes `OWNER/NAME#N`, so
+`scripts/common/check-placeholders.sh` no longer exempts `test-machine.sh`.
+It keeps the exemption of the self-test, which names `OWNER/REPO` in the
+check that the script does not. `docs/hosted-sessions.md` names the commit and
+the two changes that a session sees (a `vanilla` machine is bare, and `/tmp`
+is on the disk).
