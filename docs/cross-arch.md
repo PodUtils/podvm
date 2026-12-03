@@ -206,6 +206,12 @@ instance itself):
 | HTTP, one request at a time | 6.8 to 8.5 times slower | 4.2 times slower |
 | a CPU loop | 1.2 to 1.4 times | - |
 
+The test build of static-pkgs with the same patch (2026-12-03, `-cpu max`,
+the line of `--podvm-tier=pvm`) gave `getppid` 2.2 times the instance
+against 30 times for the stock build, and pipe 3.0 times against 20
+times; the page fault stays at about 21 times without `pku=off`
+([result](../experiments/results/tcg-pcid-static.txt)).
+
 Each system call of a PVM guest writes CR3, and QEMU's TCG empties its
 whole TLB at each CR3 write; the direct switch of `kvm_pvm` does not need
 PCID. So PVM in a TCG instance gives the capability (`/dev/kvm` for Cloud
@@ -420,7 +426,7 @@ hosts.
 | [T-2125](../TODO/machine.md) | the decision on a native translator (r64m's ideas with a PVM kernel): both measurements are in, and a new translator waits for the measured gain of T-2127 | the owner, on podvm's measurements |
 | [T-2126](../TODO/machine.md) | r64m and arm64emu-user as emulators of the rungs | podvm |
 | [T-2127](../TODO/machine.md) | qemu-user: translations kept warm across processes, by the owner's criteria of 2026-12-02 (the most gain for the least effort; a part that a kernel or OS takes anywhere) | podvm, then static-pkgs publishes |
-| [T-2129](../TODO/machine.md) | QEMU TCG with PCID: a CR3 write keeps the TLB of the other address spaces (PVM in a TCG instance, and each guest that switches processes) | podvm, then static-pkgs publishes |
+| [T-2129](../TODO/machine.md) | QEMU TCG with PCID: a CR3 write keeps the TLB of the other address spaces (PVM in a TCG instance, and each guest that switches processes). Done 2026-12-03 on the test build of static-pkgs: `getppid` 2.2 times the instance on `--podvm-tier=pvm` (stock 30 times), and an amd64 guest with `-smp 4` passes ([result](../experiments/results/tcg-pcid-static.txt)) | static-pkgs publishes a release |
 | [T-2131](../TODO/machine.md) | `--podvm-tier=uml` on the static UML kernels of podos, through the launcher of `pod-microvm` | podcrates, then podvm |
 | [T-2140](../TODO/machine.md) | qemu-user: a cheaper lookup of the next block at indirect branches | podvm, then static-pkgs publishes |
 

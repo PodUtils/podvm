@@ -765,7 +765,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
 | [T-2127](machine.md) | P1 | L | none | machine | partial | qemu-user: translations kept warm across processes |
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
-| [T-2129](machine.md) | P2 | M | none | machine | partial | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
+| [T-2129](machine.md) | P2 | M | none | machine | done | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
 | [T-2130](machine.md) | P2 | S | none | machine | open | The test of the disk of an incus VM fills /tmp and leaves its files |
 | [T-2131](machine.md) | P2 | M | none | machine | open | `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm |
 | [T-2132](machine.md) | P3 | L | none | machine | blocked | An LKL lane for single-process programs, only as a static link |
@@ -783,7 +783,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-714 entries: 34 open, 50 partial, 9 blocked, 621 done.
+714 entries: 34 open, 49 partial, 9 blocked, 622 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -794,9 +794,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 281 | 306 |
-| P2 | 28 | 20 | 5 | 218 | 271 |
+| P2 | 28 | 19 | 5 | 219 | 271 |
 | P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 34 | 50 | 9 | 621 | 714 |
+| **All** | 34 | 49 | 9 | 622 | 714 |
 
 ## Work order
 

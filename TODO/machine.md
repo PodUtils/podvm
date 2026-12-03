@@ -8343,7 +8343,7 @@ On QEMU 11.1.3, `riscv64-linux-user` first: keep translations across processes, 
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8366,6 +8366,8 @@ A patch of QEMU 11.1.3: a generic `tlb_switch_context` with 16 saved TLB context
 `podvm run --podvm-tier=pvm` with the patched QEMU gives a `getppid` in the PVM guest at most 5 times the TCG instance's (medians of 3), and an amd64 guest of `podvm run --podvm-tier=machine` with `-smp 4` under the patched QEMU passes the machine tests of podvm with no `general protection`, `BUG` or `Oops` in its console.
 
 ## Done
+
+**Done (2026-12-03).** The Prove passes with the static-pie test build of static-pkgs (run 47016492217, artifact `assets`; its patch has the SHA-256 `eb094e1d...79e9` of `patches/qemu-11.1.3/pcid/` on `wip/qemu-patches`), A/B against the stock `qemu-11.1.3.1`, on a host with no `/dev/kvm` ([result](../experiments/results/tcg-pcid-static.txt)). `podvm run --podvm-tier=pvm` (`-cpu max`, 3 interleaved runs of each arm, a PVM guest under Cloud Hypervisor in the TCG instance): `getppid` 2.2 times the instance (stock 30 times), pipe 3.0 times (stock 20 times); the page fault stays at about 21 times, and `pku=off` takes it to 5.0 times in the rig of 2026-12-02 (there `getppid` 2.8 times with `-cpu max`, 1.7 times with `pku=off`, stock 30 times). An amd64 guest of `--podvm-tier=machine` with `--podvm-cpus 4` (`-smp 4`, MTTCG): an MTTCG load gave the same data and output as a serial run, with 0 lines of `general protection`, `BUG` or `Oops` in the kernel log (3 runs); experiment 443, section machine, passed 23 of 24 rows and experiment 457 clauses 2 to 6. The row `machine.platform` of 443 and the check of clause 1 of 457 fail the same way with the stock build: the row is older than T-1890 (an arm64 guest boots now), and the check expects the name before the status in `ps`. No emulator stayed after a run. Remaining outside this Prove: a release of static-pkgs and the store copy of podvm on it.
 
 **Partial (2026-12-02).** A prototype (+399/-11 lines in 9 files, against the source of static-pkgs' `qemu-11.1.3.tar.xz`) built static-pie. With one vCPU in the TCG instance and `-cpu max,svm=on`: `getppid` in the PVM guest from 35.7 us to 1.5 to 2.2 us, the pipe round trip from 136 us to 12 to 13 us (3 runs each); with `pku=off` also the page fault 4.3 times faster, HTTP about 2 times and the boot about 2 times. Against the TCG instance with `pku=off`: `getppid` 3.2 times, pipe 2.8, page fault 5.7, HTTP 4.2. 32 logs of the TCG row complete, with no `general protection`, `BUG` or `Oops`; 522,884 hits of a saved context against 70,894 flushes. The patch went to static-pkgs for a branch and a test build (COORD-281, #726). Remaining: `-smp 4`, the plain TCG guests of the machine tier, and a release of static-pkgs.
 
