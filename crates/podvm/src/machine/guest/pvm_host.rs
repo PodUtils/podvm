@@ -175,7 +175,8 @@ pub(super) fn caller(
         Some(c) => Some(c),
         None => text(tree.join(format!("../../../boot/config-{release}")))?,
     };
-    let d = Drivers::parse(release, &dep, &builtin, config.as_deref());
+    let d = Drivers::parse(release, &dep, &builtin, config.as_deref())
+        .map_err(|e| format!("{MODULES_VAR}: {e}"))?;
     if let Some(why) = d.base() {
         return Err(format!("{KERNEL_VAR}: the kernel {release}: {why}"));
     }

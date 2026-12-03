@@ -25,8 +25,6 @@ tar.workspace = true
 # TODO/machine.md T-1656: the pinned guest kernel (a .tar.gz, by SHA-256).
 flate2.workspace = true
 xz4rust.workspace = true
-# TODO/machine.md T-1994: the `.ko.zst` modules of the kernel of an image.
-ruzstd.workspace = true
 sha2.workspace = true
 podvm-probe = { path = "../podvm-probe" }
 podvm-image = { path = "../podvm-image" }
@@ -67,6 +65,10 @@ pod-hostprobe = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0"
 # `--podvm-volume-base` with no symbolic link (`userns/host.rs`).
 pod-beneath = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false, features = ["async"] }
+# TODO/machine.md T-1968, T-1994, T-1998: the ext4 writer of the disks of a
+# guest, the qcow2 writer of an incus VM and the closure of the modules of
+# a kernel (PodUtils/podvm#680, #705, #697).
+pod-guest = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 tokio = { version = "1", default-features = false, features = ["rt", "fs", "net", "io-util", "time", "macros"] }
 podvm-supervise = { path = "../podvm-supervise" }
 # ⭐ TODO/milestones.md T-1112. The disposable Windows guest. Its own crate

@@ -62,7 +62,12 @@ pub(super) fn drive(
     // PodUtils/podrunner#198: why the wait for the console ended.
     let mut console_closed = false;
     let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let errs = stderr::pump(sock.to_path_buf(), deadline, gone.clone());
+    let errs = stderr::pump(
+        sock.to_path_buf(),
+        deadline,
+        gone.clone(),
+        stderr::sink(r.keeper.is_some()),
+    );
     let mut channel = super::channel::starter(r, sock, deadline, gone.clone());
     if warm.is_none()
         && let Some(start) = channel.take()
@@ -96,13 +101,12 @@ pub(super) fn drive(
         (None, None)
     };
     let out = child.stdout.take().expect("piped");
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    // TODO/machine.md T-1954: the lines are bytes; only the text before the
+    // ready marker is read as text.
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
         for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
-            if tx
-                .send(String::from_utf8_lossy(&line).into_owned())
-                .is_err()
-            {
+            if tx.send(line).is_err() {
                 break;
             }
         }
@@ -112,7 +116,6 @@ pub(super) fn drive(
     // ready marker, for the message of a guest that gave no exit code.
     let mut boot = std::collections::VecDeque::with_capacity(BOOT_LINES);
     let mut ready = false;
-    let mut blanks = 0usize;
     let mut code: Option<i32> = None;
     let stdout = std::io::stdout();
     // A guest from a state gives its ready marker in seconds, or never.
@@ -127,7 +130,8 @@ pub(super) fn drive(
         match rx.recv_timeout(left.clamp(Duration::from_millis(1), SIGNAL_STEP)) {
             Ok(line) => match console.line(&line) {
                 init::Line::Before => {
-                    let l = line.trim_end_matches('\r').trim();
+                    let text = String::from_utf8_lossy(&line);
+                    let l = text.trim_end_matches('\r').trim();
                     // TODO/machine.md T-2112: the marker of the pvm tier.
                     if r.pvm && super::pvm_host::marker(nonce, l) {
                         continue;
@@ -200,25 +204,17 @@ pub(super) fn drive(
                     }
                 }
                 init::Line::Ready => ready = true,
-                init::Line::Out("") => blanks += 1,
-                init::Line::Out(s) => {
+                out @ init::Line::Out(_) => {
                     let mut o = stdout.lock();
-                    for _ in 0..blanks {
-                        let _ = writeln!(o);
-                    }
-                    blanks = 0;
-                    let _ = writeln!(o, "{s}");
+                    let _ = o
+                        .write_all(&init::stdout_bytes(&out))
+                        .and_then(|()| o.flush());
                 }
-                init::Line::Exit(c, before) => {
-                    // The script's `echo` before the marker ends a last line
-                    // without a newline; that one blank line is not output.
+                exit @ init::Line::Exit(c, _) => {
                     let mut o = stdout.lock();
-                    for _ in 0..blanks.saturating_sub(1) {
-                        let _ = writeln!(o);
-                    }
-                    if !before.is_empty() {
-                        let _ = writeln!(o, "{before}");
-                    }
+                    let _ = o
+                        .write_all(&init::stdout_bytes(&exit))
+                        .and_then(|()| o.flush());
                     code = Some(c);
                     if let Some(n) = console.oom_kills {
                         crate::run::cgroup::set_guest_oom_kills(n);

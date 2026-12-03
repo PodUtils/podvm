@@ -5322,7 +5322,7 @@ With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5340,11 +5340,15 @@ One change for each item; each is measured on `kvm.yml` (a cloud session starts 
 
 ## Decision
 
--
+The authorization of the lead on 2026-12-03 let this session start guests: each repro ran on a guest under TCG with the static QEMU 11.1.3 that podvm fetches (the host has no `/dev/kvm`), one guest at a time, each bounded by `timeout`. The log of `run -d` holds stdout and stderr of the payload in one file (`serial.log`), as the log of the other tiers does (pod-supervise: "what its payload wrote to stdout and stderr"). The guest init ends each process that the command left when the command ends, as docker does.
 
 ## Prove
 
-`kvm.yml` runs the repro of each issue, and each gives the result of the fix.
+On a guest under TCG, the repro of each issue gives the result of the fix, and the beta.42 binary gives the fault; `cargo test -p podvm --bin podvm -- machine::` passes the table tests of the fix.
+
+## Done
+
+**Done (2026-12-03).** Commits `0d4ca738`, `43d66bfa` (516, 538), `d4b4f06c`, `d110dc7f`, `741ef985` (537), `ddbf4c31` (540) and `ed905b03` (539). Each repro ran on a guest of `alpine:3.20` under TCG, as root, against the beta.42 binary (before) and the fix (after). 516: the bundle of `tar -C DIR -cf X .` was refused with the cause `..` or a leading `/` and exit 125; after, it runs and the guest reads `/d/f`. 538: a bundle with the directory member `./var/run/` (a link to `/run` in Alpine) gave `does not unpack` and `did not reach the guest`; after, it runs and the link stays. A bundle that does not unpack (a file member `etc`) ended with 125 after 132 s; after, with 125 after 3 s and the line `a member of the bundle does not unpack: is a directory`. The table test `each_form_of_a_member_name_lands_or_refuses_by_one_rule` holds the forms `./`, `.`, `./d/`, `d/`, `././d/./f`, `..`, `/abs`, a symbolic link, a hard link, two run files, and a directory member over a link of the image. 537: `printf '\377\376a\r\nb'` gave `U+FFFD U+FFFD a \n b \n` on stdout; after, the 6 bytes. `printf 'e\377\r' >&2` lost the `\r`; after, the 3 bytes. The console of a guest is raw (`stty` in the guest: `-opost` on `ttyS0`), the port of stderr cooked (`opost onlcr` on `ttyS1`); the table test `the_output_of_a_guest_is_the_bytes_of_the_command` runs each payload through both. 540: `logs` of `run -d` gave the five lines of stdout and no line of stderr; after, both, each line whole, and `logs --tail 3` gives the last three. 539: `stop -t 3` of a payload with a trap of TERM and `sleep 120 &` took 10.5 s and recorded 137, though the payload wrote `got-term`; after, it took 0.2 s and recorded `the guest ended, exit code 7`. A payload that ignores TERM: `stop -t 2` took 2.5 s and recorded 137. `kvm.yml` did not run these repros. Not released: it ships in the beta after `0.2.0-beta.42`.
 
 # T-1959: The donor study: the machine tier
 
@@ -5693,6 +5697,21 @@ exits 0 where only the free count of the superblock is wrong (e2fsprogs
 1.47.0, the note of PodUtils/podcrates#273); the test of `pod_guest::ext4`
 checks each count against the bitmaps, and the take of the next tag brings
 it (COORD-263, #687).
+
+Amended (2026-12-03). podvm takes `pod_guest::ext4` of podcrates
+`v0.88.0` and removes `disk/ext.rs` (#680; commit `58a21c2c`).
+`disk::make` calls `ext4::write_empty` with `Names::random("podvm-disk")`.
+A size that is not a whole number of 4096-byte blocks gives a disk of the
+whole blocks (`disk::whole`): the rest held no block before either.
+`pod_guest::ext4::Layout::of` refuses a size under 64 MiB, and the parser
+refuses it before (`STORAGE_SIZE`). The tests of the layout, of the
+superblock copies, of `group_nr` and `e2fsck_finds_no_fault_in_the_disk`
+are now tests of `pod_guest::ext4`, which also check each count against
+the bitmaps (COORD-263, #687). The tests of the flag
+(`the_size_of_a_disk_holds_or_refuses_by_name`), of `make`
+(`the_disk_is_a_sparse_file_of_the_size`) and of the init stay. A test of
+both writers, before the removal, gave the same bytes for empty disks of
+1 and of 9 groups.
 
 
 # T-1993: On the incus tier, the init of the image (systemd) runs as PID 1
@@ -6082,6 +6101,39 @@ kernel (Ubuntu, `.ko.zst`); vsock modules (no route of the machine tier
 uses vsock: the channels are virtio console ports); a saved state of the
 kernel of the image.
 
+Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
+podcrates `v0.88.0` for the writer of the root disk and for the closure
+of the modules, and removes its copies (#680, #705 ask 1, #697).
+(1) The root disk (commit `58a21c2c`): `disk/tree.rs`, `image.rs` and
+`inode.rs` go; `root.rs` writes with `pod_guest::ext4::image`.
+`disk::walk` gives `ext4::tree::Tree::walk` the sidecar as the incus tier
+of podvm reads it (`ext4::tree::Meant` from `incus::image::intended` and
+`incus::xattrs::unset_of`: a row that does not parse is passed over).
+Before the removal, a test walked a tree with each kind of file, a hard
+link, a directory of mode 0000, attributes on the tree and in the
+sidecar, and 300 names, with both writers: the nodes were equal and the
+disks had the same bytes, so `root::FORMAT` stays 1. The tests of the
+disk, of the refusals of the plan and of the extents are tests of
+`pod_guest::ext4` (`tests_image.rs`); the new glue test
+`the_walk_takes_the_owners_and_the_attributes_of_the_sidecar` and the
+tests of the cache and of the choice of the root stay.
+(2) The modules of the kernel of the image (commit `5c0a797a`):
+`kernel_image::Drivers` reads the texts of the release with
+`pod_guest::modloop::Tree` and plans with `Tree::closure`;
+`engine::closure` of the pinned modloop takes `modloop::closure`;
+`read_module` is `modloop::read_module`. podvm keeps its groups, the
+words of a missing driver, the check of the console (`Drivers::base`)
+and the check of a plain module name. Two changes of behaviour: the
+modules load in the order of modprobe (the last dependency of a line of
+`modules.dep` first; each order loads each module after its
+dependencies), and a `modules.dep` with a line that does not parse (no
+colon, a second line of one module, a path with `..`) is refused by its
+line, also where the run needs no module of that line.
+`a_module_of_an_image_is_read_plain_or_decompressed_within_its_bound`
+and its fixture go: `modloop/tests_tree.rs` of pod-guest has each suffix,
+both ceilings and a damaged stream. podvm's own squashfs reader of the
+pinned modloop stays (T-1955).
+
 # T-1996: On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own
 
 **Source:** PodUtils/podrunner#316 (COORD-106 of podrunner, the owner's ruling "The hosted snapshot" of podrunner)
@@ -6206,6 +6258,22 @@ The job `incusvm` of `kvm.yml` runs `experiments/492-incus-vm.sh`: `run -d --pod
 ## Done
 
 **Done (2026-12-03).** The Prove on GitHub: run 47068528727 of `kvm.yml -f only=incusvm` on `2e511b79` (incusd 6.0.0, a hosted runner with KVM): experiment 492 passes each clause (`experiments/results/incus-vm.txt`): the first `run -d` imported the image and booted it in 17 s (the boot bound of 180 s holds), `systemctl is-system-running` gave `running`, `losetup -f` gave `/dev/loop0`, `wait` gave 7 and the VM stopped after 1 s, and the second run took the image from incus and exited 0.
+
+Amended (2026-12-03). podvm takes `pod_guest::qcow2` and
+`pod_guest::ext4` of podcrates `v0.88.0` (#705; commits `58a21c2c`,
+`aeae9138`). The disk of the VM is written with `ext4::image::plan_with`
+and `ext4::image::write`; the bytes are the same, so `build::FORMAT`
+stays 2. `incus/vm/qcow2.rs` keeps only the disk of parts (`Part`,
+`Disk`, `write_disk`): the GPT of the root disk is bytes before and after
+the file of its file system, and `pod_guest::qcow2::write` takes one raw
+file only. Its `Layout`, `CLUSTER` and `used_clusters` come from
+pod-guest, so podvm has no `unsafe` lseek of the holes now. The test of
+one raw file (holes, an L2 table past the first, `qemu-img check` and
+`compare`) is a test of `pod_guest::qcow2`;
+`the_disk_of_a_vm_holds_the_image_the_agent_and_room` keeps the build of
+the disk, and `the_root_disk_keeps_its_file_system_through_the_grow_of_incusd`
+the disk of parts. Remaining: the disk of parts in pod-guest, an ask to
+podcrates.
 
 **Partial (2026-12-03), the cause.** The cause of "LABEL=podvm-root does not exist": incusd 6.0 grows the root volume of a VM to the size of its root device, and after the grow it runs `sgdisk --move-second-header` on the volume. The disk of podvm had the ext4 file system on the whole disk with no partition table, and on such a disk sgdisk makes a new empty GPT and writes it over sectors 0 to 33: the superblock went. On a test host (Debian 13, incus 6.0.4 of apt, nested KVM), the volume of the instance had an empty GPT, zeros at byte 1024 and the backup superblock at 128 MiB, while `qemu-img convert` of the image of incusd gave a whole file system (`blkid`: `LABEL="podvm-root" TYPE="ext4"`); `sgdisk --move-second-header` on a file of `mkfs.ext4` gave the same loss. The drivers were not the cause: the kernel 6.8.0-151 of Ubuntu 24.04 has virtio_pci, virtio_scsi, sd and ext4 built in, and its initramfs (`MODULES=most`, built in a container) has udev, blkid and `60-persistent-storage.rules`. The fix: the disk is a GPT with one partition of the type "Linux file system" from 1 MiB, with the label as its name, that holds the file system (`incus/vm/gpt.rs`); sgdisk then only moves the backup header. The qcow2 writer takes the disk as parts (the head of the GPT, the file of the file system, the last cluster with the backup GPT), so no second copy of the file system is written (`qcow2::Disk`). `build::FORMAT` is 2, so an image of an earlier build is not taken. The table-driven test `the_root_disk_keeps_its_file_system_through_the_grow_of_incusd` has one rule for eight sizes of a file system (two refused): the GPT reads as a kernel reads it (the MBR, both headers and both tables with their CRC32), the partition holds each byte of the file system through qcow2, and where the host has sgdisk, the step of incusd (a grow and `sgdisk --move-second-header`) keeps the partition and its bytes; a control with no GPT loses its first bytes. The cleanup of experiment 492 lists the aliases with the column `a` (`-c n` is refused, and the image stayed). Experiment 492 on that host (2 vCPU, 2.5 GiB) with `PODVM_INIT_BOOT_TIMEOUT=1400`, because the guest boots in about 10 minutes there (its kernel reaches `/init` at 260 s): "PASS: THE INCUS VM MODE RUNS"; clause 1: the first `run -d` took 731 s, a virtual-machine, the image imported now; clause 2: `running`; clause 3: `/dev/loop0`; clause 4: `wait` gives 7, and the VM stopped 28 s after it; clause 5: the second run takes the image "from incus", and `wait` gives 0. The root is `sda1` (`EXT4-fs (sda1): mounted filesystem`). No instance, image, emulator or registry stayed. An earlier run of the experiment with the bound at 1200 s passed clauses 1 to 4, and its second boot did not end in 1200 s; its console was not read, and a run of the same cached image with its console read booted to the login in about 10 minutes. Not done here: the hosted job (`kvm.yml -f only=incusvm`), which also shows whether the default bound of 180 s holds for a VM on a hosted runner.
 

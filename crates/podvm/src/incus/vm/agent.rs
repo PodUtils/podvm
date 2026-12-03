@@ -15,7 +15,7 @@
 
 use std::path::Path;
 
-use crate::machine::guest::disk::tree::{Kind, Tree};
+use pod_guest::ext4::tree::{Kind, Tree};
 
 /// The path of the setup script in the guest.
 pub const SETUP_PATH: &str = "/.podvm/incus-agent-setup";
@@ -84,7 +84,8 @@ pub fn add(t: &mut Tree, podvm: &Path, stage: &Path) -> Result<(), String> {
         let size = std::fs::metadata(&src)
             .map_err(|e| format!("{}: {e}", src.display()))?
             .len();
-        t.put(path, Kind::Reg { src, size }, mode)?;
+        t.put(path, Kind::Reg { src, size }, mode)
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

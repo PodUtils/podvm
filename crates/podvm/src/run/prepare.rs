@@ -22,6 +22,7 @@ pub(crate) fn prepare(
                                             // to pull for a tier that cannot run.
     let tier = crate::tier::resolve(o.tier);
     let guest = tier.guest();
+    crate::names::bytes::refuse_text_tier(verb, tier, &o.command, &o.env)?; // T-2087
     if tier != crate::tier::Tier::Incus {
         super::cgroup::limits(verb, tier, &o.limits)?; // T-1897, T-1747, T-1967
     }

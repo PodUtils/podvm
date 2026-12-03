@@ -77,7 +77,7 @@ pub fn disk_fail(nonce: &str) -> String {
         "#!/bin/sh\n{{ echo PODVM-READY-{nonce}; {ERR_PORT}; \
          l=\"podvm: machine tier: --storage-opt size=: the root of the guest is not on its \
          disk: $(cat {err} 2>/dev/null) (TODO/machine.md T-1968)\"; \
-         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else echo \"$l\" >&2; fi; echo; \
+         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else echo \"$l\" >&2; fi; \
          echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; }}\n"
     )
 }
@@ -233,7 +233,7 @@ fn body(
         };
         s.push_str(&format!(
             "/podvm/podvm guest-9p {hold}{} 2>/podvm-9p.err || {{ echo PODVM-READY-{nonce}; \
-             cat /podvm-9p.err; echo; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
+             cat /podvm-9p.err; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
              echo b > /proc/sysrq-trigger; }}\n",
             args.join(" ")
         ));
@@ -271,10 +271,24 @@ fn body(
         };
         // A bundle of 64 MiB takes longer than 10 s under TCG.
         let tries = if c.sealed { 1200 } else { 100 };
+        // TODO/machine.md T-1954: a bundle that does not unpack ends the
+        // wait at once, and the run with the reason of the guest.
         s.push_str(&format!(
-            "/podvm/podvm guest-channel {args} & i=0\nwhile [ ! -e {r} ] && [ $i -lt {tries} ]; do sleep 0.1; i=$((i+1)); done\n",
-            r = super::channel::READY
+            "/podvm/podvm guest-channel {args} & i=0\nwhile [ ! -e {r} ] && [ ! -e {f} ] && [ $i -lt {tries} ]; do sleep 0.1; i=$((i+1)); done\n",
+            r = super::channel::READY,
+            f = super::channel::FAILED
         ));
+        if c.sealed {
+            s.push_str(&format!(
+                "[ -e {f} ] && {}\n",
+                early_exit_with(
+                    nonce,
+                    "--podvm-sealed: the run bundle did not unpack in the guest",
+                    Some(super::channel::FAILED)
+                ),
+                f = super::channel::FAILED
+            ));
+        }
         if c.sealed || held != Held::No {
             let why = if c.sealed {
                 "the run bundle did not reach the guest"
@@ -282,7 +296,7 @@ fn body(
                 "--podvm-channel: the guest channel did not start"
             };
             s.push_str(&format!(
-                "[ -e {r} ] || {{ echo 'podvm: {why}'; echo; \
+                "[ -e {r} ] || {{ echo 'podvm: {why}'; \
                  echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; exit 125; }}\n",
                 r = super::channel::READY
             ));
@@ -306,7 +320,7 @@ fn body(
             format!("{} ", sh_quote(size))
         };
         s.push_str(&format!(
-            "{}\nrc=$?\n{OOM}\necho; echo PODVM-EXIT-{nonce} $rc $o\n",
+            "{}\nrc=$?\n{OOM}\necho PODVM-EXIT-{nonce} $rc $o\n",
             super::signals::wrap(&format!("/podvm/podvm guest-tty {size}-- \"$@\""))
         ));
         s.push_str("sync\nreboot -f 2>/dev/null\necho b > /proc/sysrq-trigger\n");
@@ -333,15 +347,17 @@ fn body(
         "\"$@\"".to_string()
     };
     s.push_str(&format!(
-        "{} >/podvm-out 2>/podvm-err\nrc=$?\nwait $o $e\n",
+        "{} >/podvm-out 2>/podvm-err\nrc=$?\n{REAP}\nwait $o $e\n",
         super::signals::wrap(&run) // T-2041: the pid of the command
     ));
-    s.push_str(&format!("{OOM}\necho; echo PODVM-EXIT-{nonce} $rc $o\n"));
+    s.push_str(&format!("{OOM}\necho PODVM-EXIT-{nonce} $rc $o\n"));
     s.push_str("sync\nreboot -f 2>/dev/null\necho b > /proc/sysrq-trigger\n");
     s
 }
 
-/// What one line of the console is.
+/// What one line of the console is. The output is bytes, as the command
+/// wrote them: a byte that is not UTF-8 stays (TODO/machine.md T-1954,
+/// PodUtils/podvm#537).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Line<'a> {
     /// Before the ready marker: the kernel and the image's start.
@@ -349,17 +365,26 @@ pub enum Line<'a> {
     /// The ready marker.
     Ready,
     /// Output of the command.
-    Out(&'a str),
+    Out(&'a [u8]),
     /// The exit marker, with the code and the output before it on the line.
-    Exit(i32, &'a str),
+    Exit(i32, &'a [u8]),
 }
 
 /// The console reader of one run.
 pub struct Console {
     nonce: String,
     ready: bool,
+    /// The tty of the console puts a `\r` before each `\n`: the line of the
+    /// ready marker ended with one. `podvm guest-signals` makes the console
+    /// raw before the marker, and then no `\r` is the tty's (T-1954).
+    crlf: bool,
     /// The OOM kills of the guest that the exit marker gave (T-1969).
     pub oom_kills: Option<u64>,
+}
+
+/// The first place of `needle` in `hay`.
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
 }
 
 impl Console {
@@ -367,34 +392,61 @@ impl Console {
         Console {
             nonce: nonce.to_string(),
             ready: false,
+            crlf: false,
             oom_kills: None,
         }
     }
 
-    /// Read one line (without its newline; a `\r` is dropped).
-    pub fn line<'a>(&mut self, raw: &'a str) -> Line<'a> {
-        let raw = raw.trim_end_matches('\r');
+    /// Read one line, without its newline. Where the tty of the console
+    /// puts a `\r` before each `\n` ([`Console::crlf`]), that `\r` goes;
+    /// each other byte stays (T-1954: a `\r` of the command stays).
+    pub fn line<'a>(&mut self, line: &'a [u8]) -> Line<'a> {
+        let stripped = line.strip_suffix(b"\r").unwrap_or(line);
+        let raw = if self.ready && !self.crlf {
+            line
+        } else {
+            stripped
+        };
+        let ready = format!("PODVM-READY-{}", self.nonce);
+        // An early exit of the init after the ready marker gives the marker
+        // again (T-1954), on a tty that can be cooked again: it is no output.
+        if self.ready && stripped == ready.as_bytes() {
+            return Line::Ready;
+        }
         if !self.ready {
             // TODO/machine.md T-1994: systemd as PID 1 writes terminal
             // queries and its context (OSC 3008) on the console with no
             // newline, so the marker can end a line of them.
-            if raw
-                .trim_end()
-                .ends_with(&format!("PODVM-READY-{}", self.nonce))
-            {
+            if raw.trim_ascii_end().ends_with(ready.as_bytes()) {
                 self.ready = true;
+                self.crlf = line.ends_with(b"\r");
                 return Line::Ready;
             }
             return Line::Before;
         }
         let mark = format!("PODVM-EXIT-{} ", self.nonce);
-        if let Some(at) = raw.find(&mark) {
-            let mut f = raw[at + mark.len()..].split_whitespace();
+        if let Some(at) = find(raw, mark.as_bytes()) {
+            let rest = String::from_utf8_lossy(&raw[at + mark.len()..]);
+            let mut f = rest.split_whitespace();
             let code = f.next().and_then(|c| c.parse::<i32>().ok()).unwrap_or(125);
             self.oom_kills = f.next().and_then(|n| n.parse::<u64>().ok());
             return Line::Exit(code, &raw[..at]);
         }
         Line::Out(raw)
+    }
+}
+
+/// The bytes of stdout for one line of the console after the ready marker
+/// (TODO/machine.md T-1954, PodUtils/podvm#537): an output line with its
+/// newline, at once, so that it keeps its place before stderr; at the exit
+/// marker, the output before it on its line, with no newline. The init
+/// writes the marker right after the last byte of the command, so a
+/// command that ends with no newline gets none, as in docker.
+pub fn stdout_bytes(line: &Line) -> Vec<u8> {
+    match line {
+        Line::Out(b) => [b, &b"\n"[..]].concat(),
+        Line::Exit(_, before) => before.to_vec(),
+        Line::Before | Line::Ready => Vec::new(),
     }
 }
 
@@ -414,6 +466,17 @@ pub fn nonce() -> Result<String, String> {
 /// line. The exit marker carries it after the code.
 const OOM: &str =
     "o=; while read -r k v; do [ \"$k\" = oom_kill ] && o=$v; done </proc/vmstat 2>/dev/null";
+
+/// TODO/machine.md T-1954 (PodUtils/podvm#539): when the command ends,
+/// each other process of the guest ends with SIGKILL, but the init and the
+/// two `cat` of the FIFOs, as docker ends each process of a container with
+/// its command. A process that the command left (`sleep 120 &`) holds the
+/// FIFOs open: the `cat` then waited for it, and the guest gave no exit
+/// code. The `cat` read what the FIFOs still hold, then end. Shell builtins
+/// only; a kernel thread ignores the signal.
+const REAP: &str =
+    "for p in /proc/[0-9]*; do p=${p#/proc/}; [ \"$p\" = $$ ] || [ \"$p\" = \"$o\" ] \
+     || [ \"$p\" = \"$e\" ] || kill -9 \"$p\" 2>/dev/null; done";
 
 /// The second port of the guest, the one of stderr, into `$E`: `ttyS1` on
 /// x86_64; on arm64 the virtio port named `podvm.err` (TODO/machine.md

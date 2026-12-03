@@ -190,54 +190,10 @@ fn read_qcow2(q: &[u8]) -> Vec<u8> {
 
 /// The build of the disk: the tree with the files of the agent and podvm,
 /// a free spare, the label of the image, as qcow2 that gives the raw disk
-/// back; e2fsck finds no fault where the host has it.
+/// back; e2fsck finds no fault where the host has it. The qcow2 format of
+/// one raw file has its tests in `pod_guest::qcow2` (PodUtils/podvm#705).
 #[test]
 fn the_disk_of_a_vm_holds_the_image_the_agent_and_room() {
-    // qcow2 alone: clusters past an L2 table, a short last cluster, holes.
-    let d = scratch("qcow2");
-    let raw_path = d.join("raw");
-    let size = (qcow2::L2_ENTRIES + 3) * qcow2::CLUSTER + 4096;
-    let raw = std::fs::File::options()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&raw_path)
-        .unwrap();
-    raw.set_len(size).unwrap();
-    for (at, b) in [(0u64, 1u8), (3 * qcow2::CLUSTER + 7, 2), (size - 1, 3)] {
-        raw.write_all_at(&[b], at).unwrap();
-    }
-    let out = std::fs::File::create_new(d.join("q")).unwrap();
-    let len = qcow2::write(&raw, &out).unwrap();
-    let q = std::fs::read(d.join("q")).unwrap();
-    assert_eq!(q.len() as u64, len);
-    assert_eq!(read_qcow2(&q), std::fs::read(&raw_path).unwrap());
-    // incusd reads the image with qemu-img: where the host has it, it
-    // finds no fault and the bytes of the raw disk.
-    if let Some(qi) = ["/usr/bin/qemu-img", "/usr/local/bin/qemu-img"]
-        .iter()
-        .find(|p| Path::new(p).exists())
-    {
-        let ok = |args: &[&str]| {
-            let o = std::process::Command::new(qi).args(args).output().unwrap();
-            assert!(o.status.success(), "{args:?}: {o:?}");
-        };
-        let (qp, rp) = (d.join("q"), raw_path.clone());
-        ok(&["check", "-f", "qcow2", qp.to_str().unwrap()]);
-        ok(&[
-            "compare",
-            "-f",
-            "qcow2",
-            "-F",
-            "raw",
-            qp.to_str().unwrap(),
-            rp.to_str().unwrap(),
-        ]);
-    }
-    let l = qcow2::Layout::of(size, vec![0, 3, qcow2::L2_ENTRIES + 3]);
-    assert_eq!((l.l1_entries, l.l2.len(), l.data.len()), (2, 2, 3));
-    std::fs::remove_dir_all(&d).unwrap();
-
     // The disk of a small image.
     let d = scratch("disk");
     let rootfs = d.join("rootfs");

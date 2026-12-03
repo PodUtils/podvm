@@ -10,7 +10,6 @@
 //! pinned with it. The list of the modules and the files stay in the
 //! store, beside the kernel, after the first use.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The modules that a container engine needs: a network of bridges and
@@ -49,59 +48,21 @@ pub const TOP: &[&str] = &[
     "ip6table_filter",
 ];
 
-/// The name of a module of a path of `modules.dep`: the file name with no
-/// suffix of a module, plain or compressed, and `_` for `-`, as kmod
-/// compares names (TODO/machine.md T-1994: the modules of an image).
-pub(super) fn name_of(path: &str) -> String {
-    let file = path.rsplit('/').next().unwrap_or(path);
-    let stem = super::kernel_image::SUFFIXES
-        .iter()
-        .find_map(|s| file.strip_suffix(s))
-        .unwrap_or(file);
-    stem.replace('-', "_")
-}
-
 /// The modules of `top` and of their dependencies, in an order where each
-/// module comes after the modules that it needs: `(name, path)`, the path
-/// under `modules/KVER/`. A name that `modules.dep` does not hold is an
-/// error: the kernel would have it built in, or not at all.
+/// module comes after the modules that it needs
+/// (`pod_guest::modloop::closure`, in the order of modprobe): `(name,
+/// path)`, the path under `modules/KVER/`. A name that `modules.dep` does
+/// not hold is an error: the kernel would have it built in, or not at all.
 pub fn closure(dep: &str, top: &[&str]) -> Result<Vec<(String, String)>, String> {
-    let mut map: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
-    for line in dep.lines() {
-        let Some((path, deps)) = line.split_once(':') else {
-            continue;
-        };
-        let deps = deps.split_whitespace().map(name_of).collect();
-        map.insert(name_of(path), (path.to_string(), deps));
+    let wants: Vec<_> = top
+        .iter()
+        .map(|n| pod_guest::modloop::Want::need(n, "the pinned kernel"))
+        .collect();
+    let c = pod_guest::modloop::closure(dep, None, None, &wants).map_err(|f| f.to_string())?;
+    if let Some(m) = c.missing.first() {
+        return Err(format!("modules.dep names no module {}", m.name));
     }
-    let mut out: Vec<(String, String)> = Vec::new();
-    fn visit(
-        n: &str,
-        map: &BTreeMap<String, (String, Vec<String>)>,
-        out: &mut Vec<(String, String)>,
-        depth: usize,
-    ) -> Result<(), String> {
-        if out.iter().any(|(m, _)| m == n) {
-            return Ok(());
-        }
-        if depth > 64 {
-            return Err(format!("modules.dep: the dependencies of {n} do not end"));
-        }
-        let (path, deps) = map
-            .get(n)
-            .ok_or(format!("modules.dep names no module {n}"))?;
-        for d in deps {
-            visit(d, map, out, depth + 1)?;
-        }
-        if !out.iter().any(|(m, _)| m == n) {
-            out.push((n.to_string(), path.clone()));
-        }
-        Ok(())
-    }
-    for t in top {
-        visit(t, &map, &mut out, 0)?;
-    }
-    Ok(out)
+    Ok(c.load.into_iter().map(|l| (l.name, l.path)).collect())
 }
 
 /// The list file of the module set `label` in `dir`, and the module files.

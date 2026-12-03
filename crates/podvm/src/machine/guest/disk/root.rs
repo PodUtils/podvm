@@ -21,8 +21,7 @@ use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::ext::{self, BLOCK};
-use super::{image, tree};
+use pod_guest::ext4::{image, Names, BLOCK};
 
 /// The version of the root disk format.
 pub const FORMAT: u32 = 1;
@@ -186,8 +185,8 @@ fn build(p: &Path, rootfs: &Path, nonce: &str, seed: &str) -> Result<(), String>
             }
         }
     }
-    let t = tree::Tree::walk(rootfs)?;
-    let plan = image::plan(&t)?;
+    let t = super::walk(rootfs)?;
+    let plan = image::plan(&t).map_err(|e| e.to_string())?;
     let bytes = (plan.layout.blocks + 1) * BLOCK;
     crate::assets::space_floor(dir, "the root disk of the image", bytes)?;
     let tmp = partial(p, nonce);
@@ -210,12 +209,12 @@ fn build(p: &Path, rootfs: &Path, nonce: &str, seed: &str) -> Result<(), String>
         hash_seed.copy_from_slice(b);
         uuid[6] = (uuid[6] & 0x0f) | 0x40;
         uuid[8] = (uuid[8] & 0x3f) | 0x80;
-        let names = ext::Names {
+        let names = Names {
             uuid,
-            seed: hash_seed,
-            label: b"podvm-root",
+            hash_seed,
+            label: "podvm-root".to_string(),
         };
-        image::write(&plan, &t, &f, &names)?;
+        image::write(&plan, &t, &f, &names).map_err(|e| e.to_string())?;
         f.sync_all().map_err(what)?;
         let sha = hash(&tmp, plan.layout.blocks)?;
         f.write_all_at(
