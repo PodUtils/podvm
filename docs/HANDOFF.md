@@ -37,16 +37,15 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. Cross-architecture: four runs of `xarch-pcache.yml` measured 1.64 to
+0. Cross-architecture: six runs of `xarch-pcache.yml` measured 1.64 to
    1.74 times on hosted runners with the cache of the run's own first
-   build (`docs/cross-arch.md`). No run restored the cache of another run
-   yet: four runs got three CPU models, and the key held the model. The
-   key now names the host features of TCG. Read the next two runs of
-   `xarch-pcache.yml` into T-2127: the second one restores the cache of
-   the first where both get the same features. Then take the static-pkgs
-   builds of COORD-281 and COORD-282 (14 patches), and the
-   `kw.cache=build` bundle of podos into the unkernel runner. T-2125 (a
-   new translator) waits for the restored-cache number.
+   build (`docs/cross-arch.md`). The key names the host features of TCG,
+   and the caches of the Intel 6975P and the AMD EPYC 7763 feature sets
+   are saved. Read run 47018751807 (a restore where its runner has one of
+   them) into T-2127. Then take the static-pkgs builds of COORD-281 and
+   COORD-282 (14 patches), and the `kw.cache=build` bundle of podos into
+   the unkernel runner. T-2125 (a new translator) waits for the
+   restored-cache number.
 1. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`, or request it where the probe
    fails.

@@ -1,0 +1,101 @@
+question  how much faster does a riscv64 build run under qemu-user with a persistent translation cache?
+date      2026-12-02T23:53:11Z
+revision  6e7eee1593fe7d4ffa3e440f70f12497cddd9a0a
+host      Linux 7.0.0-1018-aws x86_64
+cpu       Intel(R) Xeon(R) 6975P-C
+cpus      4, memory 16078392 kB
+os        Ubuntu 24.04.5 LTS
+patches   /home/runner/work/podvm/podvm/.work/qemu-patches/patches/qemu-11.1.3/warm: 14 files, head 48dc84f1d797bc6529cd4d3a9cd2537482bcb3fa
+patch     0001-tcg-movable-TB-code-for-a-persistent-translation-cac.patch sha256 a3fd8198e889c308
+patch     0002-accel-tcg-persistent-translation-cache-for-user-mode.patch sha256 2f8808dc5323b713
+patch     0003-linux-user-hooks-and-a-stable-guest-layout-for-the-t.patch sha256 a226b31cb9708b5e
+patch     0004-accel-tcg-enlarge-the-TB-jump-cache-to-64K-entries.patch sha256 56c48382c327e9b3
+patch     0005-accel-tcg-skip-the-can_do_io-stores-in-user-only-bui.patch sha256 0a860a48056f86e0
+patch     0006-linux-user-accel-tcg-no-translation-cache-with-TCG-p.patch sha256 48429976f99989d7
+patch     0007-accel-tcg-pcache-one-writer-at-a-time-and-no-check-t.patch sha256 b322074c5fe5550d
+patch     0008-linux-user-mmap-keep-MAP_FIXED_NOREPLACE-for-the-hos.patch sha256 3cf21b155dbd0521
+patch     0009-tcg-x86_64-no-pc-relative-encoding-of-a-constant-wit.patch sha256 ed5efa2ba788db80
+patch     0010-accel-tcg-pcache-x86_64-hosts-only-and-a-private-cac.patch sha256 e3160f79fa9d13b6
+patch     0011-linux-user-keep-the-QEMU_PCACHE-variables-away-from-.patch sha256 cb7d1aaa7ebb11da
+patch     0012-accel-tcg-pcache-a-size-cap-with-a-reset-of-the-whol.patch sha256 89adbbbd5c761235
+patch     0013-accel-tcg-pcache-target-riscv-position-independent-b.patch sha256 d106d07df0dfd4f6
+patch     0014-accel-tcg-pcache-the-guest-bytes-in-each-key-CF_PCRE.patch sha256 b7ed3ee7aebf020a
+qemu bld  kept from /home/runner/work/_temp/pcache-qemu (stamp d63e810cc70ddb69)
+qemu      stock: qemu-riscv64 version 11.1.3, build id 0768d3113436da7d917ddbfe9bc279de17af2bfd
+qemu      pcache: qemu-riscv64 version 11.1.3, build id 1849ce56000271073d60a279387eb20b7508bba1
+tcg host  GenuineIntel,sse2,ssse3,movbe,popcnt,pclmulqdq,aes,bmi1,bmi2,abm,avx,avx2,gfni,avx512f,avx512vl,avx512bw,avx512dq,avx512_vbmi2
+cache key 45a94faf09d849d6-GenuineIntel-f24a951d5cbd
+actions/cache of the translation cache: hit ''
+scale     full (3 rounds of stock, empty cache, warm cache; make -j4)
+package   https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz sha256 0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9
+rootfs    riscv64 https://archriscv.felixc.at/images/archriscv-2026-08-27.tar.zst sha256 a2045c8b62232db2f60d8e4db610dbb5d9e12856dab0ba08634ad3d7cb7ad498
+fetch     11.8 s
+control   static riscv64 ELF through binfmt: exit 7
+control   uname -m in the root: riscv64
+setup     pacman -Syu base-devel: 327.1 s
+tools     riscv64
+tools     gcc (GCC) 16.2.1 20260810
+tools     gcc 16.2.1+r23+gd564253eb6c8-1
+tools     binutils 2.47-4.1
+tools     glibc 2.44+r78+gfcfb867c58ab-1
+tools     make 4.4.1-3
+tools     bash 5.3.20-1
+warm      no restored cache: the warm builds take the cache that the empty-cache build of round 1 left
+build     stock round 1 configure: 161.6 s, exit 0
+build     stock round 1 make: 211.4 s, exit 0
+build     stock round 1 check: 107.8 s, exit 0
+check     stock round 1: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+build     empty round 1 configure: 82.0 s, exit 0
+build     empty round 1 make: 137.2 s, exit 0
+build     empty round 1 check: 68.9 s, exit 0
+check     empty round 1: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     empty round 1: processes 14890, hit 94760512, miss 1048101, hit share 98.91%, stored 760411, full 215852, unmovable 0, err 0, vbad 0
+cache     empty round 1: size after 235540 kB
+saved     the cache of the empty-cache build of round 1 to /home/runner/work/_temp/pcache-out
+build     warm round 1 configure: 77.8 s, exit 0
+build     warm round 1 make: 138.4 s, exit 0
+build     warm round 1 check: 67.8 s, exit 0
+check     warm round 1: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     warm round 1: processes 14888, hit 95571814, miss 230918, hit share 99.76%, stored 13114, full 217801, unmovable 0, err 0, vbad 0
+cache     warm round 1: size after 240916 kB
+build     stock round 2 configure: 164.0 s, exit 0
+build     stock round 2 make: 214.0 s, exit 0
+build     stock round 2 check: 109.1 s, exit 0
+check     stock round 2: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+build     empty round 2 configure: 85.3 s, exit 0
+build     empty round 2 make: 144.8 s, exit 0
+build     empty round 2 check: 72.9 s, exit 0
+check     empty round 2: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     empty round 2: processes 14888, hit 94749155, miss 1053764, hit share 98.90%, stored 765347, full 226498, unmovable 0, err 0, vbad 0
+cache     empty round 2: size after 236888 kB
+build     warm round 2 configure: 82.4 s, exit 0
+build     warm round 2 make: 140.1 s, exit 0
+build     warm round 2 check: 70.6 s, exit 0
+check     warm round 2: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     warm round 2: processes 14889, hit 95578023, miss 227952, hit share 99.76%, stored 10543, full 217404, unmovable 0, err 0, vbad 0
+cache     warm round 2: size after 240272 kB
+build     stock round 3 configure: 169.6 s, exit 0
+build     stock round 3 make: 218.1 s, exit 0
+build     stock round 3 check: 110.5 s, exit 0
+check     stock round 3: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+build     empty round 3 configure: 93.1 s, exit 0
+build     empty round 3 make: 141.3 s, exit 0
+build     empty round 3 check: 73.2 s, exit 0
+check     empty round 3: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     empty round 3: processes 14890, hit 94760283, miss 1048536, hit share 98.91%, stored 765773, full 218378, unmovable 0, err 0, vbad 0
+cache     empty round 3: size after 241832 kB
+build     warm round 3 configure: 83.0 s, exit 0
+build     warm round 3 make: 139.4 s, exit 0
+build     warm round 3 check: 68.7 s, exit 0
+check     warm round 3: TOTAL=22 PASS=22 SKIP=0 XFAIL=0 FAIL=0 XPASS=0 ERROR=0
+cache     warm round 3: processes 14888, hit 95579795, miss 222984, hit share 99.77%, stored 6378, full 216605, unmovable 0, err 0, vbad 0
+cache     warm round 3: size after 237372 kB
+summary   wall seconds, medians of 3 rounds (each run: stock, empty, warm); speed = stock / variant
+summary   configure: stock 164.0 (161.6 164.0 169.6) empty 85.3 (82.0 85.3 93.1) warm 82.4 (77.8 82.4 83.0); speed empty 1.92, warm 1.99
+summary   make: stock 214.0 (211.4 214.0 218.1) empty 141.3 (137.2 144.8 141.3) warm 139.4 (138.4 140.1 139.4); speed empty 1.51, warm 1.54
+summary   check: stock 109.1 (107.8 109.1 110.5) empty 72.9 (68.9 72.9 73.2) warm 68.7 (67.8 70.6 68.7); speed empty 1.50, warm 1.59
+summary   total: stock 487.1 (480.8 487.1 498.2) empty 303.0 (288.1 303.0 307.6) warm 291.1 (284.0 293.1 291.1); speed empty 1.61, warm 1.67
+summary   hit share empty: 98.91 98.90 98.91
+summary   hit share warm: 99.76 99.76 99.77
+summary   make check: PASS=22 in each build, FAIL=0: yes
+exit      0

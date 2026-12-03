@@ -302,13 +302,15 @@ data, so a podos image or a CI cache can carry it.
 | 46941612488, the same (its restore missed the saved cache: the restore named another path, fixed since) (`experiments/results/riscv-pcache-second-run.txt`) | 687.3 s | 432.9 s (1.59 times) | 410.8 s (1.67 times) | 0.63 |
 | 46972722660, the series 0001 to 0014 on an Intel Xeon 6975P runner (no restore: the new series gave a new key) (`experiments/results/riscv-pcache-third-run.txt`) | 487.7 s | 293.9 s (1.66 times) | 280.8 s (1.74 times) | 0.64 |
 | 46984067524, the same series on an AMD EPYC 7763 runner (no restore: another CPU model) (`experiments/results/riscv-pcache-fourth-run.txt`) | 713.1 s | 451.6 s (1.58 times) | 429.5 s (1.66 times) | 0.65 |
+| 46998556675, keyed by the host features of TCG, Intel Xeon 6975P (its key had no saved cache) (`experiments/results/riscv-pcache-fifth-run.txt`) | 487.1 s | 303.0 s (1.61 times) | 291.1 s (1.67 times) | 0.65 |
+| 46998572891, the same, AMD EPYC 7763 (the saved cache had the features of the Intel runner) (`experiments/results/riscv-pcache-sixth-run.txt`) | 701.6 s | 436.8 s (1.61 times) | 419.1 s (1.67 times) | 0.64 |
 
-`make check` passed 22 of 22 in each of the 36 builds. 98.9% of blocks
+`make check` passed 22 of 22 in each of the 54 builds. 98.9% of blocks
 came from the cache in an empty-cache build and 99.8% warm. The two
 runners differ by 29% in speed under the same CPU name, so only the
 ratios inside a run compare. A run with a cache that `actions/cache`
 restores is still to come: the key held the CPU model, and four runs got
-three models. The cache file is valid on each host with the same host
+three models. Runs 46998556675 and 46998572891 then saved the caches of the Intel 6975P and AMD 7763 feature sets. The cache file is valid on each host with the same host
 features of TCG (the qemu checks them in the file's header), so the key
 now names those features (the vendor and 17 CPUID flags), not the model. The runner gains less than
 the test machine (1.96 times) as `make -j4` keeps 4 CPUs busy.
