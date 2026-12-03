@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use pod_incus::{Client, ImageData, ImageImport, Payload};
 
 use super::super::run::{Fault, Job};
-use crate::machine::guest::disk::{ext, image, tree};
 use crate::machine::guest::kernel_image;
+use pod_guest::ext4::{self as ext, image, tree};
 
 /// The version of the build: a change of the disk bumps it. 2: the file
 /// system is in a GPT partition ([`super::gpt`]).
@@ -81,11 +81,11 @@ pub fn disk_plan(
     podvm: &Path,
     stage: &Path,
 ) -> Result<(tree::Tree, image::Plan), String> {
-    let mut t = tree::Tree::walk(rootfs)?;
+    let mut t = crate::machine::guest::disk::walk(rootfs)?;
     super::agent::add(&mut t, podvm, stage)?;
     let spare_blocks = super::SPARE / ext::BLOCK;
     let spare_inodes = super::SPARE / (16 << 10);
-    let plan = image::plan_with(&t, spare_blocks, spare_inodes)?;
+    let plan = image::plan_with(&t, spare_blocks, spare_inodes).map_err(|e| e.to_string())?;
     Ok((t, plan))
 }
 
@@ -148,10 +148,10 @@ pub fn write_disk(
     let n = names_of(digest);
     let names = ext::Names {
         uuid: n.uuid,
-        seed: n.seed,
-        label: label.as_bytes(),
+        hash_seed: n.seed,
+        label: label.to_string(),
     };
-    image::write(&plan, &t, &raw, &names)?;
+    image::write(&plan, &t, &raw, &names).map_err(|e| e.to_string())?;
     let gpt = super::gpt::Layout::of(fs_bytes)?;
     let ids = super::gpt::Ids {
         disk: n.disk,
@@ -321,7 +321,10 @@ async fn import(
     .await
     .map_err(|e| one(format!("the writer of the VM disk: {e}")))?
     .map_err(|e| one(format!("--podvm-vm: the root disk: {e}")))?;
-    let meta = metadata_tar(ext::now()).map_err(one)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let meta = metadata_tar(now).map_err(one)?;
     let qcow_path = parts.join("rootfs.img");
     let qcow = tokio::fs::File::open(&qcow_path)
         .await

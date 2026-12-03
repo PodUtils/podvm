@@ -36,14 +36,47 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   does. Before, they said that the machine tier is refused on such a host
   (OR-B41-01).
 
+### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
+
+Record: T-1968, T-1994, T-1998.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The ext4 writer of the sized disk and of the root disk of an image, the
+  qcow2 format of the disk of an incus VM and the closure of the modules
+  of a kernel come from `pod-guest` of podcrates `v0.88.0`. podvm removed
+  its copies (#680, #705, #697). The disks have the same bytes.
+- A size of `--storage-opt size=` that is not a whole number of 4096-byte
+  blocks gives a disk of the whole blocks: the rest held no block before
+  either.
+- The modules of a kernel load in the order of modprobe: the last
+  dependency of a line of `modules.dep` first. A `modules.dep` with a line
+  that does not parse is refused by its line number, also where the run
+  needs no module of that line.
+
+### Changed: a word of the payload that is not UTF-8 passes as bytes, 2026-12-03
+
+Record: T-2087 (OR-B40-09), T-2108 (OR-B42-04), COORD-271.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The command, its arguments and an `-e` value that are not UTF-8 reach
+  the payload as their bytes, as docker gives them: `run`, `run -d`,
+  `exec`, `create` and `start`, on the namespace rung, the userland rung,
+  the syscall tier and with `--init`. Before, podvm refused each such word
+  with exit 125.
+- A tier that gives the payload to a guest or a daemon as JSON refuses
+  such a word by name, with 125 ([Limits](docs/limits.md)).
+- A program name that is not UTF-8 is refused on the entry with no chroot
+  (126) and on a rung that `PODVM_MODE` forces (125), with one line. A
+  flag, a value or the image name of podvm that is not UTF-8 stays
+  refused with 125 and one line that names its position.
+
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.
 Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 
 - podvm takes the shared crates at `v0.88.0`. The crates give the command
-  and the environment of the payload to the kernel as bytes; podvm still
-  refuses a word of the payload that is not UTF-8 (OR-B40-09).
+  and the environment of the payload to the kernel as bytes.
 - The entry with no chroot refuses a payload whose host path is not UTF-8
   with 126 and one line.
 - The store copy of QEMU is the release `qemu-11.1.3.1` of

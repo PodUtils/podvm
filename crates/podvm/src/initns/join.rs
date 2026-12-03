@@ -71,7 +71,7 @@ impl Namespaces {
     /// T-2017).
     fn command(
         &self,
-        program: &str,
+        program: &std::ffi::OsStr,
         ids: Option<(u32, u32)>,
         groups: &[u32],
         cwd: &str,
@@ -171,7 +171,7 @@ pub fn wait_boot(ns: &Namespaces, ended: &mut dyn FnMut() -> Option<i32>) -> Res
                 "the init of the image ended during its boot with status {code}"
             ));
         }
-        let mut c = ns.command("systemctl", None, &[], "/", None, (&[], false));
+        let mut c = ns.command("systemctl".as_ref(), None, &[], "/", None, (&[], false));
         c.arg("is-system-running");
         if wait {
             c.arg("--wait");
@@ -242,15 +242,19 @@ pub fn run_command(
     };
     let slave = inner.as_ref().map(|p| p.slave.as_str());
     let harden = (&spec.limits[..], spec.no_new_privs);
-    let mut c = ns.command(program, spec.ids, &spec.groups, &spec.cwd, slave, harden);
-    c.args(&spec.argv[1..]).env_clear();
+    // TODO/cli.md T-2087: the words of the command and of `env` are text
+    // of `envvar::carry`; each gets its bytes back here.
+    let argv = podvm_enter::envvar::os(&spec.argv);
+    let program = podvm_enter::envvar::bytes_of(program.into());
+    let mut c = ns.command(&program, spec.ids, &spec.groups, &spec.cwd, slave, harden);
+    c.args(&argv[1..]).env_clear();
     // The bytes of a value stay as they are, also where they are no text.
     use std::ffi::OsString;
     let vars: Vec<(OsString, OsString)> = match env {
-        Some(e) => e
+        Some(e) => podvm_enter::envvar::os(e)
             .iter()
-            .filter_map(|e| e.split_once('='))
-            .map(|(k, v)| (k.into(), v.into()))
+            .filter_map(podvm_enter::envvar::split)
+            .map(|(k, v)| (k.to_os_string(), v.to_os_string()))
             .collect(),
         None => std::env::vars_os().collect(),
     };
