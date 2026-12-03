@@ -97,6 +97,63 @@ fn the_exit_marker_needs_the_nonce_of_the_run() {
     // A forged marker without the nonce is output.
     assert_eq!(c.line("PODVM-EXIT-xx 9"), Line::Out("PODVM-EXIT-xx 9"));
     assert_eq!(c.line("tailPODVM-EXIT-n1 7\r"), Line::Exit(7, "tail"));
+    // T-1954: an early exit after the ready marker gives it again; that
+    // line is no output.
+    let mut c = Console::new("n1");
+    assert_eq!(c.line("PODVM-READY-n1"), Line::Ready);
+    assert_eq!(c.line("PODVM-READY-n1\r"), Line::Ready);
+    assert_eq!(c.line("xPODVM-READY-n1"), Line::Out("xPODVM-READY-n1"));
+}
+
+/// TODO/machine.md T-1954 (PodUtils/podvm#538): a sealed bundle that does
+/// not unpack in the guest ends the wait for the channel at once, and the
+/// run with 125 and the reason that the guest wrote; it does not wait 120 s
+/// and blame the transport.
+#[test]
+fn a_sealed_bundle_that_does_not_unpack_ends_the_run_at_once() {
+    use super::channel::{FAILED, READY};
+    let chan = || init::Chan {
+        port: None,
+        sealed: true,
+    };
+    let s = init::script(
+        "n",
+        &["true".into()],
+        &[],
+        "/",
+        false,
+        &[],
+        None,
+        Some(chan()),
+    );
+    let wait = format!("while [ ! -e {READY} ] && [ ! -e {FAILED} ] &&");
+    assert!(s.contains(&wait), "{s}");
+    let failed = s
+        .find(&format!("[ -e {FAILED} ] && "))
+        .expect("the check of the failure");
+    let missing = s
+        .find(&format!("[ -e {READY} ] ||"))
+        .expect("the check of the bound");
+    assert!(failed < missing, "{s}");
+    let line = &s[failed..s[failed..].find('\n').map_or(s.len(), |n| failed + n)];
+    assert!(line.contains("did not unpack in the guest"), "{line}");
+    assert!(line.contains(&format!("cat '{FAILED}'")), "{line}");
+    assert!(line.contains("PODVM-EXIT-n 125"), "{line}");
+    let plain = init::Chan {
+        port: Some(80),
+        sealed: false,
+    };
+    let s = init::script(
+        "n",
+        &["true".into()],
+        &[],
+        "/",
+        false,
+        &[],
+        None,
+        Some(plain),
+    );
+    assert!(!s.contains(&format!("[ -e {FAILED} ] && ")), "{s}");
 }
 
 /// T-1969: the exit marker carries the OOM kills of the guest after the

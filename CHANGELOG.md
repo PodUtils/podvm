@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the machine tier after the external QA of 0.2.0-beta.31, 2026-12-03
+
+Record: T-1954.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-sealed` takes the bundle of `tar -C DIR -cf bundle.tar .`
+  (#516). Before, podvm refused its root entry `./` and blamed `..` or a
+  leading `/`. The root entry now changes nothing in the guest, and a
+  refusal names its true cause: `..`, a leading `/`, or an empty path.
+- A sealed bundle with a directory member over a link of the image to a
+  directory (`./var/run/` on Alpine) runs (#538). Before, the guest did
+  not unpack it, and podvm waited 120 s and blamed the transport. A bundle
+  that does not unpack in the guest now ends the run at once with 125 and
+  the reason of the guest.
+
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 
 Record: T-2170.

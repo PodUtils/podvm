@@ -640,7 +640,13 @@ states:
   `.podvm-run.json` with `argv`, `env` and `workdir`, and the files of
   the guest (T-1751). An empty, missing or null `argv` runs the command
   of the image, as a run with no command does, and a missing `workdir`
-  keeps the directory of the image (#517). The bundle reaches the guest
+  keeps the directory of the image (#517). The root entry `./` that
+  `tar -C DIR -cf X .` writes changes nothing in the guest, and a
+  directory member over a directory of the image, or over a link of the
+  image to a directory, keeps the one of the image (T-1954). A member
+  with `..` or a leading `/` is refused with 125 before the boot. A
+  bundle that does not unpack in the guest ends the run at once with 125
+  and the reason. The bundle reaches the guest
   through the one `virtio-serial` port only. The guest has no NIC, no 9p
   volume and no stdin file. A command, `-e`, `-w`, `-v`, `-t` and `--network broker`
   are refused. Experiment 445 finds no value of the bundle in a host

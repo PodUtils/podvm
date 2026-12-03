@@ -271,10 +271,24 @@ fn body(
         };
         // A bundle of 64 MiB takes longer than 10 s under TCG.
         let tries = if c.sealed { 1200 } else { 100 };
+        // TODO/machine.md T-1954: a bundle that does not unpack ends the
+        // wait at once, and the run with the reason of the guest.
         s.push_str(&format!(
-            "/podvm/podvm guest-channel {args} & i=0\nwhile [ ! -e {r} ] && [ $i -lt {tries} ]; do sleep 0.1; i=$((i+1)); done\n",
-            r = super::channel::READY
+            "/podvm/podvm guest-channel {args} & i=0\nwhile [ ! -e {r} ] && [ ! -e {f} ] && [ $i -lt {tries} ]; do sleep 0.1; i=$((i+1)); done\n",
+            r = super::channel::READY,
+            f = super::channel::FAILED
         ));
+        if c.sealed {
+            s.push_str(&format!(
+                "[ -e {f} ] && {}\n",
+                early_exit_with(
+                    nonce,
+                    "--podvm-sealed: the run bundle did not unpack in the guest",
+                    Some(super::channel::FAILED)
+                ),
+                f = super::channel::FAILED
+            ));
+        }
         if c.sealed || held != Held::No {
             let why = if c.sealed {
                 "the run bundle did not reach the guest"
@@ -374,6 +388,11 @@ impl Console {
     /// Read one line (without its newline; a `\r` is dropped).
     pub fn line<'a>(&mut self, raw: &'a str) -> Line<'a> {
         let raw = raw.trim_end_matches('\r');
+        // An early exit of the init after the ready marker gives the marker
+        // again (T-1954): it is no output.
+        if self.ready && raw == format!("PODVM-READY-{}", self.nonce) {
+            return Line::Ready;
+        }
         if !self.ready {
             // TODO/machine.md T-1994: systemd as PID 1 writes terminal
             // queries and its context (OSC 3008) on the console with no

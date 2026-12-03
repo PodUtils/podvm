@@ -28,6 +28,11 @@ use podvm_image::error::EXIT_FLAG_ERROR;
 pub const PORT_NAME: &str = "podvm.ch";
 /// The file that `guest-channel` writes once it listens.
 pub const READY: &str = "/podvm-ch.ready";
+/// The file that `guest-channel --sealed` writes, with the reason, where
+/// the bundle does not unpack: the init ends the run at once with it, and
+/// does not wait for [`READY`] to its bound (TODO/machine.md T-1954,
+/// PodUtils/podvm#538).
+pub const FAILED: &str = "/podvm-ch.failed";
 
 /// `HOST_SOCKET:127.0.0.1:PORT`. The host socket is an absolute path; the
 /// address in the guest is the loopback.
@@ -236,6 +241,7 @@ pub fn guest_main(args: &[String]) -> i32 {
         // TODO/machine.md T-1751: the bundle is the first stream.
         if sealed && let Err(e) = fetch(&link).await {
             eprintln!("podvm guest-channel: the run bundle: {e}");
+            let _ = std::fs::write(FAILED, format!("{e}\n"));
             return 1;
         }
         let Some(port) = port else {
