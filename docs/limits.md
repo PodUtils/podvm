@@ -31,6 +31,15 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   (T-1648). Under `--unsafe-host-paths` it runs from a staged memfd with
   the host root. It then reads its own exe as the staged memfd path, so a
   self-locating runtime cannot resolve itself there.
+- No rung rewrites the `syscall` instructions of a payload into a call
+  through page 0 (zpoline, lazypoline, Secpoline, K23, LKL's
+  `liblkl-zpoline.so`). `cap_mmap_addr()` asks for `CAP_SYS_RAWIO` in the
+  initial user namespace for an address under `vm.mmap_min_addr` (Linux
+  v6.18 `security/commoncap.c`, lines 1459 to 1471), and root of a user
+  namespace does not have it (T-2163). A kernel with
+  `kernel.syscall_user_dispatch=0` refuses each new arm of Syscall User
+  Dispatch: the native-static rung and the syscall tier then exit 125, also
+  in a child (T-1648, T-2160).
 - A userland grandchild that execs a dynamic ELF or a `#!` script enters
   through the image's own loader or interpreter, resolved inside the
   rootfs (T-1646). `fexecve`, `execveat` with flags, `system()` and
@@ -544,6 +553,13 @@ boots. podvm fetches neither. These limits hold:
   kernel sets neither. `pvm-730` lacks later `virt-pvm` fixes, two of
   them for a host oops that a guest controls (`virt-pvm/linux#37`).
   PodUtils/podos `kernels/linux/PVM-SECURITY.md` holds these questions.
+- CVE-2026-53359 ("Januscape") is a use-after-free in the shadow MMU of
+  KVM x86 that a guest can cause, and PVM uses the shadow MMU. The commit
+  `81ccda30b4e8` ("KVM: x86: Fix shadow paging use-after-free due to
+  unexpected role") fixes it. The head of the branch `pvm-730` holds it;
+  whether the commit that podos pins holds it is open (COORD-283, #728).
+  The cocoonstack 6.12.33 kernel is older than the fix. Use only a PVM
+  kernel whose source holds the fix.
 - `pti=off` turns off the isolation of the page tables of the guest
   kernel, because `kvm_pvm` does not load with it on. The payload is root
   in the guest, so it guards no boundary of the payload.

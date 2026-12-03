@@ -331,6 +331,57 @@ blocks from a warm cache, but cost 3% of `make`, so it is off. A larger
 index (2M entries) took 100.00%, but cost more page faults than it saved:
 not taken.
 
+## The breakthrough kit of 2026-12-02 (triage of 2026-12-03)
+
+An outside kit (`podutils-breakthrough-2026-12-02.zip`, SHA-256
+`77b2a06795ceecee726cc32e678a1db28fc813b1ec5cfe5afe5a97416f046851`)
+proposes Cross-LKL, native thunks, `hybrid-build` and `cross-lkl-run`
+for foreign images (its section 4), and parts for the tiers, the kernels
+of podos, podinit and the measurements. The triage read each patch,
+applied each to its base and to `main`, and recomputed each median from
+the kit's raw trial files. It ran no binary of the kit. The host of each
+kit number is one x86_64 VM (Skylake model, PTI and IBRS, 12 vCPUs, a
+cgroup quota of 8 CPUs, no KVM), where a native `getpid` takes 1,020 ns.
+Each cell has n=5 unless a row says otherwise
+([T-2141](../TODO/machine.md)).
+
+| Part (foreign architectures) | Verdict | Why |
+| --- | --- | --- |
+| Cross-LKL (`patches/qemu-11.1.4-cross-lkl.patch`: qemu-user boots LKL and gives it the id calls, `uname`, the files under `/lkl` and the IP sockets) | rejected | Its calls return other values: `getpid` gives LKL's 1 and `getppid` gives 0 in each process. Each exec boots LKL: +51 ms (Matrix C) and +526 ms to +542 ms (Matrix E) against qemu-user. It needs `dlopen`, so a static musl qemu-user cannot load LKL. A build spends 0.05% of its time in the syscall layer (experiment 501). |
+| Native thunks (a TCG plugin that gives syscall 4097 to the host's zlib and SHA-256) | recorded only | QEMU's `configure` refuses plugins in a static build, and patch 0006 of the warm series turns the cache off when a plugin loads. Only a guest that is rebuilt to call syscall 4097 gains; an unchanged image makes no such call. The plugin runs the host's `libz` and `libcrypto` (work given to the host). Each guest thread can hold two buffers of up to 256 MiB that never shrink. |
+| Plugin accessors with guest permissions (in the same QEMU patch) | recorded only | Correct and small, but of use only in a QEMU with plugins. podvm's QEMU is static and has none. |
+| `hybrid-build` (the host's `zig cc` compiles for the guest) | rejected | The ruling "Speed from inside the instance" excludes it. |
+| `cross-lkl-run --binfmt` | rejected | It duplicates the userns binfmt rung ([T-2118](../TODO/enter.md)). |
+
+The numbers, recomputed from the raw trials:
+
+| Measure | Kit result (medians) | Denominator | Reading |
+| --- | --- | --- | --- |
+| Cross-LKL `getpid`, aarch64 and riscv64, LKL at HZ=100 | 311.5 ns to 415.6 ns: 3.17 to 4.18 times | qemu-user `getpid`, 1,300.7 ns to 1,318.8 ns | The denominator is a host system call on a VM with PTI and IBRS, plus about 280 ns of TCG exit; the numerator returns a constant. Exceptions: aarch64 with stock LKL in Matrix E, 1,369.3 ns (0.96 times); LKL at HZ=1000, 4,446.6 ns and 6,647.9 ns (0.29 and 0.20 times). |
+| Native thunks, zlib `compress2` of 8 MiB and SHA-256 of 64 MiB | 2.99 to 5.05 times | guest zlib and SHA-256 (`zig cc -O2 -static`) under stock qemu-user, 618.3 ms to 1,012.7 ms | The thunk time equals native zlib and SHA-256 on the host, so this is the most that a thunk of these functions can give. A SHA-256 of 64 bytes costs 1,209.5 ns for each call (1.72 to 1.98 times). |
+| `hybrid-build`, aarch64 (n=3) | 2,373.56 ms warm (12.52 times); 37,645.93 ms for the first run, which fills zig's cache (0.79 times) | the emulated Alpine GCC, 29,726.85 ms | Out by the ruling. |
+
+For a riscv64 package build, Cross-LKL adds one LKL boot to each of
+1,686 to 2,382 execs, about 86 s to 121 s (an estimate) against a `make`
+of 238 s stock or 154 s with a warm cache on the runner of experiment
+501. An unchanged gcc calls no thunk, so the thunks give it 0. The
+QEMU patch applies to stock QEMU 11.1.3 with no fuzz; on the warm series
+0001 to 0014 one hunk of `linux-user/exit.c` needs a fuzz of 2. With
+the warm series it builds a static riscv64-linux-user (the linker warns of
+`dlopen`). Nothing of it goes to the static QEMU of static-pkgs (COORD-288,
+#733). The next lever after the cache is the lookup of the next block
+([T-2140](../TODO/machine.md)).
+
+| Other part of the kit | Verdict | Where |
+| --- | --- | --- |
+| `podvm-core-tiers.patch` (`host`, `uml`, `lkl` and `pvm` tiers) | rejected as a unit: 10 files conflict with `main`, and it adds a second `pvm` tier | the UML launcher as donor code for `pod-microvm` ([T-2131](../TODO/machine.md)), LKL only as a static link ([T-2132](../TODO/machine.md)), the host rung on pod-enter ([T-2133](../TODO/machine.md)) |
+| The kit's UML kernels and LKL library | dynamic (glibc); podos already ships static UML 7.3.7 kernels | [T-2131](../TODO/machine.md), [T-2153](../TODO/machine.md); COORD-283 (#728) |
+| Kernel patches (BBRv3, a HZ prompt, a mode line), an LKL target, `pvm-artifacts`, a tuning profile | for podos, not as one patch | COORD-283 (#728), [T-2154](../TODO/machine.md) |
+| The reader of `artifact.json` | shared code | [T-2134](../TODO/machine.md), [T-2135](../TODO/machine.md); COORD-284 (#729) |
+| The podinit CLI patch | applies to podinit `main`; AC 1 of podinit#5 asks for 16 GiB of swap where its own formula gives 15.2 GiB for 3.8 GiB of RAM | COORD-287 (#732) |
+| The benchmark harness | not applied: its validator passes four forged results (H1 to H4) | [T-2162](../TODO/gate.md); COORD-285 (#730) |
+| Research: Syscall User Dispatch in a child, page 0, IBTpoline | a fault of podvm fixed; page 0 is out (`CAP_SYS_RAWIO` in the initial user namespace, `docs/limits.md`); IBTpoline needs no page 0 and waits for T-1740 | [T-2160](../TODO/enter.md), [T-2163](../TODO/enter.md), [T-2164](../TODO/enter.md); COORD-286 (#731) |
+
 ## Other projects studied
 
 Read on 2026-12-02 (code and documents; none was run in this session).
@@ -368,6 +419,8 @@ hosts.
 | [T-2126](../TODO/machine.md) | r64m and arm64emu-user as emulators of the rungs | podvm |
 | [T-2127](../TODO/machine.md) | qemu-user: translations kept warm across processes, by the owner's criteria of 2026-12-02 (the most gain for the least effort; a part that a kernel or OS takes anywhere) | podvm, then static-pkgs publishes |
 | [T-2129](../TODO/machine.md) | QEMU TCG with PCID: a CR3 write keeps the TLB of the other address spaces (PVM in a TCG instance, and each guest that switches processes) | podvm, then static-pkgs publishes |
+| [T-2131](../TODO/machine.md) | `--podvm-tier=uml` on the static UML kernels of podos, through the launcher of `pod-microvm` | podcrates, then podvm |
+| [T-2140](../TODO/machine.md) | qemu-user: a cheaper lookup of the next block at indirect branches | podvm, then static-pkgs publishes |
 
 Estimates, labelled as such: a JIT through wasm and V8 runs below native
 speed for compute. qemu-user rates about one third of native on 7-Zip. A

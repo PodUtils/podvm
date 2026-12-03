@@ -767,11 +767,23 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | partial | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
 | [T-2130](machine.md) | P2 | S | none | machine | open | The test of the disk of an incus VM fills /tmp and leaves its files |
+| [T-2131](machine.md) | P2 | M | none | machine | open | `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm |
+| [T-2132](machine.md) | P3 | L | none | machine | blocked | An LKL lane for single-process programs, only as a static link |
+| [T-2133](machine.md) | P2 | M | none | machine | open | `--podvm-tier=host`: a trusted rung on the chroot entry of pod-enter |
+| [T-2134](machine.md) | P2 | S | none | machine | open | One reader of podos release manifests, from podcrates |
+| [T-2135](machine.md) | P3 | S | none | machine | open | `kernel_image::Drivers` from the kconfig of a verified podos manifest |
+| [T-2140](machine.md) | P2 | M | none | machine | open | qemu-user: a cheaper lookup of the next block at indirect branches |
+| [T-2141](machine.md) | P3 | S | none | machine | done | The record of the breakthrough kit of 2026-12-02 in docs/cross-arch.md |
+| [T-2153](machine.md) | P2 | S | none | machine | open | Measure the UML rung on the podos release kernels: seccomp against ptrace, and SMP |
+| [T-2154](machine.md) | P3 | S | none | machine | blocked | The pvm tier takes the pvm-artifacts bundle of podos |
 | [T-2160](enter.md) | P1 | S | none | enter | done | A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths |
+| [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
+| [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
+| [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
 
 ## Counts
 
-702 entries: 27 open, 51 partial, 7 blocked, 617 done.
+714 entries: 34 open, 51 partial, 10 blocked, 619 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -782,9 +794,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 26 | 1 | 279 | 306 |
-| P2 | 22 | 20 | 5 | 218 | 265 |
-| P3 | 5 | 5 | 1 | 45 | 56 |
-| **All** | 27 | 51 | 7 | 617 | 702 |
+| P2 | 28 | 20 | 5 | 218 | 271 |
+| P3 | 6 | 5 | 4 | 47 | 62 |
+| **All** | 34 | 51 | 10 | 619 | 714 |
 
 ## Work order
 

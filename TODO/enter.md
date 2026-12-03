@@ -6282,7 +6282,7 @@ One change for each requirement of the issue, in its order. A change of pod-ente
 
 ## Decision
 
--
+The lead's call C31 (2026-12-03, the triage of the breakthrough kit of 2026-12-02): a TCG guest stays `emulated_vm` whatever `--podvm-net` is. Requirement 3 of PodUtils/podvm#714 maps "KVM or TCG + `--podvm-net none`" to `hardware_vm`. podvm grades each TCG guest `emulated_vm` (`crates/podvm-probe/src/kvm.rs`, [T-2112](machine.md)): the emulator process is the boundary, and the network does not change it. `hardware_vm` needs hardware KVM. The grades of this entry add `emulated_vm`, `pvm_vm`, `unknown_vm` and `host` to the three of the issue. Question Q12 of `docs/decisions.md` asks the owner. Until the owner answers, this entry follows the call, and its proof reads requirement 3 with it.
 
 ## Prove
 
@@ -6386,3 +6386,69 @@ Read the result in both paths. On a failure, the child writes one line and ends 
 ## Done
 
 **Done (2026-12-03).** `handler.rs`: `clone` ends a fork child whose arm fails (`arm_failed`), and the trampoline jumps to a path in assembly that writes the line and calls `exit_group(125)`. The probe has the verbs `deny-arm-fork` and `deny-arm-thread`. Without the fix the test failed: the fork child printed `child unarmed ERR No such file or directory`, that is, it looked up `/etc/podvm-marker` on the host, and exited 7. With the fix, `parent status 125` and the exit code 125 of the thread case, each with the line `podvm: a child process or thread could not arm syscall user dispatch; it stops with 125`. The leg of `pod-hostprobe` is asked of podcrates.
+
+# T-2163: Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (research tracks 02, 04 and 12, and its master synthesis, section 1)
+**Category:** enter
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The research of the kit spent much of its time on designs of the zpoline kind. podvm's record did not say why such a design cannot run on a host that podvm targets, so the next study can repeat it.
+
+## Premise
+
+`cap_mmap_addr()` of Linux v6.18 (`security/commoncap.c`) checks `CAP_SYS_RAWIO` in the initial user namespace, so no caller without that capability maps an address under `vm.mmap_min_addr` (65536 on the research host, 4096 on the cloud host of 2026-12-03), and root of a user namespace does not help. zpoline, lazypoline, Secpoline, K23 and LKL's `liblkl-zpoline.so` need page 0. IBTpoline (ATC 2026) needs no page 0 ([T-2164](enter.md)). `kernel.syscall_user_dispatch=0` refuses each new arm of dispatch ([T-2160](enter.md)).
+
+## Approach
+
+A line in `docs/limits.md` beside the native-static rung, and a row in `docs/cross-arch.md` (the section of the kit), each with its source.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm-gate` passes, and each line names its source file and function.
+
+## Done
+
+**Done (2026-12-03).** `docs/limits.md`, "Host and payload": a line that names the page-0 rule with `cap_mmap_addr()` of Linux v6.18 (`security/commoncap.c`), the designs that need page 0, and the refusal with 125 where `kernel.syscall_user_dispatch=0` refuses the arm (T-1648, T-2160). `docs/cross-arch.md`, section "The breakthrough kit of 2026-12-02": the row of the research. `podvm-gate` passes.
+
+# T-2164: The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (research track 04; IBTpoline of ATC 2026, DOI 10.1145/3828523.3857066; the kit's interposer proof of concept)
+**Category:** enter
+**Milestone:** none
+**Priority:** P3
+**Effort:** L
+**Status:** blocked
+
+## Problem
+
+On the syscall tier and the native-static rung, each system call of the payload costs a SIGSYS and a return through podvm's handler. The kit recorded 1.7 to 2.8 microseconds more than a native call on one host with KPTI (track 02), and 3.70 to 4.30 microseconds for a SIGSYS of dispatch against 2.73 to 2.93 for seccomp `RET_TRAP` (track 04, one host). [T-1740](enter.md) keeps the loader family as the default for a dynamic program until podvm measures that cost.
+
+## Premise
+
+IBTpoline rewrites `mov $nr,%eax; syscall` (7 bytes) to `mov $stub32,%eax; call *%rax`, with its stubs below 4 GiB, and needs no page 0 ([T-2163](enter.md)). Reported: 1.49% against 10.69% for zpoline on a microbenchmark of the worst case, and 0.15% to 0.49% on SQLite, Redis and Nginx (Tiger Lake, kernel 6.17.1 with user IBT). Its rules file is for one libc build; podvm pins its static qemu-user, and the image gives the libc. The adversarial review of the kit's own rewriter found faults of the ABI to test first: a `call` at a site that is not a call writes into the red zone, and the trampoline saved only a part of the vector state.
+
+## Approach
+
+Only after T-1740 gives the share of the SIGSYS path in a real workload: rewrite the verified sites of a build whose build id podvm knows, keep SIGSYS for each other site, build the stubs RW then RX (never RWX), and keep the red zone and the full register and vector state. A rewriter is shared code: ask podcrates first (rule 2a).
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm-dispatch --test dispatch` passes a table-driven test for a canary in the red zone, the vector registers across the call, a return of an errno, and a site outside the rules. On one host, the workload of T-1740 on the syscall tier with the rewrite runs at least 1.5 times as fast as without it (interleaved medians of 5).
+
+## Blocker
+
+**Blocked (2026-12-03)** on [T-1740](enter.md): no rewrite before a measurement shows that the trap path costs more than 10% of a workload (an estimate of the threshold; the owner can change it). Clears when T-1740 records that share.

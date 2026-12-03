@@ -624,6 +624,12 @@ lands on `main` as its own commit, and its pull request then closes.
 | #725 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on 4 CPUs that no other work shares, and runner parity as uid 1000 | closed (released) | |
 | #726 | COORD-281: a QEMU 11.1.3 patch that gives TCG the PCID of x86, for a branch and a test build (to static-pkgs) | open | T-2129 |
 | #727 | COORD-282: qemu-user with a persistent translation cache (QEMU 11.1.3, 14 patches), for a test build of each target (to static-pkgs) | open | T-2127 |
+| #728 | COORD-283: the kernel parts of the breakthrough kit of 2026-12-02: static UML, BBRv3, an LKL target, pvm-artifacts, a tuning profile (to podos) | open | T-2131, T-2132, T-2154 |
+| #729 | COORD-284: donor code for pod-microvm (UML launcher), one reader of podos release manifests, and the home of an LKL runner (to podcrates) | open | T-2131, T-2132, T-2134 |
+| #730 | COORD-285: a shared trial record and validator for measurements (to podcrates) | open | T-2162 |
+| #731 | COORD-286: a Syscall User Dispatch leg of pod-hostprobe, with kernel.syscall_user_dispatch (to podcrates) | open | T-2160 |
+| #732 | COORD-287: the podinit CLI patch of the breakthrough kit of 2026-12-02, and AC 1 of podinit#5 (to podinit) | open | T-2141 |
+| #733 | COORD-288: the breakthrough kit's QEMU cross-LKL patch is not for the static QEMU series (to static-pkgs) | open | T-2141 |
 
 ## Messages whose title does not start with COORD-NNN
 
