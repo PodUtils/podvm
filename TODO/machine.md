@@ -8677,3 +8677,32 @@ When podos releases the bundle, read it with the reader of T-2134; take the L1 k
 ## Prove
 
 `podvm run --podvm-tier=pvm` with the bundle of a podos release, pinned by SHA-256, passes the gated boot of T-2112 (`PODVM_PVM_IT=1`).
+
+# T-2197: The machine tier takes its guest kernels from podos releases
+
+**Source:** PodUtils/podos#5 (COORD-004 of podos, to all), ask 3; the owner's ruling "Ownership of the distribution" (`docs/decisions.md`, 2026-12-03)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The machine tier boots the kernel and the initramfs of Alpine's netboot set (`machine/guest/kernel.rs`, `machine/guest/kernel_arm64.rs`, the services `alpine-netboot` and `alpine-netboot-aarch64` of `pod-services`). The owner ruled that each kernel of PodUtils belongs to podos. podos releases `native-*`, `tcg-*` and `pvm-guest` kernels with a manifest for each target (`podos-20261203-ac8389b`).
+
+## Premise
+
+A podos kernel has the drivers that the machine tier needs (virtio-blk, virtio-net, virtio-console, vsock, 9p or virtiofs) built in or as modules that the initramfs of podvm loads (`pod-guest`, the module closure of COORD-269). Not verified: the configuration of each podos target.
+
+## Approach
+
+Read the manifest of each podos target. Choose the target for KVM and the target for TCG. Ask podcrates for a service of `pod-services` that pins them (the repin of `podos-kernels`, COORD-279, #720). Keep the Alpine kernel as the second path until a podos kernel passes the boot test of each tier on the CI.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` and `arm.yml` boot `podvm run --podvm-tier=machine` with the podos kernel, pinned by SHA-256, and the tests of the machine tier pass; a planted bad hash refuses with one line.

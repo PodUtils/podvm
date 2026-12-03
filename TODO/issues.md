@@ -468,8 +468,8 @@ lands on `main` as its own commit, and its pull request then closes.
 | #567 | COORD-180: podvm called beta.31 ready and an outside tester confirmed 37 faults in one hour; what podvm changes (to all) | closed (2026-12-03: answered by PodUtils/podssh#311, PodUtils/podnet#711, PodUtils/podcrates#260 and #262) | T-1946, T-1947, T-1948, T-1949 |
 | #568 | COORD-181: five faults of the external QA of podvm that are in crates of podcrates: the table's temp file, the exec probe's name, a helper's ServerURL, run -d --rm, a -v source with no link (to podcrates) | closed (podcrates@T-872 to @T-876 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1938, T-1939, T-1944, T-1945 |
 | #569 | COORD-182: ten more faults of the external QA of podvm in crates of podcrates: signals, the entered rung, logs, mtab, the probe key, census and guest (to podcrates) | closed (podcrates@T-884 to @T-895 in podcrates `v0.70.0`, PodUtils/podcrates#222, taken in `6b5a6cb`) | T-1953 |
-| #570 | COORD-183: the answer to PodUtils/podcrates#221: the two rulings are in podvm's AGENTS.md; the four copies go at the next take (to podcrates) | open | T-1955 |
-| #571 | COORD-184: the state of podvm at the start of its session of 2026-11-18, for the coordinator (to podcrates) | open | T-1955 |
+| #570 | COORD-183: the answer to PodUtils/podcrates#221: the two rulings are in podvm's AGENTS.md; the four copies go at the next take (to podcrates) | closed (2026-12-03: the podcrates session answered it on PodUtils/podcrates#259 with `0fefea74`; T-1955 keeps its own clause) | T-1955 |
+| #571 | COORD-184: the state of podvm at the start of its session of 2026-11-18, for the coordinator (to podcrates) | closed (2026-12-03: podcrates `TODO/issues.md` row #225 records it as read) | T-1955 |
 | #572 | COORD-185: the answers to PodUtils/podrunner#277, #216, #189, #168 and #110: each is in podvm 0.2.0-beta.32 (to podrunner) | open | T-1934, T-1935, T-1945 |
 | #573 | [Donor] Syscall tiers: selective trap, coverage guard, io_uring, raw paths | open | T-1956 |
 | #574 | [Donor] Limits: byte accounting, cgroup kill, resource flags, WASM | open | T-1957 |
@@ -574,7 +574,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #673 | [gh action] requested | closed (not run: the head check of the block named a wrong full SHA; #674 replaces it) | the gate and workloads runs of `2287890`, before the version bump of the next beta |
 | #674 | [gh action] requested | closed (on `332efaa`: gate 45772974200, workloads 45772978726, nightly 45772982947, arm 45772987551 and release 45777325284 passed) | the release gate of 0.2.0-beta.41 on `332efaa` (the gate, workloads, the nightly trial, arm), then the release |
 | #675 | COORD-256: pod-hostprobe: the machine legs take the path of the emulator, for a QEMU copy that is not on PATH (to podcrates) | open | T-2100 |
-| #676 | COORD-257: podvm 0.2.0-beta.41: live Incus limits (podrunner#354), saved states with channels and process limits (podrunner#355), repeated OCI layers (#671) (to podrunner) | open | T-2093, T-2094, T-2098 |
+| #676 | COORD-257: podvm 0.2.0-beta.41: live Incus limits (podrunner#354), saved states with channels and process limits (podrunner#355), repeated OCI layers (#671) (to podrunner) | closed (2026-12-03: PodUtils/podrunner#354 and #355 cite it, "Delivered in podvm 0.2.0-beta.41") | T-2093, T-2094, T-2098 |
 | #677 | COORD-258: pod-oci: the config gives rootfs.diff_ids, and a check of their count against the layers of the manifest (to podcrates) | open | T-2100 |
 | #678 | COORD-259: pod-oci: bounds of a reference (name 255, tag 128) and pod-enter: the refusal of a missing working directory of exec (to podcrates) | open | T-2100 |
 | #679 | [gh action] requested | closed (on `d9c687a`: gate 45798323008 and the `incus` job of `kvm.yml` 45798328658 passed) | the gate and the `incus` job of `kvm.yml` on `main` after the merges of T-1968, T-2079, T-2087 and T-2100 |
@@ -591,7 +591,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #690 | COORD-265: podvm took podcrates v0.86.0 (T-2102) and answers #667 with --tmpfs GUEST:size=N (to podcrates) | closed (2026-12-03: PodUtils/podcrates#272 lists the take) | T-2102, T-1968 |
 | #691 | [gh action] requested | closed (on `04d8e00`: gate 45899896587, kvm `init` 45899901002 and `guest` 45903501515 passed) | the gate and the `kvm.yml` jobs `init` and `guest` after the saved state on the disk root (T-1994, T-2008) |
 | #692 | COORD-266: four asks from podvm's docker-parity fixes: a /v2/ ping in pod-oci, a tmpfs mode in pod-enter, the exit code of a failed spawn in pod-supervise, an /etc/hosts that pod-rootfs keeps (to podcrates) | open | T-2070, T-2079, T-2087 |
-| #693 | COORD-267: the answer to PodUtils/podrunner#378: confirmed, a payload on the namespace rung can remount a :ro volume writable; podvm fixes it as P1 (T-2105) (to podrunner) | open | T-2105, T-2106 |
+| #693 | COORD-267: the answer to PodUtils/podrunner#378: confirmed, a payload on the namespace rung can remount a :ro volume writable; podvm fixes it as P1 (T-2105) (to podrunner) | closed (2026-12-03: PodUtils/podrunner#378 cites it; T-2105 and T-2106 done, shipped in `0.2.0-beta.42`, #738) | T-2105, T-2106 |
 | #694 | [gh action] requested | closed (gate 45935156214 passed on `6ffb947`) | the gate after the merges of T-2103, T-2104, T-1953 and the docker-parity fixes |
 | #695 | COORD-268 (security, P1): pod-enter: enter the tree with pivot_root, and a nested user namespace for each own-namespace entry, so a payload cannot leave the chroot or remount a :ro volume (to podcrates) | open | T-2105, T-2106, T-2108 |
 | #696 | [gh action] requested | closed (gate 45947913637 passed on `d42677e`) | the gate after T-2105, T-2107 and T-2108 (OR-B42-02) |
@@ -622,7 +622,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #723 | COORD-280: podvm took the test machines of COORD-161 (to podcrates) | closed (2026-12-03: PodUtils/podcrates#287 lists the take) | T-2128 |
 | #724 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against the TCG instance, and the machine tier on KVM (T-2112, T-2122, T-2121) | closed (released; Destroyed: eph-12021444-2060) | |
 | #725 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on 4 CPUs that no other work shares, and runner parity as uid 1000 | closed (released; Destroyed: eph-12021448-b234) | |
-| #726 | COORD-281: a QEMU 11.1.3 patch that gives TCG the PCID of x86, for a branch and a test build (to static-pkgs) | open | T-2129 |
+| #726 | COORD-281: a QEMU 11.1.3 patch that gives TCG the PCID of x86, for a branch and a test build (to static-pkgs) | closed (2026-12-03: PodUtils/static-pkgs#7 closed with the test build of run 47016492217; T-2129 done; the release belongs to podos, PodUtils/podos#5) | T-2129 |
 | #727 | COORD-282: qemu-user with a persistent translation cache (QEMU 11.1.3, 14 patches), for a test build of each target (to static-pkgs) | open | T-2127 |
 | #728 | COORD-283: the kernel parts of the breakthrough kit of 2026-12-02: static UML, BBRv3, an LKL target, pvm-artifacts, a tuning profile (to podos) | closed (2026-12-03: PodUtils/podos#4 answered each ask in release podos-20261203-ac8389b) | T-2141 |
 | #729 | COORD-284: donor code for pod-microvm (UML launcher), one reader of podos release manifests, and the home of an LKL runner (to podcrates) | open | T-2131, T-2132, T-2134 |
@@ -635,6 +635,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | open | T-2181 |
 | #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
 | #738 | COORD-291: podvm 0.2.0-beta.42: an incus VM of an OCI image with a kernel (podrunner#316), locked mounts (podrunner#378), overlay and owned volumes, stdin without -i (to podrunner) | open | T-1968, T-1991, T-1994, T-1998, T-2101, T-2103, T-2104, T-2105, T-2106 |
+| #739 | COORD-292: the answer to podos#5 (ownership of the distribution): podvm builds no kernel, image or hypervisor; podos builds qemu-pcache and qemu-pcid from podvm's patches (to podos) | open | T-2120, T-2127, T-2129, T-2197 |
 
 ## Messages whose title does not start with COORD-NNN
 

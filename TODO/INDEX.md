@@ -787,10 +787,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
 | [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
 | [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
+| [T-2197](machine.md) | P2 | M | none | machine | open | The machine tier takes its guest kernels from podos releases |
+| [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 
 ## Counts
 
-721 entries: 36 open, 50 partial, 8 blocked, 627 done.
+723 entries: 38 open, 50 partial, 8 blocked, 627 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -801,9 +803,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 26 | 0 | 285 | 311 |
-| P2 | 29 | 19 | 5 | 220 | 273 |
+| P2 | 31 | 19 | 5 | 220 | 275 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 36 | 50 | 8 | 627 | 721 |
+| **All** | 38 | 50 | 8 | 627 | 723 |
 
 ## Work order
 
