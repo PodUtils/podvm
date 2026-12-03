@@ -785,10 +785,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
+| [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
 
 ## Counts
 
-719 entries: 34 open, 51 partial, 9 blocked, 625 done.
+720 entries: 35 open, 51 partial, 9 blocked, 625 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -799,9 +800,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 27 | 0 | 283 | 310 |
-| P2 | 28 | 19 | 5 | 220 | 272 |
+| P2 | 29 | 19 | 5 | 220 | 273 |
 | P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 34 | 51 | 9 | 625 | 719 |
+| **All** | 35 | 51 | 9 | 625 | 720 |
 
 ## Work order
 
