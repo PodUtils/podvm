@@ -9,8 +9,8 @@
 //! kernel of ABI 5, which takes `kw.cache=` (T-2120).
 //!
 //! ⛔ The pins are a local fact table, not `pod-services`: podcrates
-//! `v0.87.0` and `v0.88.0` pin only `kernels-20261202-656c3b3` (ABI 4, no
-//! `kw.cache=`) in `podos-kernels`. A COORD issue to podcrates asks for the
+//! `v0.87.0` has no `podos-kernels`, and `v0.88.0` pins only
+//! `kernels-20261202-656c3b3` (ABI 4, no `kw.cache=`) in it. A COORD issue to podcrates asks for the
 //! new tag; the test [`tests::pod_services_does_not_pin_this_release_yet`]
 //! fails when it comes, so that this table goes.
 //!
@@ -241,15 +241,15 @@ mod tests {
     /// T-2119).
     #[test]
     fn pod_services_does_not_pin_this_release_yet() {
-        let svc = pod_services::get("podos-kernels").expect("pod-services has podos-kernels");
-        let wasm = svc
-            .endpoint("unkernel-wasm")
-            .expect("podos-kernels has unkernel-wasm")
-            .url();
+        // podcrates v0.87.0 has no podos-kernels; v0.88.0 pins
+        // kernels-20261202-656c3b3.
+        let wasm = pod_services::get("podos-kernels")
+            .and_then(|s| s.endpoint("unkernel-wasm"))
+            .map(|e| e.url());
         assert!(
-            !wasm.contains(RELEASE),
-            "pod-services pins {RELEASE} now ({wasm}): take the pins of the unkernel bundle from \
-             it and remove the table of unkernel/bundle.rs"
+            !wasm.as_deref().is_some_and(|u| u.contains(RELEASE)),
+            "pod-services pins {RELEASE} now ({wasm:?}): take the pins of the unkernel bundle \
+             from it and remove the table of unkernel/bundle.rs"
         );
     }
 }
