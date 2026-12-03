@@ -141,6 +141,14 @@ pub const USER: &[Group] = &[
                  VM turns it off, so that its JIT reuses the code of each process in the next \
                  one. 1 or on keeps it on. A VM of the other setting is a second VM.",
             ),
+            v(
+                "PODVM_UNKERNEL_KWCACHE",
+                "0, off, 1, on, build, big",
+                "Sets the cache sizes of the JIT in the VM of --podvm-tier=unkernel. With no value, \
+                 1, on or build, the kernel boots with kw.cache=build (16 MiB for each vCPU), so \
+                 that a build keeps more of its code compiled. big takes 32 MiB. 0 or off keeps \
+                 the default sizes of the kernel. A VM of another setting is a second VM.",
+            ),
         ],
     },
     Group {
