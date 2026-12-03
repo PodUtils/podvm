@@ -790,7 +790,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-721 entries: 36 open, 50 partial, 8 blocked, 627 done.
+721 entries: 36 open, 49 partial, 8 blocked, 628 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -800,10 +800,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 0 | 285 | 311 |
+| P1 | 0 | 25 | 0 | 286 | 311 |
 | P2 | 29 | 19 | 5 | 220 | 273 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 36 | 50 | 8 | 627 | 721 |
+| **All** | 36 | 49 | 8 | 628 | 721 |
 
 ## Work order
 

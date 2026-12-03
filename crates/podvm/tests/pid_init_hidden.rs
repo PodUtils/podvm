@@ -177,8 +177,8 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     };
     let back = dir.join("back.txt");
     let cp_out = podvm(&store, &["cp", &to_tmp, back.to_str().unwrap()]);
-    let came_back = cp_out.status.success()
-        && std::fs::read(&back).is_ok_and(|b| b == b"t2054-copied\n");
+    let came_back =
+        cp_out.status.success() && std::fs::read(&back).is_ok_and(|b| b == b"t2054-copied\n");
     if !(cp_tmp.status.success() && in_tmp() && came_back) {
         failures.push(format!(
             "cp onto and out of the /tmp of the run: exit {:?} and {:?}, err {:?} {:?}",
