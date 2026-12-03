@@ -209,11 +209,18 @@ mod tests {
             let (t, p) = tool(arch).unwrap_or_else(|e| panic!("{arch}: {e}"));
             assert_eq!(t.name, "node");
             assert!(p.url.contains(&format!("node-{}", t.version)), "{p:?}");
-            assert!(p.url.starts_with("https://github.com/PodUtils/static-pkgs/"));
+            assert!(p
+                .url
+                .starts_with("https://github.com/PodUtils/static-pkgs/"));
             assert_eq!(p.member, "bin/node");
             assert!(p.bin_bytes > p.bytes, "{p:?}");
-            assert!(path_in(Path::new("/s/tools"), &t.version, &p)
-                .starts_with(format!("/s/tools/node/{}-{}", t.version, &p.sha256[..16])));
+            assert!(
+                path_in(Path::new("/s/tools"), &t.version, &p).starts_with(format!(
+                    "/s/tools/node/{}-{}",
+                    t.version,
+                    &p.sha256[..16]
+                ))
+            );
         }
         for arch in ["riscv64", "x86", "arm", "", "powerpc64"] {
             assert_eq!(endpoint(arch), None);
