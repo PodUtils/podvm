@@ -22,6 +22,7 @@ pub(crate) fn prepare(
                                             // to pull for a tier that cannot run.
     let tier = crate::tier::resolve(o.tier);
     let guest = tier.guest();
+    super::refuse_text_tier(verb, tier, &o)?; // TODO/cli.md T-2087
     if tier != crate::tier::Tier::Incus {
         super::cgroup::limits(verb, tier, &o.limits)?; // T-1897, T-1747, T-1967
     }
@@ -71,6 +72,7 @@ pub(crate) fn prepare(
         &platform.os,
         o.image.as_deref(),
     ) {
+        super::payload_text(verb, "windows", "the agent of the guest in a JSON request", &o)?;
         return Err(crate::windows::run_windows(
             verb,
             o.mem,

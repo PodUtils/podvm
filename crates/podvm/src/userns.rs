@@ -87,7 +87,7 @@ mod title; // TODO/enter.md T-2054
 pub use host::{bind_devices, bind_onto, bind_volumes, check_volume_under_base};
 pub use host::{host_binfmt_dir, host_pid};
 pub use join::{joined_mount_ns, joined_pid, joined_pidfd, joined_root, rejoin, target};
-pub use range::{again_in_range, available as range_available, cp_in_range, enter_alone};
+pub use range::{again_in_range, available as range_available, cp_in_range, enter_alone, AGAIN_ARG};
 pub use sweep::{end_tree, kill_others, sweep};
 use title::HIDDEN;
 pub use title::{shown_line, TITLE_EXEC, TITLE_INIT, TITLE_RUN};
