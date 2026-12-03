@@ -125,7 +125,7 @@ impl Layout {
         put(80, &(ENTRIES as u32).to_le_bytes());
         put(84, &(ENTRY as u32).to_le_bytes());
         put(88, &entries_crc.to_le_bytes());
-        let crc = crc32(&h[..92]);
+        let crc = crc32(h.split_at(92).0);
         h[16..20].copy_from_slice(&crc.to_le_bytes());
         h
     }
