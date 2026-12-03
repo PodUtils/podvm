@@ -41,7 +41,7 @@ mod install; // TODO/machine.md T-1867
 mod install_dir; // TODO/machine.md T-1867: the work directory in the store
 pub(crate) mod machine; // TODO/machine.md T-1870
 mod named; // TODO/machine.md T-1861, T-1867
-mod origin;
+pub(crate) mod origin; // also the fetch of the unkernel bundle (unkernel/bundle.rs)
 mod plan;
 pub(crate) mod pull; // TODO/machine.md T-1861
 mod root_bus; // TODO/machine.md T-1867

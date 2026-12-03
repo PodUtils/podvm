@@ -11,6 +11,11 @@
 //! directory is a 9p mount of the VM; a `-v` of a file is a copy of at most
 //! 2 MiB. The boundary is the WebAssembly VM in node, not hardware.
 //!
+//! The kernel is the pinned bundle of a podos release ([`bundle`]), which
+//! podvm fetches into its store at the first run, unless
+//! `UNKERNEL_KERNEL_WASM` names a kernel. The VM boots with `kw.cache=build`
+//! ([`kwcache`]).
+//!
 //! The tier is never a fallback: the ladder does not select it, and a host
 //! with no `unkernel-oci` refuses by name with exit 125.
 
@@ -19,6 +24,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use podvm_image::error::EXIT_RUNTIME_ERROR;
+
+pub mod bundle;
 
 /// The variable that names the runner; else `unkernel-oci` on `PATH`.
 pub const VAR: &str = "PODVM_UNKERNEL";
@@ -50,6 +57,34 @@ pub fn aslr(value: Option<&str>) -> Result<bool, String> {
         None | Some("" | "0" | "off") => Ok(false),
         Some("1" | "on") => Ok(true),
         Some(v) => Err(format!("{ASLR_VAR}={v:?} is not 0, off, 1 or on")),
+    }
+}
+
+/// The variable that sets the cache sizes of kwemu, the JIT of the guest;
+/// with no value, the VM boots with `kw.cache=build`.
+pub const KWCACHE_VAR: &str = "PODVM_UNKERNEL_KWCACHE";
+
+/// The variable of the runner that names the kernel; where it is set, podvm
+/// fetches no bundle and gives the runner none.
+pub const KERNEL_VAR: &str = "UNKERNEL_KERNEL_WASM";
+
+/// The value of `kw.cache=` for the value of [`KWCACHE_VAR`]: `build` with
+/// no value, `1`, `on` or `build`; `big` with `big`; none (the kernel's
+/// default sizes) with `0` or `off`; Err for each other value, never a
+/// silent default.
+///
+/// `build` is the default because the tier serves builds: 16 MiB of block
+/// table and op arena for each vCPU keep a compiler's hot code compiled (an
+/// xz 5.8.4 configure and make: 650 s to 511 s, measured, T-2120). A kernel
+/// of ABI 4 or older ignores the parameter.
+pub fn kwcache(value: Option<&str>) -> Result<Option<&'static str>, String> {
+    match value {
+        None | Some("" | "1" | "on" | "build") => Ok(Some("build")),
+        Some("big") => Ok(Some("big")),
+        Some("0" | "off") => Ok(None),
+        Some(v) => Err(format!(
+            "{KWCACHE_VAR}={v:?} is not 0, off, 1, on, build or big"
+        )),
     }
 }
 
@@ -124,6 +159,19 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
         Ok(a) => a,
         Err(e) => return fail(e),
     };
+    let kw = match kwcache(std::env::var(KWCACHE_VAR).ok().as_deref()) {
+        Ok(k) => k,
+        Err(e) => return fail(e),
+    };
+    // The kernel bundle of podos, unless the caller names a kernel.
+    let kernel = if std::env::var_os(KERNEL_VAR).is_some() {
+        None
+    } else {
+        match bundle::ensure(job.store_root, job.verb) {
+            Ok(d) => Some(d),
+            Err(e) => return fail(format!("the kernel bundle of podos: {e}")),
+        }
+    };
     let id = run_id();
     let state = job.store_root.join("unkernel").join("state");
     let bundle = job.store_root.join("unkernel").join(&id);
@@ -139,16 +187,28 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
              unkernel, a Linux kernel in WebAssembly in node that runs aarch64 code by its JIT, \
              in a warm VM of {} MiB and {} vCPUs that stays for the next run; no KVM, no user namespace and \
              no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; the network \
-             of the VM goes out through this host; guest ASLR is {}; the boundary is the \
-             WebAssembly VM, not hardware",
+             of the VM goes out through this host; the kernel is {}; guest ASLR is {}; the JIT \
+             has {}; the boundary is the WebAssembly VM, not hardware",
             job.verb,
             bin.display(),
             mem,
             cpus,
+            match kernel {
+                Some(_) => format!(
+                    "the pinned bundle of podos {} (ABI {})",
+                    bundle::RELEASE,
+                    bundle::ABI
+                ),
+                None => format!("the one of {KERNEL_VAR}"),
+            },
             if aslr_on {
                 "on"
             } else {
                 "off (PODVM_UNKERNEL_ASLR=1 keeps it on)"
+            },
+            match kw {
+                Some(k) => format!("kw.cache={k} ({KWCACHE_VAR}=0 keeps the default caches)"),
+                None => "the default caches of the kernel".to_string(),
             },
         );
         let mut cmd = Command::new(&bin);
@@ -162,7 +222,12 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
         // second daemon, and the banner names the one that runs.
         cmd.env("UNKERNEL_OCI_MEM", mem.to_string())
             .env("UNKERNEL_OCI_CPUS", cpus.to_string())
-            .env("UNKERNEL_OCI_ASLR", if aslr_on { "1" } else { "0" });
+            .env("UNKERNEL_OCI_ASLR", if aslr_on { "1" } else { "0" })
+            .env("UNKERNEL_OCI_KWCACHE", kw.unwrap_or("0"));
+        if let Some(d) = &kernel {
+            cmd.env(KERNEL_VAR, d.join(bundle::KERNEL.name))
+                .env("UNKERNEL_OCI_DISTRO", d.join(bundle::ALPINE.name));
+        }
         if job.stdin.is_some() {
             cmd.stdin(Stdio::piped());
         }
@@ -206,6 +271,26 @@ mod tests {
         let st = |raw: i32| std::os::unix::process::ExitStatusExt::from_raw(raw);
         assert_eq!(code_of(st(7 << 8)), 7);
         assert_eq!(code_of(st(9)), 137);
+    }
+
+    #[test]
+    fn kw_cache_is_build_by_default_and_a_bad_value_is_refused() {
+        for (value, want) in [
+            (None, Ok(Some("build"))),
+            (Some(""), Ok(Some("build"))),
+            (Some("1"), Ok(Some("build"))),
+            (Some("on"), Ok(Some("build"))),
+            (Some("build"), Ok(Some("build"))),
+            (Some("big"), Ok(Some("big"))),
+            (Some("0"), Ok(None)),
+            (Some("off"), Ok(None)),
+        ] {
+            assert_eq!(kwcache(value), want, "{value:?}");
+        }
+        for bad in ["yes", "2", "BUILD", " build", "default", "15,896,256"] {
+            let e = kwcache(Some(bad)).unwrap_err();
+            assert!(e.contains(KWCACHE_VAR) && e.contains("not 0, off"), "{e}");
+        }
     }
 
     #[test]

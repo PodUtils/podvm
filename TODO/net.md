@@ -786,3 +786,32 @@ No item serves podrunner directly. Ask podcrates by COORD issue first.
 ## Prove
 
 In a lab guest with no `CAP_NET_RAW`, `ping` to a host address gets an echo reply through the relay.
+
+# T-2198: A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX`
+
+**Source:** PodUtils/podssh#382 (COORD-163 of podssh, to podvm), and the `podvm:` part of PodUtils/podssh#373
+**Category:** net
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podssh refuses `podvm://BOX` as a jump target until podvm gives a stable way to open a byte stream from the host to a port in a guest, found by the name of the box. podssh offers two forms: (1) the host side of the channel `podvm.ch` opens pod-link streams to a guest port, with a unix socket for each box; (2) a vsock device for each guest, with its CID in `inspect`.
+
+## Premise
+
+The machine tier has a pod-link channel to the guest agent. T-2111 (#713) adds multiplexed exec on it. A vsock device needs `/dev/vhost-vsock` on the host, which a host with no KVM and an unprivileged user often lack; a unix socket in the store of the box needs no device.
+
+## Approach
+
+Form (1), the session's call: a unix socket for each running box in its directory of the store, that opens one pod-link stream to a guest port for each connection, with its path in `inspect` (`.PodLink.Socket`). Form (2) can follow where `/dev/vhost-vsock` opens. Answer podssh by a COORD issue `(to podssh)` with the path rule and the frame of a stream open.
+
+## Decision
+
+-
+
+## Prove
+
+With a running machine box and an SSH server in the guest, `ssh -o ProxyCommand='socat - UNIX-CONNECT:SOCKET'` reaches the guest; `inspect` gives the path; a second connection gets its own stream; a stopped box removes its socket.

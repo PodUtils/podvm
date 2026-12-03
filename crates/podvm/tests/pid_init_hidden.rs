@@ -27,10 +27,6 @@ const NAME: &str = "t2054";
 const CALLER: &str = "PODVM_T2054_CALLER=caller-token-t2054";
 const SECRET: &str = "hunter2-t2054";
 
-unsafe extern "C" {
-    fn geteuid() -> u32;
-}
-
 /// podvm with `args`, with the variable of the caller.
 fn podvm(store: &Path, args: &[&str]) -> Output {
     let (k, v) = CALLER.split_once('=').unwrap();
@@ -171,22 +167,25 @@ fn the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works() {
     if !cp.status.success() {
         failures.push(format!("cp: {}", text(&cp.stderr)));
     }
-    // TODO/cli.md T-2170 (QA-B42-03): a caller with no root joins the
-    // mounts of the run, and the copy lands in its `/tmp`; where the kernel
-    // refuses the join (root), the refusal of T-2170 names the mount.
+    // TODO/cli.md T-2170 (QA-B42-03): `cp` joins the mounts of the run, as
+    // root and as a caller with no root, and the copy lands in its `/tmp`
+    // and comes back out of it. Before the fix, root got 125: the kernel
+    // refused the join through the pidfd of the init.
     let in_tmp = || {
         let r = podvm(&store, &["exec", NAME, "cat", "/tmp/in.txt"]);
         text(&r.stdout) == "t2054-copied\n"
     };
-    // SAFETY: geteuid takes nothing and cannot fail.
-    let root = unsafe { geteuid() } == 0;
-    let refused = cp_tmp.status.code() == Some(125) && text(&cp_tmp.stderr).contains("mount /tmp");
-    let copied = cp_tmp.status.success() && in_tmp();
-    if !(copied || root && refused) {
+    let back = dir.join("back.txt");
+    let cp_out = podvm(&store, &["cp", &to_tmp, back.to_str().unwrap()]);
+    let came_back =
+        cp_out.status.success() && std::fs::read(&back).is_ok_and(|b| b == b"t2054-copied\n");
+    if !(cp_tmp.status.success() && in_tmp() && came_back) {
         failures.push(format!(
-            "cp onto the /tmp of the run: exit {:?}, err {:?}",
+            "cp onto and out of the /tmp of the run: exit {:?} and {:?}, err {:?} {:?}",
             cp_tmp.status.code(),
-            text(&cp_tmp.stderr)
+            cp_out.status.code(),
+            text(&cp_tmp.stderr),
+            text(&cp_out.stderr)
         ));
     }
     for (what, args, rule) in cases {

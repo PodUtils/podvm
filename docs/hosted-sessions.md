@@ -177,7 +177,7 @@ A session can ask the operator's fleet for a throwaway Debian 13 machine
 root, Docker, a kernel feature, more CPUs or memory, or a run as uid 1000
 (COORD-161, PodUtils/podcrates#287). `scripts/test-machine.sh` and its
 self-test `scripts/test-machine-test.sh` are the files of podcrates at
-`b1abac75`, pinned by SHA-256; item 7 of
+`5def3ef5`, pinned by SHA-256; item 7 of
 [the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.88.0/docs/session-protocol.md)
 gives each field and each reply.
 
@@ -187,6 +187,8 @@ the fields and the limits, generated from the fleet's own tables) and
 2.5 GiB); an `l` or `xl` VM becomes `m`. A container goes up to `xl`
 (4 vCPU, 12 GiB), and a container with `kvm: required` gets the host's
 `/dev/kvm`. In a container, binfmt_misc is the host's.
+A `vanilla` machine is bare (no git, no compiler, no Docker): ask for `basic`
+or `full` for each build. The `/tmp` of a machine is on its disk.
 
 ```sh
 sh scripts/test-machine.sh setup
