@@ -1,0 +1,112 @@
+T-2129, the Prove with the static-pkgs test build of QEMU with PCID, 2026-12-03
+Host: cloud session, 4 vCPU (Intel Xeon 2.30GHz), 15 GiB, no /dev/kvm, no VMX or SVM. TCG only. Host load 1.2 to 2.1 (uptime) during the runs.
+
+## Inputs
+
+patched  PodUtils/static-pkgs run 47016492217, artifact `assets` (release name qemu-pcid-11.1.3, a test build):
+         qemu-system-x86_64-11.1.3-linux-amd64.tar.gz  ae2ab8e60fb036c02fb60cadae4694e663d89ff9560fcfbfee7720d8f93d34b1  OK
+         qemu-img-11.1.3-linux-amd64.tar.gz            cffa14e62afc745f5487beb70b5caa6a4814853f5bba92a03e3eeddab53c43a5  OK
+         qemu-data-11.1.3-linux-amd64.tar.gz           ca3637323528106958c4fca347a9d679c982f4962b33874e06291ebcc0c06a1a  OK
+         binary 71a986eff45093c9..., static-pie, no PT_INTERP, "QEMU emulator version 11.1.3".
+patch    qemu-11.1.3-tcg-pcid.patch of the artifact: eb094e1d1ec8acafdd1465c6dca09bf5d82725138963b3a2675fa4bcad1a79e9.
+         The same value for patches/qemu-11.1.3/pcid/qemu-11.1.3-tcg-pcid.patch of branch wip/qemu-patches,
+         and for the prototype patch of 2026-12-02. The build is podvm's patch.
+stock    static-pkgs qemu-11.1.3.1, qemu-system-x86_64-11.1.3.1-linux-amd64.tar.gz 041d603c...293e (SHA256SUMS of the release), binary 824a1fa841f2a570...
+check    `-cpu Haswell,+pcid -S`: stock prints "TCG doesn't support requested feature: CPUID[eax=01h].ECX.pcid"; patched does not (both refuse invpcid).
+podvm    0.2.0-beta.41, commit 42c5b2c7 (the release build of main), static.
+PVM      PVM host kernel linux-image-7.3.6-podos-pvm (podos kernels-20261202-656c3b3), vmlinuz 7de4aa59...e4fcd, with its modules.
+
+## Clause 1: getppid of a PVM guest at most 5 times the TCG instance's (medians of 3)
+
+### 1a. `podvm run --podvm-tier=pvm` (the line of the tier: -M pc, -cpu max, one vCPU)
+
+Command: PATH with the QEMU of the arm first, PODVM_PVM_KERNEL and PODVM_PVM_MODULES as above,
+`taskset -c 3 timeout -k 10 900 podvm run --rm --verbose --podvm-tier=pvm --podvm-mem 3G --report R pvmab:2 /pvmab.sh`.
+The image pvmab:2 is the root of the PoC bench (`podvm import`, tar 00418b8a...f814a): the payload runs the suite in
+the TCG instance (row TCG), then one PVM guest under Cloud Hypervisor v55.0 (cocoonstack 6.12.33 PVM guest kernel,
+1 vCPU, 512 MiB) with the same suite (row PVM). Runs interleaved: stock-1, pcid-1, stock-2, pcid-2, stock-3, pcid-3.
+Each run: exit 0, report rung pvm, grade emulated_vm, guest_kvm kvm_pvm, 24 RESULT lines of the PVM guest.
+`pcid` in /proc/cpuinfo of the instance: 0 for stock, 1 for patched.
+
+stock (3 runs)
+| metric | TCG instance | PVM guest | PVM/TCG |
+| --- | ---: | ---: | ---: |
+| getppid ns | 519.1 [514-607.5] | 15480 [15160-15660] | 30 |
+| fork+wait us | 1831 [1760-2404] | 14050 [10890-21070] | 7.7 |
+| fork+exec us | 4931 [4885-6460] | 60000 [33370-121700] | 12 |
+| page fault ns | 11080 [10720-11380] | 233900 [216800-451100] | 21 |
+| pipe round trip us | 2.873 [2.727-2.945] | 57.88 [51.94-64.91] | 20 |
+| CPU loop ns | 2.392 [2.278-2.398] | 3.285 [2.993-12.89] | 1.4 |
+| gzip -9 s | 2.198 [2.183-2.372] | 3.884 [3.328-4.048] | 1.8 |
+| HTTP req/s | 184.4 [149.5-191.9] | 24 [21-27] | 7.7 slower |
+
+patched (3 runs)
+| metric | TCG instance | PVM guest | PVM/TCG |
+| --- | ---: | ---: | ---: |
+| getppid ns | 570.2 [534.5-593] | 1260 [1207-1319] | 2.2 |
+| fork+wait us | 1687 [1504-2632] | 17870 [13220-29860] | 11 |
+| fork+exec us | 6496 [4789-7324] | 51380 [43220-54810] | 7.9 |
+| page fault ns | 12060 [10690-13500] | 250100 [199000-276800] | 21 |
+| pipe round trip us | 3.013 [2.908-4.035] | 9.048 [7.744-9.114] | 3.0 |
+| CPU loop ns | 2.466 [2.404-2.818] | 3.627 [3.467-3.662] | 1.5 |
+| gzip -9 s | 2.787 [2.564-3.01] | 4.632 [4.165-6.395] | 1.7 |
+| HTTP req/s | 101.3 [99.6-171.9] | 20.4 [11.6-26.8] | 5.0 slower |
+
+### 1b. The rig of the measurement of 2026-12-02 (pvm-measure: one fresh L1 boot for each row, cocoonstack 6.12.33 pair)
+
+`taskset -c 3 timeout -k 10 900 QEMU -M pc -accel tcg -cpu CPU -m 3072 -smp 1 ... no5lvl m.mode=tcg|pvm`, 3 rounds,
+each round s0tcg, s0pvm, p3tcg, p3pvm, p4tcg, p4pvm. s0 = stock `max,svm=on`; p3 = patched `max,svm=on`;
+p4 = patched `max,svm=on,pku=off`. 18 of 18 boots exit 0 with all suite lines; `pcid` in L1: no for s0, yes for p3 and p4.
+
+| metric | s0 tcg | s0 pvm | s0 ratio | p3 tcg | p3 pvm | p3 ratio | p4 tcg | p4 pvm | p4 ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| getppid ns | 484 | 14740 | 30 | 479.1 | 1342 | 2.8 | 527.6 | 885 | 1.7 |
+| fork+wait us | 2001 | 24240 | 12 | 2385 | 21880 | 9.2 | 1427 | 10590 | 7.4 |
+| fork+exec us | 5767 | 59400 | 10 | 7890 | 66610 | 8.4 | 4200 | 26660 | 6.3 |
+| page fault ns | 11670 | 201600 | 17 | 13650 | 261800 | 19 | 11860 | 59680 | 5.0 |
+| pipe us | 3.166 | 54.63 | 17 | 3.081 | 6.91 | 2.2 | 3.14 | 6.452 | 2.1 |
+| CPU loop ns | 2.412 | 3.084 | 1.3 | 2.457 | 2.983 | 1.2 | 2.429 | 2.587 | 1.1 |
+| HTTP req/s | 154 | 14.3 | 11 slower | 123.5 | 12.3 | 10 slower | 117.9 | 41.6 | 2.8 slower |
+
+Spreads (min-max) of 1b: s0 pvm getppid 14290-24050, p3 pvm getppid 1034-1386, p4 pvm getppid 839-2516.
+No log of 1a or 1b has `general protection`, `BUG:`, `Oops` (case-sensitive) in the L1 or PVM guest console.
+
+Verdict clause 1: PASS. getppid of the PVM guest is 2.2 times the TCG instance (1a, the line of the tier) and
+2.8 times (1b, the same CPU model); the stock build gives 30 times in both. The pipe round trip goes from 17-20 times to
+2.2-3.0 times. The page fault stays at about 20 times with `-cpu max`; `pku=off` (1b, p4) takes it to 5.0 times.
+
+## Clause 2: an amd64 guest of `--podvm-tier=machine` with -smp 4 under the patched QEMU
+
+Each `run` of the machine tier went through a wrapper that adds `--podvm-cpus 4` (the guest line gets `-smp 4` and
+`-M pc` with ACPI; the machine tier selects qemu-system-x86_64 from PATH before the store copy, so PATH starts with the
+directory of the arm). Accelerator `tcg,thread=multi` (MTTCG), `-cpu max`. Image mirror.gcr.io/library/alpine:3.20,
+kernel 6.12.110-0-virt.
+
+2a. MTTCG load (stress/smp.sh, sha256 05af2265...ba755): four processes each fill 48 MiB of /dev/shm with random data,
+    hash it, run 400 short processes, and hash it again; then `seq 1 4000 | xargs -P 4` against a serial run; then
+    `dmesg | grep -c -E 'general protection|BUG|Oops'` (the kernel log, all levels).
+| arm | runs | nproc | pcid in guest | 4 hashes same | xargs = serial | kernel log lines |
+| --- | ---: | ---: | ---: | --- | --- | ---: |
+| patched | 3 | 4 | 4 | yes in each run | yes in each run | 0 in each run |
+| stock | 1 | 4 | 0 | yes | yes | 0 |
+    (A first patched run counted 1 line with `grep -i`: "loops_per_jiffy" matches "oops". The count is case-sensitive since then.)
+
+2b. Experiment 443, section machine (PODVM_443_ONLY=machine), 24 rows:
+    patched: pass 23, fail 1; stock: pass 23, fail 1, the same row.
+    The row that fails is machine.platform (`--platform linux/arm64` expects 125): the guest boots under
+    qemu-system-aarch64 and exits 0, as T-1890 (done) gives. The row is older than T-1890; it does not use the x86_64 QEMU.
+
+2c. Experiment 457 (run -d, exec, stop, rm): patched and stock give the same lines.
+    run -d exit 0 with an id of 64 hex digits and `ps` Up; uname, streams (exit 7), missing (127), ten execs in
+    2111 ms (stock 2140 ms), stop and rm 0: clauses 2 to 6 pass. Clause 1 fails in both arms: its check
+    `grep -q "w1.*Up"` expects the name before the status, and `ps` prints the name in the last column.
+
+No output of 2a, 2b or 2c has `general protection`, `BUG` or `Oops`.
+
+Verdict clause 2: PASS. Each check that the QEMU can change passes on -smp 4 under the patched build, and each of the
+two failed checks fails the same way with the stock build, for a cause in the check.
+
+## After each run
+
+`pgrep -a qemu` and `pgrep -a cloud-hyp` printed nothing after each run of 1a, 1b, 2a, 2b and 2c. Each emulator ran
+under `timeout -k 10`.
