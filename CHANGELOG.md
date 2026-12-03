@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a run with `--rm` that a SIGKILL ends leaves no record, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `kill -9` of a foreground `run --rm`, or of the launcher of
+  `run -d --rm`, left a `Dead` record in `ps -a`, its tree, and its name
+  in use (QA-B42-19). The next command that reads the containers (`ps`,
+  `inspect`, `rm`, `rmi`, a `run` or `create` with a name) now removes
+  such a record and its tree. A run with no `--rm` keeps its `Dead`
+  record, as before.
+
 ### Fixed: the store with a relative `PODVM_STORE` or with no `HOME`, 2026-12-03
 
 Record: T-2180.
