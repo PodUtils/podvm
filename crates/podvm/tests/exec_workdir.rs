@@ -65,6 +65,13 @@ fn exec_refuses_a_missing_working_directory_with_no_docker_creates_clause() {
         "import: {}",
         String::from_utf8_lossy(&i.stderr)
     );
+    // `exec IMAGE` re-enters the extracted root of the image.
+    let x = podvm(&store, &["extract", "t2100wd:1"]);
+    assert!(
+        x.status.success(),
+        "extract: {}",
+        String::from_utf8_lossy(&x.stderr)
+    );
     // (the working directory, the words of the refusal)
     let rows: [(&str, &str); 3] = [
         ("/nonexistent", "is not a directory in the image"),

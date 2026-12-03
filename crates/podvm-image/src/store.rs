@@ -432,3 +432,6 @@ pub use strays::Strays;
 
 #[cfg(test)]
 mod tests;
+/// The lock of each test that holds a lock of the store (`layout` too).
+#[cfg(test)]
+pub(crate) use tests::locks::STORE_TESTS;

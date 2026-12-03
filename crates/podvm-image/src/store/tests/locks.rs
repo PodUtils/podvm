@@ -106,12 +106,13 @@ fn a_fork_while_the_lock_is_held_does_not_extend_it() {
 /// ⛔ Helpers in this module (`scratch`, `record`, `who_holds`) must never
 /// take it: a test calls them with it already held, and a second
 /// acquisition on this thread deadlocks. Only `#[test]` functions take it,
-/// exactly once, as their first line. That is enough by audit: no test
-/// outside this module holds a `Lock` (`probe_cache` and `pull` tests only
-/// `Store::open` fresh directories, which sweeps nothing and takes no
-/// slot), and the implementation review greps every test body below for the
-/// acquisition line.
-pub(super) static STORE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// exactly once, as their first line. The tests of `layout` hold locks too
+/// (`load`, `import` and `save` lock each blob), so each of them takes it
+/// as well (TODO/cli.md T-2100: a `load` beside the test of the seventeenth
+/// registration filled the slots early). `probe_cache` and `pull` tests
+/// only `Store::open` fresh directories, which sweeps nothing and takes no
+/// slot.
+pub(crate) static STORE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// ⭐ T-0211's second half, and it is a **different** failure from the one
 /// above rather than the same one written twice.

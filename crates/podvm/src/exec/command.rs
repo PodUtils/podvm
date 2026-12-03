@@ -310,9 +310,7 @@ pub fn exec(args: &[String]) -> i32 {
     // ⭐ TODO/enter.md T-1412, as in `run`'s `prepare` and the container
     // path above: refused naming the path and the image before any fixup
     // mutates the rootfs.
-    // TODO/cli.md T-2100 (OR-B41-17): docker's `exec -w` makes no directory.
-    let not_made = podvm_enter::WorkdirMade::NotMade;
-    if let Err(e) = podvm_enter::check_workdir_as(&rootfs, &working_dir, &image, not_made) {
+    if let Err(e) = podvm_enter::check_exec_workdir(&rootfs, &working_dir, &image) {
         eprintln!("podvm exec: {e}");
         return e.exit_code();
     }

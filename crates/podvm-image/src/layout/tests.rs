@@ -24,6 +24,9 @@ fn rootfs_tar() -> Vec<u8> {
 /// outside the store root is the defect, wherever /tmp lives.
 #[test]
 fn load_stages_inside_the_store() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("staging");
     let bytes = b"blob-bytes";
     let blob = stage_entry(&s, std::path::Path::new("x"), &mut &bytes[..]).unwrap();
@@ -39,6 +42,9 @@ fn load_stages_inside_the_store() {
 /// them; a failure of the measure leaves the field empty and fails nothing.
 #[test]
 fn import_records_the_unpacked_bytes_of_the_layer() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("unpacked");
     let tarball = std::env::temp_dir().join(format!("podvm-unpacked-{}.tar", std::process::id()));
     std::fs::write(&tarball, rootfs_tar()).unwrap();
@@ -69,6 +75,9 @@ fn import_records_the_unpacked_bytes_of_the_layer() {
 /// the digest recorded and the layer readable back.
 #[test]
 fn import_builds_a_record_from_a_rootfs_tar() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("import");
     let tar_bytes = rootfs_tar();
     let tarball = std::env::temp_dir().join(format!("podvm-import-{}.tar", std::process::id()));
@@ -92,6 +101,9 @@ fn import_builds_a_record_from_a_rootfs_tar() {
 /// media type promises a plain tar.
 #[test]
 fn import_refuses_a_compressed_file_by_name() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("import-gz");
     let mut tar_bytes = rootfs_tar();
     tar_bytes[0] = 0x1f;
@@ -147,6 +159,9 @@ fn saved_with_index(
 /// index entry with no name gives a record with no tag.
 #[test]
 fn layout_index_refuses_schema_9_and_records_no_tag_with_no_name() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("index9");
     let nine = saved_with_index(&s, "nine", |v| v["schemaVersion"] = 9.into());
     let e = load(&s, &nine, &nine).unwrap_err().to_string();
@@ -167,6 +182,9 @@ fn layout_index_refuses_schema_9_and_records_no_tag_with_no_name() {
 /// TODO/image.md T-1839: `import` refuses a member that leaves the root.
 #[test]
 fn layout_index_import_refuses_an_escaping_member() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("escape");
     for name in ["../escape", "/abs-escape"] {
         let mut h = tar::Header::new_gnu();
@@ -189,6 +207,9 @@ fn layout_index_import_refuses_an_escaping_member() {
 /// entry of the tarball and its computed digest, not "absent".
 #[test]
 fn messages_name_the_entry_of_a_changed_blob() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("changed");
     let saved = saved_with_index(&s, "chg", |_| {});
     let mut a = tar::Archive::new(std::fs::File::open(&saved).unwrap());
@@ -353,6 +374,9 @@ fn rand_bytes() -> [u8; 8] {
 
 #[test]
 fn repeated_empty_layers_use_one_blob_from_the_archive() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let base = rootfs_tar();
     let empty = tar::Builder::new(Vec::new()).into_inner().unwrap();
     let base_digest = Digest::of(&base).to_string();
@@ -378,6 +402,9 @@ fn repeated_empty_layers_use_one_blob_from_the_archive() {
 /// was refused ("this process already holds 16 locks").
 #[test]
 fn an_image_with_more_layers_than_the_lock_slots_loads_and_saves() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let n = 2 * podvm_probe::sys::FORK_CLOSE_SLOTS + 8;
     for order in [Order::IndexFirst, Order::IndexLast, Order::Reversed] {
         let tag = format!("{order:?}").to_lowercase();
@@ -419,6 +446,9 @@ fn an_image_with_more_layers_than_the_lock_slots_loads_and_saves() {
 /// it names is in the store, and the refusal names the blob.
 #[test]
 fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("t2068-whole");
     let tarball = std::env::temp_dir().join(format!(
         "podvm-t2068-whole-{}.tar",
@@ -445,74 +475,4 @@ fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
     let _ = std::fs::remove_dir_all(s.root());
 }
 
-/// TODO/cli.md T-2100 (OR-B41-09): `load` refuses an image whose config
-/// does not name one `diff_id` for each layer of the manifest, as docker
-/// does (`pod_oci::spec::check_layers`, PodUtils/podvm#677). One table of
-/// the shapes of `rootfs`: the refusal is an error of the archive (exit 1)
-/// that names both counts, and no record is written.
-#[test]
-fn load_refuses_a_config_whose_diff_ids_do_not_match_the_layers() {
-    type Shape = fn(Vec<String>) -> Option<serde_json::Value>;
-    // (name, the rootfs of the config, the words of the refusal or None)
-    let rows: [(&str, Shape, Option<&[&str]>); 5] = [
-        (
-            "same",
-            |ids| Some(serde_json::json!({"type": "layers", "diff_ids": ids})),
-            None,
-        ),
-        ("absent", |_| None, None),
-        (
-            "fewer",
-            |ids| Some(serde_json::json!({"type": "layers", "diff_ids": &ids[..1]})),
-            Some(&["2 layer(s)", "1 diff_id(s)"]),
-        ),
-        (
-            "more",
-            |mut ids| {
-                ids.push(ids[0].clone());
-                Some(serde_json::json!({"type": "layers", "diff_ids": ids}))
-            },
-            Some(&["2 layer(s)", "3 diff_id(s)"]),
-        ),
-        (
-            "kind",
-            |ids| Some(serde_json::json!({"type": "tarballs", "diff_ids": ids})),
-            Some(&["\"tarballs\"", "2 layer(s)"]),
-        ),
-    ];
-    for (name, shape, refused) in rows {
-        let s = scratch(&format!("t2100-diff-ids-{name}"));
-        let contents = (0..2).map(|i| {
-            let mut b = tar::Builder::new(Vec::new());
-            let body = format!("{name} {i}\n");
-            let mut h = tar::Header::new_gnu();
-            h.set_size(body.len() as u64);
-            h.set_mode(0o644);
-            h.set_cksum();
-            b.append_data(&mut h, format!("t2100/{i}"), body.as_bytes())
-                .unwrap();
-            b.into_inner().unwrap()
-        });
-        let (path, _) = layout_with_rootfs(name, contents, Order::IndexFirst, shape);
-        let got = load(&s, &path, &path);
-        let _ = std::fs::remove_file(&path);
-        match refused {
-            None => {
-                got.unwrap_or_else(|e| panic!("{name}: {e}"));
-            }
-            Some(words) => {
-                let e = got.map(|_| ()).expect_err(name);
-                assert!(
-                    matches!(e, Error::Oci(_)),
-                    "{name}: an error of the archive: {e:?}"
-                );
-                let text = e.to_string();
-                for w in words {
-                    assert!(text.contains(w), "{name}: {w:?} in {text}");
-                }
-                assert!(s.list().unwrap().is_empty(), "{name}: no record");
-            }
-        }
-        let _ = std::fs::remove_dir_all(s.root());
-    }
-}
+mod diff_ids; // TODO/cli.md T-2100 (OR-B41-09)

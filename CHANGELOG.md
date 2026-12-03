@@ -8,6 +8,34 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `login` checks the password, and four more answers of podcrates, 2026-12-03
+
+Record: T-2070, T-2087, T-2100, T-2108.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `login` sends the login to the registry (`GET /v2/`) before it stores
+  it, as docker's. A login that the registry refuses, or a registry that
+  does not answer, stores nothing and exits 1 with one line. Before,
+  `login` stored each login and printed "Login Succeeded" with no contact
+  to the registry (OR-B38-08). A registry that asks for no login takes
+  it, with a line on stderr.
+- `--tmpfs PATH:size=N,mode=M` gives the mode M to the root of the mount.
+  Before, each mode but 1777 was refused (OR-B42-03). The cap of `/tmp`
+  on the syscall tier still refuses each mode but 1777.
+- `load` and `pull` refuse an image whose configuration does not name one
+  `diff_id` for each layer of the manifest, as docker does (OR-B41-09).
+  The line names both counts; `load` exits 1.
+- A reference with a name of more than 255 characters, a tag of more than
+  128 characters, a tag that starts with `.` or `-`, or a path component
+  outside docker's grammar is refused with exit 1 (OR-B41-11). Before,
+  `tag` recorded such a name and `pull` sent it to the registry.
+- `exec -w DIR` with a missing DIR no longer says "docker creates it":
+  docker's `exec` makes no directory (OR-B41-17).
+- `doctor` and `probe` run the store copy of QEMU for the legs of the
+  machine tier where PATH has no QEMU, as `run --podvm-tier=machine`
+  does. Before, they said that the machine tier is refused on such a host
+  (OR-B41-01).
+
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.
