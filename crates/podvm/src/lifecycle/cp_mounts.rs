@@ -94,31 +94,57 @@ pub(super) fn blocked(mounts: &[Mount], path: &str, into: bool) -> Option<String
     None
 }
 
+/// A copy that cannot go through the tree: the line to print, and
+/// whether a mount of the run is on the path or under it (T-2170: a join
+/// of the mounts of the run can take such a copy, `cp_join`).
+pub(super) struct Refused {
+    pub line: String,
+    pub mount: bool,
+}
+
+/// True where a mount of the run other than its root is on the path
+/// `path` or under it (T-2170): a join of the mounts of the run reaches
+/// it. A write into a read-only root alone is no such case.
+fn on_a_mount(mounts: &[Mount], path: &str) -> bool {
+    mounts
+        .iter()
+        .any(|m| m.point != "/" && (under(path, &m.point) || under(&m.point, path)))
+}
+
 /// Check a copy of `inside` with the running container `c` of the
-/// namespace rung, before it goes through the tree; the refusal is the
-/// line to print.
+/// namespace rung, before it goes through the tree.
 pub(super) fn check(
     c: &podvm_supervise::table::Container,
     name: &str,
     inside: &str,
     into: bool,
-) -> Result<(), String> {
+) -> Result<(), Refused> {
+    let line = |line: String| Refused { line, mount: false };
     let tail = "cp reaches the tree of the container only, not the mounts of the \
                 payload over it; stop the container for a copy of its tree, or \
                 use `podvm exec` (TODO/cli.md T-2170)";
     let mounts = c
         .pid
-        .and_then(crate::userns::target)
-        .and_then(|(pid, _fd)| std::fs::read_to_string(format!("/proc/{pid}/mountinfo")).ok())
+        // T-2170: after a start again in the namespaces of the run
+        // (`cp_join`), the host pid of the payload is the joined one.
+        .map(crate::exec::ns::pid_of_run)
+        .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/mountinfo")).ok())
         .map(|text| parse(&text))
         .filter(|m| !m.is_empty())
-        .ok_or_else(|| format!("podvm cp: the mounts of {name} do not read; {tail}"))?;
+        .ok_or_else(|| {
+            line(format!(
+                "podvm cp: the mounts of {name} do not read; {tail}"
+            ))
+        })?;
     let root = Path::new(&c.rootfs);
     let host = super::cp_root::in_root(root, inside, into)
-        .map_err(|e| format!("podvm cp: the copy is refused: {e}"))?;
+        .map_err(|e| line(format!("podvm cp: the copy is refused: {e}")))?;
     let path = super::cp_root::shown(root, &host);
     match blocked(&mounts, &path, into) {
-        Some(why) => Err(format!("podvm cp: {name}: {why}; {tail}")),
+        Some(why) => Err(Refused {
+            line: format!("podvm cp: {name}: {why}; {tail}"),
+            mount: on_a_mount(&mounts, &path),
+        }),
         None => Ok(()),
     }
 }
@@ -159,6 +185,9 @@ mod tests {
                 refused,
                 "{path} {into}"
             );
+            // T-2170: a refusal that a join of the mounts can take.
+            let joins = refused && !(mounts.len() == 1 && into);
+            assert_eq!(on_a_mount(mounts, path), joins, "join: {path} {into}");
         }
     }
 }

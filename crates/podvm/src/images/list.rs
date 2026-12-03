@@ -280,11 +280,16 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
                             .iter()
                             .any(|r| r.repository == o.repository && r.tag == o.tag)
                 });
-                if named_elsewhere {
-                    continue;
-                }
+                // TODO/cli.md T-2183 (QA-B42-06): an untag still refuses a
+                // name that a container was made from: `start` finds its
+                // image by that name.
+                let by_name = |c: &&podvm_supervise::table::Container| {
+                    !named_elsewhere || names_one_of(&store, &c.image, &records)
+                };
                 match podvm_supervise::referencing(&store, &record.manifest_digest) {
-                    Ok(found) => referrers.extend(found.iter().map(|c| c.name.clone())),
+                    Ok(found) => {
+                        referrers.extend(found.iter().filter(by_name).map(|c| c.name.clone()))
+                    }
                     Err(e) => {
                         eprintln!("podvm rmi: {e}");
                         code = EXIT_RUNTIME_ERROR;
@@ -327,6 +332,20 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
         }
     }
     code
+}
+
+/// TODO/cli.md T-2183 (QA-B42-06): does the image name `image` of a
+/// container resolve only to names of `records`, so that it resolves in
+/// nothing after their removal? An id that another name keeps resolves.
+fn names_one_of(store: &podvm_image::Store, image: &str, records: &[podvm_image::Record]) -> bool {
+    store.find(image).is_ok_and(|found| {
+        !found.is_empty()
+            && found.iter().all(|f| {
+                records
+                    .iter()
+                    .any(|r| r.repository == f.repository && r.tag == f.tag)
+            })
+    })
 }
 
 /// `podvm tag`.
