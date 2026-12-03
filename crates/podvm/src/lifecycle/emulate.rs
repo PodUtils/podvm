@@ -17,9 +17,9 @@ use super::*;
 pub const WORD: &str = "emulate";
 
 /// The qemu name and the ELF machine of an OCI architecture: the row of
-/// `crate::crossarch`, the one table.
+/// `pod_enter::binfmt::arch`, the one table (podcrates `v0.88.0`, COORD-278).
 pub fn qemu_arch(arch: &str) -> Option<(&'static str, u16)> {
-    crate::crossarch::by_name(arch).map(|a| (a.qemu, a.machine))
+    podvm_enter::binfmt::by_name(arch).map(|a| (a.qemu, a.machine))
 }
 
 /// The static qemu-user of `arch` on `PATH`: `qemu-ARCH-static`, then

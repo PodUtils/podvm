@@ -13,7 +13,6 @@
 mod assets;
 mod broker;
 mod complete;
-mod crossarch; // a foreign image: qemu-user and binfmt_misc
 mod diagnose;
 mod doctor;
 mod environ; // TODO/cli.md T-2001 OP-01

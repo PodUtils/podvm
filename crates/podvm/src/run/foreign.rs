@@ -3,7 +3,8 @@
 //! `prepare` (TODO/gate.md T-1674).
 //!
 //! The order for a foreign image: a registration of the host with `F`;
-//! a registration in podvm's own user namespace (`crate::crossarch`);
+//! a registration in podvm's own user namespace (`binfmt::register` of
+//! `pod-enter`, podcrates `v0.88.0`, COORD-278);
 //! a registration of the host with no `F` and the copy of its interpreter;
 //! the emulate tier (TODO/enter.md T-1651) for a foreground run; else a
 //! refusal that names each step. One line on stderr names the step that
@@ -11,6 +12,10 @@
 
 use super::*;
 use crate::tier::Tier;
+
+/// The prefix of the name of each registration of podvm in its own user
+/// namespace: `podvm-qemu-riscv64`.
+pub(crate) const BINFMT_PREFIX: &str = "podvm-qemu-";
 
 /// `(native, emulate, qemu)`: whether the image runs natively here, after
 /// the notes and the copy-in of a foreign interpreter, whether the emulate
@@ -40,11 +45,13 @@ pub(super) fn support(
         "podvm {verb}: {image} is {}/{arch} and this machine is {host}",
         record.os
     );
-    let Some(row) = crate::crossarch::by_name(arch) else {
+    let Some(row) = binfmt::by_name(arch) else {
         let support = binfmt::support_for(arch, &host.arch);
         return legacy(verb, &head, rootfs, support).map(|(n, e)| (n, e, None));
     };
-    let (found, enabled) = crate::crossarch::host::find_in(&crate::userns::host_binfmt_dir(), row);
+    // The kernel's rule: the header of the row against the magic and the
+    // mask of each enabled registration of the host (ppc64 is not ppc64le).
+    let (found, enabled) = binfmt::find_for_header(&crate::userns::host_binfmt_dir(), &row.magic);
     let mut tried = Vec::new();
     // 1. The host's registration with `F`.
     match &found {
@@ -66,19 +73,21 @@ pub(super) fn support(
     // 2. A registration in podvm's own user namespace.
     let qemu = crate::lifecycle::emulate::find_qemu(arch, &path);
     match (&qemu, detached) {
-        (Ok(q), false) => match crate::crossarch::register::register(row, q) {
-            Ok(name) => {
-                eprintln!(
-                    "{head}: running it through {}, registered as binfmt_misc entry {name} \
+        (Ok(q), false) => {
+            match binfmt::register::register(row, q, BINFMT_PREFIX, crate::userns::active()) {
+                Ok(name) => {
+                    eprintln!(
+                        "{head}: running it through {}, registered as binfmt_misc entry {name} \
                      (flags {}) in podvm's own user namespace; the host's registrations \
                      are not changed, and each exec in the image goes to qemu-user",
-                    q.display(),
-                    crate::crossarch::register::FLAGS
-                );
-                return Ok((false, false, Some(q.clone())));
+                        q.display(),
+                        binfmt::register::FLAGS
+                    );
+                    return Ok((false, false, Some(q.clone())));
+                }
+                Err(why) => tried.push(format!("podvm's own registration: {why}")),
             }
-            Err(why) => tried.push(format!("podvm's own registration: {why}")),
-        },
+        }
         (Ok(_), true) => tried.push(
             "podvm registers binfmt_misc in its own user namespace for a foreground run only"
                 .into(),
@@ -110,7 +119,7 @@ pub(super) fn support(
 }
 
 /// The steps of a registration of the host, for an architecture with no
-/// row in `crate::crossarch`, and the copy of an interpreter with no `F`.
+/// row in `binfmt::arch`, and the copy of an interpreter with no `F`.
 fn legacy(
     verb: &str,
     head: &str,
@@ -158,6 +167,33 @@ fn legacy(
             // error` from the kernel with nothing attached to it.
             eprintln!("{head}. podvm {verb} cannot execute it: {why}");
             Err(podvm_enter::EXIT_RUNTIME_ERROR)
+        }
+    }
+}
+
+/// COORD-278 (podcrates `v0.88.0`): the table, the header match of the
+/// host's registrations and the registration are `binfmt` of `pod-enter`.
+/// podvm keeps the name of its registrations, and the row of each OCI name
+/// selects the header of its own row and no row of another architecture
+/// (ppc64 and ppc64le have one machine number).
+#[cfg(test)]
+#[test]
+fn each_row_of_the_shared_table_selects_its_own_header_under_podvms_name() {
+    let rows = [
+        "amd64", "386", "arm64", "arm", "riscv64", "loong64", "ppc64le", "ppc64", "s390x",
+    ];
+    for name in rows {
+        let row = binfmt::by_name(name).expect(name);
+        let q = std::path::Path::new("/usr/bin/qemu-static");
+        let p = binfmt::register::Prepared::new(row, q, BINFMT_PREFIX).expect(name);
+        assert_eq!(p.name(), format!("podvm-qemu-{}", row.qemu), "{name}");
+        for other in rows {
+            let o = binfmt::by_name(other).expect(other);
+            assert_eq!(
+                row.selects(&o.magic),
+                name == other,
+                "{name} against {other}"
+            );
         }
     }
 }

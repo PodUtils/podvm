@@ -6320,8 +6320,23 @@ As a user that is not root, on a host with no registration: `podvm run --rm --pl
 
 ## Done
 
-**Partial (2026-12-02).** `f0cb242` (merged in main): for a foreground `run` of a user that is not root, podvm's pid 2 is already in its own user and mount namespace; it mounts binfmt_misc on its `/proc`, registers the static qemu-user of the image's architecture with flags `POF`, and enters the image. One table (`crates/podvm/src/crossarch.rs`) gives the OCI name, qemu name, ELF machine, class, byte order, magic and mask of 9 architectures. As the user `podtest`, with no host registration: riscv64, arm64, ppc64le, s390x, arm/v7, 386 and loong64 (`ghcr.io/loong64/alpine:3.21`) ran, with nested exec, a `-v` round trip and the exit code (7, 3). Two faults fixed on the way: pid 2 did not see the host's registrations (it reads `HOST_PROC` now), and ppc64 and ppc64le have the same ELF machine (21), so the match uses the magic and mask. Speed equals the emulate tier (riscv64: 200 fork and exec 8.9 s against 7.5 s, 5 gcc runs 6.70 s against 6.49 s, host load 6 to 8): the cost is qemu-user's own. Remaining: a root caller, `run -d` and `create` (a step in pod-enter's child; the patch for podcrates is in COORD-278), 386 natively on amd64, and a big-endian ppc64 image.
+**Partial (2026-12-02).** `f0cb242` (merged in main): for a foreground `run` of a user that is not root, podvm's pid 2 is already in its own user and mount namespace; it mounts binfmt_misc on its `/proc`, registers the static qemu-user of the image's architecture with flags `POF`, and enters the image. One table (`crossarch.rs` of podvm, removed by T-2200 for `binfmt::arch` of `pod-enter`) gives the OCI name, qemu name, ELF machine, class, byte order, magic and mask of 9 architectures. As the user `podtest`, with no host registration: riscv64, arm64, ppc64le, s390x, arm/v7, 386 and loong64 (`ghcr.io/loong64/alpine:3.21`) ran, with nested exec, a `-v` round trip and the exit code (7, 3). Two faults fixed on the way: pid 2 did not see the host's registrations (it reads `HOST_PROC` now), and ppc64 and ppc64le have the same ELF machine (21), so the match uses the magic and mask. Speed equals the emulate tier (riscv64: 200 fork and exec 8.9 s against 7.5 s, 5 gcc runs 6.70 s against 6.49 s, host load 6 to 8): the cost is qemu-user's own. Remaining: a root caller, `run -d` and `create` (a step in pod-enter's child; the patch for podcrates is in COORD-278), 386 natively on amd64, and a big-endian ppc64 image.
 
+
+**Partial (2026-12-03, podcrates `v0.88.0`, COORD-278).** The table of the
+architectures, the header match of the host's registrations and the
+registration in a user namespace of the caller are `binfmt` of `pod-enter`
+and `pod-hostprobe` (`binfmt::arch`, `find_for_header`,
+`binfmt::register::register`). podvm's copy goes: `crossarch.rs`,
+`crossarch/host.rs`, `crossarch/register.rs` and their tests (they moved to
+podcrates with the patch of COORD-278). `run/foreign.rs` keeps the order of
+the steps and the name `podvm-qemu-ARCH` (`BINFMT_PREFIX`). Proof: the table
+test `each_row_of_the_shared_table_selects_its_own_header_under_podvms_name`
+(9 rows: podvm's name, and each row selects its own header and no other),
+`sh scripts/dev/checks.sh` 0. Not measured again on a foreign image in this
+step. Remaining: a root caller, `run -d` and `create`: `pod_enter::Plan::qemu`
+(T-1732 of podcrates, `v0.88.0`) registers in the user namespace of the
+namespace rung, and podvm does not set it yet.
 # T-2119: `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon
 
 **Source:** the owner's session of 2026-12-02 (the PoC `unkernel-cross` v0.2.0; the ruling "Speed from inside the instance")

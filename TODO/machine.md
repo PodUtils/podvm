@@ -8296,7 +8296,7 @@ podvm runs each foreign image under qemu-user. r64m (Rust, MIT) runs x86-64 prog
 
 ## Premise
 
-The emulator of a rung is a program found on PATH by one table ([T-2118](enter.md), `crates/podvm/src/crossarch.rs`). Neither project was run in this session.
+The emulator of a rung is a program found on PATH by one table ([T-2118](enter.md); `binfmt::arch` of `pod-enter` since T-2200). Neither project was run in this session.
 
 ## Approach
 
