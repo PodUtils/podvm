@@ -125,6 +125,9 @@ run_vm vm492a sh -c 'while [ ! -e /run/podvm492.go ]; do sleep 1; done; exit 7' 
     incus_call list --format csv -c nst >>"$out" 2>&1 || true
     incus_call image list --format csv -c lfs >>"$out" 2>&1 || true
     df -h /var/lib/incus "$work" >>"$out" 2>&1 || true
+    # The console of the guest: where its boot and its agent stopped.
+    show "console   the last 120 lines of the console of vm492a:"
+    incus_call console vm492a --show-log 2>&1 | tail -n 120 >>"$out" || true
     fail "clause 1: the first run -d failed"
 }
 cat "$work/run1.err" >>"$out"
