@@ -20,7 +20,7 @@
 //! | --- | --- | --- |
 //! | `run --badflag`, `--pull=bogus`, `--memory=notasize` | **125** | the FLAG PARSER refused it |
 //! | `images --format '{{.Nope}}'`, `rmi no-such-image`, `run` with no image | **1** | the verb refused it after the flags parsed |
-//! | `run` could not run the command at all | **125** | |
+//! | `run` could not run the command at all, an invalid reference or a failed pull included (T-2180) | **125** | docker's `run` maps each failure before the start to 125 |
 //! | the command was found and is not invocable | **126** | |
 //! | the command was not found | **127** | |
 //! | anything else | the payload's own status, and `128+N` for a signal | |
@@ -74,7 +74,8 @@ pub const CASES: &[(&str, i32, &str)] = &[
     (
         "cli-error",
         EXIT_CLI_ERROR,
-        "the verb refused after the flags parsed: an invalid reference, a template \
+        "the verb refused after the flags parsed: an invalid reference (pull, \
+         create, rmi, tag), a template \
          no verb can answer, a name that resolves to nothing, a name that a \
          container uses already (create, run), a missing argument, \
          an image that a container uses (rmi), an archive that load or import \
@@ -84,7 +85,8 @@ pub const CASES: &[(&str, i32, &str)] = &[
     (
         "runtime-error",
         EXIT_RUNTIME_ERROR,
-        "podvm could not run the command at all",
+        "podvm could not run the command at all; for run, each failure before \
+         the payload starts, an invalid reference and a failed pull included",
     ),
     (
         "cannot-invoke",

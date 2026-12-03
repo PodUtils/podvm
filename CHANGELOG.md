@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `run` of an invalid image reference exits 125, as docker's, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run` (foreground, `-d`, each tier) gives an invalid image reference,
+  and each failure of its pull, exit 125 with one line, as docker's
+  `run` does. Before, it gave 1, and `run --pull never` called the name
+  "not in the store" (QA-B42-13 of the twelfth outside pass). `create`
+  and `pull` keep 1, as docker's.
+
 ## 0.2.0-beta.42 (2026-12-03)
 
 ### Known gaps: what the checks of 0.2.0-beta.42 prove, and what stays open, 2026-12-03

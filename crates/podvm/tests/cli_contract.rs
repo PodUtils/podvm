@@ -240,3 +240,44 @@ fn an_argument_that_is_not_utf8_is_refused_by_its_position_and_class() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// TODO/cli.md T-2180 (QA-B42-13 of the twelfth outside pass): a name that
+/// is no image reference exits as docker's verb does, with one line that
+/// names the reference. docker's `run` gives 125 for each failure before
+/// its payload starts (`toStatusError`); its `create` and `pull` give 1.
+/// Before, `run` gave 1, and `run --pull never` called the name "not in
+/// the store". No row reaches a registry: the refusal comes first.
+#[test]
+fn an_invalid_reference_exits_as_the_verb_of_docker_does() {
+    let dir = std::env::temp_dir().join(format!("podvm-qa-b42-13-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // (the arguments, the exit code, the words of the line)
+    #[rustfmt::skip]
+    let rows: &[(&[&str], i32, &str)] = &[
+        (&["run", "--rm", "Bad:Ref", "true"], 125, "\"Bad\" is not lowercase"),
+        (&["run", "--pull=never", "UPPER", "true"], 125, "\"UPPER\" is not lowercase"),
+        (&["run", "--pull=always", ":x", "true"], 125, "names no repository"),
+        (&["run", "-d", "a@sha256:xyz"], 125, "is not a digest"),
+        (&["container", "run", "UPPER"], 125, "\"UPPER\" is not lowercase"),
+        (&["create", "Bad:Ref"], 1, "\"Bad\" is not lowercase"),
+        (&["pull", "UPPER"], 1, "\"UPPER\" is not lowercase"),
+    ];
+    let mut bad = Vec::new();
+    for (args, code, words) in rows {
+        let o = podvm(args, &dir);
+        let err = String::from_utf8_lossy(&o.stderr).to_string();
+        let lines = err
+            .lines()
+            .filter(|l| l.contains("invalid reference"))
+            .count();
+        if o.status.code() != Some(*code) || lines != 1 || !err.contains(words) {
+            bad.push(format!(
+                "{args:?}: exit {:?}, want {code} and one line with {words:?}: {err}",
+                o.status.code()
+            ));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
