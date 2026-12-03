@@ -616,7 +616,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1951](cli.md) | P1 | M | none | cli | done | The external QA of `0.2.0-beta.31`, third batch: the output contract |
 | [T-1952](image.md) | P2 | M | none | image | partial | The external QA of `0.2.0-beta.31`, third batch: images, `import`, `cp` and the store |
 | [T-1953](enter.md) | P1 | M | none | enter | done | The external QA of `0.2.0-beta.31`, third batch: signals, rungs and runs |
-| [T-1954](machine.md) | P2 | M | none | machine | open | The external QA of `0.2.0-beta.31`, third batch: the machine tier |
+| [T-1954](machine.md) | P2 | M | none | machine | done | The external QA of `0.2.0-beta.31`, third batch: the machine tier |
 | [T-1955](deps.md) | P2 | M | none | deps | partial | Remove the copies of shared code that podcrates names (COORD-131 of podcrates) |
 | [T-1956](enter.md) | P2 | L | none | enter | open | The donor study: syscall tiers |
 | [T-1957](enter.md) | P2 | M | none | enter | open | The donor study: limits and cgroup kill |
@@ -792,7 +792,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-723 entries: 38 open, 49 partial, 8 blocked, 628 done.
+723 entries: 37 open, 49 partial, 8 blocked, 629 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -803,9 +803,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 31 | 19 | 5 | 220 | 275 |
+| P2 | 30 | 19 | 5 | 221 | 275 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 38 | 49 | 8 | 628 | 723 |
+| **All** | 37 | 49 | 8 | 629 | 723 |
 
 ## Work order
 

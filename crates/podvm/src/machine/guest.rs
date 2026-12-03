@@ -495,4 +495,6 @@ pub fn boot(r: &Request) -> i32 {
 #[cfg(test)]
 mod crash_tests;
 #[cfg(test)]
+mod qa_tests;
+#[cfg(test)]
 mod tests;

@@ -414,7 +414,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #513 | A `--report` path that cannot be written runs the payload first, then returns 125 in place of its exit code | closed (92791551, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--report /dev/full` and a missing directory exit 125 before the payload) | T-1951 |
 | #514 | `podvm inspect` with more than one container prints several JSON arrays, so its output is not valid JSON | closed (c1c6bb67, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `inspect A B` prints one JSON array) | T-1951 |
 | #515 | `podvm import` refuses a compressed file with a raw tar error, not the named refusal the help promises | closed (T-1952, 3fe8f731; checked 2026-11-24 on 0.2.0-beta.40: gzip, xz and bzip2 are named) | T-2090 |
-| #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | open | T-1954 |
+| #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | closed | T-1954 |
 | #517 | A sealed bundle with an empty or missing `argv` exits 0 and runs nothing | closed | T-2088 |
 | #518 | `podvm man --roff` and `--llms` print every usage line twice, as `Usage: podvm run usage: podvm run ...` | closed (8321f0a8, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `man --roff` and `man --llms` have no doubled usage line) | T-1951 |
 | #519 | `notebook` and `machine ssh` exit 125 for a missing argument, where the exit table says 1; `profile show` with no name prints the usage of `profile list` | closed | T-2088 |
@@ -435,10 +435,10 @@ lands on `main` as its own commit, and its pull request then closes.
 | #534 | A foreground run piped into `head` dies of SIGPIPE and leaves a permanent `Created` record and its tree | closed (T-1953, b756b83f; checked 2026-11-24 on 0.2.0-beta.40: `yes` piped into `head -1` exits 141 and leaves no record) | T-2090 |
 | #535 | A direct SIGINT to `podvm run` is ignored, although the help says SIGINT is forwarded | closed (T-1953, e506a379; checked 2026-11-24 on 0.2.0-beta.40: a SIGINT to podvm alone ran the trap of the payload (exit 7)) | T-2090 |
 | #536 | A symlink at `containers/<id>/log` makes the launcher append the payload output to a file outside the store | closed (podcrates 75d5cdfe (COORD-182 #569) in v0.82.1: the log opens with `O_NOFOLLOW`; checked 2026-11-24 on 0.2.0-beta.40: `start` gives ELOOP and the target file keeps its bytes) | T-2090 |
-| #537 | The machine tier replaces non-UTF-8 stdout bytes with U+FFFD and appends a newline | open | T-1954 |
-| #538 | A sealed bundle with `./` members and a directory entry never returns: the guest channel fails to unpack and podvm hangs | open | T-1954 |
-| #539 | `stop` on a machine guest powers the VM off with QMP quit, so the payload never gets SIGTERM and no exit code is recorded | open | T-1954 |
-| #540 | `logs` on a machine-tier container drops payload stderr, and `--tail` is ignored | open | T-1954 |
+| #537 | The machine tier replaces non-UTF-8 stdout bytes with U+FFFD and appends a newline | closed | T-1954 |
+| #538 | A sealed bundle with `./` members and a directory entry never returns: the guest channel fails to unpack and podvm hangs | closed | T-1954 |
+| #539 | `stop` on a machine guest powers the VM off with QMP quit, so the payload never gets SIGTERM and no exit code is recorded | closed | T-1954 |
+| #540 | `logs` on a machine-tier container drops payload stderr, and `--tail` is ignored | closed | T-1954 |
 | #541 | `podvm exec` on a machine-tier container enters the running guest, while the help and limits say a guest exec is refused | closed (95506f70; checked 2026-11-24 on 0.2.0-beta.40: the help of `exec` says that `exec NAME` enters a running guest) | T-1951 |
 | #542 | The machine-tier `--device` refusal also says `-v` needs the chroot tier, but `-v` works on the machine tier | closed (c1c6bb67; checked 2026-11-24 on 0.2.0-beta.40: the refusal of the machine tier names only `--device`) | T-1951 |
 | #543 | `docs/limits.md` says an arm64 guest is refused before boot and also that it runs with `qemu-system-aarch64` | closed (95506f70; checked 2026-11-24 on 0.2.0-beta.40: `docs/limits.md` says that an arm64 guest runs, and names its conditions) | T-1951 |

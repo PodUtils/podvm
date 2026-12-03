@@ -28,7 +28,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   podvm now takes away only the `\r` that the tty of the guest puts before
   each `\n`.
 - `logs` of a machine-tier container of `run -d` gives the stderr of the
-  payload with its stdout, in the order they came (#540). Before, the log
+  payload with its stdout, each line whole (#540). Before, the log
   held stdout only, and the stderr of the payload went to a file of the
   keeper that `logs` did not read. `--tail N` counts the lines of both.
 - `stop -t N` of a machine-tier container of `run -d` gives the payload
