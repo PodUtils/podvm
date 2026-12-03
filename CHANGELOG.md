@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the payload gets the umask 0022, as docker's, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The payload of `run`, `start`, `restart` and `exec` gets the umask
+  0022 on each rung, as docker's. Before, it took the caller's umask, so
+  a file that it made had other modes than under docker (QA-B42-09). A
+  file that podvm makes on the host for such a verb (`--report`) takes
+  0022 too.
+
 ### Fixed: a run with `--rm` that a SIGKILL ends leaves no record, 2026-12-03
 
 Record: T-2180.

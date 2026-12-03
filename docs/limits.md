@@ -14,6 +14,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   that names its position (T-2087). A word of the payload (the command,
   its arguments, an `-e` value) cannot pass as bytes yet: each tier hands
   it to the plan of pod-enter, which takes UTF-8 only.
+- The payload of `run`, `start`, `restart` and `exec` gets the umask
+  0022, as docker's, whatever the caller's umask is (T-2180). A file
+  that podvm makes on the host for such a verb (`--report`) takes the
+  same umask. The machine
+  tier gives the umask of the guest.
 - A userland entry retains the host root and shared host resources.
 - A static x86_64 payload on a host that denies chroot runs on the
   native-static rung (T-1652): Syscall User Dispatch (Linux 5.11) gives
