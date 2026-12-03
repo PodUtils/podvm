@@ -258,15 +258,9 @@ pub(crate) fn enter_forced(
     on_pid: OnPid,
     err: &mut dyn Write,
 ) -> podvm_enter::Result<i32> {
-    // TODO/cli.md T-2087: each forced rung resolves the program as a UTF-8
-    // path; the arguments of the payload pass as bytes.
-    if podvm_enter::envvar::carries(argv0) {
-        return Err(podvm_enter::runtime(format!(
-            "PODVM_MODE was forced but the program {} is not UTF-8: a forced rung resolves \
-             the program as a UTF-8 path (TODO/cli.md T-2087)",
-            crate::names::bytes::shown(argv0)
-        )));
-    }
+    // TODO/cli.md T-2087: the arguments of the payload pass as bytes.
+    crate::names::bytes::program_text(argv0, "a forced rung")
+        .map_err(|e| podvm_enter::runtime(format!("PODVM_MODE was forced but {e}")))?;
     let mut memfd_up = false;
     let mut memfd_why: Option<MemfdRefusal> = None;
     let mut staged: Option<ladder::Payload> = None;

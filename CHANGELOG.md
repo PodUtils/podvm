@@ -18,9 +18,8 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   `exec`, `create` and `start`, on the namespace rung, the userland rung,
   the syscall tier and with `--init`. Before, podvm refused each such word
   with exit 125.
-- The machine, pvm, incus, runsc and unkernel tiers and a Windows guest
-  hand the payload on as JSON text. They refuse such a word with exit 125
-  and one line that names the tier.
+- A tier that gives the payload to a guest or a daemon as JSON refuses
+  such a word by name, with 125 ([Limits](docs/limits.md)).
 - A program name that is not UTF-8 is refused on the entry with no chroot
   (126) and on a rung that `PODVM_MODE` forces (125), with one line. A
   flag, a value or the image name of podvm that is not UTF-8 stays

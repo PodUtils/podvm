@@ -9,15 +9,6 @@ pub(super) const TTY_REFUSAL: &str =
 machine, so podvm cannot allocate a pty. It refuses rather than running without one and \
 letting the payload discover it (TODO/enter.md T-0503)";
 
-/// [`crate::names::bytes::tier_takes_text`] for the command and the
-/// environment of `o` (TODO/cli.md T-2087).
-fn payload_text(tier: &str, to: &str, o: &Opts) -> std::result::Result<(), i32> {
-    let words: Vec<&str> = (o.command.iter().chain(&o.env))
-        .map(String::as_str)
-        .collect();
-    crate::names::bytes::tier_takes_text("exec", tier, to, &words)
-}
-
 pub fn exec(args: &[String]) -> i32 {
     let o = match parse(args).and_then(no_stdin_without_i) {
         Ok(o) => o,
@@ -32,14 +23,6 @@ pub fn exec(args: &[String]) -> i32 {
     }
     // TODO/machine.md T-1750: exec into a detached guest of the machine tier.
     if let Some(r) = o.image.as_deref().and_then(crate::windows::machine::find) {
-        let tier = if r.flavor == "linux" {
-            "machine"
-        } else {
-            "windows"
-        };
-        if let Err(c) = payload_text(tier, "the agent of the guest in a JSON request", &o) {
-            return c; // TODO/cli.md T-2087
-        }
         if let Some(text) = o
             .tty
             .then(|| tty::refusal(tty::Target::Machine, true))
@@ -78,9 +61,6 @@ pub fn exec(args: &[String]) -> i32 {
     }
     // TODO/machine.md T-1722: exec in an instance of the incus tier.
     if tier == crate::tier::Tier::Incus {
-        if let Err(c) = payload_text("incus", "the REST API of incusd in JSON", &o) {
-            return c; // TODO/cli.md T-2087
-        }
         if let Some(text) = o
             .tty
             .then(|| tty::refusal(tty::Target::Incus, true))

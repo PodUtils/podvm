@@ -129,16 +129,64 @@ pub fn tier_takes_text<S: AsRef<str>>(
     Err(podvm_image::error::EXIT_RUNTIME_ERROR)
 }
 
+/// [`tier_takes_text`] for the command and the environment of a payload.
+pub fn payload_text(
+    verb: &str,
+    tier: &str,
+    to: &str,
+    cmd: &[String],
+    env: &[String],
+) -> Result<(), i32> {
+    let words: Vec<&str> = cmd.iter().chain(env).map(String::as_str).collect();
+    tier_takes_text(verb, tier, to, &words)
+}
+
+/// TODO/cli.md T-2087 (COORD-271): `Err(125)` with one line where a word
+/// of the payload is not UTF-8 and `tier` hands the payload on as text: a
+/// guest or a daemon that reads a JSON request, whose strings are UTF-8.
+/// Each rung of this host and the emulate and syscall tiers give the words
+/// to `pod_enter::Plan` or to the kernel as bytes.
+pub fn refuse_text_tier(
+    verb: &str,
+    tier: crate::tier::Tier,
+    cmd: &[String],
+    env: &[String],
+) -> Result<(), i32> {
+    use crate::tier::Tier;
+    let (name, to) = match tier {
+        Tier::Machine | Tier::Pvm => ("machine", "the agent of the guest in a JSON request"),
+        Tier::Incus => ("incus", "the REST API of incusd in JSON"),
+        Tier::Runsc => ("runsc", "the config.json of the OCI bundle"),
+        Tier::Unkernel => ("unkernel", "the daemon of unkernel-oci in JSON"),
+        _ => return Ok(()),
+    };
+    payload_text(verb, name, to, cmd, env)
+}
+
+/// TODO/cli.md T-2087: `Err` with the reason where the program name
+/// `argv0` carries a byte and `who` resolves the program as a UTF-8 path.
+/// The arguments of the payload pass as bytes all the same.
+pub fn program_text(argv0: &str, who: &str) -> Result<(), String> {
+    if !carries(argv0) {
+        return Ok(());
+    }
+    Err(format!(
+        "the program {} is not UTF-8: {who} resolves the program as a UTF-8 path \
+         (TODO/cli.md T-2087)",
+        shown(argv0)
+    ))
+}
+
 /// The verbs whose parser reads each word with [`word`], and the internal
 /// verbs that podvm starts with the words of a payload: `exec` again in
-/// the id range (`userns::AGAIN_ARG`) and the init of the image
+/// the id range (`userns::range::AGAIN_ARG`) and the init of the image
 /// (`initns::VERB`), whose arguments after `--` are the command.
 fn parses_words(argv: &[String]) -> bool {
     let at = |i: usize| argv.get(i).map(String::as_str);
     match at(1) {
         Some("run" | "create" | "exec") => true,
         Some("container") => matches!(at(2), Some("run" | "create" | "exec")),
-        Some(crate::userns::AGAIN_ARG) => at(2) == Some("exec"),
+        Some(crate::userns::range::AGAIN_ARG) => at(2) == Some("exec"),
         Some(crate::initns::VERB) => true,
         _ => false,
     }

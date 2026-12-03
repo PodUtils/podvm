@@ -143,16 +143,7 @@ fn resolve<G: GuestRoot + ?Sized>(
     path_dirs: &[std::ffi::OsString],
 ) -> Result<String, String> {
     use podvm_enter::abi::{resolve_in, ResolveKind};
-    // TODO/cli.md T-2087: this resolution is text; the arguments of the
-    // payload pass as bytes, and a program name that is not UTF-8 is
-    // refused here, not looked up under another name.
-    if podvm_enter::envvar::carries(argv0) {
-        return Err(format!(
-            "the program {} is not UTF-8: podvm resolves the program of this rung as a \
-             UTF-8 path (TODO/cli.md T-2087)",
-            crate::names::bytes::shown(argv0)
-        ));
-    }
+    crate::names::bytes::program_text(argv0, "this rung")?; // T-2087
     if !root.root().is_dir() {
         return Err(format!(
             "{}: not a directory podvm can read",

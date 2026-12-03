@@ -442,32 +442,6 @@ fn wrapped(o: &Opts, argv: Vec<String>) -> Vec<String> {
     crate::profile::runtime::under(&o.wrap, &o.drops, argv)
 }
 
-/// TODO/cli.md T-2087 (COORD-271): `Err(125)` with one line where a word
-/// of the payload of `o` is not UTF-8 and `tier` hands the payload on as
-/// text: a guest or a daemon that reads a JSON request, whose strings are
-/// UTF-8. Each rung of this host and the emulate and syscall tiers give the
-/// words to `pod_enter::Plan` or to the kernel as bytes.
-pub(crate) fn refuse_text_tier(verb: &str, tier: crate::tier::Tier, o: &Opts) -> Result<(), i32> {
-    use crate::tier::Tier;
-    let (name, to) = match tier {
-        Tier::Machine | Tier::Pvm => ("machine", "the agent of the guest in a JSON request"),
-        Tier::Incus => ("incus", "the REST API of incusd in JSON"),
-        Tier::Runsc => ("runsc", "the config.json of the OCI bundle"),
-        Tier::Unkernel => ("unkernel", "the daemon of unkernel-oci in JSON"),
-        _ => return Ok(()),
-    };
-    payload_text(verb, name, to, o)
-}
-
-/// [`crate::names::bytes::tier_takes_text`] for the command and the
-/// environment of `o`.
-pub(crate) fn payload_text(verb: &str, tier: &str, to: &str, o: &Opts) -> Result<(), i32> {
-    let words: Vec<&str> = (o.command.iter().chain(&o.env))
-        .map(String::as_str)
-        .collect();
-    crate::names::bytes::tier_takes_text(verb, tier, to, &words)
-}
-
 mod acquire;
 pub(crate) mod binds; // TODO/enter.md T-1920
 pub(crate) mod cgroup; // TODO/cli.md T-1747
