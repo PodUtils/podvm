@@ -148,7 +148,13 @@ the instance stops, and `logs --limit-bytes N` stops after its first N bytes
 offset that podvm wrote last, which pod-incus copies in pieces of 64 KiB
 to stdout (`Client::get_file_to`), so a log of any size is read. `inspect` gives the state of an instance as JSON
 or through `--format` (`.Name`, `.Status`, `.ExitCode`, `.EnteredRung`,
-`.CpuSeconds`, `.PeakMemoryBytes`, `.OomKills`).
+`.CpuSeconds`, `.PeakMemoryBytes`, `.OomKills`, `.RootDiskBytes`,
+`.RootDiskLimitBytes`). `RootDiskBytes` is `disk.root.usage` and
+`RootDiskLimitBytes` is `disk.root.total` of `GET /1.0/instances/NAME/state`
+of a running instance (T-2114). Each is a dash (JSON null) for a stopped
+instance, where the state has no disk `root` (a pool of the driver `dir`),
+or where the read fails; `RootDiskLimitBytes` is a dash for a disk with no
+quota. `--verbose` names the reason on stderr.
 
 `wait` and `kill` (T-2087, OR-B40-04 of the ninth outside pass):
 

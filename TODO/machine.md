@@ -8038,7 +8038,7 @@ The issue gives the measurements of one host, the requirements and the acceptanc
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8054,11 +8054,15 @@ Add `RootDiskBytes` (`disk.root.usage` of a running instance; null with no `root
 
 ## Decision
 
--
+A stopped instance gives `-` for both fields, as the ask names, also where incusd 6.0.0 gives `disk.root` for it (measured: a stopped instance of a btrfs pool keeps its `usage` and `total` in the state). `0` is a value only where the state has a `root` entry; a negative usage is a dash. The read of the state is the one that gives `CpuSeconds` and `PeakMemoryBytes`: one request.
 
 ## Prove
 
 On an incusd, `inspect --format '{{.RootDiskBytes}}'` of a running instance gives the `disk.root.usage` of `GET /1.0/instances/NAME/state`, and a stopped instance gives `-`.
+
+## Done
+
+**Done (2026-12-03).** `incus/inspect.rs` gives `RootDiskBytes` and `RootDiskLimitBytes` in `--format` (the table `FIELDS`) and in the JSON, from `root_disk` of the state of a running instance; `usage_by_status` gives each dash its reason under `--verbose`. The help of `inspect`, the parity rows and `docs/incus.md` name both fields. The test `incus::inspect_tests::the_root_disk_of_a_running_instance_comes_from_its_state` runs a stand-in of the REST socket: a root entry with a quota, with no quota, a zero, no root entry, a null disk, a root entry with no `usage` key, a negative usage, an error answer (500), and a stopped instance (no request of the state). Measured on a private incusd 6.0.0 (apt `incus` 6.0.0-1ubuntu0.3, cgroup v1 host, as root) with the release build of this change: a btrfs pool on a loop file, `run -d --storage-opt size=512m` that writes 50 MB gives `50307072 536870912` from `inspect --format '{{.RootDiskBytes}} {{.RootDiskLimitBytes}}'`, the same as `disk.root` of `incus query /1.0/instances/NAME/state`; with no size, `20299776 -` (`total` 0) and JSON `null` for the limit; after `stop`, `- -` with the reason under `--verbose`; on the pool of the driver `dir`, the state has no `disk` entry and `inspect` gives `- -` with the reason. A btrfs pool gives no `root` entry either until a volume with a size enables its quota groups.
 
 # T-2117: Throwaway test machines from a podos image on every host, to replace Incus
 

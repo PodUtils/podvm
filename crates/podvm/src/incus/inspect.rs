@@ -26,6 +26,8 @@ pub const FIELDS: &[&str] = &[
     "CpuSeconds",
     "PeakMemoryBytes",
     "OomKills",
+    "RootDiskBytes",
+    "RootDiskLimitBytes",
 ];
 
 /// What incusd measured of an instance (PodUtils/podrunner#296 asks 2 and
@@ -36,6 +38,10 @@ pub struct Usage {
     pub cpu_s: Option<f64>,
     pub peak_bytes: Option<i64>,
     pub oom_kills: Option<u64>,
+    /// TODO/machine.md T-2114 (PodUtils/podrunner#364): `disk.root.usage`
+    /// and `disk.root.total` of the state of a running instance.
+    pub root_bytes: Option<i64>,
+    pub root_limit: Option<i64>,
 }
 
 /// The usage of a stopped instance from the file that its init wrote
@@ -92,6 +98,7 @@ pub fn usage_of_file(kind: pod_incus::FileKind, content: &FileContent) -> (Usage
                 cpu_s: m.cpu_usec.map(|us| us as f64 / 1e6),
                 peak_bytes: m.peak_bytes.and_then(|b| i64::try_from(b).ok()),
                 oom_kills: m.oom_kills,
+                ..Usage::default()
             };
             let missing = u.cpu_s.is_none() || u.peak_bytes.is_none() || u.oom_kills.is_none();
             let why = missing.then(|| {
@@ -107,15 +114,106 @@ pub fn usage_of_file(kind: pod_incus::FileKind, content: &FileContent) -> (Usage
     }
 }
 
-/// The usage of the instance `name` from its state and the metrics.
-pub async fn usage_of(c: &pod_incus::Client, name: &str) -> Usage {
+/// The usage of the running instance `name` from its state and the
+/// metrics, with the reason of each value of the root disk that is a dash.
+pub async fn usage_of(c: &pod_incus::Client, name: &str) -> (Usage, Vec<String>) {
     let mut u = Usage::default();
-    if let Ok(s) = c.instance_state(name).await {
+    let state = c.instance_state(name).await.map_err(|e| e.to_string());
+    if let Ok(s) = &state {
         u.cpu_s = (s.cpu.usage > 0).then(|| s.cpu.usage as f64 / 1e9);
         u.peak_bytes = (s.memory.usage_peak > 0).then_some(s.memory.usage_peak);
     }
+    let (bytes, limit, why) = root_disk(&state);
+    (u.root_bytes, u.root_limit) = (bytes, limit);
     u.oom_kills = c.oom_kills(name).await.ok().flatten();
-    u
+    (u, why)
+}
+
+/// TODO/machine.md T-2114: `RootDiskBytes` and `RootDiskLimitBytes` of the
+/// state of a running instance (`GET /1.0/instances/NAME/state`), and why
+/// a value is a dash. `0` is a value only where incusd gives a `root`
+/// entry; a total of 0 is a disk with no quota.
+pub fn root_disk(
+    state: &Result<pod_incus::InstanceState, String>,
+) -> (Option<i64>, Option<i64>, Vec<String>) {
+    let s = match state {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                None,
+                None,
+                vec![format!(
+                    "RootDiskBytes and RootDiskLimitBytes are dashes: the state of the \
+                     instance: {e}"
+                )],
+            );
+        }
+    };
+    let Some(d) = s.disk.get("root") else {
+        return (
+            None,
+            None,
+            vec![
+                "RootDiskBytes and RootDiskLimitBytes are dashes: the state of the \
+                  instance has no disk `root` (a pool of the driver `dir`, or a pool whose \
+                  driver measures no usage)"
+                    .to_string(),
+            ],
+        );
+    };
+    let mut why = Vec::new();
+    let bytes = (d.usage >= 0).then_some(d.usage);
+    if bytes.is_none() {
+        why.push(format!(
+            "RootDiskBytes is a dash: incusd gives disk.root.usage {}",
+            d.usage
+        ));
+    }
+    let limit = (d.total > 0).then_some(d.total);
+    if limit.is_none() {
+        why.push(format!(
+            "RootDiskLimitBytes is a dash: the root disk has no quota (disk.root.total {})",
+            d.total
+        ));
+    }
+    (bytes, limit, why)
+}
+
+/// The usage of the instance `i` by its status, with the reason of each
+/// dash: the state of a running instance, nothing of a created one, and
+/// the file that the init of a stopped one wrote (T-2076).
+pub async fn usage_by_status(
+    c: &pod_incus::Client,
+    i: &pod_incus::Instance,
+) -> (Usage, Vec<String>) {
+    if i.status == "Running" {
+        return usage_of(c, &i.name).await;
+    }
+    if super::ps::never_started(i) {
+        // T-2087 (OR-B40-18): nothing ran in it.
+        return (
+            Usage::default(),
+            vec![
+                "a value is a dash: the instance is Created and never started, so nothing \
+                 ran in it (TODO/cli.md T-2087)"
+                    .to_string(),
+            ],
+        );
+    }
+    // T-2076: incusd gives no usage of a stopped instance; its init wrote
+    // it at the end.
+    let (u, why) = stopped_usage(c, i).await;
+    let mut said: Vec<String> = why
+        .map(|w| format!("a usage value is a dash: {w}"))
+        .into_iter()
+        .collect();
+    said.push(
+        "RootDiskBytes and RootDiskLimitBytes are dashes: the instance is not running, and \
+         podvm reads its root disk from the state of a running instance (TODO/machine.md \
+         T-2114)"
+            .to_string(),
+    );
+    (u, said)
 }
 
 /// A measured value, or a dash.
@@ -204,25 +302,13 @@ pub fn inspect(args: &[String]) -> i32 {
                 },
                 Err(_) => Vec::new(),
             };
-            let usage = if i.status == "Running" {
-                usage_of(&c, n).await
-            } else if created {
-                if verbose {
-                    eprintln!(
-                        "podvm inspect: {n}: a value is a dash: the instance is Created and \
-                         never started, so nothing ran in it (TODO/cli.md T-2087)"
-                    );
+            // T-2076, T-2087, T-2114: why a value is a dash, on stderr.
+            let (usage, why) = usage_by_status(&c, &i).await;
+            if verbose {
+                for w in why {
+                    eprintln!("podvm inspect: {n}: {w}");
                 }
-                Usage::default()
-            } else {
-                // T-2076: incusd gives no usage of a stopped instance; its
-                // init wrote it at the end.
-                let (u, why) = stopped_usage(&c, &i).await;
-                if verbose && let Some(why) = why {
-                    eprintln!("podvm inspect: {n}: a usage value is a dash: {why}");
-                }
-                u
-            };
+            }
             let fields = fields(&i, &exit, &cmd, &usage);
             match &template {
                 Some(t) => match crate::format::Template::parse(t).and_then(|t| {
@@ -279,6 +365,8 @@ pub fn fields(
         ("CpuSeconds", or_dash(u.cpu_s.map(|s| format!("{s:.3}")))),
         ("PeakMemoryBytes", or_dash(u.peak_bytes)),
         ("OomKills", or_dash(u.oom_kills)),
+        ("RootDiskBytes", or_dash(u.root_bytes)),
+        ("RootDiskLimitBytes", or_dash(u.root_limit)),
     ]
 }
 
@@ -299,5 +387,7 @@ pub fn json(i: &pod_incus::Instance, exit: &str, cmd: &[String], u: &Usage) -> s
         "CpuSeconds": u.cpu_s,
         "PeakMemoryBytes": u.peak_bytes,
         "OomKills": u.oom_kills,
+        "RootDiskBytes": u.root_bytes,
+        "RootDiskLimitBytes": u.root_limit,
     })
 }
