@@ -9,7 +9,8 @@
 //
 // podvm: each payload that is not aarch64 is refused by name (podvm serves
 // riscv64 and loong64 with qemu-user on the host). One daemon for each
-// shape (memory, vCPUs), so that a run gets the shape that it asked for.
+// shape (memory, vCPUs, guest ASLR, kw.cache, kernel and distro image), so
+// that a run gets the VM that it asked for.
 import { spawn } from "node:child_process";
 import {
   existsSync,
@@ -26,7 +27,16 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { defaultCacheDir, ociAslr, ociCpus, ociMemMiB } from "./config.mjs";
+import { createHash } from "node:crypto";
+import {
+  customKernelPath,
+  defaultCacheDir,
+  ociAslr,
+  ociCpus,
+  ociDistroPath,
+  ociKwCache,
+  ociMemMiB,
+} from "./config.mjs";
 import { detectElfArch, resolveInRoot } from "./elf.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +59,22 @@ function privateDir(dir) {
   return dir;
 }
 
-export function defaultDaemonSockPath(memoryMiB = ociMemMiB(), cpus = ociCpus(), aslr = ociAslr()) {
+/** The kernel and the distro image of the VM as 8 hex digits of a SHA-256
+ * of their paths: a VM of another kernel or image never serves a run. */
+export function bootKey(kernelPath = customKernelPath(), distroPath = ociDistroPath()) {
+  return createHash("sha256")
+    .update(`${kernelPath ?? "bundled"}\0${distroPath ?? "fetched"}`)
+    .digest("hex")
+    .slice(0, 8);
+}
+
+export function defaultDaemonSockPath(
+  memoryMiB = ociMemMiB(),
+  cpus = ociCpus(),
+  aslr = ociAslr(),
+  kwCache = ociKwCache(),
+  boot = bootKey(),
+) {
   if (process.env.UNKERNEL_OCI_DAEMON_SOCK) {
     return path.resolve(process.env.UNKERNEL_OCI_DAEMON_SOCK);
   }
@@ -63,8 +88,12 @@ export function defaultDaemonSockPath(memoryMiB = ociMemMiB(), cpus = ociCpus(),
       : privateDir(path.join("/tmp", `unkernel-oci-${uid}`));
   const dir = privateDir(path.join(base, "unkernel-oci"));
   // Guest ASLR is part of the shape: a VM booted with it off never serves a
-  // run that asked for it on, and the reverse.
-  return path.join(dir, `daemon-${memoryMiB}m-${cpus}c-aslr${aslr ? 1 : 0}.sock`);
+  // run that asked for it on, and the reverse. The same for kw.cache and for
+  // the kernel and the distro image (bootKey).
+  return path.join(
+    dir,
+    `daemon-${memoryMiB}m-${cpus}c-aslr${aslr ? 1 : 0}-kc${kwCache ?? "0"}-${boot}.sock`,
+  );
 }
 
 export function daemonPidPath(sockPath = defaultDaemonSockPath()) {
@@ -450,10 +479,12 @@ async function startDaemonServer() {
   const startedAt = Date.now();
   const session = await UnkernelSession.boot({
     distro: "alpine",
+    distroPath: ociDistroPath(),
     cacheDir: defaultCacheDir(),
     cpus,
     memoryMiB,
     aslr: ociAslr(),
+    kwCache: ociKwCache(),
     dataDisk: false,
     offline,
     proxy: hostProxy,
@@ -712,6 +743,10 @@ async function startDaemonServer() {
           uptimeMs: Date.now() - startedAt,
           kernel: kernelRelease,
           aslr: session.info.aslr,
+          kwCache: session.info.kwCache,
+          cmdline: session.info.cmdline,
+          kernelPath: session.info.kernelPath,
+          distroPath: session.info.distroPath,
         });
         return;
       }

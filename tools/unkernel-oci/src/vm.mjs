@@ -16,7 +16,13 @@ import {
   fetchDistro,
   nodeFs,
 } from "unkernel/node";
-import { customKernelPath, defaultCacheDir, defaultCpus, defaultDataDisk } from "./config.mjs";
+import {
+  customKernelPath,
+  defaultCacheDir,
+  defaultCpus,
+  defaultDataDisk,
+  kernelCmdline,
+} from "./config.mjs";
 import { createNetStack } from "./proxy-net.mjs";
 
 const moduleCache = new Map();
@@ -70,6 +76,9 @@ export class UnkernelSession {
     // Guest ASLR: true keeps the kernel default; false turns it off at boot
     // (config.mjs, ociAslr).
     const aslr = options.aslr ?? true;
+    // The cache sizes of kwemu: null keeps the kernel's default
+    // (config.mjs, ociKwCache).
+    const kwCache = options.kwCache ?? null;
 
     const t0 = performance.now();
     const distroPath =
@@ -122,8 +131,11 @@ export class UnkernelSession {
     });
 
     const kernelBytes = new Uint8Array(readFileSync(kernelPath));
+    // undefined (no kw.cache) leaves the bundled command line to unkernel.
+    const cmdline = kernelCmdline(kernelBytes, kwCache);
     const vm = await createKernel({
       kernel: kernelBytes,
+      cmdline,
       distro: distroPath,
       memoryMiB,
       cpus,
@@ -175,6 +187,8 @@ export class UnkernelSession {
       cpus,
       jit,
       aslr: guestAslr === null ? true : guestAslr !== 0,
+      kwCache,
+      cmdline: cmdline ?? null,
       bootMs,
     });
   }

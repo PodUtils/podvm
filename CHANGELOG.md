@@ -39,6 +39,25 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   output open, so a payload that ended on SIGTERM gave no exit code, and
   `stop` recorded 137.
 
+### Added: the unkernel tier takes the kernel bundle of podos and boots with `kw.cache=build`, 2026-12-03
+
+Record: T-2119, T-2120.
+Deployed: -.
+
+- `--podvm-tier=unkernel` fetches the kernel bundle of the podos release
+  `podos-20261203-ac8389b` (ABI 5: `unkernel.wasm`, `alpine.erofs` and
+  `distros.json`, 16 MiB) into `<store>/tools/podos-unkernel-*/` at the
+  first run, each file pinned by its SHA-256 and its length, and gives it
+  to the runner. A file of another hash or length, a break after five
+  tries or a refusal of the host stops the run with one line and exit 125.
+  `UNKERNEL_KERNEL_WASM` names another kernel, and podvm then fetches
+  nothing.
+- The VM boots with `kw.cache=build`: 16 MiB of JIT caches for each vCPU.
+  `PODVM_UNKERNEL_KWCACHE=0` keeps the default sizes of the kernel, `big`
+  takes 32 MiB, and another value exits 125. A VM of another setting, kernel
+  or image is a second warm daemon. The banner names the kernel and the
+  setting.
+
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 
 Record: T-2170.
