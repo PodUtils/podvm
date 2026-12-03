@@ -611,7 +611,7 @@ if command -v qemu-system-x86_64 >/dev/null 2>&1; then
 	# TODO/machine.md T-1823: the answers of the rootfs rungs, and no "exit marker".
 	TO=600 t machine.workdir-made ns "prints /no/such/dir, rc 0 (T-1823)" '[ $rc -eq 0 ] && [ "$out" = /no/such/dir ]' '$PB run --rm --podvm-tier=machine -w /no/such/dir $A pwd'
 	TO=600 t machine.workdir-file ns "rc 125, names the file (T-1823)" '[ $rc -eq 125 ] && has "$err" -e "/etc/hostname is not a directory" && ! has "$err" -e "exit marker"' '$PB run --rm --podvm-tier=machine -w /etc/hostname $A pwd'
-	TO=600 t machine.platform ns "rc 125 before the boot, names the architecture (T-1823, T-1889)" '[ $rc -eq 125 ] && has "$err" -e arm64 && ! has "$err" -e "exit marker"' '$PB run --rm --podvm-tier=machine --platform linux/arm64 $A true'
+	TO=600 t machine.platform ns "rc 0, an arm64 guest under qemu-system-aarch64 (T-1890)" '[ $rc -eq 0 ] && has "$out" -x aarch64' '$PB run --rm --podvm-tier=machine --platform linux/arm64 $A uname -m'
 	TO=600 t machine.entrypoint ns "rc 127 before the boot, names the program (T-1823)" '[ $rc -eq 127 ] && has "$err" -e "/no/such" && ! has "$err" -e "exit marker"' '$PB run --rm --podvm-tier=machine --entrypoint /no/such $A'
 	TO=600 t machine.uname.ul ul "a kernel release, rc 0" '[ $rc -eq 0 ] && [ -n "$out" ]' '$X $PB run --rm --podvm-tier=machine $A uname -r'
 else

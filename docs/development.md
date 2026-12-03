@@ -203,6 +203,15 @@ until the cause is gone.
 
 ### Workflows and the record
 
+* Read an outside state (an issue reply, a test machine, a CI run) in the
+  same turn as each report of it: the issue, the run, or
+  `tail .work/watch.log`. A state from an earlier turn is not a fact. On
+  2026-12-03 a session reported "no reply" for a test machine 28 minutes
+  after the fleet answered `Ready:`: its `wait` had ended at its own bound
+  (exit 143), and the session neither started it again nor read the log.
+* A wait that ends with no answer (its bound, exit 143, a lost task) is
+  not the end of the watch: start it again at once, or read the watcher
+  log between steps until the answer comes.
 * `kvm.yml` has the concurrency group `kvm`. GitHub keeps one pending run
   of a group, so a third dispatch cancels the second while the first runs.
   Dispatch one job, or run each job of one dispatch (`only` empty).

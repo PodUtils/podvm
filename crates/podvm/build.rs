@@ -217,6 +217,19 @@ fn build_commit(root: &Path) -> String {
     // ⚠ Declared whether or not it exists: a tree without `.git` builds
     // with `unknown` rather than rebuilding pointlessly on every edit.
     println!("cargo::rerun-if-changed={}", head.display());
+    // ⛔ On a branch, HEAD holds `ref: refs/heads/NAME` and a commit does
+    // not change it: the ref, `packed-refs` and the index change. With
+    // HEAD alone, each later commit kept the stamp of the first build
+    // (a candidate of 0.2.0-beta.42 named a commit two behind its own).
+    for path in ["HEAD", "packed-refs", "index"]
+        .iter()
+        .map(|p| p.to_string())
+        .chain(git_line(root, &["symbolic-ref", "-q", "HEAD"]))
+    {
+        if let Some(real) = git_line(root, &["rev-parse", "--git-path", &path]) {
+            println!("cargo::rerun-if-changed={}", root.join(real).display());
+        }
+    }
     let output = std::process::Command::new("git")
         .arg("rev-parse")
         .arg("HEAD")
@@ -252,4 +265,22 @@ fn build_rustc() -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// The first line of `git ARGS` in `root`, or `None` where git fails.
+fn git_line(root: &Path, args: &[&str]) -> Option<String> {
+    let o = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()?;
+    if !o.status.success() {
+        return None;
+    }
+    let line = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .to_string();
+    (!line.is_empty()).then_some(line)
 }
