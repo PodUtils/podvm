@@ -22,6 +22,11 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   not unpack it, and podvm waited 120 s and blamed the transport. A bundle
   that does not unpack in the guest now ends the run at once with 125 and
   the reason of the guest.
+- stdout and stderr of a machine-tier guest are the bytes of the command
+  (#537). Before, podvm replaced each byte that is not UTF-8 with U+FFFD,
+  dropped each `\r`, and added a newline after a last line with none.
+  podvm now takes away only the `\r` that the tty of the guest puts before
+  each `\n`.
 
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 

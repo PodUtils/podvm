@@ -84,25 +84,79 @@ fn kvm_asked_and_closed_refuses_and_never_falls_back() {
 #[test]
 fn the_exit_marker_needs_the_nonce_of_the_run() {
     let mut c = Console::new("n1");
-    assert_eq!(c.line("[    0.1] Linux version"), Line::Before);
+    assert_eq!(c.line(b"[    0.1] Linux version"), Line::Before);
     // A marker of another run before the ready marker is noise.
-    assert_eq!(c.line("PODVM-EXIT-n1 3"), Line::Before);
-    assert_eq!(c.line("PODVM-READY-n1x"), Line::Before);
+    assert_eq!(c.line(b"PODVM-EXIT-n1 3"), Line::Before);
+    assert_eq!(c.line(b"PODVM-READY-n1x"), Line::Before);
     // T-1994: the queries of systemd before the marker, on its line.
     assert_eq!(
-        c.line("\u{1b}[6n\u{1b}]3008;type=boot\u{1b}\\PODVM-READY-n1\r"),
+        c.line(b"\x1b[6n\x1b]3008;type=boot\x1b\\PODVM-READY-n1\r"),
         Line::Ready
     );
-    assert_eq!(c.line("hello\r"), Line::Out("hello"));
+    assert_eq!(c.line(b"hello\r"), Line::Out(b"hello"));
     // A forged marker without the nonce is output.
-    assert_eq!(c.line("PODVM-EXIT-xx 9"), Line::Out("PODVM-EXIT-xx 9"));
-    assert_eq!(c.line("tailPODVM-EXIT-n1 7\r"), Line::Exit(7, "tail"));
+    assert_eq!(c.line(b"PODVM-EXIT-xx 9"), Line::Out(b"PODVM-EXIT-xx 9"));
+    assert_eq!(c.line(b"tailPODVM-EXIT-n1 7\r"), Line::Exit(7, b"tail"));
     // T-1954: an early exit after the ready marker gives it again; that
     // line is no output.
     let mut c = Console::new("n1");
-    assert_eq!(c.line("PODVM-READY-n1"), Line::Ready);
-    assert_eq!(c.line("PODVM-READY-n1\r"), Line::Ready);
-    assert_eq!(c.line("xPODVM-READY-n1"), Line::Out("xPODVM-READY-n1"));
+    assert_eq!(c.line(b"PODVM-READY-n1"), Line::Ready);
+    assert_eq!(c.line(b"PODVM-READY-n1\r"), Line::Ready);
+    assert_eq!(c.line(b"xPODVM-READY-n1"), Line::Out(b"xPODVM-READY-n1"));
+}
+
+/// TODO/machine.md T-1954 (PodUtils/podvm#537): stdout and stderr of a
+/// guest are the bytes of the command. One rule for each payload: the
+/// console that the tty of the guest gives (one `\r` before each `\n`, the
+/// newline of the init, the exit marker), cut into lines as the reader of
+/// the emulator cuts it, gives the payload back, byte for byte; so does
+/// the port of stderr, cut at each place.
+#[test]
+fn the_output_of_a_guest_is_the_bytes_of_the_command() {
+    let tty = |b: &[u8]| -> Vec<u8> {
+        b.iter()
+            .flat_map(|&c| if c == b'\n' { vec![b'\r', c] } else { vec![c] })
+            .collect()
+    };
+    let payloads: &[&[u8]] = &[
+        b"",
+        b"abc",
+        b"abc\n",
+        b"\n",
+        b"\n\n",
+        b"a\n\nb",
+        b"\xff\xfe bin\x00ary\n",
+        b"\xe2\x82",
+        b"abc\r",
+        b"x\r\ny\n",
+        b"\r\r\n",
+    ];
+    for &p in payloads {
+        let mut console = tty(p);
+        console.extend_from_slice(b"\r\nPODVM-EXIT-n1 0 \r\n");
+        let mut c = Console::new("n1");
+        assert_eq!(c.line(b"PODVM-READY-n1\r"), Line::Ready);
+        let (mut bytes, mut got) = (init::Stdout::default(), Vec::new());
+        for line in console.split(|&b| b == b'\n') {
+            match c.line(line) {
+                Line::Out(b) => got.extend(bytes.out(b)),
+                Line::Exit(0, before) => {
+                    got.extend(bytes.exit(before));
+                    break;
+                }
+                other => panic!("{p:?}: {other:?}"),
+            }
+        }
+        assert_eq!(got, p, "stdout of {p:?}");
+        let port = tty(p);
+        for cut in 0..=port.len() {
+            let mut crlf = stderr::Crlf::default();
+            let mut got = crlf.feed(&port[..cut]);
+            got.extend(crlf.feed(&port[cut..]));
+            got.extend(crlf.end());
+            assert_eq!(got, p, "stderr of {p:?}, cut at {cut}");
+        }
+    }
 }
 
 /// TODO/machine.md T-1954 (PodUtils/podvm#538): a sealed bundle that does
@@ -170,8 +224,8 @@ fn the_exit_marker_carries_the_oom_kills_of_the_guest() {
         ("PODVM-EXIT-n1 x 1", 125, Some(1)),
     ] {
         let mut c = Console::new("n1");
-        assert_eq!(c.line("PODVM-READY-n1"), Line::Ready);
-        assert_eq!(c.line(line), Line::Exit(code, ""), "{line}");
+        assert_eq!(c.line(b"PODVM-READY-n1"), Line::Ready);
+        assert_eq!(c.line(line.as_bytes()), Line::Exit(code, b""), "{line}");
         assert_eq!(c.oom_kills, oom, "{line}");
     }
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
@@ -286,7 +340,6 @@ fn stderr_has_its_own_port() {
         .ends_with("podvm-guest-0123456789abcdef.err"));
     let a = stderr::argv(&sock).join(" ");
     assert!(a.contains("server=on,wait=on") && a.ends_with("-serial chardev:podvmerr"));
-    assert_eq!(stderr::strip_cr(b"e1\r\ne2\r\n"), b"e1\ne2\n");
     let s = init::script("n", &["true".into()], &[], "/", false, &[], None, None);
     assert!(
         s.contains("E=/dev/ttyS1; [") && s.contains("ttyS1/type") && s.contains("podvm.err"),

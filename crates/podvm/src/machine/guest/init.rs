@@ -355,7 +355,9 @@ fn body(
     s
 }
 
-/// What one line of the console is.
+/// What one line of the console is. The output is bytes, as the command
+/// wrote them: a byte that is not UTF-8 stays (TODO/machine.md T-1954,
+/// PodUtils/podvm#537).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Line<'a> {
     /// Before the ready marker: the kernel and the image's start.
@@ -363,9 +365,9 @@ pub enum Line<'a> {
     /// The ready marker.
     Ready,
     /// Output of the command.
-    Out(&'a str),
+    Out(&'a [u8]),
     /// The exit marker, with the code and the output before it on the line.
-    Exit(i32, &'a str),
+    Exit(i32, &'a [u8]),
 }
 
 /// The console reader of one run.
@@ -374,6 +376,11 @@ pub struct Console {
     ready: bool,
     /// The OOM kills of the guest that the exit marker gave (T-1969).
     pub oom_kills: Option<u64>,
+}
+
+/// The first place of `needle` in `hay`.
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
 }
 
 impl Console {
@@ -385,35 +392,73 @@ impl Console {
         }
     }
 
-    /// Read one line (without its newline; a `\r` is dropped).
-    pub fn line<'a>(&mut self, raw: &'a str) -> Line<'a> {
-        let raw = raw.trim_end_matches('\r');
+    /// Read one line, without its newline. The tty of the console puts one
+    /// `\r` before each `\n`: that `\r` goes, and each other byte stays
+    /// (T-1954: a `\r` of the command stays).
+    pub fn line<'a>(&mut self, raw: &'a [u8]) -> Line<'a> {
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let ready = format!("PODVM-READY-{}", self.nonce);
         // An early exit of the init after the ready marker gives the marker
         // again (T-1954): it is no output.
-        if self.ready && raw == format!("PODVM-READY-{}", self.nonce) {
+        if self.ready && raw == ready.as_bytes() {
             return Line::Ready;
         }
         if !self.ready {
             // TODO/machine.md T-1994: systemd as PID 1 writes terminal
             // queries and its context (OSC 3008) on the console with no
             // newline, so the marker can end a line of them.
-            if raw
-                .trim_end()
-                .ends_with(&format!("PODVM-READY-{}", self.nonce))
-            {
+            if raw.trim_ascii_end().ends_with(ready.as_bytes()) {
                 self.ready = true;
                 return Line::Ready;
             }
             return Line::Before;
         }
         let mark = format!("PODVM-EXIT-{} ", self.nonce);
-        if let Some(at) = raw.find(&mark) {
-            let mut f = raw[at + mark.len()..].split_whitespace();
+        if let Some(at) = find(raw, mark.as_bytes()) {
+            let rest = String::from_utf8_lossy(&raw[at + mark.len()..]);
+            let mut f = rest.split_whitespace();
             let code = f.next().and_then(|c| c.parse::<i32>().ok()).unwrap_or(125);
             self.oom_kills = f.next().and_then(|n| n.parse::<u64>().ok());
             return Line::Exit(code, &raw[..at]);
         }
         Line::Out(raw)
+    }
+}
+
+/// The bytes of stdout from the lines of the console after the ready
+/// marker (TODO/machine.md T-1954, PodUtils/podvm#537). A line gets its
+/// newline only when the next line comes: the init writes one newline
+/// before the exit marker, so the last line of a command that ends with no
+/// newline gets none, as in docker.
+#[derive(Debug, Default)]
+pub struct Stdout {
+    /// A line of output was written, and its newline waits.
+    held: bool,
+    /// The empty lines after it.
+    blanks: usize,
+}
+
+impl Stdout {
+    /// The bytes to write for the output line `line`.
+    pub fn out(&mut self, line: &[u8]) -> Vec<u8> {
+        if line.is_empty() {
+            self.blanks += 1;
+            return Vec::new();
+        }
+        let mut b = vec![b'\n'; usize::from(self.held) + self.blanks];
+        b.extend_from_slice(line);
+        (self.held, self.blanks) = (true, 0);
+        b
+    }
+
+    /// The bytes to write at the exit marker, with `before`, the output on
+    /// the line of the marker: each newline that waits but the one of the
+    /// init.
+    pub fn exit(&mut self, before: &[u8]) -> Vec<u8> {
+        let mut b = vec![b'\n'; (usize::from(self.held) + self.blanks).saturating_sub(1)];
+        b.extend_from_slice(before);
+        (self.held, self.blanks) = (false, 0);
+        b
     }
 }
 

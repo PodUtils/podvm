@@ -6,7 +6,7 @@
 //! chardev with `server=on,wait=on`: QEMU starts the guest only when podvm
 //! has connected, so no early byte of stderr is lost. `/podvm-init` sends
 //! the command's stderr there, and podvm copies it to its own stderr as it
-//! comes, without the `\r` that the tty puts before each `\n`.
+//! comes, without the `\r` that the tty puts before each `\n` ([`Crlf`]).
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -49,9 +49,40 @@ pub fn argv(sock: &Path) -> Vec<String> {
     ]
 }
 
-/// Bytes of the guest's stderr for the host: each `\r` goes.
-pub fn strip_cr(bytes: &[u8]) -> Vec<u8> {
-    bytes.iter().copied().filter(|&b| b != b'\r').collect()
+/// The undo of the tty's `\r` before each `\n` on the port of stderr
+/// (TODO/machine.md T-1954, PodUtils/podvm#537): `\r\n` gives `\n`, and
+/// each other byte stays, a `\r` of the command too. A `\r` at the end of
+/// one read waits for the first byte of the next.
+#[derive(Debug, Default)]
+pub struct Crlf {
+    cr: bool,
+}
+
+impl Crlf {
+    /// The bytes of `b` for the host.
+    pub fn feed(&mut self, b: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(b.len() + 1);
+        for &c in b {
+            if std::mem::take(&mut self.cr) && c != b'\n' {
+                out.push(b'\r');
+            }
+            if c == b'\r' {
+                self.cr = true;
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// The `\r` that waits at the end of the stream, if one does.
+    pub fn end(&mut self) -> Vec<u8> {
+        if std::mem::take(&mut self.cr) {
+            vec![b'\r']
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// Connect to `sock` as soon as QEMU listens there, then copy each byte to
@@ -74,14 +105,18 @@ pub fn pump(
             }
         };
         let mut buf = [0u8; 4096];
+        let mut crlf = Crlf::default();
         loop {
-            match s.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    let mut e = std::io::stderr().lock();
-                    let _ = e.write_all(&strip_cr(&buf[..n]));
-                    let _ = e.flush();
-                }
+            let (b, done) = match s.read(&mut buf) {
+                Ok(0) | Err(_) => (crlf.end(), true),
+                Ok(n) => (crlf.feed(&buf[..n]), false),
+            };
+            if !b.is_empty() {
+                let mut e = std::io::stderr().lock();
+                let _ = e.write_all(&b).and_then(|()| e.flush());
+            }
+            if done {
+                break;
             }
         }
         let _ = std::fs::remove_file(&sock);
