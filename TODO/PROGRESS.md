@@ -59,7 +59,7 @@ status with `podvm-count` in the same commit as the work.
    [T-2115](probe.md): its clause on a host that delegates waits for the
    job `cgroup` of `kvm.yml` (run 47173383728). #364 is done; COORD-294
    (#741) answers both.
-3. The open findings of the outside passes: [T-2171](cli.md),
+3. The open findings of the outside passes:
    [T-2070](cli.md), [T-2054](enter.md), [T-2044](cli.md).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of

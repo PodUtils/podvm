@@ -237,8 +237,8 @@ pub fn set_proc(proc: std::path::PathBuf) {
 /// slave is the controlling terminal of a session (the payload's,
 /// [`session`]), each byte goes to the pty, and the line discipline sends
 /// the signal of a key to the foreground group of that session, as a
-/// terminal does. Where it is the terminal of no session (`-t` with no
-/// `-i`, or a payload that `pod-enter` could not give it), the line
+/// terminal does. Where it is the terminal of no session (before the
+/// payload took it, or where `pod-enter` could not give it), the line
 /// discipline signals no process: where the pty has `ISIG`, podvm takes
 /// the byte of each key of [`keys::KEYS`] (`VINTR`, `VQUIT`) out of the
 /// input and sends its signal to the processes of the payload, as a

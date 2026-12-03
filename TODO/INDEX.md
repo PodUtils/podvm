@@ -781,7 +781,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
 | [T-2170](cli.md) | P1 | M | none | cli | done | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
-| [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
+| [T-2171](cli.md) | P2 | S | none | cli | done | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
@@ -790,10 +790,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2197](machine.md) | P2 | M | none | machine | open | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
+| [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 
 ## Counts
 
-724 entries: 36 open, 50 partial, 8 blocked, 630 done.
+725 entries: 35 open, 50 partial, 9 blocked, 631 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -804,9 +805,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 29 | 20 | 5 | 222 | 276 |
-| P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 36 | 50 | 8 | 630 | 724 |
+| P2 | 28 | 20 | 5 | 223 | 276 |
+| P3 | 7 | 5 | 4 | 47 | 63 |
+| **All** | 35 | 50 | 9 | 631 | 725 |
 
 ## Work order
 

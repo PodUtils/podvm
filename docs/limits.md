@@ -73,18 +73,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   mount with `size=` has the mode 1777 of the kernel, and a `mode=` of it
   that is not 1777 is refused by name (OR-B38-16, T-2070).
 - With `-it`, the pty of `run` and `exec` is the controlling terminal of
-  the payload (T-2070): measured on the namespace rung of a user, with
-  `exec` into its `run -d`, and on the userland rung of a host with no
-  user namespace. A job-control shell then has `/dev/tty`, Ctrl-C goes to
-  its foreground job, and Ctrl-Z stops that job. podvm, the parent of the
-  payload, leads the session; in docker the payload leads it. Where a
-  shell started podvm, podvm forks once at its start so that it can lead
-  a new session: `ps` shows two processes of podvm. On the namespace rung
-  of root the payload is in a PID namespace that holds no process of
-  podvm, and with `-t` and no `-i`, the pty is the controlling terminal
-  of no process: an interactive shell turns job control off, and podvm
-  sends the signal of Ctrl-C and Ctrl-\ to the processes of the payload
-  itself. The session of the payload needs podcrates@T-927 (COORD-188).
+  the payload, and the payload leads a session of its own, as in docker
+  (T-2171, `Fds::ctty` of pod-enter): measured on the namespace rung of
+  root and of a user, with `exec` into a `run -d`, and on the userland
+  rung of a host with no user namespace. A job-control shell then has
+  `/dev/tty`, Ctrl-C goes to its foreground job, and Ctrl-Z stops that
+  job. With `-t` and no `-i`, the pty is the controlling terminal of no
+  process: an interactive shell turns job control off, and Ctrl-C of the
+  caller's terminal reaches the process group of podvm and the payload.
+  A run with the init of the image gives its command a pty of its own
+  (below).
 - On the namespace rung a volume (`-v HOST:GUEST`) is a bind mount:
   `/proc/mounts` lists it, and `/proc/self/mountinfo` names the host path
   (T-1920). On the userland rung a volume, `--tmpfs` and `--read-only` are
