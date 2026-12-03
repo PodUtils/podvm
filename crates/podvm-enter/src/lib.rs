@@ -20,6 +20,7 @@ pub use pod_enter::{
     Child, Error, Fds, Member, Names, NsMount, Plan, Program, Result, RootDir, VolumeBind,
     DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
 };
+pub use pod_enter::{check_workdir_as, WorkdirMade}; // `exec -w`, podcrates v0.87.0 (T-1427, PodUtils/podvm#678)
 pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0 // the devpts of `run -t`, podcrates v0.88.0
 
 pub mod envvar; // podcrates v0.88.0: the environment as bytes

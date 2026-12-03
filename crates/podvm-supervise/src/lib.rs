@@ -179,16 +179,16 @@ pub fn start(store: &Store, want: &str, record: &podvm_image::Record) -> Result<
 /// [`start`], and for a payload that the entry could not start the exit
 /// code of that failure (126 or 127 for a command that is not invocable or
 /// not found, as a foreground run gives), so that `run -d` ends with the
-/// code of `run` (TODO/cli.md T-2070, OR-B38-12).
+/// code of `run` (TODO/cli.md T-2070, OR-B38-12). The code comes from
+/// `pod_supervise::launcher::EntryFailure` (podcrates `v0.88.0`, T-1581).
 pub fn start_coded(
     store: &Store,
     want: &str,
     record: &podvm_image::Record,
 ) -> std::result::Result<Container, (Error, Option<i32>)> {
     pod_supervise::start(&settings(store), want, launcher::enter(store, record)).map_err(|f| {
-        let mut e = Error::from(f);
-        let code = launcher::take_code(&mut e.0);
-        (e, code)
+        let code = pod_supervise::launcher::EntryFailure::of(&f).and_then(|e| e.code);
+        (Error::from(f), code)
     })
 }
 

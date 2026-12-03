@@ -253,6 +253,18 @@ fn layout_from_layers(
     contents: impl IntoIterator<Item = Vec<u8>>,
     order: Order,
 ) -> (std::path::PathBuf, Digest) {
+    let rootfs = |ids: Vec<String>| Some(serde_json::json!({"type": "layers", "diff_ids": ids}));
+    layout_with_rootfs(tag, contents, order, rootfs)
+}
+
+/// [`layout_from_layers`] with the `rootfs` of the config that `rootfs`
+/// makes from the `diff_ids` of the layers (`None`: no `rootfs`).
+fn layout_with_rootfs(
+    tag: &str,
+    contents: impl IntoIterator<Item = Vec<u8>>,
+    order: Order,
+    rootfs: impl Fn(Vec<String>) -> Option<serde_json::Value>,
+) -> (std::path::PathBuf, Digest) {
     let mut blobs: Vec<(Digest, Vec<u8>)> = Vec::new();
     let mut layers = Vec::new();
     let mut diff_ids = Vec::new();
@@ -267,11 +279,11 @@ fn layout_from_layers(
         }
     }
     let host = crate::platform::Platform::host();
-    let config = serde_json::to_vec(&serde_json::json!({
-        "architecture": host.arch, "os": "linux",
-        "rootfs": {"type": "layers", "diff_ids": diff_ids}, "config": {},
-    }))
-    .unwrap();
+    let mut config = serde_json::json!({"architecture": host.arch, "os": "linux", "config": {}});
+    if let Some(r) = rootfs(diff_ids) {
+        config["rootfs"] = r;
+    }
+    let config = serde_json::to_vec(&config).unwrap();
     let config_digest = Digest::of(&config);
     let manifest = serde_json::to_vec(&serde_json::json!({
         "schemaVersion": 2,
@@ -431,4 +443,76 @@ fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
             .unwrap_or_else(|e| panic!("{what}: whole: {e}"));
     }
     let _ = std::fs::remove_dir_all(s.root());
+}
+
+/// TODO/cli.md T-2100 (OR-B41-09): `load` refuses an image whose config
+/// does not name one `diff_id` for each layer of the manifest, as docker
+/// does (`pod_oci::spec::check_layers`, PodUtils/podvm#677). One table of
+/// the shapes of `rootfs`: the refusal is an error of the archive (exit 1)
+/// that names both counts, and no record is written.
+#[test]
+fn load_refuses_a_config_whose_diff_ids_do_not_match_the_layers() {
+    type Shape = fn(Vec<String>) -> Option<serde_json::Value>;
+    // (name, the rootfs of the config, the words of the refusal or None)
+    let rows: [(&str, Shape, Option<&[&str]>); 5] = [
+        (
+            "same",
+            |ids| Some(serde_json::json!({"type": "layers", "diff_ids": ids})),
+            None,
+        ),
+        ("absent", |_| None, None),
+        (
+            "fewer",
+            |ids| Some(serde_json::json!({"type": "layers", "diff_ids": &ids[..1]})),
+            Some(&["2 layer(s)", "1 diff_id(s)"]),
+        ),
+        (
+            "more",
+            |mut ids| {
+                ids.push(ids[0].clone());
+                Some(serde_json::json!({"type": "layers", "diff_ids": ids}))
+            },
+            Some(&["2 layer(s)", "3 diff_id(s)"]),
+        ),
+        (
+            "kind",
+            |ids| Some(serde_json::json!({"type": "tarballs", "diff_ids": ids})),
+            Some(&["\"tarballs\"", "2 layer(s)"]),
+        ),
+    ];
+    for (name, shape, refused) in rows {
+        let s = scratch(&format!("t2100-diff-ids-{name}"));
+        let contents = (0..2).map(|i| {
+            let mut b = tar::Builder::new(Vec::new());
+            let body = format!("{name} {i}\n");
+            let mut h = tar::Header::new_gnu();
+            h.set_size(body.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            b.append_data(&mut h, format!("t2100/{i}"), body.as_bytes())
+                .unwrap();
+            b.into_inner().unwrap()
+        });
+        let (path, _) = layout_with_rootfs(name, contents, Order::IndexFirst, shape);
+        let got = load(&s, &path, &path);
+        let _ = std::fs::remove_file(&path);
+        match refused {
+            None => {
+                got.unwrap_or_else(|e| panic!("{name}: {e}"));
+            }
+            Some(words) => {
+                let e = got.map(|_| ()).expect_err(name);
+                assert!(
+                    matches!(e, Error::Oci(_)),
+                    "{name}: an error of the archive: {e:?}"
+                );
+                let text = e.to_string();
+                for w in words {
+                    assert!(text.contains(w), "{name}: {w:?} in {text}");
+                }
+                assert!(s.list().unwrap().is_empty(), "{name}: no record");
+            }
+        }
+        let _ = std::fs::remove_dir_all(s.root());
+    }
 }

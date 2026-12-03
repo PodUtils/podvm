@@ -364,6 +364,10 @@ pub fn start() {
     // SAFETY: SIG_DFL installs no handler of this process.
     unsafe { signal(SIGPIPE, SIG_DFL) };
     hold_memo_number();
+    // TODO/cli.md T-2100 (OR-B41-01): the machine legs of the probe run the
+    // store copy of QEMU where PATH has none, as the machine tier does.
+    let _ = podvm_probe::STORE_QEMU
+        .set(|| podvm_windows::tools::bin(&podvm_windows::tools::root(), podvm_probe::QEMU));
 }
 
 /// PodUtils/podrunner#177 (TODO/enter.md T-1914): the memo goes onto

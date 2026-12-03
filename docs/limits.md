@@ -69,9 +69,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   and the syscall tier (other than its `/tmp`) refuse it by name with
   125. podvm never gives a directory with no limit in its place. A
   `--tmpfs` with no `size=` stays a directory of a foreground run. The
-  option `mode=M` (octal, up to 7777) is the mode of that directory. A
-  mount with `size=` has the mode 1777 of the kernel, and a `mode=` of it
-  that is not 1777 is refused by name (OR-B38-16, T-2070).
+  option `mode=M` (octal, up to 7777) is the mode of that directory, and
+  the mode of the root of a mount with `size=` (OR-B38-16, T-2070). A
+  mount with no `mode=` has the mode 1777 of the kernel. The cap of `/tmp`
+  on the syscall tier has the mode 1777 only, and refuses each other mode
+  by name.
 - With `-it`, the pty of `run` and `exec` is the controlling terminal of
   the payload (T-2070): measured on the namespace rung of a user, with
   `exec` into its `run -d`, and on the userland rung of a host with no
