@@ -47,6 +47,50 @@ export function shQuote(s) {
   return "'" + String(s).replace(/'/g, "'\\''") + "'";
 }
 
+/** podvm: the working directory `cwd` of the payload as a path in
+ * `rootfs` with no symbolic link, so that the shell of the VM enters it
+ * with no link that resolves against the root of the VM; "/" where it
+ * cannot be read. A part that does not exist stays as it is. */
+export function guestDir(rootfs, cwd) {
+  try {
+    const host = resolveInRoot(rootfs, cwd || "/");
+    const rel = path.relative(rootfs, host);
+    if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+      return "/" + rel.split(path.sep).join("/");
+    }
+  } catch {}
+  return "/";
+}
+
+/** podvm: the environment of the payload, as `env -i` takes it: each
+ * entry with a usable name, PATH and HOME added where the image and -e
+ * give none (as docker gives them), no variable of the VM. */
+export function payloadEnv(envList) {
+  const vars = (Array.isArray(envList) ? envList : []).filter((entry) => {
+    const eq = entry.indexOf("=");
+    return eq > 0 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.slice(0, eq));
+  });
+  if (!vars.some((e) => e.startsWith("PATH="))) vars.push(`PATH=${DEFAULT_PATH_ENV}`);
+  if (!vars.some((e) => e.startsWith("HOME="))) vars.push("HOME=/root");
+  return vars;
+}
+
+/** podvm: the shell lines of the VM that start the payload in `runRoot`
+ * with no program of the image (TODO/enter.md T-2119): the shell of the
+ * VM enters the working directory, then busybox `nsenter --root` of the VM
+ * changes the root, keeps that directory, and execs the payload with its
+ * own environment alone. An image with no /bin/sh runs. Each step is an
+ * exec: the process that gets a signal is the payload. */
+export function payloadLines({ rootfs, runRoot, args, cwd, envList }) {
+  const at = path.posix.join(runRoot, guestDir(rootfs, cwd));
+  return [
+    `n=$(command -v nsenter) || { echo "unkernel-oci: the VM has no nsenter" >&2; exit 125; }`,
+    `mkdir -p ${shQuote(at)} 2>/dev/null || true`,
+    `cd ${shQuote(at)} 2>/dev/null || cd ${shQuote(runRoot)}`,
+    `exec env -i ${payloadEnv(envList).map(shQuote).join(" ")} "$n" -F --root=${shQuote(runRoot)} -- ${args.map(shQuote).join(" ")}`,
+  ];
+}
+
 /** A directory of this user only: made 0700, or refused where another
  * user owns it or it is a link (a name in /tmp that another user made). */
 function privateDir(dir) {
@@ -549,7 +593,6 @@ async function startDaemonServer() {
     const guestRootMount = `${guestCtrDir}/root`;
     const runDir = `/run/ctr/${cid}`;
     const runRoot = `${runDir}/root`;
-    const entryName = `.unkernel-oci-entry-${cid}.sh`;
     let exitCode = null;
 
     try {
@@ -562,24 +605,6 @@ async function startDaemonServer() {
         });
         dynamicMounts.push(m);
       }
-
-      const envSetup = envList
-        .map((entry) => {
-          const eq = entry.indexOf("=");
-          if (eq <= 0) return "";
-          const k = entry.slice(0, eq);
-          const v = entry.slice(eq + 1);
-          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return "";
-          return `export ${k}=${shQuote(v)}`;
-        })
-        .filter(Boolean)
-        .join("\n");
-
-      const hasPath = envList.some((e) => e.startsWith("PATH="));
-      const defaultPath = hasPath ? "" : `export PATH=${shQuote(DEFAULT_PATH_ENV)}`;
-      const execArgsQuoted = args.map(shQuote).join(" ");
-      const launcherBody = `#!/bin/sh\n${defaultPath}\n${envSetup}\ncd ${shQuote(cwd)} 2>/dev/null || cd /\nexec ${execArgsQuoted}\n`;
-      const launcherB64 = Buffer.from(launcherBody, "utf8").toString("base64");
 
       const setupLines = [
         "set -e",
@@ -618,11 +643,7 @@ async function startDaemonServer() {
         );
       }
 
-      setupLines.push(
-        `printf '%s' ${shQuote(launcherB64)} | base64 -d > ${shQuote(`${runRoot}/${entryName}`)}`,
-        `chmod 0755 ${shQuote(`${runRoot}/${entryName}`)}`,
-        `exec chroot ${shQuote(runRoot)} ${shQuote(`/${entryName}`)}`,
-      );
+      setupLines.push(...payloadLines({ rootfs, runRoot, args, cwd, envList }));
 
       const script = setupLines.join("\n");
       const spawnFile = hasUnshare ? "unshare" : "/bin/sh";
@@ -691,12 +712,6 @@ async function startDaemonServer() {
             ? 128 + end.signal
             : 1;
     } finally {
-      // Remove temporary entrypoint script from writable host rootfs
-      if (!readOnlyRoot) {
-        try {
-          unlinkSync(path.join(rootfs, entryName));
-        } catch {}
-      }
       // Clean up mountpoints in guest (if !hasUnshare, unmount manually first)
       if (!hasUnshare) {
         await session
@@ -726,6 +741,9 @@ async function startDaemonServer() {
   server = net.createServer((socket) => {
     let controls = null;
     let running = false;
+    // podvm: a signal that comes before the payload process exists goes to
+    // it as soon as it does, never lost.
+    let pendingSig = null;
 
     socket.on("error", () => {});
     socket.on("close", () => {
@@ -766,7 +784,9 @@ async function startDaemonServer() {
         return;
       }
       if (msg.type === "signal") {
-        if (controls && msg.sig) controls.kill(msg.sig);
+        if (!msg.sig) return;
+        if (controls) controls.kill(msg.sig);
+        else pendingSig = msg.sig;
         return;
       }
       if (msg.type === "run") {
@@ -795,6 +815,10 @@ async function startDaemonServer() {
           }
           await runAarch64Container(socket, { id: msg.id || "ctr", bundleDir, spec, rootfs }, (c) => {
             controls = c;
+            if (pendingSig) {
+              c.kill(pendingSig);
+              pendingSig = null;
+            }
           });
         } catch (err) {
           sendJson(socket, { type: "error", message: err?.message || String(err) });

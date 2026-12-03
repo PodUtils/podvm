@@ -137,6 +137,13 @@ pub const USER: &[Group] = &[
                  uses unkernel-oci on PATH.",
             ),
             v(
+                "UNKERNEL_NODE",
+                "a program",
+                "Names the Node.js of the unkernel-oci runner of --podvm-tier=unkernel. With no \
+                 value, podvm fetches the static Node.js of PodUtils/static-pkgs into its store \
+                 at the first run, each file pinned by SHA-256, and gives it to the runner.",
+            ),
+            v(
                 "PODVM_UNKERNEL_ASLR",
                 "0, off, 1, on",
                 "Sets guest ASLR in the VM of --podvm-tier=unkernel. With no value, 0 or off, the \
