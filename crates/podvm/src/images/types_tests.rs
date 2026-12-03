@@ -58,5 +58,17 @@ fn the_fields_of_an_image_have_dockers_types() {
     let cfg = serde_json::json!({"Cmd": ["python3", "-m"], "Labels": {"b": "2", "a": "1"}});
     assert_eq!(format::go_text(&cfg["Cmd"]), "[python3 -m]");
     assert_eq!(format::go_text(&cfg["Labels"]), "map[a:1 b:2]");
+    // PodUtils/podvm#524 (TODO/cli.md T-2088): each key of the JSON of
+    // `inspect` is a name of `--format`, itself or as the head of a dotted
+    // name, so a key that `inspect` prints is never refused by `--format`.
+    for key in doc.as_object().unwrap().keys() {
+        let head = format!("{key}.");
+        assert!(
+            INSPECT_FIELDS
+                .iter()
+                .any(|f| f == key || f.starts_with(&head)),
+            "the key {key} of inspect is no name of --format"
+        );
+    }
     let _ = std::fs::remove_dir_all(store.root());
 }

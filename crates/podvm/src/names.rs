@@ -28,6 +28,17 @@ use std::time::Duration;
 
 use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 
+/// `podvm help VERB` is `podvm VERB --help`, as docker reads it
+/// (OR-B38-18, TODO/cli.md T-2070). Each other form of `argv` stays.
+pub fn help_verb(argv: Vec<String>) -> Vec<String> {
+    match argv.as_slice() {
+        [zero, help, verb] if help == "help" && !verb.starts_with('-') => {
+            vec![zero.clone(), verb.clone(), "--help".to_string()]
+        }
+        _ => argv,
+    }
+}
+
 /// The arguments of podvm. PodUtils/podvm#505: `env::args` panicked on an
 /// argument that is not UTF-8 (exit 134). Such an argument is carried as
 /// text ([`bytes::carry`]), and the parser that reads it refuses it with
@@ -393,6 +404,28 @@ pub mod store; // TODO/cli.md T-1913
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// OR-B38-18: `help VERB` is `VERB --help`; each other form stays.
+    #[test]
+    fn help_of_a_verb_is_the_help_flag_of_the_verb() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for (given, want) in [
+            (
+                &["podvm", "help", "run"][..],
+                &["podvm", "run", "--help"][..],
+            ),
+            (&["docker", "help", "ps"], &["docker", "ps", "--help"]),
+            (&["podvm", "help"], &["podvm", "help"]),
+            (&["podvm", "help", "--help"], &["podvm", "help", "--help"]),
+            (
+                &["podvm", "help", "run", "x"],
+                &["podvm", "help", "run", "x"],
+            ),
+            (&["podvm", "run", "help"], &["podvm", "run", "help"]),
+        ] {
+            assert_eq!(help_verb(v(given)), v(want), "{given:?}");
+        }
+    }
 
     #[test]
     fn install_names_usage_is_plain_ascii() {

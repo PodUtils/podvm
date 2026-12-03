@@ -18,6 +18,51 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
   "Pulling from". The threads of the pull waited for a lock of stderr
   that the run held. They now print their notices, and the run goes on.
 
+### Fixed: `cp` with a running container after `pivot_root`, 2026-12-03
+
+Record: T-2170.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `cp` with a running container of the namespace rung works again for a
+  path that no mount of the run covers, such as `/etc`. Since podcrates
+  `v0.87.0` it failed for a user with "the root of the container is not a
+  directory", and for root a copy into `/tmp` exited 0 and landed where
+  the run did not see it.
+- A copy onto a mount of the run (its `/tmp`, `/proc`, `/dev`, a volume),
+  of a directory that holds one, or into a `--read-only` root is refused
+  with 125 and a line that names the mount. Stop the container, or use
+  `podvm exec`.
+
+### Fixed: the open findings of the outside passes before 0.2.0-beta.42, 2026-12-03
+
+Record: T-2070, T-2087, T-2088.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- `run --rm -it` and `exec -it` with a pipe on stdin end with the code of
+  the payload. Before, podvm ended with 129 after the payload, and `run
+  --rm` left a `Dead` record.
+- `-w` and `--workdir` of `run` and `create` refuse a relative path with
+  125, as docker does. `-e=A=1` and each other short flag with `=` read
+  the value after the `=`, as docker does.
+- `podvm help VERB` prints the help of the verb. `system df` with an
+  unknown option prints the usage of `system df`.
+- A message of an image error shows each control character of an outside
+  text as an escape: `load` of a damaged file prints one readable line.
+- `cp` out of a container of the userland rung keeps the target of a
+  symbolic link as the container reads it (`/tmp/f`), not the path of the
+  store (PodUtils/podvm#495).
+- `lab profiles` and `lab scenarios` refuse an extra word: an operand
+  with 1, an option with 125 (PodUtils/podvm#486).
+- The `exec` proxy of `remote ssh forward` exits with the code of its
+  program, 128 plus a signal (PodUtils/podvm#502).
+- `inspect --format` takes `.ManifestDigest` and `.PulledAt`
+  (PodUtils/podvm#524).
+- The line and the help of `exec` with a fresh entry say that it is in
+  the process table of this machine; they said "not the process table"
+  (PodUtils/podvm#510). The help of `--rm` says that the extracted rootfs
+  of the image stays in the store. The help of `--podvm-sealed` says that
+  an empty `argv` runs the command of the image (PodUtils/podvm#517).
+
 ### Fixed: a child that cannot arm Syscall User Dispatch, 2026-12-03
 
 Record: T-2160.

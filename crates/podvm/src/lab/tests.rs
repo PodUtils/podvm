@@ -111,3 +111,26 @@ fn the_guest_verbs_refuse_and_name_what_they_wait_for() {
         );
     }
 }
+
+/// PodUtils/podvm#486: each list verb refuses each word after it, an
+/// option with 125 and an operand with 1, and still answers its help.
+#[test]
+fn a_list_verb_refuses_a_word_after_it() {
+    for v in LIST_VERBS {
+        assert_eq!(main(&args(&[v])), 0, "{v}");
+        assert_eq!(main(&args(&[v, "--help"])), 0, "{v}");
+        for (word, code) in [
+            ("extra", EXIT_CLI_ERROR),
+            ("--bogus", EXIT_FLAG_ERROR),
+            ("-x", EXIT_FLAG_ERROR),
+        ] {
+            assert_eq!(main(&args(&[v, word])), code, "{v} {word}");
+            let (line, want) = extra_word(v, word);
+            assert_eq!(want, code, "{v} {word}");
+            assert!(
+                line.contains(word) && line.contains("usage: podvm lab"),
+                "{line}"
+            );
+        }
+    }
+}

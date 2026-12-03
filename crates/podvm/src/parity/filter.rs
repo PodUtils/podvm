@@ -63,7 +63,7 @@ pub fn parse_filter(raw: &str) -> Result<Filter, String> {
 const STRICT_VALUE: [&str; 3] = ["run", "create", "exec"];
 
 /// `-aq` becomes `-a -q`; a member that takes a value consumes the rest
-/// (`-t5` becomes `-t 5`, `-eFOO=bar` becomes `-e FOO=bar`,
+/// (`-t5` becomes `-t 5`, `-eFOO=bar` and `-e=FOO=bar` become `-e FOO=bar`,
 /// `-f{{.Id}}` becomes `-f {{.Id}}`); an unknown member refuses naming
 /// the member. Only the first member decides the shape: past a
 /// value-taking member the rest is opaque, past a value-less one every
@@ -105,7 +105,11 @@ pub fn expand(verb: &str, args: &[String]) -> Result<Vec<String>, String> {
                 if CLUSTER_VALUES.contains(&(under, c)) {
                     out.push(one);
                     let rest = members.as_str();
-                    if !rest.is_empty() {
+                    // OR-B40-25 (TODO/cli.md T-2087): `-e=A=1` is `-e A=1`,
+                    // as pflag reads a `=` after a short flag of docker.
+                    if let Some(value) = rest.strip_prefix('=') {
+                        out.push(value.to_string());
+                    } else if !rest.is_empty() {
                         out.push(rest.to_string());
                     }
                     break;

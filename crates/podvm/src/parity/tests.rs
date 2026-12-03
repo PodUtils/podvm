@@ -156,6 +156,35 @@ fn cluster_expands_docker_clusters() {
     assert_eq!(expand("create", &v(&["-it"])), Ok(v(&["-i", "-t"])));
 }
 
+/// OR-B40-25 (TODO/cli.md T-2087): pflag's rule for each short flag that
+/// takes a value: `-xV`, `-x=V` and a member after a boolean (`-ix=V`)
+/// give the value V, and a `=` after the first is part of V.
+#[test]
+fn a_short_flag_takes_its_value_after_an_equals_sign() {
+    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    for &(verb, c) in CLUSTER_VALUES {
+        let flag = format!("-{c}");
+        for (word, value) in [
+            (format!("-{c}A=1"), "A=1"),
+            (format!("-{c}=A=1"), "A=1"),
+            (format!("-{c}==x"), "=x"),
+            (format!("-{c}="), ""),
+        ] {
+            let mut want = vec![flag.clone(), value.to_string()];
+            let mut args = vec![word.clone()];
+            if CLUSTER_BOUNDARY.contains(&rows_of(verb)) {
+                args.push("img".into());
+                want.push("img".into());
+            }
+            assert_eq!(expand(verb, &args), Ok(want), "{verb} {word}");
+        }
+    }
+    assert_eq!(
+        expand("run", &v(&["-ie=A=1", "img"])),
+        Ok(v(&["-i", "-e", "A=1", "img"]))
+    );
+}
+
 /// ⛔ `CLUSTER_VALUES` is the one declaration of which shorts take
 /// values. A member listed here with no table row would expand into a
 /// flag `admit` then refuses as unknown, so the list is held to the

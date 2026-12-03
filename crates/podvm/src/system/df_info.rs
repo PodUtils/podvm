@@ -19,10 +19,10 @@ pub fn df(verb: &str, args: &[String]) -> i32 {
     // ⭐ TODO/cli.md T-1330: bundled shorts expand before admission.
     let expanded: Vec<String> = match crate::parity::expand(verb, args) {
         Ok(a) => a,
-        Err(member) => return crate::parity::refuse_member(verb, &member, SYSTEM_USAGE),
+        Err(member) => return crate::parity::refuse_member(verb, &member, DF_USAGE),
     };
     let args: &[String] = &expanded;
-    if let Some(c) = crate::parity::admit_all(verb, args, SYSTEM_USAGE) {
+    if let Some(c) = crate::parity::admit_all(verb, args, DF_USAGE) {
         return c;
     }
     // ⭐ The `logout` shape (TODO/cli.md T-0209): flags collect and the
@@ -33,14 +33,14 @@ pub fn df(verb: &str, args: &[String]) -> i32 {
         match a.as_str() {
             "-h" | "--help" => help = true,
             other if other.starts_with('-') => {
-                if let Err(c) = crate::parity::admit(verb, other, SYSTEM_USAGE) {
+                if let Err(c) = crate::parity::admit(verb, other, DF_USAGE) {
                     return c;
                 }
                 return crate::parity::no_arm(verb, other);
             }
             other => {
                 eprintln!("podvm system df: unknown option {other:?}");
-                eprint!("{SYSTEM_USAGE}");
+                eprint!("{DF_USAGE}");
                 return EXIT_FLAG_ERROR;
             }
         }

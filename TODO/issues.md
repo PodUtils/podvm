@@ -384,7 +384,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #483 | `abi`, `df`, `prune`, and `install-names` are listed as Native top-level verbs but exit 125 | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `podvm man` lists `system abi`, `system df`, `image prune`, `system install-names`) | T-1937 |
 | #484 | Container names are not validated: empty, slash, space, and 300-character names are accepted | closed (24dbea39 and test of `name_arg`, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an empty name, `a/b`, `a b` and 300 characters are refused) | T-1937 |
 | #485 | `logout` help promises an idempotent logout, but a second logout exits 1 | closed (95506f70, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: the help says that a logout of a server with none stored exits 1) | T-1937 |
-| #486 | `lab profiles` and `lab scenarios` silently ignore extra positional arguments | open | T-2088 |
+| #486 | `lab profiles` and `lab scenarios` silently ignore extra positional arguments | closed | T-2088 |
 | #487 | `image <unknown>` says "not implemented yet" instead of "not a subverb" | closed (24dbea39, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `image bogus` exits 1 with `is not a subverb of the group`) | T-1937 |
 | #488 | `--` works as an option terminator in `run` but is rejected by `exec`, `pull`, and `images` | closed (9dadace5, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `exec -- NAME CMD` and `images -q -- NAME` work) | T-1937 |
 | #489 | `exec --platform` is accepted but has no effect on a container | closed (24dbea39, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `exec --platform linux/arm64` of an amd64 container exits 125 by name) | T-1937 |
@@ -393,14 +393,14 @@ lands on `main` as its own commit, and its pull request then closes.
 | #492 | `--tls-verify=B` never consumes its value, so TLS verification cannot be disabled | closed (a3607943, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `pull --tls-verify=false IMG` parses the image) | T-1943 |
 | #493 | `notebook --cycles N` silently clamps N above 1000 to 1000 | closed (3b6a775d, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `notebook --cycles 5000` exits 125 by name) | T-1943 |
 | #494 | `notebook --restart-kernel-after CELL` accepts a cell past the end and silently does nothing | closed (3b6a775d and test `notebook/tests.rs`, CHANGELOG 0.2.0-beta.32) | T-1943 |
-| #495 | `cp` from a container rewrites absolute symlink targets to the store's rootfs path | open | T-2088 |
+| #495 | `cp` from a container rewrites absolute symlink targets to the store's rootfs path | closed | T-2088 |
 | #496 | Credential helpers receive `https://HOST/v2/`, not the configured server key | closed (podcrates v0.70.0 (`helper_server`, PodUtils/podvm#568), taken in 6b5a6cb8; checked 2026-11-24 on 0.2.0-beta.40: a helper of credentials gets `ServerURL` 127.0.0.1:1) | T-1944 |
 | #497 | `run --help` omits working flags that the parser accepts and the parity table lists | closed (46cff004 (`tests/cli_contract.rs`: the help names each flag row), CHANGELOG 0.2.0-beta.32) | T-1943 |
 | #498 | `cp` to an image mutates only the extracted cache; `extract --force` and `save` lose the change | closed (2bb384d7, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `cp FILE IMAGE:/x` exits 1 by name) | T-1944 |
 | #499 | `--podvm-confine` help omits the implicit `/proc`, device, and TCP grants | closed (3d07d66b, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: the help of `--podvm-confine` names the grants and that TCP is not confined) | T-1943 |
 | #500 | `login` with a missing or empty password prints the whole usage instead of naming the missing input | closed (f0d23f78, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `login` names `-u USER` or the empty password) | T-1943 |
 | #501 | Concurrent `podvm run` fails with `containers.json: No such file or directory` | closed (T-1938, 24dbea39; checked 2026-11-24 on 0.2.0-beta.40: 12 parallel `run --rm` exit 0, twice) | T-2090 |
-| #502 | `remote ssh forward exec` discards the target's exit code | open | T-2088 |
+| #502 | `remote ssh forward exec` discards the target's exit code | closed | T-2088 |
 | #503 | `import` records an image from a tar with an absolute hardlink that `extract` refuses | closed (3fe8f731, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `import` of a tar with an absolute hard link exits 1 by name) | T-1944 |
 | #504 | `compare --strict` treats an empty reason as an explanation | closed (3d07d66b and a test of `compare` in `podvm-probe` (`inside/tests.rs`), CHANGELOG 0.2.0-beta.32) | T-1943 |
 | #505 | Any non-UTF-8 command-line argument panics podvm with SIGABRT | closed (a3607943, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an argument that is not UTF-8 exits 125 with one line) | T-1943 |
@@ -408,21 +408,21 @@ lands on `main` as its own commit, and its pull request then closes.
 | #507 | The image-`USER` warning says podvm runs as uid 0, but on the userland rung it runs as the caller's uid | closed (6d2f6e77 (`interpose::own_uid`), CHANGELOG 0.2.0-beta.32) | T-1943 |
 | #508 | `--podvm-tier=syscall -u UID` says the identity is faked, but the payload runs as the caller | closed (6d2f6e77, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--podvm-tier=syscall -u 1234` exits 125 by name) | T-1943 |
 | #509 | COORD-179: the answer to PodUtils/podrunner#277: exec --env-file and --podvm-volume-base are in 0.2.0-beta.32 (to podrunner) | closed (released in `v0.2.0-beta.32` (T-1945); PodUtils/podrunner#277 lists the takes podrunner@T-405 and podrunner@T-532) | T-1945 |
-| #510 | `podvm exec IMAGE CMD` runs in the host process table, while its help and `.Exec.Mode` say fresh chroot | open | T-2088 |
+| #510 | `podvm exec IMAGE CMD` runs in the host process table, while its help and `.Exec.Mode` say fresh chroot | closed | T-2088 |
 | #511 | Machine-tier records ignore `PODVM_STORE`: `ps` lists them from `$HOME`, while `inspect` and `wait` cannot find them | closed (fixed on main in `42869bdb`, not released: the files of the machine tier go to the store; T-2109, 2026-11-27) | T-2109 |
 | #512 | `-w /tmp/<new dir>` always fails with ENOENT after podvm creates the directory | closed (checked 2026-11-24 on 0.2.0-beta.40: `run -w /tmp/newdir` prints `/tmp/newdir`) | T-2090 |
 | #513 | A `--report` path that cannot be written runs the payload first, then returns 125 in place of its exit code | closed (92791551, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--report /dev/full` and a missing directory exit 125 before the payload) | T-1951 |
 | #514 | `podvm inspect` with more than one container prints several JSON arrays, so its output is not valid JSON | closed (c1c6bb67, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `inspect A B` prints one JSON array) | T-1951 |
 | #515 | `podvm import` refuses a compressed file with a raw tar error, not the named refusal the help promises | closed (T-1952, 3fe8f731; checked 2026-11-24 on 0.2.0-beta.40: gzip, xz and bzip2 are named) | T-2090 |
 | #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | open | T-1954 |
-| #517 | A sealed bundle with an empty or missing `argv` exits 0 and runs nothing | open | T-2088 |
+| #517 | A sealed bundle with an empty or missing `argv` exits 0 and runs nothing | closed | T-2088 |
 | #518 | `podvm man --roff` and `--llms` print every usage line twice, as `Usage: podvm run usage: podvm run ...` | closed (8321f0a8, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `man --roff` and `man --llms` have no doubled usage line) | T-1951 |
-| #519 | `notebook` and `machine ssh` exit 125 for a missing argument, where the exit table says 1; `profile show` with no name prints the usage of `profile list` | open | T-2088 |
+| #519 | `notebook` and `machine ssh` exit 125 for a missing argument, where the exit table says 1; `profile show` with no name prints the usage of `profile list` | closed | T-2088 |
 | #520 | `podvm --help` omits the working verbs `port` and `logout`, and the unknown-command refusal points at it | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `podvm --help` lists `port` and `logout`) | T-1951 |
 | #521 | `system abi` exits 2 for an unreadable file, a code the published exit table does not contain | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an unreadable file of `system abi` exits 125) | T-1951 |
 | #522 | `podvm save -o FILE` prints the file name on stdout, which the help reserves for the tarball | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `save -o FILE` prints nothing on stdout) | T-1951 |
 | #523 | `podvm inspect NAME` returns the image when a container and an image share the name, while every other verb returns the container | closed (T-1951, c1c6bb67; checked 2026-11-24 on 0.2.0-beta.40: `inspect NAME` gives the container) | T-2090 |
-| #524 | The digest `inspect` prints is not accepted by `inspect`, `rmi`, `tag` or `cp`, and two printed fields are not selectable by `--format` | open | T-2088 |
+| #524 | The digest `inspect` prints is not accepted by `inspect`, `rmi`, `tag` or `cp`, and two printed fields are not selectable by `--format` | closed | T-2088 |
 | #525 | `import` accepts a rootfs tar whose hard link precedes its target, then every `extract` and `run` fails with a false "already extracted" message | closed (T-1952, 3fe8f731; checked 2026-11-24 on 0.2.0-beta.40: `import` refuses a hard link that comes before its target) | T-2090 |
 | #526 | `system df` counts one extracted rootfs once per record, and its reclaimed figures do not match the disk | closed (T-1952, acbde2b9; checked 2026-11-24 on 0.2.0-beta.40: `system df` counts one extraction once) | T-2090 |
 | #527 | A pull killed with SIGTERM leaves zero-byte `.partial` files and blobs no image names, and no verb reclaims them | closed (T-1952, 0623f987; checked 2026-11-24 on 0.2.0-beta.40: `image prune` removes an old blob that no record names) | T-2090 |

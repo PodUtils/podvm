@@ -15,7 +15,7 @@ pub mod host;
 mod tests;
 
 use pod_netlab::{scenario, scenarios, Bound, Expect, Knobs, Lab, Must, Seen, Settings};
-use podvm_image::error::EXIT_FLAG_ERROR;
+use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR};
 
 const USAGE: &str = "\
 usage: podvm lab profiles
@@ -64,6 +64,13 @@ pub fn main(args: &[String]) -> i32 {
             print!("{}", verb_usage(v));
             0
         }
+        // PodUtils/podvm#486 (TODO/cli.md T-2088): a list verb takes no
+        // word after it.
+        Some(v) if LIST_VERBS.contains(&v) && args.len() > 1 => {
+            let (line, code) = extra_word(v, &args[1]);
+            eprintln!("{line}");
+            code
+        }
         // TODO/net.md T-1916: the host form of the lab profiles.
         Some("profiles") => {
             print!("{}", host::profiles_text());
@@ -97,6 +104,26 @@ pub fn main(args: &[String]) -> i32 {
             eprintln!("podvm lab: {other} is not a verb of lab\n{USAGE}");
             EXIT_FLAG_ERROR
         }
+    }
+}
+
+/// The verbs of lab that list, and take no word after them.
+const LIST_VERBS: [&str; 2] = ["profiles", "scenarios"];
+
+/// The refusal of `word` after the list verb `verb`, and its exit code: an
+/// option is a flag error (125), an operand a cli-error (1), as each verb
+/// of podvm gives them (PodUtils/podvm#486).
+pub fn extra_word(verb: &str, word: &str) -> (String, i32) {
+    if word.starts_with('-') {
+        (
+            format!("podvm lab {verb}: unknown option {word:?}\nusage: podvm lab {verb}"),
+            EXIT_FLAG_ERROR,
+        )
+    } else {
+        (
+            format!("podvm lab {verb}: {word:?}: {verb} takes no operand\nusage: podvm lab {verb}"),
+            EXIT_CLI_ERROR,
+        )
     }
 }
 

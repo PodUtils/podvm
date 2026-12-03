@@ -342,8 +342,7 @@ fn copy_named(
     if let Some((name, inside)) = split(arg)
         && let Ok(c) = podvm_supervise::get(s, &name)
     {
-        // T-1775: `cp` joins the mounts of a running payload of the
-        // namespace rung, as `exec` does (T-1765); `setns` moves the cwd.
+        // The host side is a path from the cwd of the caller.
         // ⚠ A join, not `std::path::absolute`: that drops a last `/.`, which
         // names the contents of SRC (T-2079).
         // `-` is the tar stream, not a file of the cwd (T-2108).
@@ -356,8 +355,15 @@ fn copy_named(
             }
             _ => outside.to_path_buf(),
         };
-        if c.state == podvm_supervise::table::State::Running && c.rung == "namespace" {
-            crate::exec::enter::join_mounts(c.pid);
+        // TODO/cli.md T-2170: a running payload of the namespace rung has a
+        // root of `pivot_root`, a bind of the tree, with its own mounts
+        // over it; `cp` takes the tree where no mount hides the path.
+        if c.state == podvm_supervise::table::State::Running
+            && c.rung == "namespace"
+            && let Err(line) = super::cp_mounts::check(&c, &name, &inside, !out_of)
+        {
+            eprintln!("{line}");
+            return podvm_image::error::EXIT_RUNTIME_ERROR;
         }
         return copy_one(
             std::path::Path::new(&c.rootfs),

@@ -724,7 +724,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2085](machine.md) | P1 | M | none | machine | done | On the incus tier, an import of a large image keeps three copies of its tree on one file system |
 | [T-2086](machine.md) | P1 | M | none | machine | done | On a hosted runner with cgroup v2, `inspect` of an ended incus instance gives no peak memory and no OOM kill of a child |
 | [T-2087](cli.md) | P1 | M | none | cli | partial | The faults of the ninth outside pass (2026-11-24, the gate of 0.2.0-beta.40) |
-| [T-2088](cli.md) | P2 | M | none | cli | open | The faults of the external QA of `0.2.0-beta.31` that stay open on `0.2.0-beta.40` |
+| [T-2088](cli.md) | P2 | M | none | cli | done | The faults of the external QA of `0.2.0-beta.31` that stay open on `0.2.0-beta.40` |
 | [T-2089](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.83.0`: the classes and the bounds of pod-incus, the exit of an exec with 126 or 127, the mounts of a cgroup, the shared watchers |
 | [T-2090](gate.md) | P2 | S | none | gate | done | The external QA of `0.2.0-beta.31`: the reports that `0.2.0-beta.40` passes |
 | [T-2091](cli.md) | P2 | S | none | cli | done | `podvm-dev build` takes the error of a failed `build-state.py commit` as the commit |
@@ -780,10 +780,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
+| [T-2170](cli.md) | P1 | M | none | cli | partial | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
+| [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
 
 ## Counts
 
-714 entries: 34 open, 49 partial, 9 blocked, 622 done.
+716 entries: 34 open, 50 partial, 9 blocked, 623 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -793,10 +795,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 25 | 0 | 281 | 306 |
-| P2 | 28 | 19 | 5 | 219 | 271 |
+| P1 | 0 | 26 | 0 | 281 | 307 |
+| P2 | 28 | 19 | 5 | 220 | 272 |
 | P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 34 | 49 | 9 | 622 | 714 |
+| **All** | 34 | 50 | 9 | 623 | 716 |
 
 ## Work order
 

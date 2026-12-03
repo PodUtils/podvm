@@ -181,6 +181,14 @@ impl Pty {
                 }
                 last = Some(buf[n - 1]);
             }
+            // OR-B38-13 (TODO/cli.md T-2070): the master stays open until
+            // podvm exits, as it does while a terminal gives keys. podvm
+            // leads the session of the pty (`leave_the_session`), so the
+            // close of the last master hangs the pty up, and the kernel
+            // sends SIGHUP to podvm. After a pipe on stdin ended, the
+            // reader closed the last master after the payload: podvm ended
+            // with 129 before its record, and `run --rm` left it `Dead`.
+            std::mem::forget(to);
         });
         Ok(Relay {
             slave: self.slave,

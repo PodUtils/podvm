@@ -1,5 +1,6 @@
-//! The namespaces that `exec` and `cp` join: the UTS namespace of the
-//! payload (T-1908) and its mount namespace (T-1775). Split out of
+//! The namespaces that `exec` joins: the UTS namespace of the payload
+//! (T-1908). `cp` joins no mount namespace since TODO/cli.md T-2170
+//! (`lifecycle::cp_mounts`). Split out of
 //! [`super::enter`] (the limit of 500 lines, TODO/gate.md T-1674).
 
 /// Join the UTS namespace of the payload of `pidfd`, so that `exec` sees
@@ -31,22 +32,6 @@ pub(crate) fn pidfd_of_run(pid: i64) -> Option<std::os::fd::OwnedFd> {
 pub(crate) fn pid_of_run(pid: i64) -> i64 {
     crate::userns::joined_pid()
         .unwrap_or_else(|| crate::userns::target(pid).map_or(pid, |(p, _)| p))
-}
-
-/// Join the mount namespace of the payload `pid`; false where it is
-/// refused (T-1775).
-pub(crate) fn join_mounts(pid: Option<i64>) -> bool {
-    use std::os::fd::AsRawFd;
-    unsafe extern "C" {
-        fn setns(fd: i32, nstype: i32) -> i32;
-    }
-    const CLONE_NEWNS: i32 = 0x0002_0000;
-    crate::userns::rejoin(pid); // TODO/enter.md T-1910: `cp`
-    let Some(fd) = crate::userns::joined_pidfd().or_else(|| pid.and_then(pidfd_of_run)) else {
-        return false;
-    };
-    // SAFETY: a pidfd and a namespace type; podvm cp runs on one thread.
-    unsafe { setns(fd.as_raw_fd(), CLONE_NEWNS) == 0 }
 }
 
 /// True where `exec` enters the container by a join of its namespaces: a

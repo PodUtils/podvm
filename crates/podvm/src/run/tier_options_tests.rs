@@ -155,6 +155,34 @@ fn hostname_flag_takes_a_host_name() {
     }
 }
 
+/// OR-B40-24 (TODO/cli.md T-2087): `-w` takes an absolute path in each
+/// spelling, an empty value is no `-w`, and a relative path is refused.
+#[test]
+fn workdir_takes_an_absolute_path() {
+    for (spelling, value, want) in [
+        (&["-w", "/srv"][..], "/srv", Ok(Some("/srv"))),
+        (&["--workdir", "/srv"][..], "/srv", Ok(Some("/srv"))),
+        (&["--workdir=/srv"][..], "/srv", Ok(Some("/srv"))),
+        (&["-w/srv"][..], "/srv", Ok(Some("/srv"))),
+        (&["-w", ""][..], "", Ok(None)),
+        (&["-w", "tmp"][..], "tmp", Err(EXIT_FLAG_ERROR)),
+        (&["--workdir=tmp"][..], "tmp", Err(EXIT_FLAG_ERROR)),
+        (&["-w", "./x"][..], "./x", Err(EXIT_FLAG_ERROR)),
+        (&["-w=tmp"][..], "tmp", Err(EXIT_FLAG_ERROR)),
+    ] {
+        for verb in ["run", "create"] {
+            let mut a = spelling.to_vec();
+            a.extend_from_slice(&["img", "true"]);
+            let got = parse::parse(verb, &v(&a)).map(|o| o.workdir);
+            assert_eq!(
+                got,
+                want.map(|w| w.map(str::to_string)),
+                "{verb} {spelling:?} {value:?}"
+            );
+        }
+    }
+}
+
 /// TODO/machine.md T-1993, TODO/enter.md T-2002: `--podvm-init=image`
 /// holds on a foreground `run` (the namespace rung, else the machine
 /// tier), on `run -d` of the machine tier (systemd as PID 1 of a guest

@@ -201,6 +201,10 @@ pub const INSPECT_FIELDS: &[&str] = &[
     "UnpackedBytes",
     "Store",
     "Layers",
+    // PodUtils/podvm#524 (TODO/cli.md T-2088): the digest of the manifest
+    // that the store keeps, and the time of the pull, as the JSON has them.
+    "ManifestDigest",
+    "PulledAt",
     // ⭐ M2. `TODO/extract.md` T-0302's Prove reads the sidecar at
     // `<RootfsPath>/../.meta.jsonl`, so this field is what makes that command
     // writable at all.
@@ -229,8 +233,9 @@ pub const INSPECT_FIELDS: &[&str] = &[
 ///
 /// ⛔ TODO/enter.md T-0505. `docker exec` enters the container's namespaces.
 /// podvm has none to enter, so its `exec` re-runs the section 6.5 sequence
-/// against the same rootfs: it shares the filesystem tree and NOTHING else, not
-/// the process table, not `/proc`, not signals, not the original's environment.
+/// against the same rootfs: it shares the filesystem tree with the container,
+/// and no namespace of it; it is in the process table of this machine
+/// (TODO/cli.md T-2088, #510).
 /// A caller reads these rather than assuming.
 pub const EXEC_MODE: &str = podvm_probe::isolation::FRESH;
 pub const EXEC_SHARES: &str = podvm_probe::isolation::SHARES;

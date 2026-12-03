@@ -188,6 +188,13 @@ fn the_banner_says_what_inspect_reports() {
     assert!(d.contains(crate::images::EXEC_MODE), "{d}");
     assert!(d.contains(crate::images::EXEC_SHARES), "{d}");
     assert!(d.contains("T-0505"), "{d}");
+    // #510 (T-2088): a fresh entry takes the chroot or the userland rung,
+    // which open no PID namespace, so the line and the usage name the
+    // process table of this machine and never deny it.
+    for text in [d.as_str(), EXEC_USAGE] {
+        assert!(!text.contains("not the process table"), "{text}");
+        assert!(text.contains("process table of this"), "{text}");
+    }
 }
 
 /// PodUtils/podrunner#326: only a running container of the namespace rung

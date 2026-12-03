@@ -10,6 +10,26 @@ pub(super) fn keep_time(from: &std::path::Path, to: &std::path::Path) -> std::io
     super::cp_tar::times::keep(&std::fs::symlink_metadata(from)?, to)
 }
 
+/// The target of a link of the container as the container reads it.
+///
+/// PodUtils/podvm#495 (TODO/cli.md T-2088): on the userland rung the
+/// interposer writes an absolute target as the host path of the tree
+/// (`ln -s /tmp/f` gives `ROOT/tmp/f`), and reads it back as `/tmp/f`. A
+/// target under the root `root` (as given, or resolved) goes as the path
+/// of the container; each other target goes as it is. A copy then never
+/// carries a path of the store, in either direction.
+pub(super) fn guest_of(target: &std::path::Path, root: &std::path::Path) -> std::path::PathBuf {
+    let resolved = root.canonicalize().ok();
+    std::iter::once(root)
+        .chain(resolved.as_deref())
+        .filter(|r| r.is_absolute() && *r != std::path::Path::new("/"))
+        .find_map(|r| target.strip_prefix(r).ok())
+        .map_or_else(
+            || target.to_path_buf(),
+            |rest| std::path::Path::new("/").join(rest),
+        )
+}
+
 /// Replicate one symlink as a symlink: the target bytes are copied, never
 /// resolved, so an absolute target escapes nothing. The caller gates the
 /// link's own path; the target is opaque here by design.
@@ -20,7 +40,7 @@ pub(super) fn replicate_link(
 ) -> i32 {
     let shown = |p: &std::path::Path| super::cp_root::shown(root, p);
     let target = match std::fs::read_link(src) {
-        Ok(t) => t,
+        Ok(t) => guest_of(&t, root), // #495
         Err(e) => {
             eprintln!("podvm cp: {}: {e}", shown(src));
             return EXIT_RUNTIME_ERROR;

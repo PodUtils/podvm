@@ -320,6 +320,39 @@ impl Stream for Exec {
     fn describe(&self) -> &'static str {
         "exec"
     }
+    /// PodUtils/podvm#502 (TODO/cli.md T-2088): the code of the program.
+    /// Its stdin closes first; a program that does not end within
+    /// [`EXEC_EXIT_BOUND`] is killed, and its code is then 137.
+    fn exit_code(&mut self) -> Option<i32> {
+        self.stdin.take();
+        let deadline = std::time::Instant::now() + EXEC_EXIT_BOUND;
+        let status = loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Ok(None) => {
+                    let _ = self.child.kill();
+                    break self.child.wait().ok()?;
+                }
+                Err(_) => return None,
+            }
+        };
+        Some(code_of(status))
+    }
+}
+
+/// The bound of the wait for the program of an `exec` target after its
+/// stdout ended.
+pub const EXEC_EXIT_BOUND: Duration = Duration::from_secs(10);
+
+/// The code of a shell for `status`: the exit code, or 128 plus the signal.
+pub fn code_of(status: std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
 }
 
 impl Drop for Exec {
