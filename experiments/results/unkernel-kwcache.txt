@@ -1,0 +1,34 @@
+503: kw.cache=build against the default caches of kwemu, unkernel bundle podos-20261203-ac8389b
+UTC 2026-12-03T14:41:58Z; host x86_64 4 CPUs, 16087 MiB; node v26.14.0; rounds 3
+runner 200988eb; VM: fresh boot per run, 1 vCPU, 2048 MiB, guest ASLR off
+root: Alpine 3.21.3 arm64, gcc (Alpine 14.2.0) 14.2.0
+workload arm round load seconds
+empty10 0 1 2.78 2.82
+empty10 build 1 2.71 2.84
+configure 0 1 2.87 84.84
+make 0 1 2.87 732.2
+total 0 1 2.87 817.04
+configure build 1 3.09 78.25
+make build 1 3.09 696.52
+total build 1 3.09 774.77
+empty10 0 2 3.08 2.86
+empty10 build 2 2.99 3.03
+configure 0 2 4.06 91.83
+make 0 2 4.06 757.19
+total 0 2 4.06 849.02
+configure build 2 3.28 77.8
+make build 2 3.28 699.11
+total build 2 3.28 776.91
+empty10 0 3 3.28 2.54
+empty10 build 3 3.18 2.46
+configure 0 3 1.54 79.86
+make 0 3 1.54 682.68
+total 0 3 1.54 762.54
+configure build 3 1.19 77.66
+make build 3 1.19 662.97
+total build 3 1.19 740.63
+median empty10: default 2.82 s, kw.cache=build 2.84 s, change +0.7%
+median configure: default 84.84 s, kw.cache=build 77.8 s, change -8.3%
+median make: default 732.2 s, kw.cache=build 696.52 s, change -4.9%
+median total: default 817.04 s, kw.cache=build 774.77 s, change -5.2%
+result 0

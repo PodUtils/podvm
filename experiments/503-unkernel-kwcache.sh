@@ -88,7 +88,7 @@ fetch "$xz_url" "$xz_sha" "$work/xz.tar.gz"
 
 show "503: kw.cache=build against the default caches of kwemu, unkernel bundle podos-20261203-ac8389b"
 show "UTC $(date -u +%Y-%m-%dT%H:%M:%SZ); host $(uname -m) $(nproc) CPUs, $(awk '/MemTotal/ {print int($2/1024) " MiB"}' /proc/meminfo); node $("$node" --version); rounds $rounds"
-show "runner $(cd "$(dirname -- "$runner")/.." && git rev-parse --short HEAD 2>/dev/null || echo -); VM: fresh boot per run, 1 vCPU, 2048 MiB, guest ASLR off"
+show "runner $(cd "$(dirname -- "$runner")/.." && git describe --always --dirty 2>/dev/null || echo -); VM: fresh boot per run, 1 vCPU, 2048 MiB, guest ASLR off"
 
 oci=$work/oci
 state=$work/state
