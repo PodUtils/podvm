@@ -633,6 +633,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | open | |
 | #735 | [test machine] requested: T-1998: an incus VM of an OCI image with a kernel boots to the initramfs and does not find its root disk (LABEL=podvm-root); debug it with incusd 6.0 and nested KVM, faster than kvm.yml | closed (released; Destroyed: eph-12030400-ad74) | |
 | #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | open | T-2181 |
+| #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
 
 ## Messages whose title does not start with COORD-NNN
 
