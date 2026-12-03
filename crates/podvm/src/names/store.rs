@@ -39,6 +39,49 @@ pub fn take(mut argv: Vec<String>) -> Vec<String> {
     argv
 }
 
+/// TODO/cli.md T-2180 (QA-B42-18): a relative `PODVM_STORE` (or `--store`)
+/// names a directory under the working directory of this command, as a
+/// relative path of each tool does: podvm makes it absolute here, before
+/// each other step, so that each check of the store and each child of
+/// podvm (which can work in another directory) read one root. Before, the
+/// pull failed in its middle ("is not an absolute path"). A working
+/// directory that cannot be read is refused with one line and 125.
+///
+/// ⛔ Call it right after [`take`], with one thread.
+pub fn absolute() {
+    let Some(value) = std::env::var_os("PODVM_STORE") else {
+        return;
+    };
+    match absolute_of(std::path::Path::new(&value), &std::env::current_dir) {
+        Ok(None) => {}
+        // SAFETY: one thread (the contract of this function).
+        Ok(Some(p)) => unsafe { std::env::set_var("PODVM_STORE", p) },
+        Err(line) => {
+            eprintln!("podvm: {line}");
+            std::process::exit(podvm_image::error::EXIT_RUNTIME_ERROR);
+        }
+    }
+}
+
+/// The absolute store of `value`, or `None` where it is empty or absolute
+/// already; a working directory that `cwd` cannot give is the line of the
+/// refusal. The `.` parts go; a `..` stays, as the kernel reads it.
+fn absolute_of(
+    value: &std::path::Path,
+    cwd: &dyn Fn() -> std::io::Result<std::path::PathBuf>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    if value.as_os_str().is_empty() || value.is_absolute() {
+        return Ok(None);
+    }
+    let dir = cwd().map_err(|e| {
+        format!(
+            "PODVM_STORE is the relative path {value:?}, and the working directory that \
+             would make it absolute cannot be read: {e}. Give an absolute path"
+        )
+    })?;
+    Ok(Some(dir.join(value).components().collect()))
+}
+
 #[cfg(test)]
 mod tests {
     fn v(xs: &[&str]) -> Vec<String> {
@@ -58,5 +101,35 @@ mod tests {
         // A word of the payload stays.
         let run = v(&["podvm", "run", "img", "sh", "--store", "/x"]);
         assert_eq!(super::take(run.clone()), run);
+    }
+
+    /// TODO/cli.md T-2180 (QA-B42-18): each shape of a store path, against
+    /// a working directory that reads and one that does not.
+    #[test]
+    fn a_relative_store_is_made_absolute_against_the_working_directory() {
+        use std::path::{Path, PathBuf};
+        let here = || Ok(PathBuf::from("/w/d"));
+        let gone = || Err(std::io::Error::from_raw_os_error(2));
+        // (the value, the store, or `Err` with the words of the line)
+        let rows: [(&str, Result<Option<&str>, &str>); 7] = [
+            ("/abs/store", Ok(None)),
+            ("", Ok(None)),
+            ("rel", Ok(Some("/w/d/rel"))),
+            ("./rel/", Ok(Some("/w/d/rel"))),
+            ("a/./b", Ok(Some("/w/d/a/b"))),
+            ("../up", Ok(Some("/w/d/../up"))),
+            ("rel", Err("PODVM_STORE is the relative path \"rel\"")),
+        ];
+        for (i, (value, want)) in rows.iter().enumerate() {
+            let cwd: &dyn Fn() -> std::io::Result<PathBuf> = if i == 6 { &gone } else { &here };
+            let got = super::absolute_of(Path::new(value), cwd);
+            match (want, &got) {
+                (Ok(w), Ok(g)) => assert_eq!(g.as_deref(), w.map(Path::new), "{value:?}"),
+                (Err(words), Err(line)) => {
+                    assert!(line.contains(words) && line.contains("absolute"), "{line}")
+                }
+                _ => panic!("{value:?}: {got:?}, want {want:?}"),
+            }
+        }
     }
 }

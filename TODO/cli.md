@@ -7613,7 +7613,9 @@ Find the cause of each P1 finding, fix it with a table-driven test of its class,
 
 ## Decision
 
--
+QA-B42-13: docker's `run` gives 125 for each failure before its payload starts, and its `create` and `pull` give 1 (the source of the docker CLI: `toStatusError` in `run.go`; `runCreate` and `runPull` return the error). podvm follows each verb, not one code for the class.
+
+QA-B42-18: a relative `PODVM_STORE` is made absolute against the working directory at the start, not refused: a relative path names a place under the working directory for each tool, and docker's `--config` and `--data-root` take one so. With `HOME` unset the store is the one of the home of `/etc/passwd`, as Rust's `home_dir` and the C library find a home, so that the store does not move; a uid with no home gets the probe's choice and one line.
 
 ## Prove
 
@@ -7642,7 +7644,7 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 | QA-B42-15, `--tmpfs PATH` with no `size=` is a directory of the store | P2 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`--tmpfs` with no `size=` stays a directory of a foreground run) |
 | QA-B42-16, lines that docker does not print (`cp: N bytes`, the `-u` note, "probed this machine", ...) | P2 | - | - | open (P3) |
 | QA-B42-17, `-u` is virtual | P2 | documented | - | by design: [Limits](../docs/limits.md), "Host and payload" (`-u UID` other than 0 is faked by the interposer view, T-1911) |
-| QA-B42-18, with `HOME` unset the store moves to `~/podvm` with no word; a relative `PODVM_STORE` fails in the middle of a pull | P2 | - | - | open (P2) |
+| QA-B42-18, with `HOME` unset the store moves to `~/podvm` with no word; a relative `PODVM_STORE` fails in the middle of a pull | P2 | fix | T-2180 | done (branch `work/qa-b42`): a relative `PODVM_STORE` or `--store` is made absolute against the working directory before each other step (`names::store::absolute`; a working directory that does not read is refused with 125 and one line); with no variable that gives a store, the home of the effective uid's entry in `/etc/passwd` gives `HOME/.local/share/podvm`, the store of a login; only a uid with no such home goes to the probe's choice, and one line names it (`Store::root_from`). As uid 1000, before: `PODVM_STORE=rel pull` exits 125 in its middle ("is not an absolute path"), and `env -i ... info` gives the store `/tmp/podvm` with no word; after: the pull and `run --rm` exit 0 with the store `./rel`, `info` gives `/home/ubuntu/.local/share/podvm`, and uid 4242 (no entry) gets the line "... uid 4242 has no home in /etc/passwd: the store is /tmp/podvm (set PODVM_STORE to choose it)". Proof: the table tests `a_relative_store_is_made_absolute_against_the_working_directory` (`names/store.rs`) and `the_store_root_without_home_is_the_home_of_the_passwd_entry_or_named` (`podvm-image/src/store/tests/refs.rs`) |
 | QA-B42-19, `kill -9` of a foreground `run --rm` leaves a record `Dead` | P2 | - | - | open (P2) |
 | QA-B42-20, `images -q` gives two ids for a tag of two platforms; `pull -a` stops at the first schema-1 tag | P2 | - | - | open (P2) |
 | QA-B42-21, `apt-get update` over HTTPS in `debian:13` fails certificate checks | P2 | - | - | open (P2), not compared with docker |

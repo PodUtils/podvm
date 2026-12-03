@@ -100,6 +100,103 @@ fn the_store_root_prefers_podvm_store_and_never_falls_to_tmpdir_silently() {
     );
 }
 
+/// TODO/cli.md T-2180 (QA-B42-18): the root of the store for each state of
+/// the variables and of the user database. Where no variable gives one,
+/// the home of the uid's entry gives the store of a login; only a uid with
+/// no home goes to the probe, with one line that names the store. Before,
+/// an unset `HOME` sent the store to the probe's choice with no word.
+#[test]
+fn the_store_root_without_home_is_the_home_of_the_passwd_entry_or_named() {
+    use std::ffi::OsString;
+    type Vars = &'static [(&'static str, &'static str)];
+    // (the variables, the home of uid 1000, the probe, the root, a line)
+    type Row = (
+        Vars,
+        Option<&'static str>,
+        Option<&'static str>,
+        Option<&'static str>,
+        bool,
+    );
+    let rows: [Row; 8] = [
+        (
+            &[("PODVM_STORE", "/s")],
+            Some("/home/u"),
+            Some("/tmp"),
+            Some("/s"),
+            false,
+        ),
+        (
+            &[("XDG_DATA_HOME", "/x")],
+            None,
+            None,
+            Some("/x/podvm"),
+            false,
+        ),
+        (
+            &[("HOME", "/h")],
+            Some("/home/u"),
+            None,
+            Some("/h/.local/share/podvm"),
+            false,
+        ),
+        (
+            &[],
+            Some("/home/u"),
+            Some("/tmp"),
+            Some("/home/u/.local/share/podvm"),
+            false,
+        ),
+        (
+            &[("HOME", "")],
+            Some("/home/u"),
+            None,
+            Some("/home/u/.local/share/podvm"),
+            false,
+        ),
+        (
+            &[("HOME", "rel")],
+            Some("/home/u"),
+            None,
+            Some("/home/u/.local/share/podvm"),
+            false,
+        ),
+        (
+            &[],
+            Some("relative"),
+            Some("/tmp"),
+            Some("/tmp/podvm"),
+            true,
+        ),
+        (&[], None, None, None, true),
+    ];
+    for (i, (vars, home, probe, want, line)) in rows.into_iter().enumerate() {
+        let env = |k: &str| {
+            vars.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| OsString::from(v))
+        };
+        let home_of = |uid: u32| home.filter(|_| uid == 1000).map(PathBuf::from);
+        let got = Store::root_from(&env, &home_of, 1000, || probe.map(String::from));
+        match (want, got) {
+            (Some(w), Ok((root, note))) => {
+                assert_eq!(root, PathBuf::from(w), "row {i}");
+                assert_eq!(note.is_some(), line, "row {i}: {note:?}");
+                if let Some(n) = note {
+                    assert!(n.contains("uid 1000") && n.contains(w), "row {i}: {n}");
+                }
+            }
+            (None, Err(e)) => {
+                let e = e.to_string();
+                assert!(
+                    e.contains("uid 1000") && e.contains("PODVM_STORE"),
+                    "row {i}: {e}"
+                );
+            }
+            (w, g) => panic!("row {i}: {g:?}, want {w:?}"),
+        }
+    }
+}
+
 /// ⛔ T-1310's pin on the ceiling: sixteen slots, and the seventeenth is
 /// refused by name.
 ///

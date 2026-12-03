@@ -62,8 +62,10 @@ usage: podvm pull [--platform os/arch[/variant]] <image>
   downgrade, because tcp/80 egress hangs rather than failing on the runtime
   podvm targets.
 
-  The store is $PODVM_STORE, else $XDG_DATA_HOME/podvm, else
-  $HOME/.local/share/podvm. Blocks AND inodes are checked at it before the
+  The store is $PODVM_STORE (a relative path is made absolute against the
+  working directory), else $XDG_DATA_HOME/podvm, else
+  $HOME/.local/share/podvm (with $HOME unset, the home of the user's entry
+  in /etc/passwd). Blocks AND inodes are checked at it before the
   first layer is fetched, and the refusal names the destination, the free
   amount, the required amount and the unit.
 ";

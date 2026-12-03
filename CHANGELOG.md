@@ -8,6 +8,20 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the store with a relative `PODVM_STORE` or with no `HOME`, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A relative `PODVM_STORE` or `--store` is made absolute against the
+  working directory when podvm starts. Before, `pull` failed in its
+  middle with "is not an absolute path" (QA-B42-18).
+- With `HOME` unset, the store is `.local/share/podvm` under the home of
+  the user's entry in `/etc/passwd`, the same store as with `HOME` set.
+  Before, the store moved to a directory that the probe chose, with no
+  word. A user with no home in `/etc/passwd` gets that directory and one
+  line that names it.
+
 ### Fixed: `run` of an invalid image reference exits 125, as docker's, 2026-12-03
 
 Record: T-2180.
