@@ -32,7 +32,11 @@ pub fn exec(args: &[String]) -> i32 {
     }
     // TODO/machine.md T-1750: exec into a detached guest of the machine tier.
     if let Some(r) = o.image.as_deref().and_then(crate::windows::machine::find) {
-        let tier = if r.flavor == "linux" { "machine" } else { "windows" };
+        let tier = if r.flavor == "linux" {
+            "machine"
+        } else {
+            "windows"
+        };
         if let Err(c) = payload_text(tier, "the agent of the guest in a JSON request", &o) {
             return c; // TODO/cli.md T-2087
         }

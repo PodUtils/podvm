@@ -155,7 +155,8 @@ pub fn spawn(job: &InitJob<'_>) -> Result<InitStarted, String> {
     cgroup::sweep(&delegated);
     let base = Base(delegated.join(format!("{}{nonce}", cgroup::BASE_PREFIX)));
     let mut c = std::process::Command::new(me);
-    c.args(podvm_enter::envvar::os(args(job, &base.0))).env_clear(); // T-2087: bytes
+    c.args(podvm_enter::envvar::os(args(job, &base.0)))
+        .env_clear(); // T-2087: bytes
     for (k, v) in job
         .container
         .env

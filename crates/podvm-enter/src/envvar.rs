@@ -262,7 +262,11 @@ mod tests {
         ];
         for bytes in cases {
             let text = carry(bytes).unwrap();
-            assert_eq!(carries(&text), std::str::from_utf8(bytes).is_err(), "{bytes:?}");
+            assert_eq!(
+                carries(&text),
+                std::str::from_utf8(bytes).is_err(),
+                "{bytes:?}"
+            );
             assert_eq!(decode(&text), bytes, "{bytes:?}");
             let os = os([text.clone()]);
             assert_eq!(os[0].as_bytes(), bytes, "{bytes:?}");
@@ -272,7 +276,10 @@ mod tests {
         // A UTF-8 word with a character of the carried range is no text of
         // carry.
         assert_eq!(carry("\u{10FFE9}".as_bytes()), Err('\u{10FFE9}'));
-        assert_eq!(first_carried(&["a", "b\u{10FFFF}"]), Some((1, "b\u{10FFFF}")));
+        assert_eq!(
+            first_carried(&["a", "b\u{10FFFF}"]),
+            Some((1, "b\u{10FFFF}"))
+        );
         assert_eq!(first_carried(&["a"]), None);
     }
 }

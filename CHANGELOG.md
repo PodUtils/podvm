@@ -8,14 +8,31 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: a word of the payload that is not UTF-8 passes as bytes, 2026-12-03
+
+Record: T-2087 (OR-B40-09), T-2108 (OR-B42-04), COORD-271.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The command, its arguments and an `-e` value that are not UTF-8 reach
+  the payload as their bytes, as docker gives them: `run`, `run -d`,
+  `exec`, `create` and `start`, on the namespace rung, the userland rung,
+  the syscall tier and with `--init`. Before, podvm refused each such word
+  with exit 125.
+- The machine, pvm, incus, runsc and unkernel tiers and a Windows guest
+  hand the payload on as JSON text. They refuse such a word with exit 125
+  and one line that names the tier.
+- A program name that is not UTF-8 is refused on the entry with no chroot
+  (126) and on a rung that `PODVM_MODE` forces (125), with one line. A
+  flag, a value or the image name of podvm that is not UTF-8 stays
+  refused with 125 and one line that names its position.
+
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.
 Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 
 - podvm takes the shared crates at `v0.88.0`. The crates give the command
-  and the environment of the payload to the kernel as bytes; podvm still
-  refuses a word of the payload that is not UTF-8 (OR-B40-09).
+  and the environment of the payload to the kernel as bytes.
 - The entry with no chroot refuses a payload whose host path is not UTF-8
   with 126 and one line.
 - The store copy of QEMU is the release `qemu-11.1.3.1` of
