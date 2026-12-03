@@ -45,6 +45,21 @@ fn host_file(candidates: &[&str]) -> Option<Vec<u8>> {
     std::fs::read(std::fs::canonicalize(host).ok()?).ok()
 }
 
+/// The shared libraries that `ldd` names for the program `host`, by the
+/// paths of the host (empty where `ldd` is absent or the program is static).
+fn needed(host: &str) -> Vec<String> {
+    let Ok(out) = Command::new("ldd").arg(host).output() else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.split("=>").nth(1))
+        .filter_map(|r| r.split_whitespace().next())
+        .filter(|p| p.starts_with('/'))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The layout of the image `name` (`localhost/NAME:TAG`) with the programs
 /// `bins` of the host as `/bin/PROGRAM`, as a tar; `None` where the host
 /// lacks a file or the machine is not x86_64.
@@ -70,9 +85,29 @@ pub fn layout(name: &str, bins: &[&str]) -> Option<Vec<u8>> {
     for (inside, candidates) in BASE {
         add(&mut b, inside, 0o755, &host_file(candidates)?)?;
     }
+    let mut libs: Vec<String> = Vec::new();
     for bin in bins {
-        let bytes = host_file(&[&format!("/usr/bin/{bin}"), &format!("/bin/{bin}")])?;
+        let host = [format!("/usr/bin/{bin}"), format!("/bin/{bin}")]
+            .into_iter()
+            .find(|p| Path::new(p).exists())?;
+        let bytes = host_file(&[&host])?;
         add(&mut b, &format!("bin/{bin}"), 0o755, &bytes)?;
+        // ⛔ A program of the host can need more than libc (a coreutils of
+        // a runner image needed `libsystemd.so.0`): each library that it
+        // names goes into the image at its own path.
+        for lib in needed(&host) {
+            if !libs.contains(&lib) && !BASE.iter().any(|(_, c)| c.contains(&lib.as_str())) {
+                libs.push(lib);
+            }
+        }
+    }
+    for lib in &libs {
+        add(
+            &mut b,
+            lib.trim_start_matches('/'),
+            0o755,
+            &host_file(&[lib])?,
+        )?;
     }
     let layer = b.into_inner().ok()?;
     let lh = sha(&layer);
