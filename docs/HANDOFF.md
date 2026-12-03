@@ -40,9 +40,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 0. Cross-architecture: six runs of `xarch-pcache.yml` measured 1.64 to
    1.74 times on hosted runners with the cache of the run's own first
    build (`docs/cross-arch.md`). The key names the host features of TCG,
-   and the caches of the Intel 6975P and the AMD EPYC 7763 feature sets
-   are saved. Read run 47018751807 (a restore where its runner has one of
-   them) into T-2127. Then take the static-pkgs builds of COORD-281 and
+   and the caches of the Intel 6975P, AMD EPYC 7763 and AMD EPYC 9V74
+   feature sets are saved. Read run 47032545840 (a restore where its
+   runner has one of them) into T-2127. Then take the static-pkgs builds of COORD-281 and
    COORD-282 (14 patches), and the `kw.cache=build` bundle of podos into
    the unkernel runner. T-2125 (a new translator) waits for the
    restored-cache number.
