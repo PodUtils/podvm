@@ -630,7 +630,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #731 | COORD-286: a Syscall User Dispatch leg of pod-hostprobe, with kernel.syscall_user_dispatch (to podcrates) | open | T-2160 |
 | #732 | COORD-287: the podinit CLI patch of the breakthrough kit of 2026-12-02, and AC 1 of podinit#5 (to podinit) | open | T-2141 |
 | #733 | COORD-288: the breakthrough kit's QEMU cross-LKL patch is not for the static QEMU series (to static-pkgs) | closed (2026-12-03: PodUtils/static-pkgs#7 read it) | T-2141 |
-| #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass) | |
+| #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass; Destroyed: eph-12030237-c2d3) | |
 | #735 | [test machine] requested: T-1998: an incus VM of an OCI image with a kernel boots to the initramfs and does not find its root disk (LABEL=podvm-root); debug it with incusd 6.0 and nested KVM, faster than kvm.yml | closed (released; Destroyed: eph-12030400-ad74) | |
 | #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | open | T-2181 |
 | #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
