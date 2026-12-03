@@ -194,7 +194,7 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     let st = Command::new(me)
         .arg(AGAIN_ARG)
         .arg(verb)
-        .args(args)
+        .args(podvm_enter::envvar::os(args)) // TODO/cli.md T-2087: bytes
         .status()
         .ok()?;
     Some(st.code().unwrap_or(125))

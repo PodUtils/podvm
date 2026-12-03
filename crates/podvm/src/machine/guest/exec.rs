@@ -144,6 +144,16 @@ pub fn exec_machine(
     env: &[String],
     workdir: Option<&str>,
 ) -> i32 {
+    // TODO/cli.md T-2087: the request of the agent is JSON text.
+    let tier = if r.flavor == "linux" {
+        "machine"
+    } else {
+        "windows"
+    };
+    let to = "the agent of the guest in a JSON request";
+    if let Err(c) = crate::names::bytes::payload_text("exec", tier, to, argv, env) {
+        return c;
+    }
     if r.flavor != "linux" {
         return crate::windows::machine::exec(r, argv, env, workdir);
     }

@@ -590,7 +590,7 @@
 698 issue closed
 699 issue closed
 700 issue closed
-701 issue open
+701 issue closed
 702 issue closed
 703 issue open
 704 issue closed

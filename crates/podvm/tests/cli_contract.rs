@@ -17,6 +17,8 @@
 use std::os::unix::ffi::OsStrExt;
 use std::process::{Command, Stdio};
 
+mod host_image; // TODO/cli.md T-2087: an image of the host's programs
+
 /// The exit codes of podvm's own answers (`podvm man`, EXIT STATUS).
 const CODES: [i32; 5] = [0, 1, 125, 126, 127];
 
@@ -168,16 +170,18 @@ fn a_row_gives_each_of_its_spellings() {
     assert_eq!(spellings("-e, --env K=V"), ["-e", "--env"]);
 }
 
-/// TODO/cli.md T-2087 (OR-B40-09, OR-B42-04): an argument that is not
-/// UTF-8. One rule for the family: podvm never panics on it, and refuses it
-/// with exit 125 and one line that names its position and its class; an
-/// argument that is UTF-8 (the empty one too) is not refused for it. The
-/// payload class says why it cannot pass yet: the plan of pod-enter takes
-/// UTF-8 only.
+/// TODO/cli.md T-2087 (OR-B40-09, OR-B42-04, COORD-271): an argument that
+/// is not UTF-8. One rule for the family, never a panic: a word of the
+/// payload (the command, an argument of it, an `-e` value) reaches the
+/// payload as its bytes on each rung of this host and the verbs `run`,
+/// `run -d`, `exec`, `create` and `start`; a tier that hands the payload
+/// on as JSON text refuses it by name; a flag, a value or the image name of
+/// podvm is refused with exit 125 and one line that names its position.
+/// An argument that is UTF-8 (the empty one too) is not refused for it.
 #[test]
-fn an_argument_that_is_not_utf8_is_refused_by_its_position_and_class() {
-    // The classes: the words of each line.
-    const PAYLOAD: &str = "of the payload is not UTF-8: each tier hands";
+fn an_argument_that_is_not_utf8_reaches_the_payload_or_is_refused_by_its_position() {
+    // The refusals: the words of each line.
+    const TIER: &str = "of the payload is not UTF-8: the";
     const PODVM: &str = "is not UTF-8: podvm takes its flags";
     const VERB: &str = "takes UTF-8 arguments only";
     const HOLDS: &str = "a character that podvm keeps for a byte";
@@ -188,14 +192,12 @@ fn an_argument_that_is_not_utf8_is_refused_by_its_position_and_class() {
     let i: &[u8] = b"mirror.gcr.io/library/alpine:3.20";
     #[rustfmt::skip]
     let rows: &[(&[&[u8]], &str, &str)] = &[
-        // The command and its arguments, and an `-e` value.
-        (&[b"run", b"--pull=never", i, b"echo", b"\xff\xfe"], PAYLOAD, r#"argument 5 ("\xff\xfe")"#),
-        (&[b"run", i, b"printf", b"caf\xe9"], PAYLOAD, r#"argument 4 ("caf\xe9")"#),
-        (&[b"run", b"-e", b"K=caf\xe9", i, b"true"], PAYLOAD, r#"argument 3 ("K=caf\xe9")"#),
-        (&[b"run", b"--env=K=\xff", i, b"true"], PAYLOAD, r#"argument 2 ("K=\xff")"#),
-        (&[b"create", i, b"\xe2\x28\xa1"], PAYLOAD, r#"argument 3 ("\xe2(\xa1")"#),
-        (&[b"exec", b"-e", b"K=\xff", b"ctr", b"true"], PAYLOAD, r#"argument 3 ("K=\xff")"#),
-        (&[b"exec", b"ctr", b"sh", b"-c", b"caf\xe9"], PAYLOAD, r#"argument 5 ("caf\xe9")"#),
+        // A tier that hands the payload on as JSON text.
+        (&[b"run", b"--podvm-tier=machine", i, b"echo", b"\xff\xfe"], TIER, r#"argument 5 ("\xff\xfe") of the payload is not UTF-8: the machine tier"#),
+        (&[b"run", b"--podvm-tier=incus", b"-e", b"K=caf\xe9", i, b"true"], TIER, r#"argument 4 ("K=caf\xe9") of the payload is not UTF-8: the incus tier"#),
+        (&[b"run", b"--podvm-tier=runsc", i, b"printf", b"caf\xe9"], TIER, "the runsc tier"),
+        (&[b"run", b"--podvm-tier=unkernel", b"--env=K=\xff", i, b"true"], TIER, "the unkernel tier"),
+        (&[b"exec", b"--podvm-tier=incus", b"ctr", b"sh", b"-c", b"caf\xe9"], TIER, r#"argument 6 ("caf\xe9") of the payload is not UTF-8: the incus tier"#),
         // A flag, its value or the image name: podvm's own.
         (&[b"run", b"--name", b"caf\xe9", i, b"true"], PODVM, r#"argument 3 ("caf\xe9")"#),
         (&[b"run", b"-w", b"/\xff", i, b"true"], PODVM, r#"argument 3 ("/\xff")"#),
@@ -209,7 +211,10 @@ fn an_argument_that_is_not_utf8_is_refused_by_its_position_and_class() {
         (&[b"\xff"], VERB, r#"argument 1 ("\xff") is not UTF-8: `podvm`"#),
         // A UTF-8 argument with a character of the carried range.
         (&[b"run", i, "\u{10FFE9}".as_bytes()], HOLDS, r#"argument 3 ("\u{10ffe9}") holds U+10FFE9"#),
-        // UTF-8, and empty: not refused for it.
+        // A word of the payload, and UTF-8, and empty: not refused for it
+        // (the image is not there).
+        (&[b"run", b"--pull=never", b"nosuch.invalid/x:1", b"echo", b"\xff"], PASSES, ""),
+        (&[b"create", b"--pull=never", b"-e", b"K=\xff", b"nosuch.invalid/x:1", b"\xe2\x28\xa1"], PASSES, ""),
         (&[b"run", b"--pull=never", b"nosuch.invalid/x:1", b"echo", b""], PASSES, ""),
     ];
     let mut bad: Vec<String> = Vec::new();
@@ -238,7 +243,75 @@ fn an_argument_that_is_not_utf8_is_refused_by_its_position_and_class() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+    bad.extend(payload_bytes());
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The rows of [`an_argument_that_is_not_utf8_reaches_the_payload_or_is_refused_by_its_position`]
+/// that run a payload: the bytes that `od` of the image prints are the
+/// bytes of the argument. Each break is one line.
+fn payload_bytes() -> Vec<String> {
+    use host_image::text;
+    const IMAGE: &str = "localhost/argvbytes:1";
+    let Some(tar) = host_image::layout(IMAGE, &["od", "sleep"]) else {
+        eprintln!("T-2087: this host has no glibc or dash at the x86_64 paths; skipped");
+        return Vec::new();
+    };
+    let (dir, store) = host_image::store_with("t2087", tar);
+    let os = |a: &[&[u8]]| -> Vec<std::ffi::OsString> {
+        a.iter()
+            .map(|b| std::ffi::OsStr::from_bytes(b).to_os_string())
+            .collect()
+    };
+    // `mode`: the value of PODVM_MODE, or "" for the ladder's choice.
+    let run = |mode: &str, a: &[&[u8]]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_podvm"));
+        c.env("PODVM_SPARE_TREE", "0").env("PODVM_STORE", &store);
+        if !mode.is_empty() {
+            c.env("PODVM_MODE", mode); // the userland rung (TODO/packaging.md T-1003)
+        }
+        c.args(os(a)).stdin(Stdio::null()).output().unwrap()
+    };
+    let img = IMAGE.as_bytes();
+    let arg: &[u8] = b"printf %s \"$1\" | od -An -tx1";
+    let env: &[u8] = b"printf %s \"$K\" | od -An -tx1";
+    let name = format!("t2087-{}", std::process::id());
+    let n = name.as_bytes();
+    let created = format!("{name}-c");
+    let c = created.as_bytes();
+    // (the step, PODVM_MODE, the arguments, the hex that stdout holds, or
+    // "" for a step whose output is not read)
+    #[rustfmt::skip]
+    let steps: &[(&str, &str, Vec<&[u8]>, &str)] = &[
+        ("run, an argument", "", vec![b"run", b"--rm", img, b"sh", b"-c", arg, b"sh", b"a\xffb"], "61 ff 62"),
+        ("run, -e", "", vec![b"run", b"--rm", b"-e", b"K=caf\xe9", img, b"sh", b"-c", env], "63 61 66 e9"),
+        ("run, --env=", "", vec![b"run", b"--rm", b"--env=K=\xe2\x28\xa1", img, b"sh", b"-c", env], "e2 28 a1"),
+        ("run, the rundir rung", "rundir", vec![b"run", b"--rm", img, b"sh", b"-c", arg, b"sh", b"\xff\xfe"], "ff fe"),
+        ("run -d", "", vec![b"run", b"-d", b"--name", n, b"-e", b"K=\xff", img, b"sleep", b"60"], ""),
+        ("exec, an argument", "", vec![b"exec", n, b"sh", b"-c", arg, b"sh", b"caf\xe9"], "63 61 66 e9"),
+        ("exec, -e", "", vec![b"exec", b"-e", b"K=\xfe", n, b"sh", b"-c", env], "fe"),
+        ("exec, the record of run -d", "", vec![b"exec", n, b"sh", b"-c", env], "ff"),
+        ("create", "", vec![b"create", b"--name", c, img, b"sh", b"-c", arg, b"sh", b"\xc3\x28"], ""),
+        ("start", "", vec![b"start", c], ""),
+        ("wait", "", vec![b"wait", c], ""),
+        ("logs", "", vec![b"logs", c], "c3 28"),
+    ];
+    let mut bad = Vec::new();
+    for (step, mode, args, hex) in steps {
+        let o = run(mode, args);
+        let (out, err) = (text(&o.stdout), text(&o.stderr));
+        if !o.status.success() || !out.contains(hex) || err.contains("panicked") {
+            bad.push(format!(
+                "{step}: exit {:?}, want {hex:?} in the output: out {out:?}, err {err:?}",
+                o.status.code()
+            ));
+        }
+    }
+    for x in [n, c] {
+        let _ = run("", &[b"rm", b"-f", x]);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    bad
 }
 
 /// TODO/cli.md T-2180 (QA-B42-13 of the twelfth outside pass): a name that

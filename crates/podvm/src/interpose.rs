@@ -143,6 +143,7 @@ fn resolve<G: GuestRoot + ?Sized>(
     path_dirs: &[std::ffi::OsString],
 ) -> Result<String, String> {
     use podvm_enter::abi::{resolve_in, ResolveKind};
+    crate::names::bytes::program_text(argv0, "this rung")?; // T-2087
     if !root.root().is_dir() {
         return Err(format!(
             "{}: not a directory podvm can read",

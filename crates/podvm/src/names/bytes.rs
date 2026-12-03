@@ -9,62 +9,22 @@
 //! characters is refused at the start, so a carried character always
 //! names a byte.
 //!
-//! ⛔ The payload cannot pass yet: each tier and rung hands the command
-//! and the environment to the plan of pod-enter (podcrates), whose
-//! `Plan::argv` and `Plan::env` are UTF-8 text. [`word`] refuses each
-//! carried argument where the parser reads it, with one line that names
-//! its position and the reason: a flag, a value or an image name of
-//! podvm, or a word of the payload. Exit 125, never a panic.
+//! A word of the payload (the command, an argument of it, an `-e` value)
+//! passes as its bytes: podcrates `v0.88.0` (COORD-271,
+//! PodUtils/podvm#701) gives `pod_enter::Plan::argv`, `Plan::env` and the
+//! record of pod-supervise as bytes, and `podvm_enter::envvar::os` gives
+//! a carried word its bytes back there. A tier that hands the payload on
+//! as text (a JSON request to a guest or to a daemon) refuses it by name
+//! ([`tier_takes_text`]). [`word`] refuses a carried flag, value or image
+//! name of podvm where the parser reads it, with one line that names its
+//! position. Exit 125, never a panic.
 
 use std::sync::OnceLock;
 
-/// The character of byte 0: byte B is `BASE + B`.
-const BASE: u32 = 0x10_FF00;
+pub use podvm_enter::envvar::{carries, carry, decode};
 
 /// The arguments as podvm read them, for the position of a line.
 static ARGV: OnceLock<Vec<String>> = OnceLock::new();
-
-/// True for a character that carries a byte.
-fn is_carried(c: char) -> bool {
-    (BASE + 0x80..=BASE + 0xFF).contains(&(c as u32))
-}
-
-/// The text of `arg`: the text itself where it is UTF-8, else its valid
-/// parts and a carried character for each other byte. `Err` names a
-/// character of the carried range that the argument holds.
-pub fn carry(arg: &[u8]) -> Result<String, char> {
-    let mut out = String::with_capacity(arg.len());
-    for chunk in arg.utf8_chunks() {
-        if let Some(c) = chunk.valid().chars().find(|c| is_carried(*c)) {
-            return Err(c);
-        }
-        out.push_str(chunk.valid());
-        for b in chunk.invalid() {
-            // An invalid byte is 0x80 or more: each ASCII byte is valid.
-            out.push(char::from_u32(BASE + u32::from(*b)).unwrap_or('\u{FFFD}'));
-        }
-    }
-    Ok(out)
-}
-
-/// The bytes of a text of [`carry`].
-pub fn decode(s: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(s.len());
-    let mut buf = [0u8; 4];
-    for c in s.chars() {
-        if is_carried(c) {
-            out.push((c as u32 - BASE) as u8);
-        } else {
-            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-        }
-    }
-    out
-}
-
-/// True where `s` carries a byte that is not UTF-8.
-pub fn carries(s: &str) -> bool {
-    s.chars().any(is_carried)
-}
 
 /// `bytes` in quotes, as a line shows them: UTF-8 as text, each other
 /// byte as `\xNN`.
@@ -108,7 +68,7 @@ fn at(word: &str) -> String {
 pub enum Class {
     /// A flag, its value or the image name: podvm's own, UTF-8.
     Podvm,
-    /// The command, an argument of it, or an `-e` value.
+    /// The command, an argument of it, or an `-e` value: bytes.
     Payload,
 }
 
@@ -123,45 +83,111 @@ impl Class {
     }
 }
 
-/// The line that refuses the carried word `a` of `verb`.
-pub fn line(verb: &str, a: &str, class: Class) -> String {
+/// The line that refuses the carried word `a` of `verb`, a flag, a value or
+/// the image name of podvm.
+pub fn line(verb: &str, a: &str) -> String {
     let (at, shown) = (at(a), shown(a));
     let verb = if verb.is_empty() {
         String::new()
     } else {
         format!(" {verb}")
     };
-    match class {
-        Class::Podvm => format!(
-            "podvm{verb}: {at} ({shown}) is not UTF-8: podvm takes its flags, their \
-             values and the image name as UTF-8 (TODO/cli.md T-2087)"
-        ),
-        Class::Payload => format!(
-            "podvm{verb}: {at} ({shown}) of the payload is not UTF-8: each tier hands the \
-             command and the environment to the plan of pod-enter, which takes UTF-8 only \
-             (TODO/cli.md T-2087)"
-        ),
-    }
+    format!(
+        "podvm{verb}: {at} ({shown}) is not UTF-8: podvm takes its flags, their values \
+         and the image name as UTF-8 (TODO/cli.md T-2087)"
+    )
 }
 
-/// `Err(125)` with the line where `a` carries a byte; a parser calls it for
-/// each word it reads.
+/// `Err(125)` with the line where `a` carries a byte and is podvm's own; a
+/// parser calls it for each word it reads. A word of the payload passes.
 pub fn word(verb: &str, a: &str, class: Class) -> Result<(), i32> {
-    if !carries(a) {
+    if class == Class::Payload || !carries(a) {
         return Ok(());
     }
-    eprintln!("{}", line(verb, a, class));
+    eprintln!("{}", line(verb, a));
     Err(podvm_image::error::EXIT_RUNTIME_ERROR)
 }
 
-/// The verbs whose parser reads each word with [`word`].
+/// `Err(125)` with one line where a word of `words` (the command and the
+/// environment of the payload) carries a byte and the tier `tier` hands
+/// them on as text, to `to`.
+pub fn tier_takes_text<S: AsRef<str>>(
+    verb: &str,
+    tier: &str,
+    to: &str,
+    words: &[S],
+) -> Result<(), i32> {
+    let Some((_, a)) = podvm_enter::envvar::first_carried(words) else {
+        return Ok(());
+    };
+    eprintln!(
+        "podvm {verb}: {} ({}) of the payload is not UTF-8: the {tier} tier hands the \
+         command and the environment to {to} as UTF-8 text (TODO/cli.md T-2087)",
+        at(a),
+        shown(a)
+    );
+    Err(podvm_image::error::EXIT_RUNTIME_ERROR)
+}
+
+/// [`tier_takes_text`] for the command and the environment of a payload.
+pub fn payload_text(
+    verb: &str,
+    tier: &str,
+    to: &str,
+    cmd: &[String],
+    env: &[String],
+) -> Result<(), i32> {
+    let words: Vec<&str> = cmd.iter().chain(env).map(String::as_str).collect();
+    tier_takes_text(verb, tier, to, &words)
+}
+
+/// TODO/cli.md T-2087 (COORD-271): `Err(125)` with one line where a word
+/// of the payload is not UTF-8 and `tier` hands the payload on as text: a
+/// guest or a daemon that reads a JSON request, whose strings are UTF-8.
+/// Each rung of this host and the emulate and syscall tiers give the words
+/// to `pod_enter::Plan` or to the kernel as bytes.
+pub fn refuse_text_tier(
+    verb: &str,
+    tier: crate::tier::Tier,
+    cmd: &[String],
+    env: &[String],
+) -> Result<(), i32> {
+    use crate::tier::Tier;
+    let (name, to) = match tier {
+        Tier::Machine | Tier::Pvm => ("machine", "the agent of the guest in a JSON request"),
+        Tier::Incus => ("incus", "the REST API of incusd in JSON"),
+        Tier::Runsc => ("runsc", "the config.json of the OCI bundle"),
+        Tier::Unkernel => ("unkernel", "the daemon of unkernel-oci in JSON"),
+        _ => return Ok(()),
+    };
+    payload_text(verb, name, to, cmd, env)
+}
+
+/// TODO/cli.md T-2087: `Err` with the reason where the program name
+/// `argv0` carries a byte and `who` resolves the program as a UTF-8 path.
+/// The arguments of the payload pass as bytes all the same.
+pub fn program_text(argv0: &str, who: &str) -> Result<(), String> {
+    if !carries(argv0) {
+        return Ok(());
+    }
+    Err(format!(
+        "the program {} is not UTF-8: {who} resolves the program as a UTF-8 path \
+         (TODO/cli.md T-2087)",
+        shown(argv0)
+    ))
+}
+
+/// The verbs whose parser reads each word with [`word`], and the internal
+/// verbs that podvm starts with the words of a payload: `exec` again in
+/// the id range (`userns::range::AGAIN_ARG`) and the init of the image
+/// (`initns::VERB`), whose arguments after `--` are the command.
 fn parses_words(argv: &[String]) -> bool {
-    match argv.get(1).map(String::as_str) {
+    let at = |i: usize| argv.get(i).map(String::as_str);
+    match at(1) {
         Some("run" | "create" | "exec") => true,
-        Some("container") => matches!(
-            argv.get(2).map(String::as_str),
-            Some("run" | "create" | "exec")
-        ),
+        Some("container") => matches!(at(2), Some("run" | "create" | "exec")),
+        Some(crate::userns::range::AGAIN_ARG) => at(2) == Some("exec"),
+        Some(crate::initns::VERB) => true,
         _ => false,
     }
 }

@@ -137,6 +137,11 @@ pub(crate) fn run_windows(
     argv: &[String],
     qemu_extra: &[String],
 ) -> i32 {
+    // TODO/cli.md T-2087: the command goes to the agent as JSON text.
+    let to = "the agent of the guest in a JSON request";
+    if let Err(c) = crate::names::bytes::payload_text(verb, "windows", to, argv, &[]) {
+        return c;
+    }
     if arch != "amd64" {
         eprintln!(
             "podvm {verb}: windows/{arch} is refused: this guest follows the \
