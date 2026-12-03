@@ -372,6 +372,31 @@ async fn run_async(job: &Job<'_>, sock: PathBuf) -> i32 {
     code
 }
 
+/// TODO/machine.md T-2080 (OR-B39-07): docker's refusal of a name in use,
+/// before the create, with one line. The code is docker's of the verb
+/// (TODO/cli.md T-2202): 125 for `run`, 1 for `create`. An answer of
+/// incusd that is not "no such instance" is a failure of podvm, 125.
+pub(super) async fn name_free(c: &Client, verb: &str, inst: &str) -> Result<(), i32> {
+    match c.instance(inst).await {
+        Ok(_) => {
+            eprintln!(
+                "podvm {verb}: incus tier: the name {inst:?} is in use by an instance of \
+                 incus: remove it (`podvm rm -f --podvm-tier incus {inst}` for an instance \
+                 of podvm), or give another --name (TODO/machine.md T-2080)"
+            );
+            Err(podvm_probe::exit::before_start(
+                verb,
+                podvm_probe::exit::EXIT_CLI_ERROR,
+            ))
+        }
+        Err(e) if super::verbs::gone(&e) => Ok(()),
+        Err(e) => {
+            eprintln!("podvm {verb}: incus tier: {e}");
+            Err(EXIT_RUNTIME_ERROR)
+        }
+    }
+}
+
 /// The command of `job` in a new instance `inst`: its exit code, and
 /// whether the instance may be this run's (the caller removes it).
 async fn run_in(
@@ -397,19 +422,10 @@ async fn run_in(
     let setup = async {
         // T-2080 (OR-B39-07): docker's refusal of a name in use, before the
         // create; incusd's own 409 stays for a race.
-        if job.name.is_some() {
-            match c.instance(inst).await {
-                Ok(_) => {
-                    let e = format!(
-                        "the name {inst:?} is in use by an instance of incus: remove it \
-                         (`podvm rm -f --podvm-tier incus {inst}` for an instance of podvm), \
-                         or give another --name (TODO/machine.md T-2080)"
-                    );
-                    return Err((fail(e), false));
-                }
-                Err(e) if super::verbs::gone(&e) => {}
-                Err(e) => return Err((fail(e.to_string()), false)),
-            }
+        if job.name.is_some()
+            && let Err(code) = name_free(c, job.verb, inst).await
+        {
+            return Err((code, false));
         }
         if let Err((e, t)) = super::net::create(c, &new, job.net_none, job.channel.as_ref()).await {
             // T-2080: an instance of the name of `--name` that was there

@@ -423,11 +423,7 @@ pub(super) fn acquire(
 /// repository that no registry gives, a refused `http://`. docker's
 /// `create` and `pull` give such an error 1, as the error's own code does.
 pub(crate) fn image_code(verb: &str, e: &podvm_image::Error) -> i32 {
-    if verb == "run" {
-        podvm_image::error::EXIT_RUNTIME_ERROR
-    } else {
-        e.exit_code()
-    }
+    podvm_probe::exit::before_start(verb, e.exit_code())
 }
 
 // TODO/cli.md T-2180: the extraction and the config of a record, apart

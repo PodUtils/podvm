@@ -97,7 +97,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                 // OQ-03 of the outside pass (T-1970): a refused `run -d`
                 // (a name in use) leaves no tree, as `create` (T-1709).
                 super::drop_unrecorded(&store, &p.rootfs);
-                return crate::lifecycle::code_of(&e); // T-2100
+                return crate::lifecycle::record_code("run", &e); // T-2202
             }
         };
         let kept = podvm_supervise::set_wall(&store, &c.id, p.wall_ms)
