@@ -12,8 +12,10 @@
 //! (`runsc delete --force`), as under `--rm`.
 //!
 //! The tier is optional and never a fallback: a caller asks for it by name,
-//! and where the host has no `runsc` or denies user namespaces, the tier
-//! refuses by name with exit 125.
+//! and where the host denies user namespaces, the tier refuses by name with
+//! exit 125. Where the host has no `runsc`, the tier fetches the pinned
+//! gVisor into the store ([`pinned`], TODO/enter.md T-2009); a fetch that
+//! fails refuses by name with exit 125.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,7 @@ use std::process::{Command, Stdio};
 use podvm_image::error::EXIT_RUNTIME_ERROR;
 
 pub mod init; // TODO/enter.md T-2007
+pub mod pinned; // TODO/enter.md T-2009
 
 /// The variable that names the `runsc` program; else `runsc` on `PATH`.
 pub const VAR: &str = "PODVM_RUNSC";
@@ -81,19 +84,38 @@ pub struct Job<'a> {
     pub init: Option<PathBuf>,
 }
 
-/// The `runsc` program: [`VAR`], else `runsc` on `PATH`.
-pub fn binary() -> Result<PathBuf, String> {
+/// The `runsc` of the host: [`VAR`], else `runsc` on `PATH`; `None` where
+/// neither names one.
+pub fn local() -> Result<Option<PathBuf>, String> {
     if let Some(p) = std::env::var_os(VAR) {
         let p = PathBuf::from(p);
         return if p.is_file() {
-            Ok(p)
+            Ok(Some(p))
         } else {
             Err(format!("{VAR}={} names no file", p.display()))
         };
     }
-    crate::tier::which_qemu("runsc").ok_or_else(|| {
-        format!("no runsc on PATH: install gVisor's runsc, or set {VAR} to its path")
-    })
+    Ok(crate::tier::which_qemu("runsc"))
+}
+
+/// The `runsc` program of the tier: [`local`], else the pinned gVisor of
+/// the store of `store_root`, fetched where the store does not hold it
+/// (TODO/enter.md T-2009). The answer of a process is kept: a second call
+/// fetches and checks nothing.
+pub fn binary(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
+    static FOUND: std::sync::Mutex<Option<(PathBuf, PathBuf)>> = std::sync::Mutex::new(None);
+    if let Some(p) = local()? {
+        return Ok(p);
+    }
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((root, p)) = found.as_ref()
+        && root == store_root
+    {
+        return Ok(p.clone());
+    }
+    let p = pinned::ensure(verb, store_root)?;
+    *found = Some((store_root.to_path_buf(), p.clone()));
+    Ok(p)
 }
 
 /// Ok where this process can make a user namespace: rootless `runsc`
@@ -197,18 +219,15 @@ fn version(runsc: &Path) -> String {
         .unwrap_or_else(|| "-".into())
 }
 
-/// Run the job; the exit code of the payload, or 125.
-pub fn run(job: &Job) -> i32 {
+/// Run the job with the program `runsc` ([`binary`]); the exit code of
+/// the payload, or 125.
+pub fn run(job: &Job, runsc: &Path) -> i32 {
     let fail = |e: String| {
         eprintln!(
             "podvm {}: --podvm-tier=runsc: {e} (TODO/enter.md T-1729)",
             job.verb
         );
         EXIT_RUNTIME_ERROR
-    };
-    let runsc = match binary() {
-        Ok(p) => p,
-        Err(e) => return fail(e),
     };
     if let Err(e) = user_namespaces() {
         return fail(e);
