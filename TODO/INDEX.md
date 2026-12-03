@@ -780,7 +780,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
-| [T-2170](cli.md) | P1 | M | none | cli | partial | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
+| [T-2170](cli.md) | P1 | M | none | cli | done | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
 | [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
