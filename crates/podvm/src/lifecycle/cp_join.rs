@@ -16,8 +16,11 @@
 //! link of the host resolves in the root of the container. Where the
 //! namespace still holds the tree at its path of the store (the same
 //! directory as before the join: an entry with `chroot`), the copy uses
-//! that path, as before `v0.87.0`. Where the kernel refuses the join (root:
-//! EPERM), the refusal of T-2170 stays.
+//! that path, as before `v0.87.0`. Where the kernel refuses the join, the
+//! refusal of T-2170 stays. As root the join goes through a descriptor of
+//! the mount namespace that podvm opened before the join of the user
+//! namespace of the run (`userns::joined_mount_ns`): the pidfd of the init
+//! of the run gives EPERM after that join.
 
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
@@ -26,21 +29,31 @@ use std::path::{Path, PathBuf};
 /// Join the mounts of the running payload `pid`, for a copy of a path on
 /// or above a mount of the run (T-2170 refuses it through the tree): the
 /// root of the container and the host side after the join, or `None`
-/// where the kernel refuses the join (root: EPERM, T-2170) or the host
-/// root is not reachable after it.
+/// where the kernel refuses the join or the host root is not reachable
+/// after it.
 pub(super) fn join(pid: Option<i64>, tree: &Path, outside: &Path) -> Option<(PathBuf, PathBuf)> {
     // TODO/enter.md T-1910: this can start podvm again in the user
     // namespace of the run; that start comes back here.
     crate::userns::rejoin(pid);
     let b = before(tree, outside);
-    let fd =
-        crate::userns::joined_pidfd().or_else(|| pid.and_then(crate::exec::ns::pidfd_of_run))?;
-    unsafe extern "C" {
-        fn setns(fd: i32, nstype: i32) -> i32;
-    }
-    const CLONE_NEWNS: i32 = 0x0002_0000;
-    // SAFETY: a pidfd and a namespace type; podvm cp runs on one thread.
-    if unsafe { setns(fd.as_raw_fd(), CLONE_NEWNS) } != 0 {
+    // First the descriptor of the mount namespace that the start again
+    // opened before the join of the user namespace of the run: as root the
+    // pidfd of the init gives EPERM after that join (`joined_mount_ns`).
+    // Then the pidfd, as before. A refused `setns` changes nothing.
+    let into = |fd: OwnedFd| {
+        unsafe extern "C" {
+            fn setns(fd: i32, nstype: i32) -> i32;
+        }
+        const CLONE_NEWNS: i32 = 0x0002_0000;
+        // SAFETY: a descriptor of a mount namespace or a pidfd, and a
+        // namespace type; podvm cp runs on one thread.
+        unsafe { setns(fd.as_raw_fd(), CLONE_NEWNS) == 0 }
+    };
+    let joined = crate::userns::joined_mount_ns().is_some_and(into)
+        || crate::userns::joined_pidfd()
+            .or_else(|| pid.and_then(crate::exec::ns::pidfd_of_run))
+            .is_some_and(into);
+    if !joined {
         return None;
     }
     after(b, tree).ok()

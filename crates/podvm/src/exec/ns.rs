@@ -1,6 +1,6 @@
 //! The namespaces that `exec` joins: the UTS namespace of the payload
-//! (T-1908). `cp` joins no mount namespace since TODO/cli.md T-2170
-//! (`lifecycle::cp_mounts`). Split out of
+//! (T-1908). `cp` joins the mount namespace of a run only for a path on
+//! a mount of the run (TODO/cli.md T-2170, `lifecycle::cp_join`). Split out of
 //! [`super::enter`] (the limit of 500 lines, TODO/gate.md T-1674).
 
 /// Join the UTS namespace of the payload of `pidfd`, so that `exec` sees

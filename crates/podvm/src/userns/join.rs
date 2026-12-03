@@ -8,6 +8,9 @@ use super::*;
 pub const JOIN_VAR: &str = "PODVM_USERNS_JOIN";
 pub(super) static JOINED: AtomicBool = AtomicBool::new(false);
 pub(super) static JOIN_FD: AtomicI32 = AtomicI32::new(-1);
+/// A descriptor of the mount namespace of the joined process, opened
+/// before the join of its user namespace (TODO/cli.md T-2170), or -1.
+static JOIN_MNT: AtomicI32 = AtomicI32::new(-1);
 /// The host pid of the payload whose PID namespace this process joined, 0
 /// for none (`joined_root`).
 pub(super) static JOIN_PID: AtomicI64 = AtomicI64::new(0);
@@ -23,6 +26,45 @@ pub fn joined_pidfd() -> Option<std::os::fd::OwnedFd> {
     // SAFETY: the descriptor stays open for the life of the process.
     let b = unsafe { BorrowedFd::borrow_raw(fd) };
     b.try_clone_to_owned().ok()
+}
+
+/// A new descriptor of the mount namespace of the process that this
+/// process joined, or `None` (TODO/cli.md T-2170). A join of the mount
+/// namespace through the pidfd needs the right to trace the process
+/// (`setns(2)` with a pidfd, `PTRACE_MODE_READ_REALCREDS`). As root, the
+/// joined process is the init of the run, which is not dumpable and whose
+/// memory belongs to the host's user namespace; after the join of the user
+/// namespace of the run this process has no `CAP_SYS_PTRACE` there, and the
+/// kernel refuses with EPERM. A descriptor of `/proc/PID/ns/mnt` takes that
+/// check at its open, before the join, and `setns(2)` of it checks only the
+/// rights in the user namespace that owns the mounts.
+pub fn joined_mount_ns() -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::BorrowedFd;
+    let fd = JOIN_MNT.load(Ordering::Relaxed);
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: the descriptor stays open for the life of the process.
+    let b = unsafe { BorrowedFd::borrow_raw(fd) };
+    b.try_clone_to_owned().ok()
+}
+
+/// A descriptor of the mount namespace of `pid`, the process of `pidfd`,
+/// or `None` (T-2170). The pid of the descriptor is read again after the
+/// open (`/proc/self/fdinfo`: `Pid:` is -1 after the end of the process),
+/// so the open did not name another process that took a free pid.
+fn mount_ns(pid: i64, pidfd: i64) -> Option<std::os::fd::OwnedFd> {
+    let pid_of = || {
+        let text = std::fs::read_to_string(format!("/proc/self/fdinfo/{pidfd}")).ok()?;
+        text.lines()
+            .find_map(|l| l.strip_prefix("Pid:"))
+            .and_then(|v| v.trim().parse::<i64>().ok())
+    };
+    if pidfd < 0 || pid_of() != Some(pid) {
+        return None;
+    }
+    let mnt = std::fs::File::open(format!("/proc/{pid}/ns/mnt")).ok()?;
+    (pid_of() == Some(pid)).then(|| mnt.into())
 }
 
 /// `/proc/PID/root` of the payload (a host pid) of the run whose PID
@@ -61,6 +103,9 @@ pub(super) fn join_if() {
         Some((pid, fd)) => (pid, std::os::fd::IntoRawFd::into_raw_fd(fd) as i64),
         None => (init, -1),
     };
+    // TODO/cli.md T-2170: before any join, while this process can still
+    // trace the init of a run of root (`joined_mount_ns`).
+    let mnt = mount_ns(pid, fd);
     // TODO/probe.md T-1912: only the namespaces that differ. The entry of
     // pod-enter through a user namespace (`run -d`) opens no PID and no UTS
     // namespace, and a join of the host's own PID namespace needs a right
@@ -108,6 +153,9 @@ pub(super) fn join_if() {
         std::process::exit(125);
     }
     JOIN_FD.store(fd as i32, Ordering::Relaxed);
+    if let Some(m) = mnt {
+        JOIN_MNT.store(std::os::fd::IntoRawFd::into_raw_fd(m), Ordering::Relaxed);
+    }
     if !pid_ns {
         return;
     }

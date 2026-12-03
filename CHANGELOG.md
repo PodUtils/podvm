@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
+
+Record: T-2170.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- As root, `cp` onto a mount of a running container of the namespace rung
+  (its `/tmp`, a volume) and out of it works, as docker gives it:
+  `cp f c:/tmp/x` gives a file that `exec c cat /tmp/x` reads. Before, the
+  kernel refused podvm the join of the mounts of the run (EPERM), and the
+  copy was refused with 125. podvm now joins those mounts through a
+  descriptor of the mount namespace that it opens before it joins the user
+  namespace of the run. Where the kernel still refuses the join, and for a
+  copy into a `--read-only` root, the copy is refused with 125 and a line
+  that names the mount.
+
 ## 0.2.0-beta.42 (2026-12-03)
 
 ### Known gaps: what the checks of 0.2.0-beta.42 prove, and what stays open, 2026-12-03
