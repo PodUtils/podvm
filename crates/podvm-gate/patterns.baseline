@@ -28,7 +28,8 @@ discard_write	crates/podvm/src/machine/guest/stderr.rs	1
 discard_write	crates/podvm/src/machine/guest/tty.rs	2
 discard_write	crates/podvm/src/man.rs	1
 discard_write	crates/podvm/src/names/stdout.rs	1
-discard_write	crates/podvm/src/run/acquire.rs	5
+discard_write	crates/podvm/src/run/acquire.rs	3
+discard_write	crates/podvm/src/run/acquire/extract.rs	1
 discard_write	crates/podvm/src/run/exit_note.rs	1
 discard_write	crates/podvm/src/run/foreground.rs	11
 discard_write	crates/podvm/src/run/foreground/record.rs	1

@@ -153,6 +153,11 @@ pub fn create(
         completion_degraded,
         hardening: table::Hardening::default(),
     };
+    // TODO/cli.md T-2180 (QA-B42-19): a name that a record of `--rm` of a
+    // dead owner holds is free.
+    if name.is_some() {
+        let _ = list(store, true);
+    }
     Ok(pod_supervise::create(
         &settings(store),
         name,
@@ -291,13 +296,40 @@ pub fn remove(store: &Store, want: &str, force: bool) -> Result<Container> {
     Ok(c)
 }
 
-/// Every container, reconciled.
+/// Every container, reconciled. A record of `--rm` whose owner is gone is
+/// removed, not listed ([`reaped`]).
 pub fn list(store: &Store, all: bool) -> Result<Vec<Container>> {
-    Ok(pod_supervise::list(&settings(store), all)?)
+    let every = reap(store, pod_supervise::list(&settings(store), true)?);
+    Ok(every
+        .into_iter()
+        .filter(|c| all || c.state == table::State::Running)
+        .collect())
 }
 
 pub fn get(store: &Store, want: &str) -> Result<Container> {
-    Ok(pod_supervise::get(&settings(store), want)?)
+    let c = pod_supervise::get(&settings(store), want)?;
+    if reaped(store, &c) {
+        // The record is gone: the answer of a lookup now.
+        return Ok(pod_supervise::get(&settings(store), want)?);
+    }
+    Ok(c)
+}
+
+/// TODO/cli.md T-2180 (QA-B42-19 of the twelfth outside pass): remove the
+/// record of a run with `--rm` (`Container::rm`) whose owner a SIGKILL
+/// ended, and its tree, and say whether it went. podvm runs no code after a
+/// SIGKILL, so the next command that reads the table does what the run
+/// could not, as the sweep of `Store::open` takes a staging file of a dead
+/// writer (TODO/image.md T-2069). The owner is a lock that the hold of a
+/// foreground run or the launcher holds for its whole life, not a pid: the
+/// reconcile of pod-supervise calls a record whose lock is free `Dead`.
+pub fn reaped(store: &Store, c: &Container) -> bool {
+    c.state == table::State::Dead && c.rm && remove(store, &c.id, false).is_ok()
+}
+
+/// `cs` without each record that [`reaped`] removed.
+fn reap(store: &Store, cs: Vec<Container>) -> Vec<Container> {
+    cs.into_iter().filter(|c| !reaped(store, c)).collect()
 }
 
 /// Every container record referencing one manifest digest, running or not.
@@ -308,10 +340,12 @@ pub fn get(store: &Store, want: &str) -> Result<Container> {
 /// reference. Reconciled first, so a dead launcher's record reads `Dead`
 /// rather than haunting the answer as `Running`.
 pub fn referencing(store: &Store, manifest_digest: &str) -> Result<Vec<Container>> {
-    Ok(pod_supervise::matching(
-        &settings(store),
-        |c: &Container| c.manifest_digest == manifest_digest,
-    )?)
+    Ok(reap(
+        store,
+        pod_supervise::matching(&settings(store), |c: &Container| {
+            c.manifest_digest == manifest_digest
+        })?,
+    ))
 }
 
 /// The container's captured output.

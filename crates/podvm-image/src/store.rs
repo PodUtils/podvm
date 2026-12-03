@@ -257,46 +257,6 @@ pub struct Store {
 }
 
 impl Store {
-    /// Where the store lives, and why.
-    ///
-    /// ⚠ `$PODVM_STORE` first, then the XDG data directory, then `$HOME`.
-    /// Deliberately **not** `$TMPDIR`: on the runtime podvm targets `/tmp` is
-    /// 64 MiB, which almost no image fits in, and `env::temp_dir()` with no
-    /// space check is the shipped default this project read in the corpus at
-    /// `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`.
-    /// Where none of the three is set, `fallback` is consulted; the caller
-    /// supplies the probe's write allowlist, ranked by free space (T-0203).
-    pub fn default_root(fallback: impl FnOnce() -> Option<String>) -> Result<PathBuf> {
-        if let Some(p) = Self::configured_root(&|k| std::env::var_os(k)) {
-            return Ok(p);
-        }
-        match fallback() {
-            Some(p) => Ok(PathBuf::from(p).join("podvm")),
-            None => Err(Error::Store(
-                "no store directory: $PODVM_STORE, $XDG_DATA_HOME and $HOME are \
-                 all unset or relative, and no probed writable path could hold \
-                 one. Set $PODVM_STORE to a directory podvm may write"
-                    .into(),
-            )),
-        }
-    }
-
-    /// The root that the variables of `env` give: `PODVM_STORE`, then
-    /// `XDG_DATA_HOME/podvm`, then `HOME/.local/share/podvm`; `None` where
-    /// each is unset, empty or relative. The machine tier puts its files
-    /// under this root too (TODO/cli.md T-2100, OR-B41-02).
-    pub fn configured_root(env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
-        if let Some(p) = env("PODVM_STORE").filter(|p| !p.is_empty()) {
-            return Some(PathBuf::from(p));
-        }
-        [("XDG_DATA_HOME", "podvm"), ("HOME", ".local/share/podvm")]
-            .into_iter()
-            .find_map(|(var, suffix)| {
-                let base = PathBuf::from(env(var)?);
-                base.is_absolute().then(|| base.join(suffix))
-            })
-    }
-
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
         let root = root.into();
         files::create_private_root(&root)?;
@@ -465,6 +425,7 @@ impl Store {
 mod blobs;
 mod files;
 mod records;
+mod root; // TODO/cli.md T-2180: where the store lives
 mod strays;
 pub use files::*;
 pub use strays::Strays;

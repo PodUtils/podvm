@@ -401,6 +401,7 @@ pub mod bytes; // TODO/cli.md T-2087
 pub mod stdin; // TODO/cli.md T-2180 (QA-B42-07)
 pub mod stdout;
 pub mod store; // TODO/cli.md T-1913
+pub mod umask; // TODO/cli.md T-2180 (QA-B42-09)
 
 #[cfg(test)]
 mod tests {

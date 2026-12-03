@@ -24,6 +24,54 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 - The per-run directory of a Windows or DOS guest is
   `podvm-windows-TAG-RANDOM`, a new name for each run.
 
+### Changed: the payload gets the umask 0022, as docker's, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The payload of `run`, `start`, `restart` and `exec` gets the umask
+  0022 on each rung, as docker's. Before, it took the caller's umask, so
+  a file that it made had other modes than under docker (QA-B42-09). A
+  file that podvm makes on the host for such a verb (`--report`) takes
+  0022 too.
+
+### Fixed: a run with `--rm` that a SIGKILL ends leaves no record, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `kill -9` of a foreground `run --rm`, or of the launcher of
+  `run -d --rm`, left a `Dead` record in `ps -a`, its tree, and its name
+  in use (QA-B42-19). The next command that reads the containers (`ps`,
+  `inspect`, `rm`, `rmi`, a `run` or `create` with a name) now removes
+  such a record and its tree. A run with no `--rm` keeps its `Dead`
+  record, as before.
+
+### Fixed: the store with a relative `PODVM_STORE` or with no `HOME`, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A relative `PODVM_STORE` or `--store` is made absolute against the
+  working directory when podvm starts. Before, `pull` failed in its
+  middle with "is not an absolute path" (QA-B42-18).
+- With `HOME` unset, the store is `.local/share/podvm` under the home of
+  the user's entry in `/etc/passwd`, the same store as with `HOME` set.
+  Before, the store moved to a directory that the probe chose, with no
+  word. A user with no home in `/etc/passwd` gets that directory and one
+  line that names it.
+
+### Fixed: `run` of an invalid image reference exits 125, as docker's, 2026-12-03
+
+Record: T-2180.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run` (foreground, `-d`, each tier) gives an invalid image reference,
+  and each failure of its pull, exit 125 with one line, as docker's
+  `run` does. Before, it gave 1, and `run --pull never` called the name
+  "not in the store" (QA-B42-13 of the twelfth outside pass). `create`
+  and `pull` keep 1, as docker's.
+
 ### Added: the unkernel tier takes the kernel bundle of podos and boots with `kw.cache=build`, 2026-12-03
 
 Record: T-2119, T-2120.

@@ -74,6 +74,7 @@ fn main() -> std::process::ExitCode {
     }
     names::start(); // T-1652 (the native-static rung) and SIGPIPE (T-1769)
     let argv: Vec<String> = names::help_verb(names::store::take(names::argv())); // T-1913, #505, OR-B38-18
+    names::store::absolute(); // TODO/cli.md T-2180 (QA-B42-18)
     if let Some(code) = names::bytes::gate(&argv) {
         return exit(code); // TODO/cli.md T-2087
     }
@@ -83,6 +84,7 @@ fn main() -> std::process::ExitCode {
     if userns::active() || userns::joined() {
         podvm_probe::own_mount_namespace(outer_mnt);
     }
+    names::umask::set(&argv); // TODO/cli.md T-2180 (QA-B42-09): 0022 for a payload
     initns::detach::start(&argv); // T-2002: the supervisor of a detached init
                                   // TODO/net.md T-1665: one connection of a guest, relayed to the broker.
     if argv.get(1).map(String::as_str) == Some(broker::RELAY_ARG) {

@@ -227,6 +227,12 @@ run_case "images --format bad" "$CLI_ERROR" \
 run_case "rmi no-such-image" "$CLI_ERROR" \
 	rmi no-such-image-xyz -- rmi no-such-image-xyz
 run_case "a verb neither has" "$CLI_ERROR" nosuchverb -- nosuchverb
+# TODO/cli.md T-2180 (QA-B42-13): docker's `pull` and `create` give an
+# invalid reference 1; its `run` gives 125 (`toStatusError`), below.
+run_case "pull, invalid reference" "$CLI_ERROR" pull UPPER -- pull UPPER
+run_case "create, invalid reference" "$CLI_ERROR" create UPPER -- create UPPER
+run_case "run, invalid reference" "$RUNTIME_ERROR" \
+	run --rm UPPER true -- run --rm UPPER true
 
 say ""
 say "== 3. the payload's own answer"

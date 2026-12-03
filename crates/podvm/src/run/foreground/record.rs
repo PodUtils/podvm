@@ -32,45 +32,52 @@ pub(super) fn fg_begin(
     store: &podvm_image::Store,
     p: &crate::lifecycle::Prepared,
 ) -> std::result::Result<Foreground, i32> {
-    let c = match podvm_supervise::create(
-        store,
-        p.name.as_deref(),
-        &p.image,
-        &p.record.manifest_digest,
-        &p.rootfs,
-        p.argv.clone(),
-        p.env.clone(),
-        p.working_dir.clone(),
-        &p.rung,
-        p.completion.clone(),
-        p.completion_degraded,
-        crate::lifecycle::detached_drive(p.userland.as_ref()),
-    ) {
-        // TODO/cli.md T-1695: the labels and the options of the run join
-        // the record, as for `run -d`.
-        Ok(c) => match podvm_supervise::set_hardening(store, &c.id, p.hardening.clone()) {
-            Ok(()) => c,
-            Err(e) => {
-                let _ = podvm_supervise::remove(store, &c.id, true);
-                eprintln!("podvm run: the run could not be recorded: {e}");
-                return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
-            }
-        },
-        Err(e) => {
-            crate::run::drop_unrecorded(store, &p.rootfs); // T-1709
-            if let Some(why) = owner_refusal(store.root(), current_euid()) {
-                eprintln!("podvm run: {why}");
-                return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
-            }
-            match &p.name {
-                Some(n) => {
-                    eprintln!("podvm run: --name {n:?}: the run could not be recorded: {e}")
+    let c =
+        match podvm_supervise::create(
+            store,
+            p.name.as_deref(),
+            &p.image,
+            &p.record.manifest_digest,
+            &p.rootfs,
+            p.argv.clone(),
+            p.env.clone(),
+            p.working_dir.clone(),
+            &p.rung,
+            p.completion.clone(),
+            p.completion_degraded,
+            crate::lifecycle::detached_drive(p.userland.as_ref()),
+        ) {
+            // TODO/cli.md T-1695: the labels and the options of the run join
+            // the record, as for `run -d`.
+            // TODO/cli.md T-2180 (QA-B42-19): `--rm` is in the record too, so
+            // that the next command removes it where a SIGKILL ends this run.
+            Ok(c) => match podvm_supervise::set_hardening(store, &c.id, p.hardening.clone())
+                .and_then(|()| match p.rm {
+                    true => podvm_supervise::auto_remove(store, &c.id),
+                    false => Ok(()),
+                }) {
+                Ok(()) => c,
+                Err(e) => {
+                    let _ = podvm_supervise::remove(store, &c.id, true);
+                    eprintln!("podvm run: the run could not be recorded: {e}");
+                    return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
                 }
-                None => eprintln!("podvm run: the run could not be recorded: {e}"),
+            },
+            Err(e) => {
+                crate::run::drop_unrecorded(store, &p.rootfs); // T-1709
+                if let Some(why) = owner_refusal(store.root(), current_euid()) {
+                    eprintln!("podvm run: {why}");
+                    return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
+                }
+                match &p.name {
+                    Some(n) => {
+                        eprintln!("podvm run: --name {n:?}: the run could not be recorded: {e}")
+                    }
+                    None => eprintln!("podvm run: the run could not be recorded: {e}"),
+                }
+                return Err(crate::lifecycle::code_of(&e)); // T-2100
             }
-            return Err(crate::lifecycle::code_of(&e)); // T-2100
-        }
-    };
+        };
     let log_path = podvm_supervise::table::log_path(store, &c.id);
     match tee_output_to(&log_path) {
         Ok(tee) => Ok(Foreground {
