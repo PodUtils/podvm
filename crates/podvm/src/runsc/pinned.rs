@@ -57,7 +57,12 @@ pub fn tool_of(service: &pod_services::Service) -> Result<Tool, String> {
         let bytes = service
             .int(&format!("archive-{host}-bytes"))
             .and_then(|b| u64::try_from(b).ok())
-            .ok_or_else(|| format!("the service {} has no length of archive-{host}", service.id()))?;
+            .ok_or_else(|| {
+                format!(
+                    "the service {} has no length of archive-{host}",
+                    service.id()
+                )
+            })?;
         let mut asset = Asset::archive(
             arch,
             &url(format!("archive-{host}"))?,
@@ -94,25 +99,32 @@ pub fn store_dir(store_root: &Path) -> PathBuf {
 /// or the proxy, a length or a digest that is not the pin, the store.
 pub fn ensure(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
     let t = tool()?;
-    let asset = t
-        .for_arch(std::env::consts::ARCH)
-        .ok_or_else(|| {
-            format!(
-                "gVisor {} has no pinned archive for the architecture {}",
-                t.version,
-                std::env::consts::ARCH
-            )
-        })?;
+    let asset = t.for_arch(std::env::consts::ARCH).ok_or_else(|| {
+        format!(
+            "gVisor {} has no pinned archive for the architecture {}",
+            t.version,
+            std::env::consts::ARCH
+        )
+    })?;
     let dir = store_dir(store_root);
-    eprintln!(
-        "podvm {verb}: no runsc on PATH and no {}: podvm takes gVisor {} of its store \
+    // A store that holds a copy says nothing before the check: the crate
+    // checks the copy by its digests and fetches only where it fails.
+    let held = std::fs::read_dir(dir.join(&t.name)).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| !e.file_name().to_string_lossy().starts_with('.'))
+    });
+    if !held {
+        eprintln!(
+            "podvm {verb}: no runsc on PATH and no {}: podvm takes gVisor {} of its store \
          ({}), and fetches it first where the store does not hold it ({} bytes; \
          TODO/enter.md T-2009)",
-        super::VAR,
-        t.version,
-        dir.join(&t.name).display(),
-        asset.bytes
-    );
+            super::VAR,
+            t.version,
+            dir.join(&t.name).display(),
+            asset.bytes
+        );
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

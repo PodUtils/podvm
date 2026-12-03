@@ -253,7 +253,7 @@ pub fn run(job: &Job, runsc: &Path) -> i32 {
              payload in its own kernel, rootless with platform {PLATFORM}; the network is \
              the host's, and each -v is a bind mount (TODO/enter.md T-1729)",
             job.verb,
-            version(&runsc),
+            version(runsc),
             runsc.display()
         );
         if job.init.is_some() {
@@ -264,9 +264,9 @@ pub fn run(job: &Job, runsc: &Path) -> i32 {
                 job.verb,
                 crate::initns::INIT
             );
-            return init::drive(job, &runsc, &state, &bundle, &id);
+            return init::drive(job, runsc, &state, &bundle, &id);
         }
-        let mut cmd = Command::new(&runsc);
+        let mut cmd = Command::new(runsc);
         cmd.args(with_extra(args(&state, &bundle, &id), "run")?);
         if job.stdin.is_some() {
             cmd.stdin(Stdio::piped());
@@ -281,7 +281,7 @@ pub fn run(job: &Job, runsc: &Path) -> i32 {
         Ok::<i32, String>(st.code().unwrap_or(EXIT_RUNTIME_ERROR))
     })();
     // As under --rm: the state of the container and the bundle go.
-    let _ = Command::new(&runsc)
+    let _ = Command::new(runsc)
         .args(["--rootless", &format!("--root={}", state.display())])
         .args(["delete", "--force", &id])
         .stderr(Stdio::null())

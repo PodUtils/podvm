@@ -56,12 +56,18 @@ pub(super) fn runsc_tier(
         Ok(u) => u,
         Err(e) => return refuse(&e),
     };
-    // The checks of the host come before the pull: a host with no runsc
-    // or no user namespaces fetches nothing.
-    if let Err(e) = crate::runsc::binary().and_then(|_| crate::runsc::user_namespaces()) {
-        eprintln!("podvm {verb}: --podvm-tier=runsc: {e} (TODO/enter.md T-1729)");
-        return podvm_image::error::EXIT_RUNTIME_ERROR;
-    }
+    // The checks of the host come before the pull: a host with no user
+    // namespaces fetches nothing, and a host with no runsc takes the pinned
+    // gVisor of the store (TODO/enter.md T-2009).
+    let runsc = match crate::runsc::user_namespaces()
+        .and_then(|()| crate::runsc::binary(verb, store.root()))
+    {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("podvm {verb}: --podvm-tier=runsc: {e} (TODO/enter.md T-1729)");
+            return podvm_image::error::EXIT_RUNTIME_ERROR;
+        }
+    };
     let p = match super::machine::prepare_image(verb, store, o, platform, policy, "runsc") {
         Ok(p) => p,
         Err(c) => return c,
@@ -83,20 +89,23 @@ pub(super) fn runsc_tier(
         Err(c) => return c,
     };
     let rootfs = std::path::PathBuf::from(tree.rootfs());
-    crate::runsc::run(&crate::runsc::Job {
-        verb,
-        store_root: store.root(),
-        rootfs: &rootfs,
-        argv: p.argv,
-        env: p.env,
-        workdir: p.workdir,
-        stdin: p.stdin,
-        volumes: &o.volumes,
-        ro: &o.ro_volumes,
-        read_only: o.read_only,
-        user,
-        init: o
-            .init_image
-            .then(|| podvm_extract::paths(store, &p.digest).1), // T-2007
-    })
+    crate::runsc::run(
+        &crate::runsc::Job {
+            verb,
+            store_root: store.root(),
+            rootfs: &rootfs,
+            argv: p.argv,
+            env: p.env,
+            workdir: p.workdir,
+            stdin: p.stdin,
+            volumes: &o.volumes,
+            ro: &o.ro_volumes,
+            read_only: o.read_only,
+            user,
+            init: o
+                .init_image
+                .then(|| podvm_extract::paths(store, &p.digest).1), // T-2007
+        },
+        &runsc,
+    )
 }

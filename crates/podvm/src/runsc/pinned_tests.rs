@@ -8,7 +8,10 @@ use super::*;
 #[test]
 fn the_pins_of_gvisor_give_runsc_and_gvisor_bin_for_each_host() {
     let t = tool().expect("the pins of gvisor-release have their form");
-    assert_eq!((t.name.as_str(), t.version.as_str()), ("gvisor", "20261102.0"));
+    assert_eq!(
+        (t.name.as_str(), t.version.as_str()),
+        ("gvisor", "20261102.0")
+    );
     let rows = [
         (
             "x86_64",
@@ -24,7 +27,9 @@ fn the_pins_of_gvisor_give_runsc_and_gvisor_bin_for_each_host() {
         ),
     ];
     for (arch, sha, bytes, runsc) in rows {
-        let a = t.for_arch(arch).unwrap_or_else(|| panic!("an asset for {arch}"));
+        let a = t
+            .for_arch(arch)
+            .unwrap_or_else(|| panic!("an asset for {arch}"));
         assert_eq!(
             a.urls,
             [
@@ -35,12 +40,26 @@ fn the_pins_of_gvisor_give_runsc_and_gvisor_bin_for_each_host() {
             ],
             "{arch}"
         );
-        assert_eq!((a.sha256.as_str(), a.bytes, a.pack), (sha, bytes, Pack::TarBz2), "{arch}");
+        assert_eq!(
+            (a.sha256.as_str(), a.bytes, a.pack),
+            (sha, bytes, Pack::TarBz2),
+            "{arch}"
+        );
         let paths: Vec<&str> = a.members.iter().map(|m| m.path.as_str()).collect();
         assert_eq!(paths.first(), Some(&RUNSC), "{arch}");
-        assert_eq!(paths.iter().filter(|p| p.starts_with("gvisor-bin/")).count(), 6, "{arch}");
+        assert_eq!(
+            paths
+                .iter()
+                .filter(|p| p.starts_with("gvisor-bin/"))
+                .count(),
+            6,
+            "{arch}"
+        );
         assert!(paths.contains(&"gvisor-bin/gvisor_sentry"), "{arch}");
         assert_eq!(a.members[0].sha256, runsc, "{arch}");
     }
-    assert_eq!(member_fact("amd64", "gvisor-bin/gvisor_sentry"), "amd64-gvisor-bin-gvisor-sentry");
+    assert_eq!(
+        member_fact("amd64", "gvisor-bin/gvisor_sentry"),
+        "amd64-gvisor-bin-gvisor-sentry"
+    );
 }

@@ -71,7 +71,10 @@ fn a_fetch_of_runsc_that_fails_ends_with_125_and_runs_nothing() {
     let base = std::env::temp_dir().join(format!("podvm-runsc-fetch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     // (the case, a forged copy of runsc in the store)
-    let cases: [(&str, bool); 2] = [("an empty store", false), ("a forged copy in the store", true)];
+    let cases: [(&str, bool); 2] = [
+        ("an empty store", false),
+        ("a forged copy in the store", true),
+    ];
     let mut bad = Vec::new();
     for (i, (case, forged)) in cases.iter().enumerate() {
         let store = base.join(format!("store{i}"));
@@ -86,14 +89,25 @@ fn a_fetch_of_runsc_that_fails_ends_with_125_and_runs_nothing() {
         }
         let (rc, out, err) = podvm(
             &store,
-            &["run", "--rm", "--podvm-tier=runsc", "mirror.gcr.io/library/alpine:3.20", "true"],
+            &[
+                "run",
+                "--rm",
+                "--podvm-tier=runsc",
+                "mirror.gcr.io/library/alpine:3.20",
+                "true",
+            ],
         );
         if err.contains("denies user namespaces") {
-            eprintln!("skip: this host denies user namespaces, and the tier stops before the fetch");
+            eprintln!(
+                "skip: this host denies user namespaces, and the tier stops before the fetch"
+            );
             let _ = std::fs::remove_dir_all(&base);
             return;
         }
-        let lines: Vec<&str> = err.lines().filter(|l| l.contains("gvisor 20261102.0:")).collect();
+        let lines: Vec<&str> = err
+            .lines()
+            .filter(|l| l.contains("gvisor 20261102.0:"))
+            .collect();
         let ok = rc == 125
             && out.is_empty()
             && lines.len() == 1

@@ -812,8 +812,7 @@ C26). Experiment 465 measures each line below as uid 1000.
   CAP_SYS_RAWIO and CAP_SYS_TIME are out of the bounding set, as they
   hold nothing in a user namespace.
 - Where the host lacks a part (no range, no delegated cgroup, a caller
-  that is uid 0) and has gVisor's `runsc` (`PODVM_RUNSC`, else PATH) and
-  user namespaces, the run takes the runsc tier and names the part on
+  that is uid 0) and has user namespaces, the run takes the runsc tier and names the part on
   stderr (T-2007). The init is PID 1 of a sandbox: gVisor's kernel gives
   it a cgroup2 tree and each uid, and the code of the image runs on the
   CPU of the host. The owners of the image go onto the files in the
@@ -821,12 +820,16 @@ C26). Experiment 465 measures each line below as uid 1000.
   run; a volume is a bind mount. `systemd-sysctl.service` is masked, as
   the sandbox takes no sysctl. `uname -r` names gVisor, and a program
   that needs a call that gVisor lacks fails there. The tier takes no
-  `-t`, `--timeout` or `--tmpfs`: such a run goes to the guest. podvm
-  fetches no runsc (T-2009 waits for a fetch module of podcrates,
-  podcrates@T-977). On the cloud host a run with MariaDB and
+  `-t`, `--timeout` or `--tmpfs`: such a run goes to the guest. The
+  tier runs gVisor's `runsc` of `PODVM_RUNSC`, else of PATH, else the
+  pinned gVisor `20261102.0` of the store: podvm fetches it once
+  (75,332,313 bytes for x86_64) and checks each file by its SHA-256
+  before each run (T-2009). A failed fetch stops the tier with exit 125
+  and one line. On the cloud host a run with MariaDB and
   PostgreSQL takes 10 s on this tier, as on the namespace rung, and 46 s
   in the guest under TCG.
-- Where the host has no runsc or no user namespace (the userland rung),
+- Where the host has no user namespace (the userland rung), or the fetch
+  of gVisor fails,
   the run takes the machine tier
   and names the part on stderr. On the root disk of the image (T-1994),
   where `/sbin/init` of the image is systemd, systemd is PID 1 of the
