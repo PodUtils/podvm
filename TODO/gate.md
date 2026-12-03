@@ -6102,3 +6102,32 @@ moved entries stay checked. `TODO/RULES.md`, section 4, names the command.
 **Blocked (2026-12-01).** pod-todo has no `todo archive` yet. It clears
 with the podcrates tag that ships the command. Until then the record
 stays whole (the ruling).
+
+# T-2162: A trial record and a validator that a measured cost passes before podvm publishes it
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`patches/podvm-bench-harness.patch`, `benchmarks/`; its adversarial review part 2, P0-5 and P1-9 to P1-11); PodUtils/podvm#715 AC 3; COORD-285 (#730)
+**Category:** gate
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+PodUtils/podvm#715 AC 3 asks for a measured CPU, spawn and I/O ratio for each rung. A ratio is only as true as the check of its trials. The kit's validator recomputes each statistic and refuses its seven planted defects, yet it passes four forged results (a script of the triage, exit 1 with four holes): H1, a failed trial hidden by a lower `n_ok` in `summary.json`; H2, a metric changed in the raw file and the summary together, as `stdout_tail` is not parsed again; H3, a recorded argv that differs from the manifest; H4, evidence checked against another manifest, as no digest binds them. By reading: a failed `pre_cmd` only prints WARN and the trial runs; a child that leaves the process group is not found; stdout has no memory limit. Its records hold the host name (`os.uname()`), its manifests name paths outside the tree, and `preflight` exits 1 where podvm's rule is 2 (could not run).
+
+## Premise
+
+podvm has the rules (`docs/methodology/experiments.md`), one harness with a budget (`experiments/360-perf-harness.sh`, check 30) and `crates/podvm-measure`, but no generic trial record and no validator with negative tests. podcrates has none at `v0.87.0` (its `check-results.py` checks a results table only). podinit's `bench` and podcrates' `RESULTS.md` need the same thing, so rule 2a asks podcrates first. The data that the kit shipped does not use the holes (matrices a to d: the count of command records equals the raw files and `n_ok + n_failed`, and each argv equals its manifest); the holes are in the tool.
+
+## Approach
+
+COORD-285 (#730) asks podcrates for one trial record (schema version, case id, run, argv, exit, signal, timeout, monotonic time, metrics, digest of stdout and stderr, outcome of setup and cleanup) and one validator that: maps each case and run of the manifest to exactly one command record and one raw trial; compares each argv with the manifest; parses the metrics again from the stored output; binds the summary to the SHA-256 of the manifest and of each raw file; fails a trial whose setup failed; and refuses a process that stays. Its negative test is one table: the kit's seven planted cases and H1 to H4. A record holds no host name. podvm then measures each rung through a numbered experiment that writes this record, and publishes no cost of a rung from a validator that fails H1 to H4.
+
+## Decision
+
+-
+
+## Prove
+
+The validator that podvm uses refuses each row of the negative table (exit 1) and passes the positive control (exit 0), and a cost of a rung in `probe` or a document names the digest of a validated summary.

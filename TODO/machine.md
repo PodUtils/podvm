@@ -8397,3 +8397,276 @@ Remove the directory in a guard that drops on a panic too. Write `disk.raw` from
 ## Prove
 
 `cargo test -p podvm --bin podvm incus::vm::tests::the_disk_of_a_vm_holds_the_image_the_agent_and_room` passes with its peak memory under 512 MiB and its files under 64 MiB of allocated blocks (`du`), and a run made to fail leaves no `podvm-t1998-*` directory.
+
+# T-2131: `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`podutils-breakthrough-2026-12-02.zip`, SHA-256 `77b2a06795ceecee726cc32e678a1db28fc813b1ec5cfe5afe5a97416f046851`; `uml.rs` of `patches/podvm-core-tiers.patch`); PodUtils/podvm#715 AC 4; COORD-283 (#728), COORD-284 (#729)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+No rung of podvm runs a UML kernel ([T-2112](machine.md) names `uml` as remaining). The kit's `uml.rs` runs one, but its patch does not apply to `main` (10 files conflict, and it adds a second `pvm` tier), and its launcher has these defects after the kit's fix `caae9b4`: (1) the kernel writes its mode line on stderr and the init writes READY on stdout, two pipes with no order, so a late stderr reader refuses a good run with 125 under load; (2) the loop checks the deadline before each blocking `read_line`, so a guest that stops writing blocks podvm with no end and the UML process stays; (3) a byte that is not UTF-8 ends the read, and the run then reports "exited without a nonce-bound exit receipt", which is not what happened; (4) stdout and stderr of the payload come out as one stream, stdin is `/dev/null`, and a timeout exits 125 here and 124 in the kit's LKL tier; (5) `resolve_kernel` accepts each manifest `target` that starts with `uml`, does not check a one-CPU kernel against `--podvm-cpus`, and returns a path that it checked earlier (time of check to time of use). The kit's two UML kernels are dynamic (`PT_INTERP`, `DT_NEEDED libc.so.6`), and their own `artifact.json` says `static_release_compliant: false`.
+
+## Premise
+
+The podos release `podos-20261203-8be3e85` has two static UML 7.3.7 kernels (`CONFIG_STATIC_LINK=y`, signed `SHA256SUMS`): `uml-linux` (one CPU, ptrace mode, for untrusted images inside an outer sandbox) and `uml-smp-linux` (SMP, `seccomp=on`, for trusted images only). Upstream 7.3.7 `arch/um/os-Linux/start_up.c` (lines 475 to 486) stops the boot with `fatal()` when `seccomp=on` does not work and when `ncpus` above 1 falls to ptrace, so a boot that reaches the guest init is in the mode that it asked for; the kit's kernel patch `0003` (a mode line) is not necessary. Upstream says that the seccomp mode is for trusted user space only. The launcher is shared code: podcrates@T-975 (`pod-microvm`) takes it, and [T-2005](enter.md) waits for that crate; COORD-284 offers the kit's `uml.rs` as donor code. podvm pins each podos artifact by URL and SHA-256 (COORD-276, #717).
+
+## Approach
+
+podcrates takes the launcher with these fixes: the guest init reads the mode line from `/dev/kmsg` before the payload starts and writes it in the nonce-bound line (`PODVM-READY-<nonce> mode=ptrace`), with the stderr scan as a cross-check and a bounded wait for its reader; a watchdog kills the process group at the deadline and reaps it; the reader works on bytes (`read_until`); stdout and stderr stay apart, and stdin reaches the payload; one documented exit code for a timeout. podvm pins `uml-linux` and `uml-smp-linux` of a podos release by SHA-256 and the signed `SHA256SUMS`, and refuses a UML kernel with `PT_INTERP` or `DT_NEEDED` with 125 by name. The default for an image is `uml-linux` (ptrace, one CPU); `uml-smp-linux` with `seccomp=on` runs only where the caller marks the image trusted, and the report names the mode. podvm adds the tier value, the refusals by name before the pull, the help, the manual and `docs/limits.md`. The place in the ladder follows T-2112.
+
+## Decision
+
+-
+
+## Prove
+
+A table-driven test of the receipt refuses a missing, malformed, contradictory, late and payload-forged line, bytes that are not UTF-8, and a silent guest past the deadline (no UML process stays). `podvm run --podvm-tier=uml IMAGE sh -c 'exit 7'` exits 7 as uid 1000 with no root and no `/dev/kvm`, on the podos release kernel, in both modes; a dynamic UML kernel exits 125 by name.
+
+# T-2132: An LKL lane for single-process programs, only as a static link
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`patches/podvm-lkl-runner.patch`, `lkl.rs` of `patches/podvm-core-tiers.patch`, `artifacts/lkl-6.18.0-hz100/`; Matrix D); PodUtils/podvm#715; COORD-283 (#728), COORD-284 (#729)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** L
+**Status:** blocked
+
+## Problem
+
+The kit's `lkl-runner` is a glibc PIE that needs `libcapstone.so.5` and has a `PT_INTERP`, and its `--manifest` and `--lkl-lib` lanes call `dlopen` with `RTLD_DEEPBIND` (`lkl_backend.c:746`), which musl does not have and which a static binary cannot do. The kit's podvm side has these faults: `resolve_runner` tries paths relative to the current directory before `PATH`, so a file there runs; `resolve_payload_argv` follows host symlinks and keeps a host path when the image has no such file, so the runner loads a host binary in place of the image's (a dynamic one also gets the host's `ld.so`, and `syscall_router.c` lines 160 to 168 send guest reads under `/lib`, `/usr/lib` and `/etc/ld.so.cache` to the host); the native lane passes no `--disk`, so the image's root is not visible; each image variable becomes the runner's own environment, so `LD_PRELOAD` of an image changes the host loader; a refusal exits 125, which a payload can also give; a timeout exits 124, which is not documented, and there is no timeout without `--timeout`.
+
+## Premise
+
+LKL runs unchanged x86-64 programs with no page 0 and no KVM, in one process with one thread: `fork`, `vfork`, `clone` and `execve` give `ENOSYS`. The kit's rewritten `getpid` took 148.65 ns (HZ=100, BBRv3) and 155.96 ns (stock), Matrix D, n=5, on one x86_64 VM with PTI and IBRS where a native `getpid` takes 1,020 ns; so "6.5 to 6.9 times faster than native" is a property of that host, and the kit's own gate (at most 100 ns) is not met. At HZ=100, 0 of 5 trials of the rewrite path were slow (1,000 ns or more), against 4 of 5 at HZ=1000 (one session, cause not traced). A static `liblkl.a` is 397 MB, and `lkl-runner` linked with it is 164 MB. The record ruled LKL out as a route of the userland rung (T-2005, approach 3).
+
+## Approach
+
+podcrates rules on the home of an LKL runner (COORD-284), and podos publishes a static `liblkl.a` built for musl at HZ=100 (COORD-283). Then: a static musl runner with `liblkl.a` and a static decoder linked in, no `dlopen`, one runner for each LKL build; the image root as an LKL disk; the guest environment as data, never the runner's own environment; a refusal that a payload's exit codes 0 to 255 cannot give (a receipt); the runner from its variable or `PATH` only; a timeout by default; no host path for a guest read. The lane is explicit and never in the ladder.
+
+## Decision
+
+-
+
+## Prove
+
+`readelf -l` of the runner shows no `PT_INTERP`. An image binary that differs from the host's runs and prints its own version, an absolute symlink of the image resolves in the image, and a refusal and a payload exit of 125 are told apart.
+
+## Blocker
+
+**Blocked (2026-12-03).** podcrates has not ruled on the home of an LKL runner (COORD-284, #729), and podos publishes no static `liblkl.a` for musl (COORD-283, #728). Clears when both answer.
+
+# T-2133: `--podvm-tier=host`: a trusted rung on the chroot entry of pod-enter
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`host.rs` and `run/host.rs` of `patches/podvm-core-tiers.patch`); PodUtils/podvm#715 AC 1 and 2
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podvm has no rung that runs a trusted image as the host itself ([T-2112](machine.md) names `host` as remaining). The kit's `host.rs` calls `chroot(2)` into the staged tree with the caller's uid and the namespaces of the host. It refuses with no `CAP_SYS_CHROOT` (bit 18 of `CapEff`, read before a user namespace), refuses `/` as the root, and refuses PID 1 and `--podvm-init=image`. But the payload gets no `/proc`, `/dev` or `/sys`, the run has no timeout, and the code does not use the chroot entry of pod-enter.
+
+## Premise
+
+pod-enter has a chroot entry. The kit's checks fail safe and can stay.
+
+## Approach
+
+Put the kit's checks on pod-enter's chroot entry, with `/proc` and `/dev` in a private mount namespace, and `--timeout`. The grade of the run is `host` ([T-2113](enter.md)). Add the help, the manual and `docs/limits.md`.
+
+## Decision
+
+-
+
+## Prove
+
+On a root host (a test machine), `podvm run --podvm-tier=host IMAGE sh -c 'exit 7'` exits 7 with `/proc` and `/dev` in the payload, and AC 1 and AC 2 of PodUtils/podvm#715 pass.
+
+# T-2134: One reader of podos release manifests, from podcrates
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`machine/guest/manifest.rs` of `patches/podvm-core-tiers.patch`; `kernels/emit-artifact.py` of `patches/podos-kernels-and-profiles.patch`); COORD-284 (#729)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podvm `main` reads no manifest of podos: kernels come by variables (`PODVM_MACHINE_KERNEL*`, `PODVM_PVM_KERNEL` with `PODVM_PVM_MODULES`, `PODVM_UNKERNEL`). The kit's reader of `artifact.json` v1 reads each file whole into memory (397 MB for `liblkl.a`) with no size limit, trusts hashes that the manifest gives about itself (no pinned digest unless the caller sets one), and uses a verified file later by its path (time of check to time of use). It ignores `boot_requirements`. The role names disagree: podos `pvm-artifacts/build.sh` emits `l2_kernel`, and the kit's podvm reads `l2_guest_kernel` as an `Option`, so the L2 kernel drops with no error.
+
+## Premise
+
+The podos release `podos-20261203-8be3e85` has a signed `SHA256SUMS` and no `artifact.json`. podvm pins each artifact by URL and SHA-256 (COORD-276, #717). podvm, podinit (`adopt`) and podrunner each read podos kernels, so the reader is shared code (rule 2a).
+
+## Approach
+
+COORD-284 asks podcrates for one reader that fails closed: a streamed SHA-256 with a size limit for each file; a pinned digest of the manifest or the signed `SHA256SUMS`; one staged copy handed to the launcher; checks of `boot_requirements`: `cpu_isa_level` against the flags of the host CPU (an `x86-64-v3` kernel gets `SIGILL` on a CPU without AVX2 or BMI2), `static_release_compliant` (false is refused), `isolation_grade`, `mode` and `ncpus_verified`; and one role name for each file, agreed with podos (`l2_kernel`, `l1_host_kernel`, `l1_host_modules`). Until podos ships a manifest, podvm pins `SHA256SUMS`. T-2131, T-2132, T-2154, T-2112 and the machine tier use the reader.
+
+## Decision
+
+-
+
+## Prove
+
+podvm takes the crate. One table-driven test refuses a hash that differs, a file over the size limit, a path out of the bundle, a manifest that nothing pins, a `cpu_isa_level` above the host's, `static_release_compliant: false` and a role that is not known, and passes the manifest of a podos release.
+
+# T-2135: `kernel_image::Drivers` from the kconfig of a verified podos manifest
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`manifest/caps.rs` of `patches/podvm-core-tiers.patch`; its adversarial review, P1-2); PodUtils/podvm#716 requirement 4
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The kit replaces the module lists of the machine tier with a second capability model (`Builtin`, `Module`, `Absent`, `Unknown`), so that a kernel with `CONFIG_MODULES=n` skips `insmod`. `main` already has `kernel_image::Drivers` (`crates/podvm/src/machine/guest/kernel_image.rs`), which reads `modules.builtin` and the kconfig. Two models would disagree.
+
+## Premise
+
+A podos manifest (T-2134) carries the kconfig of its kernel and a SHA-256 of it.
+
+## Approach
+
+Where `PODVM_MACHINE_KERNEL` has a verified sibling manifest, parse its kconfig with `kernel_image::Drivers::parse`; skip `insmod` for a built-in driver; refuse a feature that is absent, by name. The kit's `caps.rs` is donor code; its review lists its faults (P1-2).
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm --bin podvm kernel_image` passes one table over built-in, module, absent and unverified for 9p, virtio-blk, virtio-net and the balloon.
+
+# T-2140: qemu-user: a cheaper lookup of the next block at indirect branches
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (research track 05, section 9.4; track 07, sections 5 and 9); experiment 501
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+After the persistent cache ([T-2127](machine.md)), the lookup of the next block and its dispatch are the largest share of qemu-user's time that remains: 27.8% of `make` and 19.3% of `configure` of a riscv64 xz build before the cache (experiment 501, `experiments/results/riscv-build-profile.txt`).
+
+## Premise
+
+At each indirect branch, `helper_lookup_tb_ptr` looks the next block up by a hash. A return-address stack (as rv8 has) predicts the target of a return. The lever stacks with the cache: the cache removes translation, this removes lookups.
+
+## Approach
+
+Profile the warm build. Measure the share of `helper_lookup_tb_ptr` and of the exits of `cpu_exec`. Try a prediction of the return address for `ret` (riscv64 `jalr x0, 0(ra)`, aarch64 `ret`) and an inline lookup in the jump cache of 64K entries. Compare with experiment 502 (3 interleaved rounds). The patch goes to static-pkgs after COORD-282 (#727).
+
+## Decision
+
+-
+
+## Prove
+
+The `make` of experiment 502 is faster than with the warm series alone (interleaved medians), and `make check` passes 22 of 22.
+
+# T-2141: The record of the breakthrough kit of 2026-12-02 in docs/cross-arch.md
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`podutils-breakthrough-2026-12-02.zip`, SHA-256 `77b2a06795ceecee726cc32e678a1db28fc813b1ec5cfe5afe5a97416f046851`; its section 4, `patches/qemu-11.1.4-cross-lkl.patch`, `patches/podvm-cross-lkl.patch`, Matrix C and Matrix E); COORD-287 (#732), COORD-288 (#733)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The kit proposes Cross-LKL, native thunks, `hybrid-build` and `cross-lkl-run` for foreign images, and parts for the tiers, the kernels of podos, podinit and the measurements. The record did not say what podvm takes, what it rejects and why, so the next study can repeat the work.
+
+## Premise
+
+The triage of 2026-12-03 read each patch, applied each to its base and to `main`, and recomputed each median from the kit's raw trial files. It ran no binary of the kit. One QEMU 11.1.3 riscv64-linux-user with the warm series and the Cross-LKL patch built statically (`ninja` exit 0, a `dlopen` warning of the linker).
+
+## Approach
+
+A section of `docs/cross-arch.md` with each verdict, the numbers with their denominators and host, and the entry or COORD issue that takes each part.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm-gate` passes, and `docs/cross-arch.md` names the verdict of each part with its numbers.
+
+## Done
+
+**Done (2026-12-03).** `docs/cross-arch.md`, section "The breakthrough kit of 2026-12-02": Cross-LKL rejected (its `getpid` returns 1 and `getppid` 0, each exec boots LKL for +51 ms to +542 ms, it needs `dlopen`, and the syscall layer is 0.05% of a build); native thunks and the plugin accessors recorded only (no plugin in a static QEMU, an image must call syscall 4097); `hybrid-build` and `cross-lkl-run` rejected; the other parts with their entries (T-2131 to T-2135, T-2153, T-2154, T-2160, T-2162 to T-2164) and COORD-283 to COORD-288. `podvm-gate` passes.
+
+# T-2153: Measure the UML rung on the podos release kernels: seccomp against ptrace, and SMP
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (Matrix B, Tables B.1 and B.2; research track 01); PodUtils/podvm#715 AC 3
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The kit's UML numbers come from its own dynamic kernels (HZ=1000, BBRv3, lz4 zswap), not from the podos release kernels (static, HZ=100, BBR v1, zstd). Host of the kit: one x86_64 VM (Skylake model, PTI and IBRS, kernel 6.18.65), where a native `getppid` takes 1,037 ns. Its ratios of medians, n=5, on CPU 0: UML 7.3.7 ptrace against `seccomp=on` 1.254 for `getppid`, 1.404 for a minor fault, 1.082 for fork and exec; 6.18.66 1.29, 1.68 and 1.20. Against native, UML 7.3.7 in seccomp mode is 13.3 times for `getppid`, 153 times for a minor fault and 18.5 times for fork and exec. SMP: 4 workers of a CPU loop took 3.55 times less time at `ncpus=4` than at `ncpus=1` (n=5, one session); research track 01 measured 2.70 times. There is no SMP measurement with system calls.
+
+## Premise
+
+Experiment 467 is podvm's earlier UML measurement, and it agrees in direction. The podos `uml-linux` kernel runs ptrace mode with one CPU, and `uml-smp-linux` runs `seccomp=on` (T-2131).
+
+## Approach
+
+A numbered experiment with a tracked script and the podos release kernels pinned by SHA-256, on a constrained host (no root, no `/dev/kvm`): ptrace against seccomp; `ncpus` 1, 2 and 4 with a CPU loop and with a workload of system calls; interleaved, n of 5 or more; the conditions printed.
+
+## Decision
+
+-
+
+## Prove
+
+The script exits 0, writes its result under `experiments/results/` with the conditions, and `docs/cross-arch.md` takes the numbers with their denominators.
+
+# T-2154: The pvm tier takes the pvm-artifacts bundle of podos
+
+**Source:** the triage of the breakthrough kit of 2026-12-02 (`kernels/pvm-artifacts/` of `patches/podos-kernels-and-profiles.patch`); PodUtils/podvm#715; COORD-283 (#728)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+`--podvm-tier=pvm` ([T-2112](machine.md)) takes `PODVM_PVM_KERNEL` and `PODVM_PVM_MODULES`, a directory of an unpacked `linux-image-*-podos-pvm` package. The kit's podos patch composes one bundle of the L1 (`pvm-host`) and L2 (`pvm-guest`) outputs with an `artifact.json`: roles `kernel`, `kconfig`, `modules` (a `.tar.gz`), `initramfs`, `vmm`, `l2_kernel`, `l2_kconfig`, `kvm_check_helper`, `pvm_cli`, `pvm_lib`, `bench_suite` and `provenance`, and the boot line `pti=off no5lvl`.
+
+## Premise
+
+The kit's own `pvm` tier duplicates T-2112 and is rejected. Its podvm side reads `l2_guest_kernel` where podos emits `l2_kernel` (T-2134).
+
+## Approach
+
+When podos releases the bundle, read it with the reader of T-2134; take the L1 kernel and the modules archive (unpacked into a staged directory) in place of the unpacked package; take the L2 kernel for a PVM guest; use the role names of podos.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --podvm-tier=pvm` with the bundle of a podos release, pinned by SHA-256, passes the gated boot of T-2112 (`PODVM_PVM_IT=1`).
+
+## Blocker
+
+**Blocked (2026-12-03).** podos has released no `pvm-artifacts` bundle (release `podos-20261203-8be3e85` has none; COORD-283, #728). Clears with a podos release that has it, with the role names agreed.
