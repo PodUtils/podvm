@@ -107,10 +107,11 @@ fn the_exit_marker_needs_the_nonce_of_the_run() {
 
 /// TODO/machine.md T-1954 (PodUtils/podvm#537): stdout and stderr of a
 /// guest are the bytes of the command. One rule for each payload: the
-/// console that the tty of the guest gives (one `\r` before each `\n`, the
-/// newline of the init, the exit marker), cut into lines as the reader of
-/// the emulator cuts it, gives the payload back, byte for byte; so does
-/// the port of stderr, cut at each place.
+/// console that the tty of the guest gives, raw (as `podvm guest-signals`
+/// leaves it) or cooked (one `\r` before each `\n`), with the newline of
+/// the init and the exit marker, cut into lines as the reader of the
+/// emulator cuts it, gives the payload back, byte for byte; so does the
+/// cooked port of stderr, cut at each place.
 #[test]
 fn the_output_of_a_guest_is_the_bytes_of_the_command() {
     let tty = |b: &[u8]| -> Vec<u8> {
@@ -131,11 +132,16 @@ fn the_output_of_a_guest_is_the_bytes_of_the_command() {
         b"x\r\ny\n",
         b"\r\r\n",
     ];
-    for &p in payloads {
-        let mut console = tty(p);
-        console.extend_from_slice(b"\r\nPODVM-EXIT-n1 0 \r\n");
+    let raw = |b: &[u8]| b.to_vec();
+    let modes: [(&dyn Fn(&[u8]) -> Vec<u8>, &str); 2] = [(&tty, "cooked"), (&raw, "raw")];
+    for (&p, (mode, how)) in payloads
+        .iter()
+        .flat_map(|p| modes.iter().map(move |m| (p, *m)))
+    {
+        let mut console = mode(b"PODVM-READY-n1\n");
+        console.extend(mode(p));
+        console.extend(mode(b"\nPODVM-EXIT-n1 0 \n"));
         let mut c = Console::new("n1");
-        assert_eq!(c.line(b"PODVM-READY-n1\r"), Line::Ready);
         let (mut bytes, mut got) = (init::Stdout::default(), Vec::new());
         for line in console.split(|&b| b == b'\n') {
             match c.line(line) {
@@ -144,10 +150,11 @@ fn the_output_of_a_guest_is_the_bytes_of_the_command() {
                     got.extend(bytes.exit(before));
                     break;
                 }
-                other => panic!("{p:?}: {other:?}"),
+                Line::Ready if got.is_empty() => {}
+                other => panic!("{how} {p:?}: {other:?}"),
             }
         }
-        assert_eq!(got, p, "stdout of {p:?}");
+        assert_eq!(got, p, "stdout of {p:?}, {how}");
         let port = tty(p);
         for cut in 0..=port.len() {
             let mut crlf = stderr::Crlf::default();

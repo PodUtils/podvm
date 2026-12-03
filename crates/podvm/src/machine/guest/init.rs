@@ -374,6 +374,10 @@ pub enum Line<'a> {
 pub struct Console {
     nonce: String,
     ready: bool,
+    /// The tty of the console puts a `\r` before each `\n`: the line of the
+    /// ready marker ended with one. `podvm guest-signals` makes the console
+    /// raw before the marker, and then no `\r` is the tty's (T-1954).
+    crlf: bool,
     /// The OOM kills of the guest that the exit marker gave (T-1969).
     pub oom_kills: Option<u64>,
 }
@@ -388,19 +392,25 @@ impl Console {
         Console {
             nonce: nonce.to_string(),
             ready: false,
+            crlf: false,
             oom_kills: None,
         }
     }
 
-    /// Read one line, without its newline. The tty of the console puts one
-    /// `\r` before each `\n`: that `\r` goes, and each other byte stays
-    /// (T-1954: a `\r` of the command stays).
-    pub fn line<'a>(&mut self, raw: &'a [u8]) -> Line<'a> {
-        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+    /// Read one line, without its newline. Where the tty of the console
+    /// puts a `\r` before each `\n` ([`Console::crlf`]), that `\r` goes;
+    /// each other byte stays (T-1954: a `\r` of the command stays).
+    pub fn line<'a>(&mut self, line: &'a [u8]) -> Line<'a> {
+        let stripped = line.strip_suffix(b"\r").unwrap_or(line);
+        let raw = if self.ready && !self.crlf {
+            line
+        } else {
+            stripped
+        };
         let ready = format!("PODVM-READY-{}", self.nonce);
         // An early exit of the init after the ready marker gives the marker
-        // again (T-1954): it is no output.
-        if self.ready && raw == ready.as_bytes() {
+        // again (T-1954), on a tty that can be cooked again: it is no output.
+        if self.ready && stripped == ready.as_bytes() {
             return Line::Ready;
         }
         if !self.ready {
@@ -409,6 +419,7 @@ impl Console {
             // newline, so the marker can end a line of them.
             if raw.trim_ascii_end().ends_with(ready.as_bytes()) {
                 self.ready = true;
+                self.crlf = line.ends_with(b"\r");
                 return Line::Ready;
             }
             return Line::Before;
