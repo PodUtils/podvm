@@ -8462,7 +8462,7 @@ podcrates rules on the home of an LKL runner (COORD-284), and podos publishes a 
 
 ## Blocker
 
-**Blocked (2026-12-03).** podcrates has not ruled on the home of an LKL runner (COORD-284, #729), and podos publishes no static `liblkl.a` for musl (COORD-283, #728). Clears when both answer.
+**Blocked (2026-12-03).** podcrates has not ruled on the home of an LKL runner (COORD-284, #729). Clears when it answers. podos answered COORD-283 (PodUtils/podos#4): release `podos-20261203-ac8389b` has a static `lkl-liblkl.a` for `x86_64-linux-musl` (Linux 6.18.0, `HZ=100`), `lkl-headers.tar.gz` and `lkl-artifact.json`; its smoke test links a static musl program that boots LKL and calls `getpid`.
 
 # T-2133: `--podvm-tier=host`: a trusted rung on the chroot entry of pod-enter
 
@@ -8649,7 +8649,7 @@ The script exits 0, writes its result under `experiments/results/` with the cond
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -8658,6 +8658,8 @@ The script exits 0, writes its result under `experiments/results/` with the cond
 ## Premise
 
 The kit's own `pvm` tier duplicates T-2112 and is rejected. Its podvm side reads `l2_guest_kernel` where podos emits `l2_kernel` (T-2134).
+
+**Note (2026-12-03).** podos answered COORD-283 (PodUtils/podos#4): it publishes no `pvm-artifacts` bundle; each target has its own `TARGET-artifact.json` (schema `podos-artifact-1`, roles `kernel`, `kernel_elf`, `kconfig`, `package`, `buildinfo`), listed in the signed `SHA256SUMS` of the release (`podos-20261203-ac8389b`). The L2 kernel is the `kernel` of target `pvm-guest`, and the modules of the host are in its Debian package. So podvm reads two manifests (`pvm-host`, `pvm-guest`), not a bundle.
 
 ## Approach
 
@@ -8670,7 +8672,3 @@ When podos releases the bundle, read it with the reader of T-2134; take the L1 k
 ## Prove
 
 `podvm run --podvm-tier=pvm` with the bundle of a podos release, pinned by SHA-256, passes the gated boot of T-2112 (`PODVM_PVM_IT=1`).
-
-## Blocker
-
-**Blocked (2026-12-03).** podos has released no `pvm-artifacts` bundle (release `podos-20261203-8be3e85` has none; COORD-283, #728). Clears with a podos release that has it, with the role names agreed.

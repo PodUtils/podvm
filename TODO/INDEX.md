@@ -775,7 +775,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2140](machine.md) | P2 | M | none | machine | open | qemu-user: a cheaper lookup of the next block at indirect branches |
 | [T-2141](machine.md) | P3 | S | none | machine | done | The record of the breakthrough kit of 2026-12-02 in docs/cross-arch.md |
 | [T-2153](machine.md) | P2 | S | none | machine | open | Measure the UML rung on the podos release kernels: seccomp against ptrace, and SMP |
-| [T-2154](machine.md) | P3 | S | none | machine | blocked | The pvm tier takes the pvm-artifacts bundle of podos |
+| [T-2154](machine.md) | P3 | S | none | machine | open | The pvm tier takes the pvm-artifacts bundle of podos |
 | [T-2160](enter.md) | P1 | S | none | enter | done | A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths |
 | [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
@@ -789,7 +789,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-720 entries: 35 open, 51 partial, 9 blocked, 625 done.
+720 entries: 36 open, 51 partial, 8 blocked, 625 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -801,8 +801,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 27 | 0 | 283 | 310 |
 | P2 | 29 | 19 | 5 | 220 | 273 |
-| P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 35 | 51 | 9 | 625 | 720 |
+| P3 | 7 | 5 | 3 | 47 | 62 |
+| **All** | 36 | 51 | 8 | 625 | 720 |
 
 ## Work order
 
