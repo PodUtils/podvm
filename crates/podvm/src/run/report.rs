@@ -324,6 +324,12 @@ pub fn take_path() -> Option<PathBuf> {
     PATH.with(|s| s.borrow_mut().take())
 }
 
+/// TODO/supervise.md T-2201: the end of a detached run into its report,
+/// with the OOM kills of the leaf that `run -d` left after the start.
+pub fn finish_detached(path: &Path, c: &podvm_supervise::table::Container) -> Result<(), String> {
+    podvm_supervise::report::finish(path, c, podvm_supervise::leaf::noted().as_deref())
+}
+
 /// TODO/cli.md T-1825: the record of a detached run keeps the absolute
 /// PATH of its report, which its launcher finishes from its own working
 /// directory. The PATH stays for [`take_path`].

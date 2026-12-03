@@ -24,6 +24,7 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 pub mod launcher;
+pub mod leaf; // TODO/supervise.md T-2201
 pub mod report; // TODO/cli.md T-1825
 /// TODO/cli.md T-2046: the log as a stream (`CHUNK`, `open`, `tail_start`,
 /// `copy_range`, `Capped`), from `pod-supervise` (podcrates `v0.81.0`,

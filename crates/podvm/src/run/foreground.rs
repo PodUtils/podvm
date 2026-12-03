@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> i32 {
             && let Ok(c) = podvm_supervise::get(&s, id)
         {
             let abs = std::path::absolute(&path).unwrap_or(path.clone());
-            let _ = podvm_supervise::report::finish(&abs, &c);
+            let _ = super::report::finish_detached(&abs, &c); // T-2201
         }
     }
     code
@@ -119,6 +119,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         }
         return match podvm_supervise::start_coded(&store, &c.id, &p.record) {
             Ok(c) => {
+                super::cgroup::hand_over(); // TODO/supervise.md T-2201
                 println!("{}", c.id);
                 r.ran = true;
                 r.container = Some(c.id.clone());

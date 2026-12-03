@@ -67,6 +67,8 @@ struct Finish {
     store: std::path::PathBuf,
     id: String,
     report: std::path::PathBuf,
+    /// The leaf of the run, which the launcher left (T-2201).
+    leaf: Option<std::path::PathBuf>,
 }
 
 impl Drop for Finish {
@@ -75,7 +77,7 @@ impl Drop for Finish {
             return;
         };
         if let Ok(c) = crate::get(&s, &self.id) {
-            let _ = crate::report::finish(&self.report, &c);
+            let _ = crate::report::finish(&self.report, &c, self.leaf.as_deref());
         }
     }
 }
@@ -387,6 +389,10 @@ fn enter_in_launcher(
         .map_err(spawn_failure)?
     };
     let pid = child.pid;
+    // TODO/supervise.md T-2201: the payload is spawned, so the launcher
+    // leaves the leaf: an OOM event of the leaf can then take no process
+    // but the payload's, and the launcher writes the end.
+    let leaf = crate::leaf::leave().or_else(crate::report::own_leaf);
     Ok(Payload {
         pid,
         keep: Box::new(Kept {
@@ -394,6 +400,7 @@ fn enter_in_launcher(
                 store: store.root().to_path_buf(),
                 id: container.id.clone(),
                 report: r.into(),
+                leaf,
             }),
             _memo: memo,
             _held: held,
