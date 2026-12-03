@@ -14,18 +14,8 @@ pub(crate) fn prepare(
     verb: &str,
 ) -> std::result::Result<crate::lifecycle::Prepared, i32> {
     let mut o = crate::initns::route(verb, parse(verb, args)?); // T-2002
-                                                                // TODO/cli.md T-2180 (QA-B42-07): with no `-i` a foreground run gives
-                                                                // the payload the end of input, on each tier, as docker does. The
-                                                                // parse read each `--env-file` before; `--podvm-sealed` reads the
-                                                                // bundle from stdin, and `run -d` keeps its own rule.
-    if verb == "run"
-        && !o.detach
-        && !o.sealed
-        && let Err(line) = crate::names::stdin::detach(verb, o.interactive, o.tty)
-    {
-        eprintln!("{line}");
-        return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
-    }
+    let keep = verb != "run" || o.detach || o.sealed; // T-2180 (`names::stdin`)
+    crate::names::stdin::detach(verb, keep, o.interactive, o.tty)?;
     crate::initns::stays::check(verb, &o)?; // T-2002: an init that stays
                                             // ⭐ TODO/machine.md T-1302. The tier is decided before anything is
                                             // fetched: a machine-tier refusal names the legs, and there is nothing

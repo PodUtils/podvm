@@ -4,7 +4,10 @@
 //! reader: the `while read` loop of a script that calls `podvm run`.
 //!
 //! [`detach`] gives descriptor 0 of podvm `/dev/null` before each tier and
-//! each rung, so that no path of the payload reads the caller's stdin. With
+//! each rung, so that no path of the payload reads the caller's stdin. The
+//! parse of `run` and `exec` read each `--env-file` before; `run -d` and
+//! `--podvm-sealed` (a bundle on stdin) keep stdin, and the caller says so
+//! with `keep`. With
 //! `-t` and a terminal on descriptor 0, the descriptor stays: podvm reads
 //! the window size there, and each relay of a pty takes no input with no
 //! `-i` (`run/pty.rs`, `initns/pty.rs`, `machine/guest/tty.rs`).
@@ -19,12 +22,20 @@ pub fn detaches(interactive: bool, tty: bool, stdin_is_terminal: bool) -> bool {
     !interactive && !(tty && stdin_is_terminal)
 }
 
-/// Apply [`detaches`] to this process: `Err` holds the one line of a
-/// failure (the verb names itself), and the caller exits 125.
-pub fn detach(verb: &str, interactive: bool, tty: bool) -> Result<(), String> {
-    if !detaches(interactive, tty, std::io::stdin().is_terminal()) {
+/// Apply [`detaches`] to this process, unless the caller must `keep`
+/// stdin. A failure prints one line and gives 125.
+pub fn detach(verb: &str, keep: bool, interactive: bool, tty: bool) -> Result<(), i32> {
+    if keep || !detaches(interactive, tty, std::io::stdin().is_terminal()) {
         return Ok(());
     }
+    end_of_input(verb).map_err(|line| {
+        eprintln!("{line}");
+        podvm_image::error::EXIT_RUNTIME_ERROR
+    })
+}
+
+/// Give descriptor 0 the end of input; `Err` holds the line of a failure.
+fn end_of_input(verb: &str) -> Result<(), String> {
     // `/dev/null` first, as docker gives it. A tree with no usable
     // `/dev/null` gets a pipe with no writer: its read gives the end of
     // input too.

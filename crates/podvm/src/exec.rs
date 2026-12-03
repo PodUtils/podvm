@@ -177,6 +177,13 @@ pub(crate) fn parse_probe(args: &[String]) -> std::result::Result<(), i32> {
     parse(args).map(drop)
 }
 
+/// TODO/cli.md T-2180 (QA-B42-07): with no `-i` the command gets the end
+/// of input on each target, as docker's `exec` (`names::stdin`); `run`
+/// has the same rule.
+fn no_stdin_without_i(o: Opts) -> std::result::Result<Opts, i32> {
+    crate::names::stdin::detach("exec", false, o.interactive, o.tty).map(|()| o)
+}
+
 /// ⛔ Parsing stops at the image name, exactly as `run`'s does: everything
 /// after it is the payload's, dashes and all.
 fn parse(args: &[String]) -> std::result::Result<Opts, i32> {

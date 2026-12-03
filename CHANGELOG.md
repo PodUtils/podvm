@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the payload gets no stdin without `-i`, as docker's, 2026-12-03
+
+Record: T-2180, T-2070.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- A behavior change. With no `-i`, `run` (foreground, each tier) and
+  `exec` give the payload `/dev/null` as its stdin, and podvm reads
+  nothing of its own stdin, as docker attaches no stdin. Before, the
+  payload read the caller's stdin, so `podvm run IMAGE cat` in a
+  `while read` loop ate the lines of the loop (QA-B42-07 of the twelfth
+  outside pass). With `-t` and no `-i` the pty takes no input.
+- Migration: add `-i` where data goes into `run` or `exec`:
+  `printf 'x\n' | podvm run -i IMAGE cat`. `run -d` and
+  `--podvm-sealed` do not change.
+
 ### Fixed: `run` and `create` of an image from an insecure registry hung, 2026-12-03
 
 Record: T-1998.
