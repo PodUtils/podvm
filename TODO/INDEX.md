@@ -786,10 +786,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
 | [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
+| [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
 
 ## Counts
 
-720 entries: 36 open, 50 partial, 8 blocked, 626 done.
+721 entries: 36 open, 50 partial, 8 blocked, 627 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -799,10 +800,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 0 | 284 | 310 |
+| P1 | 0 | 26 | 0 | 285 | 311 |
 | P2 | 29 | 19 | 5 | 220 | 273 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 36 | 50 | 8 | 626 | 720 |
+| **All** | 36 | 50 | 8 | 627 | 721 |
 
 ## Work order
 

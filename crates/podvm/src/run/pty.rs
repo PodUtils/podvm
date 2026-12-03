@@ -27,8 +27,10 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
+mod binds;
 mod keys;
 pub(crate) mod session;
+pub use binds::pts_binds;
 use session::leave_the_session;
 
 unsafe extern "C" {
@@ -307,37 +309,6 @@ impl Relay {
     }
 }
 
-/// TODO/cli.md T-2181 (QA-B42-01): the binds that give the tree of a run
-/// with `-t` the devpts instance of its slave, where podvm owns a user
-/// namespace (`own`): `/dev/pts` of podvm's mount namespace, which holds
-/// the instance of [`Pty::open`], on the `/dev/pts` of the tree, and its
-/// `ptmx` on the `/dev/ptmx` of the tree. pod-enter mounts a new instance
-/// on the `/dev/pts` of a tree in a user namespace (podcrates `v0.87.0`),
-/// so with no bind the name of the slave resolves in no instance of the
-/// payload, and `ttyname` fails ("not a tty"). The binds are volumes of the
-/// plan, which pod-enter binds after its own mounts.
-///
-/// The tree takes no bind where its `/dev/pts` is no directory or a link
-/// (pod-enter mounts nothing there), and no `ptmx` bind where its
-/// `/dev/ptmx` is a link (`pts/ptmx` of the image follows the bind of
-/// `/dev/pts`) or is missing.
-pub fn pts_binds(rootfs: &std::path::Path, own: bool) -> Vec<podvm_enter::VolumeBind> {
-    let kind = |p: &str| std::fs::symlink_metadata(rootfs.join(p)).map(|m| m.file_type());
-    if !own || !kind("dev/pts").is_ok_and(|t| t.is_dir()) {
-        return Vec::new();
-    }
-    let bind = |host: &str, guest: &str| podvm_enter::VolumeBind {
-        host: host.into(),
-        guest: guest.into(),
-        ..Default::default()
-    };
-    let mut out = vec![bind("/dev/pts", "/dev/pts")];
-    if kind("dev/ptmx").is_ok_and(|t| !t.is_symlink() && !t.is_dir()) {
-        out.push(bind("/dev/pts/ptmx", "/dev/ptmx"));
-    }
-    out
-}
-
 /// A descriptor of the slave as the raw number that `Fds::pass` takes; the
 /// caller keeps the `OwnedFd` until the payload exits.
 pub fn raw(fd: &OwnedFd) -> i64 {
@@ -376,50 +347,6 @@ mod tests {
             }
         }
         assert_eq!(&buf[..n], b"hi\r\n", "the line discipline maps NL to CR NL");
-    }
-
-    /// TODO/cli.md T-2181 (QA-B42-01): one rule for each shape of the
-    /// `/dev` of a tree: where podvm owns a user namespace and the tree has
-    /// a `/dev/pts` directory, the tree takes podvm's `/dev/pts`, and its
-    /// `ptmx` where `/dev/ptmx` is a node or a file; else no bind.
-    #[test]
-    fn the_tree_of_run_t_gets_the_devpts_of_its_slave() {
-        // (own user namespace, dev/pts, dev/ptmx, the guest paths)
-        #[derive(Clone, Copy)]
-        enum Is {
-            Dir,
-            File,
-            Link,
-            None,
-        }
-        let both: &[&str] = &["/dev/pts", "/dev/ptmx"];
-        let cases: [(bool, Is, Is, &[&str]); 8] = [
-            (true, Is::Dir, Is::File, both),
-            (true, Is::Dir, Is::Link, &["/dev/pts"]),
-            (true, Is::Dir, Is::None, &["/dev/pts"]),
-            (true, Is::Dir, Is::Dir, &["/dev/pts"]),
-            (true, Is::Link, Is::File, &[]),
-            (true, Is::File, Is::File, &[]),
-            (true, Is::None, Is::None, &[]),
-            (false, Is::Dir, Is::File, &[]),
-        ];
-        let base = std::env::temp_dir().join(format!("t2181-{}", std::process::id()));
-        for (i, (own, pts, ptmx, want)) in cases.into_iter().enumerate() {
-            let root = base.join(i.to_string());
-            std::fs::create_dir_all(root.join("dev")).unwrap();
-            for (name, is) in [("dev/pts", pts), ("dev/ptmx", ptmx)] {
-                let p = root.join(name);
-                match is {
-                    Is::Dir => std::fs::create_dir(&p).unwrap(),
-                    Is::File => std::fs::write(&p, b"").unwrap(),
-                    Is::Link => std::os::unix::fs::symlink("/proc", &p).unwrap(),
-                    Is::None => {}
-                }
-            }
-            let got: Vec<String> = pts_binds(&root, own).into_iter().map(|b| b.guest).collect();
-            assert_eq!(got, want, "row {i}");
-        }
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T-2052 (OQ-05): the keys that send a signal, as a fresh pty gives

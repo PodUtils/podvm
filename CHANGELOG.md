@@ -23,6 +23,19 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.41.
   `printf 'x\n' | podvm run -i IMAGE cat`. `run -d` and
   `--podvm-sealed` do not change.
 
+### Fixed: a volume at `/dev` gets no file of podvm, 2026-12-03
+
+Record: T-2196, T-2072.
+Deployed: not deployed; for the next beta after 0.2.0-beta.41.
+
+- A foreground `run -v DIR:/dev` of a user with no root leaves DIR as the
+  caller left it again. Since podcrates `v0.87.0` the run left the empty
+  files `null`, `zero`, `full`, `random`, `urandom` and `tty` in DIR on the
+  host. podvm now gives each volume at or under `/dev` to pod-enter, which
+  binds it after its devices, and `run -t` binds no `/dev/pts` or
+  `/dev/ptmx` over a volume. The payload sees DIR at `/dev`, as with
+  0.2.0-beta.41.
+
 ### Fixed: `run` and `create` of an image from an insecure registry hung, 2026-12-03
 
 Record: T-1998.

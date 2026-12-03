@@ -6482,3 +6482,36 @@ Trace `timeout 2 sleep 10` on the tier and on the host, and compare the calls (`
 ## Prove
 
 On the syscall tier, `timeout 2 sleep 10` in the payload exits 124 within 3 s, and a table test of `podvm-dispatch` passes for `timeout`, `kill -TERM` of a child and `alarm`.
+
+# T-2196: A volume at `/dev` gets the empty device files of pod-enter
+
+**Source:** the lead's check of the candidate `2e511b79` of 0.2.0-beta.42 (the test of T-2072 failed as uid 1000)
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+As uid 1000, `podvm run --rm -v DIR:/dev mirror.gcr.io/library/alpine:3.20 sh -c 'exit 0'` with `main` `2e511b79` left the files `full`, `null`, `random`, `tty`, `urandom` and `zero` in DIR on the host, next to the file of the user. With 0.2.0-beta.41, DIR held the file of the user alone. The test `a_volume_over_a_fixup_target_gets_no_file_of_podvm` ([T-2072](cli.md), `tests/volume_fixups.rs`) failed for its row `/dev`.
+
+## Premise
+
+podcrates `v0.87.0` ([T-2128](deps.md), PodUtils/podvm#689) binds the host's devices on the `/dev` of the tree where the caller is in a user namespace (`ns_user.rs`, `ns_dev_bind::devices`), and makes an empty file as the mount point of each device that the tree does not hold (`ns_dev_bind::mount_point`). A foreground run is uid 0 of podvm's own user namespace, and podvm bound each volume out of `/tmp` on the tree before the entry (`userns::bind_volumes`). So with `-v DIR:/dev` the `/dev` of the tree was DIR, and pod-enter made its mount points there. podvm's own code (`podvm_enter::devices`, `userns::bind_devices`) did not make the files: it binds on the tree before the volumes.
+
+## Approach
+
+Give each volume at or under `/dev` to pod-enter as a volume of the plan, as for `/tmp` (OQ-01, T-1970): pod-enter binds the volumes after its devpts and its devices, so the devices go on the `/dev` of the image and the volume over them. The binds of `run -t` ([T-2181](cli.md)) come after the volumes of the caller: skip a bind that shares a path with one. Write the cause to podcrates as a COORD draft (the lead has it).
+
+## Decision
+
+podvm writes no file through a volume (T-2072). A volume of the caller wins over a mount of podvm, as in docker: with `-v DIR:/dev` or `-v DIR:/dev/pts` the payload sees DIR there, with no device node and, with `-t`, no name of its terminal ("not a tty"), as with 0.2.0-beta.41 for `/dev`. The rule of pod-enter (no file in a mount of the caller) goes to podcrates.
+
+## Prove
+
+As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e511b79`; a table test for the guest paths that go to pod-enter and one for the binds of `-t` next to a volume; `tests/tty_ctty.rs` and `tests/stdin_without_i.rs` pass as uid 1000.
+
+## Done
+
+**Done (2026-12-03, commit `0ee6420d`).** `run/binds.rs`: `late` gives each volume at or under `/tmp` and `/dev` to pod-enter (`split_tmp`, `push_foreground`); `run/pty/binds.rs` (`pts_binds`, split out of `run/pty.rs` for its size): `pts_binds` takes the guest paths of the plan and gives no bind that shares a path with one; `run/foreground.rs` passes them. Measured on the host of the checkout (Linux 6.18) as uid 1000 with `mirror.gcr.io/library/alpine:3.20`: with the binary of `2e511b79`, `-v DIR:/dev` left the six files in DIR, and `-v DIR:/dev/pts` gave the payload pod-enter's devpts (`ptmx`) and not DIR; with the fix DIR holds the file of the user alone, the payload lists that file at `/dev` and at `/dev/pts`, `run -t` with no volume and with `-v DIR:/dev/shm` names `/dev/pts/0`, and `run -t -v DIR:/dev` and `-v DIR:/dev/pts` print "not a tty". Proof: `tests/volume_fixups.rs` passes as uid 1000 and as root; `tests/tty_ctty.rs` and `tests/stdin_without_i.rs` pass as uid 1000; as root `stdin_without_i` passes and the `exec -it` row of `tty_ctty` fails as [T-2171](cli.md) records. The table tests `a_volume_over_a_mount_of_the_entry_goes_to_pod_enter` (15 guest paths) and `the_tree_of_run_t_gets_the_devpts_of_its_slave` (15 rows, 7 with volumes) pass; the 723 unit tests of podvm pass as uid 1000.

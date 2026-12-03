@@ -260,7 +260,8 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         .flatten(),
         // TODO/enter.md T-1920: in the user namespace of a run, podvm
         // binds the volumes itself (`userns::bind_volumes`), except those
-        // at or under `/tmp`, which pod-enter binds after its tmpfs (OQ-01).
+        // at or under `/tmp` and `/dev`, which pod-enter binds after its
+        // tmpfs (OQ-01) and its devices (T-2196).
         volumes,
         // TODO/enter.md T-1927: the ids of `--user` or the image's `USER`;
         // T-2105: else 0:0 in a namespace of one id (`podvm_enter::lock`).
@@ -284,8 +285,9 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     // TODO/cli.md T-2181 (QA-B42-01): the slave of `-t` resolves by name.
     if pty.is_some() && p.rung.as_str() == podvm_probe::select::Rung::Namespace.word() {
         let own = crate::userns::active();
-        plan.volumes
-            .extend(super::pty::pts_binds(std::path::Path::new(&p.rootfs), own));
+        let guests: Vec<&str> = plan.volumes.iter().map(|v| v.guest.as_str()).collect();
+        let pts = super::pty::pts_binds(std::path::Path::new(&p.rootfs), own, &guests);
+        plan.volumes.extend(pts);
     }
     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
     // before the fork that leads to its exec, and to nothing else.

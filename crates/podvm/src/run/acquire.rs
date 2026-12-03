@@ -226,8 +226,9 @@ pub(super) fn hostname_env(
     crate::userns::bind_devices(rootfs); // TODO/probe.md T-1909
     crate::userns::owners::apply(rootfs); // TODO/probe.md T-1911
                                           // OQ-01 of the outside pass (T-1970): pod-enter mounts a tmpfs on
-                                          // `/tmp` after podvm's binds, so a volume at or under `/tmp` goes to
-                                          // pod-enter's own binds, which come after it.
+                                          // `/tmp`, and its devices on `/dev` (TODO/enter.md T-2196), after
+                                          // podvm's binds, so a volume at or under either goes to pod-enter's
+                                          // own binds, which come after them.
                                           // The other volumes are bound after the completion (`binds::bind`).
     let (at_tmp, _) = super::binds::split_tmp(&o.volumes, o.init_image);
     super::binds::push_env(
