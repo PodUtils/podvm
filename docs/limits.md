@@ -10,10 +10,15 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
 - The namespace rung opens the parts that `podvm man`, ISOLATION, names
   for each shape of a run (T-2053). `podvm probe` states the parts of a
   foreground `run` of its caller, of an image with a `/proc` (T-2070).
-- podvm refuses an argument that is not UTF-8 with exit 125 and one line
-  that names its position (T-2087). A word of the payload (the command,
-  its arguments, an `-e` value) cannot pass as bytes yet: each tier hands
-  it to the plan of pod-enter, which takes UTF-8 only.
+- A word of the payload (the command, its arguments, an `-e` value) that
+  is not UTF-8 reaches the payload as its bytes on each rung of this host
+  (T-2087). The machine, pvm, incus, runsc and unkernel tiers and a
+  Windows guest hand the payload on as JSON text: they refuse such a word
+  with exit 125 and one line that names the tier. The entry with no
+  chroot and a forced rung (`PODVM_MODE`) resolve the program as a UTF-8
+  path: they refuse a program name that is not UTF-8 (126 and 125). podvm
+  refuses a flag, a value or the image name that is not UTF-8 with exit
+  125 and one line that names its position.
 - The payload of `run`, `start`, `restart` and `exec` gets the umask
   0022, as docker's, whatever the caller's umask is (T-2180). A file
   that podvm makes on the host for such a verb (`--report`) takes the
