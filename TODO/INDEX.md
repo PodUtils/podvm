@@ -751,7 +751,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2112](machine.md) | P2 | L | none | machine | partial | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
 | [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
 | [T-2114](machine.md) | P2 | S | none | machine | open | The bytes in use of the root disk of an incus instance in `inspect` |
-| [T-2115](probe.md) | P2 | S | none | probe | open | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
+| [T-2115](probe.md) | P2 | S | none | probe | partial | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
 | [T-2117](machine.md) | P2 | L | none | machine | open | Throwaway test machines from a podos image on every host, to replace Incus |
 | [T-2118](enter.md) | P1 | M | none | enter | partial | Foreign images through binfmt_misc in podvm's own user namespace |
@@ -792,7 +792,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-723 entries: 38 open, 50 partial, 8 blocked, 627 done.
+723 entries: 37 open, 51 partial, 8 blocked, 627 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -803,9 +803,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 26 | 0 | 285 | 311 |
-| P2 | 31 | 19 | 5 | 220 | 275 |
+| P2 | 30 | 20 | 5 | 220 | 275 |
 | P3 | 7 | 5 | 3 | 47 | 62 |
-| **All** | 38 | 50 | 8 | 627 | 723 |
+| **All** | 37 | 51 | 8 | 627 | 723 |
 
 ## Work order
 

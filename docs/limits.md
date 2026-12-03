@@ -949,6 +949,15 @@ run, writes `memory.max`, `cpu.max` and `pids.max`, and names an OOM kill
 ([cli](../TODO/cli.md) T-1747). Each other case (no delegation, a cgroup
 v1 host, `create`, the machine tier) refuses each of them with exit 125
 and a named reason, instead of an accepted flag that does nothing.
+`podvm probe --json` gives the same decision in the key `cgroup`
+(T-2115): `delegated` is the directory where a run makes its leaf, or
+null; `controllers` lists the controllers of the three limits that a leaf
+there gets (a limit whose controller is not in the list refuses with exit
+125); `why` is null, or one word of `no-mount`, `cgroup-v1`,
+`no-membership`, `no-write`, `missing-controllers`, `root`,
+`holds-process`, `other-owner` and `controllers-refused`; `reason` is the
+line that `run` prints. The probe writes no controller: it makes and
+removes one test cgroup, and opens `cgroup.subtree_control` for write.
 `podvm update --podvm-tier=incus` changes the three limits of a running
 incus container (T-2093; [the incus tier](incus.md#change-live-resource-limits-t-2093));
 `update` has no other tier.

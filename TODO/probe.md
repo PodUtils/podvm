@@ -2114,7 +2114,7 @@ On a rung that denies user namespaces, `probe` states that a nested Landlock wor
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2130,8 +2130,12 @@ Give `probe --json` a field `cgroup` with `delegated` (the path, or null), `cont
 
 ## Decision
 
--
+One decision in `podvm-probe` (`leaf::decide`), and not a field from `pod-hostprobe` alone: the crate gives the nearest writable directory, and podvm puts the leaf there or in its parent (where the directory holds a process). `run` enables the controllers (a write); the probe checks that it could (`leaf::dry_enable`: `cgroup.subtree_control` read, `cgroup.controllers` read, the file opened for write). `why` is a word that stays across releases, `reason` the line that `run` prints. An added optional key: the schema id of the report of `pod-hostprobe` (key `hostprobe`) does not change (docs/decisions.md, 2026-11-18, "Schema ids"). No podcrates change.
 
 ## Prove
 
 A table test of the field for each case of `why`, and `probe --json` on a host that delegates gives the path and the controllers.
+
+## Done
+
+**Partial (2026-12-03).** `crates/podvm-probe/src/leaf.rs` holds the decision; `run/cgroup.rs` takes it, and `probe --json` writes it as the key `cgroup` (`delegated`, `controllers`, `why`, `reason`), measured at each probe, also with `--cached`. The decision found one fault: where the nearest writable cgroup is the root of the hierarchy (root in a container with a cgroup namespace), `run --memory` refused with an empty reason; it now says `root`. The table test `leaf::tests::the_leaf_or_the_why_follows_the_host` has a row for each of the nine words of `why` and two rows of a leaf; `the_probe_names_the_controllers_that_a_leaf_gets`, `the_dry_enable_writes_nothing` and `report::tests::the_cgroup_key_has_the_leaf_or_the_why` hold the subset of the controllers, the read-only check and the shape of the key. Measured on the cloud host (a cgroup v1 hybrid): as root and as uid 1000, `why` `cgroup-v1`; in a mount namespace with cgroup2 at `/sys/fs/cgroup` (it offers only `hugetlb`), `missing-controllers` as root at the root and as uid 1000 in a directory that uid 1000 owns. Remaining clause: a host that delegates gives the path and the controllers. Clause 6 of experiment 459 (job `cgroup` of `kvm.yml`) checks that `delegated` is the directory of the leaf of clause 1 with `memory cpu pids`; it has not run yet.

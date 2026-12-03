@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the cgroup leg of `probe --json`, 2026-12-03
+
+Record: T-2115.
+Deployed: not released.
+
+- `podvm probe --json` has a key `cgroup`: `delegated` (the directory
+  where `run --memory`, `--cpus` or `--pids-limit` makes its leaf, or
+  null), `controllers` (the controllers of those limits that the leaf
+  gets), `why` (null, or a word: `no-mount`, `cgroup-v1`,
+  `no-membership`, `no-write`, `missing-controllers`, `root`,
+  `holds-process`, `other-owner`, `controllers-refused`) and `reason`
+  (the line). `run` and the probe take one decision, so a caller can
+  read podvm's verdict instead of a copy of its rule. The probe writes
+  no controller.
+- `run` with a limit, where the nearest writable cgroup is the root of
+  the hierarchy that the process sees (root in a container with a cgroup
+  namespace), now names that cause. Before, the refusal had an empty
+  reason.
+
 ## 0.2.0-beta.42 (2026-12-03)
 
 ### Known gaps: what the checks of 0.2.0-beta.42 prove, and what stays open, 2026-12-03
