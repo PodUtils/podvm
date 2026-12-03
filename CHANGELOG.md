@@ -8,6 +8,19 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `run` with a name in use exits 125, as docker's, 2026-12-03
+
+Record: T-2202.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --name N` (foreground, `-d`, `container run`) where a container
+  has the name N exits 125 with one line, as docker's `run` does for each
+  failure before the start. `create` keeps 1, as docker's `create`.
+  Before, `run` gave 1 (T-2100).
+- On the incus tier, `create --name N` and `run -d --name N` where an
+  instance has the name N give the same line and code (1 and 125). Before,
+  both gave the error of incusd with 125.
+
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.

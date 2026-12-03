@@ -791,11 +791,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | open | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
-| [T-2202](cli.md) | P3 | S | none | cli | open | `run` with a name in use exits 1; docker's `run` exits 125 |
+| [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 
 ## Counts
 
-726 entries: 37 open, 49 partial, 8 blocked, 632 done.
+726 entries: 36 open, 49 partial, 8 blocked, 633 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -807,8 +807,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
 | P2 | 29 | 19 | 5 | 224 | 277 |
-| P3 | 8 | 5 | 3 | 47 | 63 |
-| **All** | 37 | 49 | 8 | 632 | 726 |
+| P3 | 7 | 5 | 3 | 48 | 63 |
+| **All** | 36 | 49 | 8 | 633 | 726 |
 
 ## Work order
 
