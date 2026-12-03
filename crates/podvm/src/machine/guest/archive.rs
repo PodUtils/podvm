@@ -22,6 +22,10 @@ pub struct Tools {
     /// `guest-net` loads no module of the pinned kernel
     /// ([`super::pvm_host::MARK`]).
     pub pvm: bool,
+    /// TODO/machine.md T-2197: the kernel builds each driver in (a podos
+    /// kernel), so no step of the guest loads a module
+    /// ([`super::kernel_podos::MARK`]).
+    pub built_in: bool,
 }
 
 /// The names of the modules of `--podvm-engine`, one on a line.
@@ -70,6 +74,10 @@ pub fn run_archive(
             let mark = super::pvm_host::MARK.trim_start_matches('/');
             w.entry(mark, cpio::REG | 0o644, b"pvm\n", (0, 0))?;
         }
+        if t.built_in {
+            let mark = super::kernel_podos::MARK.trim_start_matches('/');
+            w.entry(mark, cpio::REG | 0o644, b"built-in\n", (0, 0))?;
+        }
         if !t.engine.is_empty() {
             let list = t.engine.join("\n") + "\n";
             w.entry(
@@ -85,15 +93,17 @@ pub fn run_archive(
 }
 
 /// podvm's own bytes and the module files, for the run archive; none
-/// where the guest loads no module and boots no kernel of its image
-/// (`image_kernel`, TODO/machine.md T-1994). A module of an image can be
+/// where the guest loads no module, boots no kernel of its image
+/// (`image_kernel`, TODO/machine.md T-1994) and boots no kernel with each
+/// driver built in (`built_in`, T-2197). A module of an image can be
 /// compressed ([`super::kernel_image::read_module`]).
 pub(super) fn tools(
     modules: &[(String, PathBuf)],
     engine: Vec<String>,
     image_kernel: Option<String>,
+    built_in: bool,
 ) -> Result<Option<Tools>, String> {
-    if modules.is_empty() && image_kernel.is_none() {
+    if modules.is_empty() && image_kernel.is_none() && !built_in {
         return Ok(None);
     }
     let podvm = std::fs::read("/proc/self/exe").map_err(|e| format!("/proc/self/exe: {e}"))?;
@@ -107,6 +117,7 @@ pub(super) fn tools(
         engine,
         image_kernel,
         pvm: false,
+        built_in,
     }))
 }
 
@@ -153,7 +164,8 @@ pub fn base_archive(
 }
 
 /// Why the run `r` cannot boot a guest with no podvm in it (the kernel of
-/// `PODVM_MACHINE_KERNEL` brings no module set), or `None`.
+/// `PODVM_MACHINE_KERNEL` brings no module set, or the guest is not of the
+/// architecture of the host), or `None`.
 pub(super) fn needs_tools(r: &super::Request, init_image: bool) -> Option<String> {
     let (what, entry) = if r.sealed.is_some() {
         ("--podvm-sealed", "TODO/machine.md T-1751")

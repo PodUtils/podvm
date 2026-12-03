@@ -10,11 +10,12 @@
 //! no boot of an x86 guest with no firmware (its PVH entry also runs the
 //! firmware first), so qboot is the one path of this tier.
 //!
-//! A PVM guest needs a PVM guest kernel (`CONFIG_PVM_GUEST`). The pinned
-//! Alpine kernel is not one, so a run with the pin refuses and names
-//! `PODVM_MACHINE_KERNEL`; PodUtils/podos ships a PVM guest kernel later
-//! (COORD-276, PodUtils/podvm#717). podvm does not read a kernel of the
-//! caller to find out whether it is a PVM guest: the boot tells.
+//! A PVM guest needs a PVM guest kernel (`CONFIG_PVM_GUEST`). The x86_64
+//! guest boots the podos kernel `pvm-guest` (TODO/machine.md T-2197), which
+//! is one. The Alpine kernel (the second path, and the kernel of
+//! `--podvm-engine`) is not one, so a run with it refuses and names
+//! `PODVM_MACHINE_KERNEL`. podvm does not read a kernel of the caller to
+//! find out whether it is a PVM guest: the boot tells.
 
 use std::path::{Path, PathBuf};
 
@@ -43,8 +44,8 @@ pub fn candidates(var: Option<PathBuf>, share: Option<PathBuf>, qemu: &Path) -> 
 pub struct Facts<'a> {
     pub accel: Accel,
     pub kvm: Backend,
-    /// The guest boots the pinned kernel (not one of `PODVM_MACHINE_KERNEL`
-    /// and not the kernel of the image).
+    /// The guest boots the Alpine kernel (not the podos kernel, not one of
+    /// `PODVM_MACHINE_KERNEL` and not the kernel of the image).
     pub pinned_kernel: bool,
     /// `--podvm-qemu-arg` holds `-bios`: the caller chose the firmware.
     pub bios_given: bool,
@@ -60,10 +61,10 @@ pub fn firmware(f: &Facts, exists: impl Fn(&Path) -> bool) -> Result<Vec<String>
     }
     if f.pinned_kernel {
         return Err(
-            "/dev/kvm here comes from kvm_pvm (PVM), and the pinned kernel (Alpine linux-virt) \
-             is not a PVM guest kernel: set PODVM_MACHINE_KERNEL to a PVM guest kernel (a \
-             podos pvm-guest kernel comes with PodUtils/podos#1, COORD-276), or \
-             PODVM_MACHINE_ACCEL=tcg (TODO/machine.md T-2112)"
+            "/dev/kvm here comes from kvm_pvm (PVM), and the Alpine kernel (linux-virt, the \
+             second path or the kernel of --podvm-engine) is not a PVM guest kernel: set \
+             PODVM_MACHINE_KERNEL to a PVM guest kernel (the podos kernel pvm-guest, \
+             TODO/machine.md T-2197), or PODVM_MACHINE_ACCEL=tcg (TODO/machine.md T-2112)"
                 .to_string(),
         );
     }

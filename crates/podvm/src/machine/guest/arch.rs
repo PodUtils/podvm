@@ -1,14 +1,17 @@
 //! TODO/machine.md T-1890: the architecture of the guest of the machine
-//! tier follows the image (`--platform linux/arm64`). An x86_64 guest is
-//! the pinned path (`qemu-system-x86_64 -M pc`, the Alpine kernel of
-//! `pod-services`); an arm64 guest boots with `qemu-system-aarch64 -M virt`
-//! and an aarch64 kernel. A guest of another architecture than the host
-//! runs under TCG only.
+//! tier follows the image (`--platform linux/arm64`). An x86_64 guest
+//! boots with `qemu-system-x86_64 -M pc`; an arm64 guest boots with
+//! `qemu-system-aarch64 -M virt`; riscv64, loong64, ppc64le and s390x have
+//! a row each (T-2121). A guest of another architecture than the host runs
+//! under TCG only.
 //!
-//! ⛔ The kernel of an arm64 guest has no pin in `pod-services` yet
-//! (COORD-128): until a tag of podcrates carries one,
-//! `PODVM_MACHINE_KERNEL_ARM64` names the kernel file, as
-//! `PODVM_MACHINE_KERNEL` does for x86_64, and podvm records its first use.
+//! TODO/machine.md T-2197: each guest boots the kernel of podos that its
+//! row names ([`Spec::podos`], pinned by `pod-services`). The Alpine
+//! netboot kernel of x86_64 and arm64 is the second path, where the podos
+//! release cannot be read, and the kernel of `--podvm-engine`. A variable
+//! of the row (`PODVM_MACHINE_KERNEL`, `PODVM_MACHINE_KERNEL_<ARCH>`) names
+//! a kernel file of the caller in place of both; podvm records its first
+//! use.
 
 use std::path::{Path, PathBuf};
 
@@ -43,18 +46,37 @@ pub struct Spec {
     /// The CPU of `-cpu` under TCG; `None` drops `-cpu` (the default CPU of
     /// the machine: `pseries` has no `max`).
     pub tcg_cpu: Option<&'static str>,
-    /// The variable that names the kernel; `None` for amd64, whose
-    /// variable is `PODVM_MACHINE_KERNEL` (kernel.rs).
+    /// The variable that names a kernel file of the caller; `None` for
+    /// amd64, whose variable is `PODVM_MACHINE_KERNEL` (kernel.rs).
     pub kernel_var: Option<&'static str>,
     /// The bus of the virtio devices: `pci`, or `ccw` on s390x.
     pub bus: &'static str,
     /// The balloon device (TODO/machine.md T-2110).
     pub balloon: &'static str,
+    /// The endpoint of the podos kernel in the service `podos-kernels` of
+    /// `pod-services` (TODO/machine.md T-2197, [`super::kernel_podos`]).
+    pub podos: &'static str,
+    /// The oldest emulator on PATH that serves the row; an older one (or
+    /// none) takes the static store copy ([`super::qemu_store`], T-2121).
+    pub min_qemu: (u32, u32),
+    /// The firmware files that the store copy takes for the guest, out of
+    /// `share/qemu/` of the archive `data` of `static-pkgs-qemu`.
+    pub firmware: &'static [&'static str],
 }
 
-/// TODO/machine.md T-1890 and T-2121: each architecture of a guest. The
-/// kernel of riscv64, loong64, ppc64le and s390x has no pin: its variable
-/// names it, until PodUtils/podos pins kernels (COORD-276).
+/// TODO/machine.md T-2121: QEMU 7.1 added SME to `-cpu max` of aarch64 and
+/// its property `sme`; the CPU line of an arm64 guest under TCG
+/// ([`ARM64_TCG_CPU`]) turns it off, which an older QEMU refuses.
+pub const ARM64_CPU_QEMU: (u32, u32) = (7, 1);
+
+/// TODO/machine.md T-2121: the oldest QEMU that booted the podos kernel
+/// `tcg-loongarch64-vmlinux` here (11.1.3 of static-pkgs, measured
+/// 2026-12-03). QEMU 8.2 did not load Alpine's EFI kernel (experiment 499);
+/// the versions between are not measured, so they take the store copy.
+pub const LOONG64_QEMU: (u32, u32) = (11, 1);
+
+/// TODO/machine.md T-1890, T-2121 and T-2197: each architecture of a
+/// guest, with the podos kernel that it boots.
 pub const TABLE: &[Spec] = &[
     Spec {
         arch: Arch::Amd64,
@@ -67,6 +89,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: None,
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        podos: "pvm-guest-bzimage",
+        min_qemu: (0, 0),
+        firmware: &[],
     },
     Spec {
         arch: Arch::Arm64,
@@ -79,6 +104,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some(KERNEL_ARM64),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        podos: "tcg-arm64-image",
+        min_qemu: ARM64_CPU_QEMU,
+        firmware: &["efi-virtio.rom"],
     },
     Spec {
         arch: Arch::Riscv64,
@@ -94,6 +122,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_RISCV64"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        podos: "tcg-riscv64-image",
+        min_qemu: (0, 0),
+        firmware: &["opensbi-riscv64-generic-fw_dynamic.bin", "efi-virtio.rom"],
     },
     Spec {
         arch: Arch::Loong64,
@@ -106,6 +137,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_LOONG64"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        podos: "tcg-loongarch64-vmlinux",
+        min_qemu: LOONG64_QEMU,
+        firmware: &["efi-virtio.rom"],
     },
     Spec {
         arch: Arch::Ppc64le,
@@ -118,6 +152,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_PPC64LE"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        podos: "tcg-ppc64le-vmlinux",
+        min_qemu: (0, 0),
+        firmware: &["slof.bin", "efi-virtio.rom"],
     },
     Spec {
         arch: Arch::S390x,
@@ -130,6 +167,9 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_S390X"),
         bus: "ccw",
         balloon: "virtio-balloon-ccw",
+        podos: "tcg-s390x-bzimage",
+        min_qemu: (0, 0),
+        firmware: &["s390-ccw.img"],
     },
 ];
 
@@ -207,59 +247,133 @@ pub fn accel(arch: Arch, want: Option<&str>, kvm_opens: bool) -> Result<Accel, S
     }
 }
 
-/// The emulator of a guest of `arch`: for x86_64 the host one or the store
-/// copy (T-1875); for each other architecture the one on PATH.
-pub fn emulator(verb: &str, arch: Arch) -> Result<PathBuf, String> {
+/// The emulator of a guest of `arch` and its version, where podvm knows
+/// it: for x86_64 the host one or the store copy (T-1875); for each other
+/// architecture the one on PATH where its version is at least the minimum
+/// of the row, else the static store copy of `store_root`
+/// ([`super::qemu_store`], T-2121).
+pub fn emulator(
+    verb: &str,
+    arch: Arch,
+    store_root: &Path,
+) -> Result<(PathBuf, Option<(u32, u32)>), String> {
     if arch == Arch::Amd64 {
         return crate::windows::tools::emulator_for(verb)
+            .map(|p| (p, None))
             .map_err(|_| "no qemu-system-x86_64 and no store copy".to_string());
     }
     let s = arch.spec();
-    crate::tier::which_qemu(s.emulator).ok_or_else(|| {
-        format!(
-            "a linux/{} guest needs {} on PATH (the package {}), and this host has none \
-             (TODO/machine.md T-1890)",
-            s.oci, s.emulator, s.package
-        )
-    })
+    let on_path = crate::tier::which_qemu(s.emulator).map(|p| {
+        let v = super::qemu_store::version_of(&p);
+        (p, v)
+    });
+    if let Some((p, v)) = &on_path
+        && (s.min_qemu == (0, 0) || v.is_some_and(|v| v >= s.min_qemu))
+    {
+        return Ok((p.clone(), *v));
+    }
+    match super::qemu_store::ensure(store_root, verb, s) {
+        Ok(p) => {
+            let v = super::qemu_store::version_of(&p);
+            Ok((p, v))
+        }
+        // No store copy for this host: the emulator on PATH, with a CPU line
+        // for its version ([`cpu_for_version`]), or the refusal by name.
+        Err(e) => match on_path {
+            Some((p, v)) if s.min_qemu == (0, 0) || arch == Arch::Arm64 => Ok((p, v)),
+            Some((p, v)) => Err(format!(
+                "a linux/{} guest needs {} {} or later, {} is {}, and the store copy failed: \
+                 {e} (TODO/machine.md T-2121)",
+                s.oci,
+                s.emulator,
+                super::qemu_store::version_text(s.min_qemu),
+                p.display(),
+                v.map_or("of no known version".to_string(), super::qemu_store::version_text)
+            )),
+            None => Err(format!(
+                "a linux/{} guest needs {} on PATH (the package {}) or the static store copy, \
+                 and both failed: {e} (TODO/machine.md T-1890, T-2121)",
+                s.oci, s.emulator, s.package
+            )),
+        },
+    }
+}
+
+/// TODO/machine.md T-2121: the CPU line of an arm64 guest under TCG for an
+/// emulator older than [`ARM64_CPU_QEMU`]: its `max` has no SME, and it
+/// refuses the property `sme`, so the line drops `,sme=off`. Each other
+/// line stays.
+pub fn cpu_for_version(argv: &mut [String], arch: Arch, version: Option<(u32, u32)>) {
+    if arch != Arch::Arm64 || version.is_none_or(|v| v >= ARM64_CPU_QEMU) {
+        return;
+    }
+    if let Some(i) = argv.iter().position(|a| a == "-cpu")
+        && let Some(cpu) = argv.get_mut(i + 1)
+    {
+        *cpu = cpu.replace(",sme=off", "");
+    }
 }
 
 /// The variable that names the kernel of an arm64 guest.
 pub const KERNEL_ARM64: &str = "PODVM_MACHINE_KERNEL_ARM64";
 
-/// The kernel of a guest of `arch`.
-pub fn kernel(store_root: &Path, arch: Arch) -> Result<Assets, String> {
+/// The kernel of a guest of `arch`: the file of its variable, else the
+/// podos kernel of its row, else (where the release cannot be read) the
+/// Alpine kernel of x86_64 and arm64. `engine` (`--podvm-engine`) takes
+/// the Alpine kernel: its engine modules are pinned with it, and the podos
+/// kernel `pvm-guest` of `kernels-20261202-656c3b3` has no `ip6table_nat`
+/// (its `pvm-guest-config`, read 2026-12-03). `verb` names the command in
+/// the notice of the second path.
+pub fn kernel(store_root: &Path, arch: Arch, verb: &str, engine: bool) -> Result<Assets, String> {
     let s = arch.spec();
-    let Some(var) = s.kernel_var else {
-        return super::kernel::ensure(store_root);
-    };
-    // T-1890: the pin of `alpine-netboot-aarch64` (podcrates v0.51.0), or
-    // a kernel file of the caller. No other architecture has a pin yet.
-    let Some(p) = std::env::var_os(var).map(PathBuf::from) else {
-        if arch == Arch::Arm64 {
-            return super::kernel_arm64::ensure(store_root);
+    let var = s.kernel_var.unwrap_or("PODVM_MACHINE_KERNEL");
+    if let Some(p) = std::env::var_os(var).map(PathBuf::from) {
+        if arch == Arch::Amd64 {
+            return super::kernel::ensure(store_root);
         }
-        return Err(format!(
-            "a linux/{} guest needs a kernel, and {var} names none: podvm pins no kernel of \
-             this architecture yet (PodUtils/podos ships them later, COORD-276; \
-             TODO/machine.md T-2121)",
-            s.oci
-        ));
-    };
-    if !p.is_file() {
-        return Err(format!("{var} names {}, which is not a file", p.display()));
+        if !p.is_file() {
+            return Err(format!("{var} names {}, which is not a file", p.display()));
+        }
+        let label = if arch == Arch::Arm64 {
+            "machine-kernel-arm64".to_string()
+        } else {
+            format!("machine-kernel-{}", s.oci)
+        };
+        crate::assets::verify(store_root, &label, &p, None).map_err(|e| format!("{var}: {e}"))?;
+        return Ok(Assets {
+            kernel: p,
+            modules: Vec::new(),
+            volume_modules: Vec::new(),
+            built_in: false,
+        });
     }
-    let label = if arch == Arch::Arm64 {
-        "machine-kernel-arm64".to_string()
-    } else {
-        format!("machine-kernel-{}", s.oci)
+    let alpine = |store_root: &Path| match arch {
+        Arch::Amd64 => Some(super::kernel::ensure(store_root)),
+        Arch::Arm64 => Some(super::kernel_arm64::ensure(store_root)),
+        _ => None,
     };
-    crate::assets::verify(store_root, &label, &p, None).map_err(|e| format!("{var}: {e}"))?;
-    Ok(Assets {
-        kernel: p,
-        modules: Vec::new(),
-        volume_modules: Vec::new(),
-    })
+    if engine && let Some(a) = alpine(store_root) {
+        return a;
+    }
+    match super::kernel_podos::ensure(store_root, verb, s.podos) {
+        Ok(a) => Ok(a),
+        Err(super::kernel_podos::Fetch::Refused(line)) => Err(line),
+        Err(super::kernel_podos::Fetch::Unreachable(line)) => match alpine(store_root) {
+            Some(a) => {
+                eprintln!(
+                    "podvm {verb}: machine tier: the podos kernel {} cannot be read ({line}); \
+                     the guest boots the Alpine kernel, the second path (TODO/machine.md T-2197)",
+                    s.podos
+                );
+                a
+            }
+            None => Err(format!(
+                "a linux/{} guest needs the podos kernel {}, and it cannot be read ({line}); \
+                 {var} can name a kernel file (TODO/machine.md T-2197)",
+                s.oci, s.podos
+            )),
+        },
+    }
 }
 
 /// The emulator line of `arch`, from the line of the x86_64 guest: the
@@ -411,8 +525,8 @@ mod tests {
     }
 
     /// Another architecture runs under TCG, and KVM for it is refused by
-    /// name; a foreign guest with no kernel variable and no pin is refused
-    /// by the name of its variable.
+    /// name; a foreign guest boots the `tcg-ARCH` kernel of podos, and an
+    /// x86_64 guest the `pvm-guest` kernel (TODO/machine.md T-2197).
     #[test]
     fn machine_arch_runs_a_foreign_guest_under_tcg() {
         let foreign = if Arch::host() == Arch::Amd64 {
@@ -424,11 +538,13 @@ mod tests {
         assert!(accel(foreign, Some("kvm"), true)
             .unwrap_err()
             .contains("TCG"));
-        for arch in [Arch::Riscv64, Arch::Loong64, Arch::Ppc64le, Arch::S390x] {
-            let var = arch.spec().kernel_var.unwrap();
-            if std::env::var_os(var).is_none() {
-                let e = kernel(Path::new("/nonexistent"), arch).err().unwrap();
-                assert!(e.contains(var) && e.contains("COORD-276"), "{e}");
+        for s in TABLE {
+            let tcg = format!("tcg-{}-", s.emulator.trim_start_matches("qemu-system-"));
+            match s.arch {
+                Arch::Amd64 => assert!(s.podos.starts_with("pvm-guest-"), "{}", s.podos),
+                Arch::Ppc64le => assert!(s.podos.starts_with("tcg-ppc64le-"), "{}", s.podos),
+                Arch::Arm64 => assert!(s.podos.starts_with("tcg-arm64-"), "{}", s.podos),
+                _ => assert!(s.podos.starts_with(&tcg), "{}: {tcg}", s.podos),
             }
         }
     }

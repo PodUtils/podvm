@@ -116,6 +116,9 @@ pub struct Ctx<'a> {
     pub modules: &'a [(String, PathBuf)],
     /// True where the kernel is the pin, with podvm and the 9p modules.
     pub pinned_kernel: bool,
+    /// The kernel builds each driver in (TODO/machine.md T-2197): the
+    /// guest has podvm and loads no module.
+    pub built_in: bool,
 }
 
 /// Try the run from a saved state, or with the save of one.
@@ -278,7 +281,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         }
         Plan::Save { .. } => {
             let script = template(&files.nonce);
-            let made = super::super::archive::tools(c.modules, Vec::new(), None)
+            let made = super::super::archive::tools(c.modules, Vec::new(), None, c.built_in)
                 .and_then(|tools| {
                     // The root disk holds the image: the initrd has podvm's
                     // files only (T-1994).

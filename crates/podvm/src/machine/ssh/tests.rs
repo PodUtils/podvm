@@ -213,6 +213,7 @@ fn the_qemu_argv_carries_the_proved_machine_line() {
         Path::new("/work/init.cpio"),
         Path::new("/run/serial.sock"),
         &[],
+        &[],
     );
     let line = argv.join(" ");
     for token in [
@@ -221,8 +222,10 @@ fn the_qemu_argv_carries_the_proved_machine_line() {
         "-display none",
         "-monitor none",
         "-no-reboot",
-        "-accel tcg,thread=multi",
+        "-accel tcg,thread=multi,tb-size=512",
         "-cpu max",
+        "-object memory-backend-ram,id=podvm.ram,size=256M,share=off",
+        "-machine memory-backend=podvm.ram",
         "-kernel /work/vmlinuz",
         "-initrd /work/init.cpio",
         "-append console=ttyS0 panic=-1 quiet loglevel=0",
@@ -240,12 +243,17 @@ fn the_kvm_pair_is_kvm_with_host_cpu() {
         Path::new("k"),
         Path::new("i"),
         Path::new("s"),
+        &["-bios".to_string(), "/q/qboot.rom".to_string()],
         &["-smp".to_string(), "2".to_string()],
     );
     let line = argv.join(" ");
-    assert!(line.contains("-accel kvm"), "{line}");
+    assert!(line.contains("-accel kvm "), "{line}");
     assert!(line.contains("-cpu host"), "{line}");
-    assert!(line.ends_with("-smp 2"), "caller args append last: {line}");
+    // TODO/machine.md T-2122: the qboot of PVM, before the caller's args.
+    assert!(
+        line.ends_with("-bios /q/qboot.rom -smp 2"),
+        "caller args append last: {line}"
+    );
 }
 
 #[test]

@@ -1,6 +1,8 @@
-//! The guest kernel of the machine tier, pinned, TODO/machine.md T-1656.
+//! The Alpine guest kernel of the machine tier, pinned, TODO/machine.md T-1656.
 //!
-//! podvm boots each guest of `run --podvm-tier=machine` with one kernel:
+//! TODO/machine.md T-2197: a guest boots the kernel of podos
+//! ([`super::kernel_podos`]) first. This kernel is the second path where
+//! the podos release cannot be read, and the kernel of `--podvm-engine`:
 //! `vmlinuz-virt` of the Alpine netboot archive 3.22.6, the pin of
 //! experiments 146, 147 and 390 (T-1687). The archive is fetched once,
 //! checked against its SHA-256, and the kernel is kept in the store under
@@ -77,6 +79,18 @@ pub struct Assets {
     pub kernel: PathBuf,
     pub modules: Vec<(&'static str, PathBuf)>,
     pub volume_modules: Vec<(&'static str, PathBuf)>,
+    /// TODO/machine.md T-2197: the kernel has each driver of a guest built
+    /// in and no module support (a podos kernel, [`super::kernel_podos`]):
+    /// the guest loads no module, and each step that loads one skips it.
+    pub built_in: bool,
+}
+
+impl Assets {
+    /// The kernel brings the drivers of the steps of a guest: the module
+    /// set of the Alpine pin, or each driver built in.
+    pub fn drivers(&self) -> bool {
+        self.built_in || !self.modules.is_empty()
+    }
 }
 
 fn cached(dir: &Path) -> Option<Assets> {
@@ -98,6 +112,7 @@ fn cached(dir: &Path) -> Option<Assets> {
         kernel,
         modules,
         volume_modules,
+        built_in: false,
     })
 }
 
@@ -115,6 +130,7 @@ pub fn ensure(store_root: &Path) -> Result<Assets, String> {
                 kernel: p,
                 modules: Vec::new(),
                 volume_modules: Vec::new(),
+                built_in: false,
             })
         } else {
             Err(format!(

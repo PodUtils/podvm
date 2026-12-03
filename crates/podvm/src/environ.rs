@@ -210,8 +210,9 @@ pub const USER: &[Group] = &[
             v(
                 "PODVM_MACHINE_KERNEL",
                 "a file",
-                "Names a kernel for the guest in place of the pinned kernel. The first use is \
-                 recorded, and a change of the file is refused. --podvm-engine refuses it.",
+                "Names a kernel for an x86_64 guest in place of the podos kernel pvm-guest and \
+                 the Alpine kernel (T-2197). The first use is recorded, and a change of the \
+                 file is refused. --podvm-engine refuses it.",
             ),
             v(
                 "PODVM_MACHINE_IMAGE_KERNEL",
@@ -228,29 +229,32 @@ pub const USER: &[Group] = &[
             v(
                 "PODVM_MACHINE_KERNEL_ARM64",
                 "a file",
-                "Names the kernel of a linux/arm64 guest.",
+                "Names the kernel of a linux/arm64 guest in place of the podos kernel \
+                 tcg-arm64 (T-2197).",
             ),
             v(
                 "PODVM_MACHINE_KERNEL_RISCV64",
                 "a file",
-                "Names the kernel of a linux/riscv64 guest (an uncompressed Image). podvm pins \
-                 no kernel of riscv64 yet; with no value such a guest exits 125 (T-2121).",
+                "Names the kernel of a linux/riscv64 guest (an uncompressed Image) in place of \
+                 the podos kernel tcg-riscv64 (T-2197).",
             ),
             v(
                 "PODVM_MACHINE_KERNEL_LOONG64",
                 "a file",
-                "Names the kernel of a linux/loong64 guest; with no value it exits 125 (T-2121).",
+                "Names the kernel of a linux/loong64 guest in place of the podos kernel \
+                 tcg-loongarch64 (T-2197).",
             ),
             v(
                 "PODVM_MACHINE_KERNEL_PPC64LE",
                 "a file",
-                "Names the kernel of a linux/ppc64le guest (pseries). podvm pins no kernel of \
-                 ppc64le yet; with no value such a guest exits 125 (T-2121).",
+                "Names the kernel of a linux/ppc64le guest (pseries) in place of the podos \
+                 kernel tcg-ppc64le (T-2197).",
             ),
             v(
                 "PODVM_MACHINE_KERNEL_S390X",
                 "a file",
-                "Names the kernel of a linux/s390x guest; with no value it exits 125 (T-2121).",
+                "Names the kernel of a linux/s390x guest in place of the podos kernel \
+                 tcg-s390x (T-2197).",
             ),
             v(
                 "PODVM_MACHINE_QBOOT",
@@ -258,7 +262,8 @@ pub const USER: &[Group] = &[
                 "Names the qboot image of a guest under PVM (a /dev/kvm of kvm_pvm, T-2112). \
                  With no value, podvm looks in PODVM_QEMU_SHARE, beside the emulator and in \
                  /usr/share/qemu. Under PVM a guest never boots SeaBIOS: with no qboot, or \
-                 with the pinned kernel, which is not a PVM guest, the run exits 125.",
+                 with the Alpine kernel, which is not a PVM guest, the run exits 125. machine \
+                 ssh takes the same qboot (T-2122).",
             ),
             v(
                 "PODVM_PVM_KERNEL",
