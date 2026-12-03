@@ -164,7 +164,8 @@ fn each_driver_is_a_module_built_in_or_named_missing() {
             BUILTIN,
             None,
             vec![&ROOT, &NINE],
-            Ok(&["crc32c_generic", "virtio_blk", "crc16", "mbcache", "jbd2", "ext4", "overlay",
+            // The order of modprobe: the last dependency of a line first.
+            Ok(&["crc32c_generic", "virtio_blk", "jbd2", "mbcache", "crc16", "ext4", "overlay",
                  "9pnet", "9pnet_virtio", "netfs", "9p"]),
         ),
         (
@@ -186,11 +187,11 @@ fn each_driver_is_a_module_built_in_or_named_missing() {
             Err("has no 9pnet_virtio (CONFIG_NET_9P_VIRTIO is not set) and 9p (CONFIG_9P_FS is not set) for a -v volume"),
         ),
         ("no root disk driver", "", "", None, vec![&ROOT], Err("virtio_pci and virtio_blk and ext4 and overlay for the root disk")),
-        ("a path out of the release", "kernel/../../virtio_blk.ko:\n", "", Some(all_in), vec![&ROOT], Err("not a plain module path")),
+        ("a path out of the release", "kernel/../../virtio_blk.ko:\n", "", Some(all_in), vec![&ROOT], Err("not a plain relative path")),
+        ("a line with no colon", "kernel/fs/ext4/ext4.ko\n", "", Some(all_in), vec![&ROOT], Err("line 1: no colon")),
     ];
     for (name, dep, builtin, config, groups, want) in cases {
-        let d = Drivers::parse("6.12.1", dep, builtin, config);
-        let got = d.plan(&groups);
+        let got = Drivers::parse("6.12.1", dep, builtin, config).and_then(|d| d.plan(&groups));
         match (want, got) {
             (Ok(w), Ok(g)) => {
                 let names: Vec<&str> = g.iter().map(|(n, _)| n.as_str()).collect();
@@ -220,14 +221,15 @@ fn each_driver_is_a_module_built_in_or_named_missing() {
         ("", Some(all_in), None),
     ];
     for (builtin, config, want) in base {
-        let got = Drivers::parse("r", "", builtin, config).base();
+        let got = Drivers::parse("r", "", builtin, config).unwrap().base();
         match (want, got) {
             (None, None) => {}
             (Some(w), Some(g)) => assert!(g.contains(w), "{w:?} is not in {g:?}"),
             (w, g) => panic!("{builtin:?} {config:?}: want {w:?}, got {g:?}"),
         }
     }
-    let module = Drivers::parse("r", "kernel/drivers/tty/serial/8250/8250.ko:\n", "", None);
+    let module =
+        Drivers::parse("r", "kernel/drivers/tty/serial/8250/8250.ko:\n", "", None).unwrap();
     assert!(module.base().unwrap().contains("it is a module"));
 }
 
@@ -303,53 +305,5 @@ fn the_kernel_of_an_image_is_found_through_its_links() {
     let e = own(&deb, "6.12.1-amd64", &[&ROOT]).err().unwrap();
     assert!(e.contains("the console of a guest of podvm needs"), "{e}");
     assert!(releases(&d.join("none")).is_empty());
-    std::fs::remove_dir_all(&d).unwrap();
-}
-
-/// A module is read as it is, or decompressed by its suffix, within its
-/// bound; a damaged stream and a stream over the bound are errors.
-#[test]
-fn a_module_of_an_image_is_read_plain_or_decompressed_within_its_bound() {
-    use std::io::Write;
-    let d = scratch("read");
-    let body = b"MODULE-XZ\n";
-    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    gz.write_all(body).unwrap();
-    let files: [(&str, Vec<u8>); 4] = [
-        ("a.ko", body.to_vec()),
-        ("b.ko.gz", gz.finish().unwrap()),
-        ("c.ko.xz", include_bytes!("testdata/module.ko.xz").to_vec()),
-        (
-            "d.ko.zst",
-            ruzstd::encoding::compress_to_vec(
-                &body[..],
-                ruzstd::encoding::CompressionLevel::Fastest,
-            ),
-        ),
-    ];
-    for (n, bytes) in &files {
-        let p = d.join(n);
-        std::fs::write(&p, bytes).unwrap();
-        assert_eq!(read_module(&p).unwrap(), body, "{n}");
-        let e = read_module_within(&p, 4).unwrap_err();
-        assert!(e.contains("more than 4 bytes"), "{n}: {e}");
-    }
-    // A small stream that decompresses past the bound.
-    let bomb = d.join("f.ko.zst");
-    let zeros = vec![0u8; 100_000];
-    std::fs::write(
-        &bomb,
-        ruzstd::encoding::compress_to_vec(&zeros[..], ruzstd::encoding::CompressionLevel::Fastest),
-    )
-    .unwrap();
-    assert!(std::fs::metadata(&bomb).unwrap().len() < 1000);
-    let e = read_module_within(&bomb, 1000).unwrap_err();
-    assert!(e.contains("decompressed to more than 1000 bytes"), "{e}");
-    let bad = d.join("e.ko.xz");
-    std::fs::write(&bad, b"\xfd7zXZ\0 not xz").unwrap();
-    assert!(read_module(&bad).unwrap_err().contains("e.ko.xz"));
-    assert!(read_module(&d.join("none.ko"))
-        .unwrap_err()
-        .contains("none.ko"));
     std::fs::remove_dir_all(&d).unwrap();
 }

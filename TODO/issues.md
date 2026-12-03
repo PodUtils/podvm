@@ -414,7 +414,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #513 | A `--report` path that cannot be written runs the payload first, then returns 125 in place of its exit code | closed (92791551, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--report /dev/full` and a missing directory exit 125 before the payload) | T-1951 |
 | #514 | `podvm inspect` with more than one container prints several JSON arrays, so its output is not valid JSON | closed (c1c6bb67, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `inspect A B` prints one JSON array) | T-1951 |
 | #515 | `podvm import` refuses a compressed file with a raw tar error, not the named refusal the help promises | closed (T-1952, 3fe8f731; checked 2026-11-24 on 0.2.0-beta.40: gzip, xz and bzip2 are named) | T-2090 |
-| #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | open | T-1954 |
+| #516 | A normal `tar -C DIR -cf bundle.tar .` is refused by `--podvm-sealed` and blamed on `..` or a leading `/` | closed | T-1954 |
 | #517 | A sealed bundle with an empty or missing `argv` exits 0 and runs nothing | closed | T-2088 |
 | #518 | `podvm man --roff` and `--llms` print every usage line twice, as `Usage: podvm run usage: podvm run ...` | closed (8321f0a8, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `man --roff` and `man --llms` have no doubled usage line) | T-1951 |
 | #519 | `notebook` and `machine ssh` exit 125 for a missing argument, where the exit table says 1; `profile show` with no name prints the usage of `profile list` | closed | T-2088 |
@@ -435,10 +435,10 @@ lands on `main` as its own commit, and its pull request then closes.
 | #534 | A foreground run piped into `head` dies of SIGPIPE and leaves a permanent `Created` record and its tree | closed (T-1953, b756b83f; checked 2026-11-24 on 0.2.0-beta.40: `yes` piped into `head -1` exits 141 and leaves no record) | T-2090 |
 | #535 | A direct SIGINT to `podvm run` is ignored, although the help says SIGINT is forwarded | closed (T-1953, e506a379; checked 2026-11-24 on 0.2.0-beta.40: a SIGINT to podvm alone ran the trap of the payload (exit 7)) | T-2090 |
 | #536 | A symlink at `containers/<id>/log` makes the launcher append the payload output to a file outside the store | closed (podcrates 75d5cdfe (COORD-182 #569) in v0.82.1: the log opens with `O_NOFOLLOW`; checked 2026-11-24 on 0.2.0-beta.40: `start` gives ELOOP and the target file keeps its bytes) | T-2090 |
-| #537 | The machine tier replaces non-UTF-8 stdout bytes with U+FFFD and appends a newline | open | T-1954 |
-| #538 | A sealed bundle with `./` members and a directory entry never returns: the guest channel fails to unpack and podvm hangs | open | T-1954 |
-| #539 | `stop` on a machine guest powers the VM off with QMP quit, so the payload never gets SIGTERM and no exit code is recorded | open | T-1954 |
-| #540 | `logs` on a machine-tier container drops payload stderr, and `--tail` is ignored | open | T-1954 |
+| #537 | The machine tier replaces non-UTF-8 stdout bytes with U+FFFD and appends a newline | closed | T-1954 |
+| #538 | A sealed bundle with `./` members and a directory entry never returns: the guest channel fails to unpack and podvm hangs | closed | T-1954 |
+| #539 | `stop` on a machine guest powers the VM off with QMP quit, so the payload never gets SIGTERM and no exit code is recorded | closed | T-1954 |
+| #540 | `logs` on a machine-tier container drops payload stderr, and `--tail` is ignored | closed | T-1954 |
 | #541 | `podvm exec` on a machine-tier container enters the running guest, while the help and limits say a guest exec is refused | closed (95506f70; checked 2026-11-24 on 0.2.0-beta.40: the help of `exec` says that `exec NAME` enters a running guest) | T-1951 |
 | #542 | The machine-tier `--device` refusal also says `-v` needs the chroot tier, but `-v` works on the machine tier | closed (c1c6bb67; checked 2026-11-24 on 0.2.0-beta.40: the refusal of the machine tier names only `--device`) | T-1951 |
 | #543 | `docs/limits.md` says an arm64 guest is refused before boot and also that it runs with `qemu-system-aarch64` | closed (95506f70; checked 2026-11-24 on 0.2.0-beta.40: `docs/limits.md` says that an arm64 guest runs, and names its conditions) | T-1951 |
@@ -578,7 +578,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #677 | COORD-258: pod-oci: the config gives rootfs.diff_ids, and a check of their count against the layers of the manifest (to podcrates) | open | T-2100 |
 | #678 | COORD-259: pod-oci: bounds of a reference (name 255, tag 128) and pod-enter: the refusal of a missing working directory of exec (to podcrates) | open | T-2100 |
 | #679 | [gh action] requested | closed (on `d9c687a`: gate 45798323008 and the `incus` job of `kvm.yml` 45798328658 passed) | the gate and the `incus` job of `kvm.yml` on `main` after the merges of T-1968, T-2079, T-2087 and T-2100 |
-| #680 | COORD-260: pod-guest: take podvm's ext4 writer (an empty disk and a whole tree) beside fat16 and squashfs (to podcrates) | open | T-1968, T-1994 |
+| #680 | COORD-260: pod-guest: take podvm's ext4 writer (an empty disk and a whole tree) beside fat16 and squashfs (to podcrates) | closed (2026-12-03: podvm takes `pod_guest::ext4` of `v0.88.0`, `58a21c2c`) | T-1968, T-1994 |
 | #681 | [gh action] requested | closed (on `930bc0e`: kvm `guest` 45812353746 and `mem` 45812389330 passed; `init` cancelled by the concurrency group, run by #682; gate 45812348716 failed on a unit test as a user with no root, fixed in `c287ca7`, #685) | the gate and the KVM jobs `guest`, `init` and `mem` after the disk root of T-1994 and the sized disk of T-1968 |
 | #682 | [gh action] requested | closed (kvm `init` 45815838261 passed on `2db078e`) | the `init` job of `kvm.yml` that the concurrency group cancelled in #681 |
 | #683 | COORD-261: a shared reader of the extended attributes of a path, with no silent loss (to podcrates) | open | T-1999 |
@@ -593,20 +593,20 @@ lands on `main` as its own commit, and its pull request then closes.
 | #692 | COORD-266: four asks from podvm's docker-parity fixes: a /v2/ ping in pod-oci, a tmpfs mode in pod-enter, the exit code of a failed spawn in pod-supervise, an /etc/hosts that pod-rootfs keeps (to podcrates) | open | T-2070, T-2079, T-2087 |
 | #693 | COORD-267: the answer to PodUtils/podrunner#378: confirmed, a payload on the namespace rung can remount a :ro volume writable; podvm fixes it as P1 (T-2105) (to podrunner) | closed (2026-12-03: PodUtils/podrunner#378 cites it; T-2105 and T-2106 done, shipped in `0.2.0-beta.42`, #738) | T-2105, T-2106 |
 | #694 | [gh action] requested | closed (gate 45935156214 passed on `6ffb947`) | the gate after the merges of T-2103, T-2104, T-1953 and the docker-parity fixes |
-| #695 | COORD-268 (security, P1): pod-enter: enter the tree with pivot_root, and a nested user namespace for each own-namespace entry, so a payload cannot leave the chroot or remount a :ro volume (to podcrates) | open | T-2105, T-2106, T-2108 |
+| #695 | COORD-268 (security, P1): pod-enter: enter the tree with pivot_root, and a nested user namespace for each own-namespace entry, so a payload cannot leave the chroot or remount a :ro volume (to podcrates) | closed (2026-12-03: taken with podcrates `v0.87.0` in `88c02228`, T-2128; experiments 489 and 490 pass; COORD-295) | T-2105, T-2106 |
 | #696 | [gh action] requested | closed (gate 45947913637 passed on `d42677e`) | the gate after T-2105, T-2107 and T-2108 (OR-B42-02) |
-| #697 | COORD-269: pod-guest: the module closure from the text of modules.dep and modules.builtin, with compressed modules (to podcrates) | open | T-1994 |
-| #698 | COORD-270: pod-core: one bounded parser of a number that a flag takes, with one refusal line (to podcrates) | open | T-1947 |
+| #697 | COORD-269: pod-guest: the module closure from the text of modules.dep and modules.builtin, with compressed modules (to podcrates) | closed (2026-12-03: podvm takes `pod_guest::modloop` of `v0.88.0`, `5c0a797a`) | T-1994 |
+| #698 | COORD-270: pod-core: one bounded parser of a number that a flag takes, with one refusal line (to podcrates) | closed (2026-12-03: `pod_core::number` of podcrates `v0.88.0` in `8d647e2c`; COORD-295) | T-1947 |
 | #699 | [gh action] requested | closed (gate 45958922063 failed on `ddbc820`: the `stop -t -1` row of `number_flags`; fixed in `71142da`) | the gate after T-1947 and T-2108 (`stop -t -1`) on `ddbc820` |
 | #700 | [gh action] requested | closed (gate 45960813246 failed on `cd952a3`: `cp_stream.rs` left a `podvm-*` directory, T-1859; fixed with `PODVM_SPARE_TREE=0` and the guard `spare_tree_off.rs`) | the gate after the fix of the `stop -t -1` row (`71142da`) on `cd952a3` |
-| #701 | COORD-271: pod-enter and pod-supervise: the argv and the environment of the payload as bytes, so that a word that is not UTF-8 reaches execve (to podcrates) | open | T-2087, T-2108 |
+| #701 | COORD-271: pod-enter and pod-supervise: the argv and the environment of the payload as bytes, so that a word that is not UTF-8 reaches execve (to podcrates) | closed (2026-12-03: taken in `12d72ef8`, merge `d725eb6d`; OR-B40-09 of T-2087 and OR-B42-04 of T-2108 are done) | T-2200 |
 | #702 | [gh action] requested | closed (gate 45988037109 failed on `2497a26`: `tty_ctty` on the userland rung of the runner, where the shell cannot open `/dev/tty`) | the gate after the spare-tree fix, the arguments that are not UTF-8, the controlling terminal of `-it` and the `--format` templates, on `2497a26` |
 | #703 | COORD-272: a shared crate for docker's `--format` templates (a bounded part of Go's text/template) (to podcrates) | open | T-2087 |
 | #704 | [gh action] requested | closed (kvm 45990289364 failed on `f609146`: experiment 492 gave `--project` to `incus query`, which refuses it, so it stopped before podvm ran) | the hosted proof of T-1998 (`kvm.yml`, `only=incusvm`, experiment 492) on `f609146` |
-| #705 | COORD-273: pod-guest: take podvm's ext4 disk writer and its qcow2 writer (to podcrates) | open | T-1994, T-1998 |
+| #705 | COORD-273: pod-guest: take podvm's ext4 disk writer and its qcow2 writer (to podcrates) | closed (2026-12-03: ask 1 `58a21c2c`, ask 2 the format `aeae9138`; the writer of parts is COORD-296, #743) | T-1994, T-1998 |
 | #706 | [gh action] requested | closed (kvm 45991827383 failed on `a6fa765`: the first `run -d` of experiment 492 gave no line until the bound of 1500 s; T-1998 stays partial) | the hosted proof of T-1998 (`kvm.yml`, `only=incusvm`, experiment 492) on `a6fa765`, after the fix of the script |
-| #708 | COORD-274: pod-hostprobe: the census names the paths of a test fixture in `probe` and `doctor` (to podcrates) | open | T-2100 |
-| #709 | COORD-275: pod-supervise: a list of the containers that needs no lock, so `ps -a` works on a read-only store (to podcrates) | open | T-2070, T-2108 |
+| #708 | COORD-274: pod-hostprobe: the census names the paths of a test fixture in `probe` and `doctor` (to podcrates) | closed (2026-12-03: podcrates `v0.88.0`, taken in `1d8116a4`; `probe` and `doctor` name no path of a fixture; COORD-295) | T-2100 |
+| #709 | COORD-275: pod-supervise: a list of the containers that needs no lock, so `ps -a` works on a read-only store (to podcrates) | closed (2026-12-03: podcrates `v0.88.0`, taken in `1d8116a4`; `ps -a` lists each row on a store of mode 555 as uid 1000; COORD-295) | T-2070, T-2108 |
 | #710 | [gh action] requested | closed (gate 46003966264 passed on `008686e`) | the gate at the end of the session of 2026-11-27 |
 | #712 | machine and incus: --disk HOST_EXT4:MOUNT[:ro] persistent virtio-blk disks, crash-consistent stop --sync (FIFREEZE), virtio-balloon free-page reporting, and persistent VM lifecycle | open | T-2110, T-2123 |
 | #713 | Interactive guest UX: --user on machine/incus, multiplexed pod-link/vsock exec with live stdin, PTY -t and SIGWINCH, and bidirectional --podvm-expose forwarding under --podvm-net none | open | T-2111 |
@@ -615,7 +615,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #716 | Throwaway test machines from a podos image on every host, to replace Incus: what an Incus trial measured | open | T-2117, T-2123 |
 | #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
 | #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | open | T-2118, T-2119, T-2121 |
-| #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | open | T-2118 |
+| #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | closed (2026-12-03: `podvm_enter::binfmt` of podcrates `v0.88.0` in `b505c5cd`; COORD-295) | T-2118 |
 | #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122 |
 | #721 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against nested KVM, the machine tier on KVM, and a QEMU TCG PCID patch (T-2112, T-2122, T-2121) | closed (withdrawn: a VM is at most `m`; #724 asks again) | |
 | #722 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on CPUs that no other work shares, with binfmt_misc as root and runner parity as uid 1000 | closed (withdrawn: a VM is at most `m`; #725 asks again) | |
@@ -632,12 +632,14 @@ lands on `main` as its own commit, and its pull request then closes.
 | #733 | COORD-288: the breakthrough kit's QEMU cross-LKL patch is not for the static QEMU series (to static-pkgs) | closed (2026-12-03: PodUtils/static-pkgs#7 read it) | T-2141 |
 | #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass; Destroyed: eph-12030237-c2d3) | |
 | #735 | [test machine] requested: T-1998: an incus VM of an OCI image with a kernel boots to the initramfs and does not find its root disk (LABEL=podvm-root); debug it with incusd 6.0 and nested KVM, faster than kvm.yml | closed (released; Destroyed: eph-12030400-ad74) | |
-| #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | open | T-2181 |
+| #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | closed (2026-12-03: `PtsSource::Caller` of podcrates `v0.88.0` in `489e1476`; COORD-295) | T-2181 |
 | #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
 | #738 | COORD-291: podvm 0.2.0-beta.42: an incus VM of an OCI image with a kernel (podrunner#316), locked mounts (podrunner#378), overlay and owned volumes, stdin without -i (to podrunner) | open | T-1968, T-1991, T-1994, T-1998, T-2101, T-2103, T-2104, T-2105, T-2106 |
 | #739 | COORD-292: the answer to podos#5 (ownership of the distribution): podvm builds no kernel, image or hypervisor; podos builds qemu-pcache and qemu-pcid from podvm's patches (to podos) | open | T-2120, T-2127, T-2129, T-2197 |
 | #740 | COORD-293: the answer to podssh#382: a Unix socket per box that opens a pod-link stream to a guest port, its path in inspect, for podssh -J HOST podvm://BOX (to podssh) | open | T-2198 |
 | #741 | COORD-294: the answers to podrunner#363 and #364: the cgroup leg of probe --json, and the root disk of an incus instance in inspect (to podrunner) | open | T-2114, T-2115 |
+| #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120 |
+| #743 | COORD-296: pod-guest: a qcow2 writer of a disk made of parts (bytes or a file range at a cluster offset), after the take of the format (to podcrates) | open | T-1998 |
 
 ## Messages whose title does not start with COORD-NNN
 

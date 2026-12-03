@@ -2141,3 +2141,32 @@ A test of `pod-supervise`: a payload that opens a PID namespace, starts its init
 ## Done
 
 **Done (2026-11-21).** podcrates `v0.80.0` answers PodUtils/podvm#624 (COORD-218) with no change of podvm's code: `end_tree` of `pod-supervise` waits in one `ppoll` over the pidfd of each process of the tree and reaps after each wake. podvm takes the tag (T-2050). The test step `a_pid_namespace_init_and_its_second_process_end_well_below_the_bound` of the test `tree` of `pod-supervise` at the tag is the Prove: the payload is the parent of the init of a new PID namespace (in a user namespace) and of a second process of it. Run on the cloud host at the tag, with one line that prints the time: as root, the end of the tree took 7.3 ms with `residual_processes` 0; as uid 1000, 6.5 ms with 0 (before, the same tree waited `TREE_KILL_MS`, 5 s). Each of the 8 steps of the test passed. CI of podcrates runs the test as a user with no root (its script of the tests in a user namespace).
+
+# T-2201: Experiment 459 clause 5: the report of `run -d` sometimes has no end
+
+**Source:** the lead's check of T-2115 (2026-12-03): job `cgroup` of `kvm.yml` run 47173383728, first attempt
+**Category:** supervise
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In one of four runs of the job `cgroup` on 2026-12-03, `run -d --name oomd --memory 32m --report R IMAGE sh -c HOLD`, then `wait oomd` and `sleep 1`, left R as `run -d` wrote it at the start: `exit_code` null, `ended` equal to `started`, no `oom_kills`. The other three runs (on `200988eb`, `ebf1ec4b` and the rerun on `fc895a9d`) gave `oom_kills` 1. podrunner reads the report for the exit reason `limit` (T-1969).
+
+## Premise
+
+The launcher writes the end into the report in a `Drop` (`podvm-supervise/src/launcher.rs`, `report::finish`), and `run -d` writes the start. `finish` changes nothing while the record has no exit code. Not verified: whether the launcher ended before the record had its code, whether the OOM killer ended the launcher too (it lives in the leaf of 32 MiB), or whether `wait` returned before the write.
+
+## Approach
+
+Reproduce in a loop on a delegated cgroup2 subtree (a test machine of the fleet or `kvm.yml`). Find which of the three cases it is. Make the end of the report not depend on the launcher alone: `wait`, `ps` and `inspect` can call `report::finish` from the record, as `run -d` does after its write.
+
+## Decision
+
+-
+
+## Prove
+
+The job `cgroup` of `kvm.yml` passes clause 5 in ten runs in a row.

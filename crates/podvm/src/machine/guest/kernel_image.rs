@@ -23,17 +23,16 @@
 //! by name before the boot (exit 125). A module that the kernel does not
 //! load is one line of `guest-root` in the guest, and exit 125.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+use pod_guest::modloop::{self, Have};
 
 use super::kernel::Assets;
 use super::pid1::resolve;
 
 mod files;
-#[cfg(test)]
-use files::read_module_within;
 pub(crate) use files::{check_bzimage, read_bounded};
-pub use files::{initrd_file, pick, read_module, releases};
+pub use files::{initrd_file, pick, releases};
 use files::{kernel_file, text};
 
 /// The variable of the choice.
@@ -41,8 +40,13 @@ pub const VAR: &str = "PODVM_MACHINE_IMAGE_KERNEL";
 /// The file that tells `guest-net` and `guest-9p` that `guest-root`
 /// loaded each module of the run: they load no module of the pin.
 pub const MARK: &str = "/podvm/modules/image-kernel";
-/// The suffixes of a module file, plain or compressed.
-pub const SUFFIXES: [&str; 4] = [".ko", ".ko.gz", ".ko.xz", ".ko.zst"];
+
+/// The bytes of a module file of the image, decompressed by its suffix
+/// on the host (`pod_guest::modloop::read_module`: `.ko`, `.ko.gz`,
+/// `.ko.xz` or `.ko.zst`, at most 64 MiB each way).
+pub fn read_module(p: &Path) -> Result<Vec<u8>, String> {
+    modloop::read_module(p).map_err(|e| e.to_string())
+}
 
 /// Which kernel of the image the variable asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,103 +125,44 @@ pub const CONSOLE: Group = Group {
     optional: &[],
 };
 
-/// The config symbol of a driver, for the words of a refusal.
-fn symbol(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "virtio_pci" => "VIRTIO_PCI",
-        "virtio_blk" => "VIRTIO_BLK",
-        "ext4" => "EXT4_FS",
-        "overlay" => "OVERLAY_FS",
-        "virtio_net" => "VIRTIO_NET",
-        "9pnet_virtio" => "NET_9P_VIRTIO",
-        "9p" => "9P_FS",
-        "virtio_console" => "VIRTIO_CONSOLE",
-        "8250" => "SERIAL_8250",
-        _ => return None,
-    })
-}
-
-/// What podvm knows of the drivers of one release of the image.
+/// What podvm knows of the drivers of one release of the image: the
+/// texts of its release as `pod_guest::modloop::Tree` reads them
+/// (PodUtils/podvm#697).
 pub struct Drivers {
     pub release: String,
-    /// The text of `modules.dep`.
-    dep: String,
-    /// The name of each module of `modules.dep`.
-    modules: std::collections::HashSet<String>,
-    /// The name of each line of `modules.builtin`.
-    builtin: std::collections::HashSet<String>,
-    /// The config of the release (`CONFIG_X` without its prefix), where
-    /// the image has it.
-    config: Option<HashMap<String, String>>,
+    tree: modloop::Tree,
+    /// `modules.builtin` has a line.
+    listed: bool,
 }
 
-/// Where a driver is.
-#[derive(Debug, PartialEq, Eq)]
-enum Have {
-    Module,
-    Builtin,
-    Missing,
+/// The words of a driver that the kernel does not have: its name and
+/// what its config says.
+fn words(name: &str, symbol: Option<&str>, config: Option<&str>) -> String {
+    match (symbol, config) {
+        (Some(s), Some("n")) => format!("{name} (CONFIG_{s} is not set)"),
+        (Some(s), Some(v)) => format!("{name} (CONFIG_{s}={v})"),
+        _ => name.to_string(),
+    }
 }
 
 impl Drivers {
     /// The drivers of `release` from the text of its `modules.dep`, its
-    /// `modules.builtin` and its config.
-    pub fn parse(release: &str, dep: &str, builtin: &str, config: Option<&str>) -> Drivers {
-        let name = super::engine::name_of;
-        let config = config.map(|c| {
-            let mut m = HashMap::new();
-            for l in c.lines() {
-                if let Some((k, v)) = l.strip_prefix("CONFIG_").and_then(|l| l.split_once('=')) {
-                    m.insert(k.to_string(), v.to_string());
-                } else if let Some(k) = l
-                    .strip_prefix("# CONFIG_")
-                    .and_then(|l| l.strip_suffix(" is not set"))
-                {
-                    m.insert(k.to_string(), "n".to_string());
-                }
-            }
-            m
-        });
-        Drivers {
+    /// `modules.builtin` and its config. A `modules.dep` that does not
+    /// parse (a line with no colon, a second line of one module, a path
+    /// that is not relative or that has `..`) is refused by its line.
+    pub fn parse(
+        release: &str,
+        dep: &str,
+        builtin: &str,
+        config: Option<&str>,
+    ) -> Result<Drivers, String> {
+        let tree = modloop::Tree::parse(dep, Some(builtin), config)
+            .map_err(|f| format!("the kernel {release}: {f}"))?;
+        Ok(Drivers {
             release: release.to_string(),
-            dep: dep.to_string(),
-            modules: dep
-                .lines()
-                .filter_map(|l| l.split_once(':'))
-                .map(|(p, _)| name(p.trim()))
-                .collect(),
-            builtin: builtin
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(name)
-                .collect(),
-            config,
-        }
-    }
-
-    fn config(&self, name: &str) -> Option<&str> {
-        let c = self.config.as_ref()?;
-        Some(c.get(symbol(name)?).map_or("n", String::as_str))
-    }
-
-    fn have(&self, name: &str) -> Have {
-        if self.modules.contains(name) {
-            Have::Module
-        } else if self.builtin.contains(name) || self.config(name) == Some("y") {
-            Have::Builtin
-        } else {
-            Have::Missing
-        }
-    }
-
-    /// The words of a missing driver: its name and what its config says.
-    fn missing(&self, name: &str) -> String {
-        match (symbol(name), self.config(name)) {
-            (Some(s), Some("n")) => format!("{name} (CONFIG_{s} is not set)"),
-            (Some(s), Some(v)) => format!("{name} (CONFIG_{s}={v})"),
-            _ => name.to_string(),
-        }
+            tree,
+            listed: builtin.lines().any(|l| !l.trim().is_empty()),
+        })
     }
 
     /// Why the kernel cannot run a guest of podvm at all, or `None`: the
@@ -225,15 +170,21 @@ impl Drivers {
     /// With no config and no `modules.builtin`, only the boot can tell.
     pub fn base(&self) -> Option<String> {
         let mut no = Vec::new();
-        match self.have("8250") {
+        // The tree gives a value of each symbol only where it has a config.
+        let has_config = self.tree.config("DEVTMPFS").is_some();
+        match self.tree.have("8250") {
             Have::Builtin => {}
-            Have::Module => no.push("8250 built in (it is a module)".to_string()),
-            Have::Missing if self.builtin.is_empty() && self.config.is_none() => {}
-            Have::Missing => no.push(format!("{} built in", self.missing("8250"))),
+            Have::Module(_) => no.push("8250 built in (it is a module)".to_string()),
+            Have::Missing if !self.listed && !has_config => {}
+            Have::Missing => {
+                let symbol = modloop::symbol("8250");
+                let config = symbol.and_then(|s| self.tree.config(s));
+                no.push(format!("{} built in", words("8250", symbol, config)));
+            }
         }
         for s in ["SERIAL_8250_CONSOLE", "DEVTMPFS", "BLK_DEV_INITRD"] {
-            if let Some(c) = &self.config
-                && c.get(s).map(String::as_str) != Some("y")
+            if let Some(v) = self.tree.config(s)
+                && v != "y"
             {
                 no.push(format!("CONFIG_{s}=y"));
             }
@@ -242,30 +193,31 @@ impl Drivers {
     }
 
     /// The modules that `groups` need, each module that `modules.dep`
-    /// names for them first, each once: `(name, path)`, the path under
-    /// the directory of the release. Err names each missing driver with
-    /// what needs it.
+    /// names for them first, each once (`pod_guest::modloop::Tree::closure`,
+    /// in the order of modprobe): `(name, path)`, the path under the
+    /// directory of the release. Err names each missing driver with what
+    /// needs it.
     pub fn plan(&self, groups: &[&Group]) -> Result<Vec<(String, String)>, String> {
-        let mut top = Vec::new();
+        let mut wants = Vec::new();
+        for g in groups {
+            wants.extend(
+                g.optional
+                    .iter()
+                    .map(|n| modloop::Want::optional(n, g.what)),
+            );
+            wants.extend(g.need.iter().map(|n| modloop::Want::need(n, g.what)));
+        }
+        let c = self
+            .tree
+            .closure(&wants)
+            .map_err(|f| format!("modules.dep of {}: {f}", self.release))?;
         let mut no = Vec::new();
         for g in groups {
-            for n in g.optional {
-                if self.have(n) == Have::Module {
-                    top.push(*n);
-                }
-            }
-            let lack: Vec<String> = g
-                .need
+            let lack: Vec<String> = c
+                .missing
                 .iter()
-                .filter(|n| match self.have(n) {
-                    Have::Module => {
-                        top.push(**n);
-                        false
-                    }
-                    Have::Builtin => false,
-                    Have::Missing => true,
-                })
-                .map(|n| self.missing(n))
+                .filter(|m| m.by.iter().any(|b| b == g.what))
+                .map(|m| words(&m.name, m.symbol.as_deref(), m.config.as_deref()))
                 .collect();
             if !lack.is_empty() {
                 no.push(format!("{} for {}", lack.join(" and "), g.what));
@@ -279,16 +231,17 @@ impl Drivers {
                 no.join("; no ")
             ));
         }
-        let set = super::engine::closure(&self.dep, &top)?;
-        for (n, p) in &set {
+        let mut set = Vec::new();
+        for modloop::Load { name: n, path: p } in c.load {
+            // The names go into the line of `guest-root --load`.
             let plain = !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-            let rel = !p.starts_with('/') && p.split('/').all(|s| !s.is_empty() && s != "..");
-            if !plain || !rel {
+            if !plain {
                 return Err(format!(
                     "modules.dep of {} names {p:?} ({n:?}), which is not a plain module path",
                     self.release
                 ));
             }
+            set.push((n, p));
         }
         Ok(set)
     }
@@ -324,7 +277,7 @@ pub fn drivers(rootfs: &Path, release: &str) -> Result<(Drivers, String), String
         rootfs,
         &[format!("/boot/config-{release}"), format!("{dir}/config")],
     )?;
-    let d = Drivers::parse(release, &dep, &builtin, config.as_deref());
+    let d = Drivers::parse(release, &dep, &builtin, config.as_deref())?;
     Ok((d, dir.clone()))
 }
 
