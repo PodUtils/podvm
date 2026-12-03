@@ -741,8 +741,8 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2102](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.86.0` and the size-limited tmpfs of pod-enter |
 | [T-2103](machine.md) | P2 | M | none | machine | done | A writable host volume that the host user can remove, on the machine and incus tiers |
 | [T-2104](image.md) | P2 | S | none | image | done | `inspect` gives the unpacked bytes of an image before its first run |
-| [T-2105](enter.md) | P1 | M | none | enter | partial | On the namespace rung, the payload can remount a `:ro` volume writable and write the host file |
-| [T-2106](enter.md) | P1 | M | none | enter | blocked | On the namespace rung, a payload of uid 0 leaves the chroot of the tree and reaches host files |
+| [T-2105](enter.md) | P1 | M | none | enter | done | On the namespace rung, the payload can remount a `:ro` volume writable and write the host file |
+| [T-2106](enter.md) | P1 | M | none | enter | done | On the namespace rung, a payload of uid 0 leaves the chroot of the tree and reaches host files |
 | [T-2107](enter.md) | P2 | S | none | enter | done | `run -d` with an `:overlay` volume has no device nodes |
 | [T-2108](cli.md) | P1 | M | none | cli | partial | The faults of the eleventh outside pass (2026-11-27, the gate of 0.2.0-beta.42) |
 | [T-2109](machine.md) | P2 | S | none | machine | done | Machine-tier records ignore `PODVM_STORE`, so `inspect` and `wait` cannot find them |
@@ -783,7 +783,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-714 entries: 34 open, 51 partial, 10 blocked, 619 done.
+714 entries: 34 open, 50 partial, 9 blocked, 621 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -793,10 +793,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 26 | 1 | 279 | 306 |
+| P1 | 0 | 25 | 0 | 281 | 306 |
 | P2 | 28 | 20 | 5 | 218 | 271 |
 | P3 | 6 | 5 | 4 | 47 | 62 |
-| **All** | 34 | 51 | 10 | 619 | 714 |
+| **All** | 34 | 50 | 9 | 621 | 714 |
 
 ## Work order
 

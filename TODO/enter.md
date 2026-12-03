@@ -6015,7 +6015,7 @@ info` names the rungs.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6124,6 +6124,8 @@ stays the same byte for byte.
 
 ## Done
 
+**Done (2026-12-03).** With podcrates `v0.87.0` (T-2128: pod-enter enters the tree with `pivot_root` and nests a user and mount namespace for a payload of uid 0), experiment 489 passes 15 of 15 clauses with no OPEN row on `42c5b2c7` (`experiments/results/locked-mounts.txt`; Linux 6.18.44, run as root, so each caller ran as root, as uid 1000 and as uid 0 of a namespace of one id). The remount of a `:ro` volume, of `/proc` flags and of a `--tmpfs` size, and the unmounts, fail in each of the 11 rows: a foreground run, `exec`, `run -d` with an overlay volume, `run -d` and `create`/`start` for uid 1000, for uid 0 of one id and for root. The binary of `0.2.0-beta.41` still shows the fault (clause 14). The foreground run with the subordinate range is T-1911's, and `--podvm-init=image` is T-2002's.
+
 **Partial (2026-11-27).** `podvm_enter::lock` (the ids `0:0` for a caller whose map holds one id, with the table test `locked_ids_of_each_map` of podvm-enter), its use in the plans of a foreground run (`run::foreground`), of the launcher (`launcher.rs`, also after the namespace of an overlay volume) and of `exec` (`exec::enter`, `exec::command`), and the join of the owner of the mounts before the payload's own namespace (`userns::lock::mount_owner`, `userns::join`; the test `locked_owner_of_this_process_is_its_own_namespace`). Experiment 489 (`experiments/489-locked-mounts.py`, `experiments/results/locked-mounts.txt`), as root and as uid 1000 with private stores: locked (7 of 7 mount calls fail, the source of the `:ro` volume keeps its SHA-256): a foreground run of uid 1000, `exec` into it, `run -d` of uid 1000 with an overlay volume and `exec`, and a foreground run, `run -d` and `create`/`start` of uid 0 of a user namespace of one id; the binary of `6a8d7f7` shows the fault (the remount works and the host file changes); `--read-only` is no mount and a remount of `/` fails; no process and no tree stays. Cost: 20 runs of `run --rm alpine true`, median 140 ms before and 145 ms after as uid 1000 (125 ms and 123 ms as root, a path with no change), within the noise of the host (an estimate). The integration tests `pid_init_hidden`, `orphan_reap`, `podvm_zombies`, `user_ns_detached`, `hostname_detached`, `detached_rm`, `lifecycle_exit`, `tty_job_control`, `exec_hosts`, `tmpfs_exec`, `ro_native` and `volumes_default_rung` pass as root and as uid 1000 (`user_ns_detached` skips for root and `ro_native` skips one case for uid 1000, as on `6a8d7f7`). Remaining, each open in experiment 489: `run -d`, `create` and `start` of uid 1000 (pod-enter's own user namespace) and every verb of root (the initial user namespace) need the nested namespace in pod-enter; the way out of the chroot writes a host file on every path (11 of 11 rows) and needs `pivot_root` in pod-enter; a foreground run with the subordinate range (T-1911) needs maps of each id of the range, written from outside; `--podvm-init=image` (T-2002) is not measured. For uid 0 of a user namespace of one id, `exec` does not join a detached run (EPERM of `setns(pidfd, CLONE_NEWNS)`, as on `6a8d7f7`) and enters on its own, which now nests too.
 
 # T-2106: On the namespace rung, a payload of uid 0 leaves the chroot of the tree and reaches host files
@@ -6133,7 +6135,7 @@ stays the same byte for byte.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -6174,10 +6176,9 @@ init of the image, `initns/boot.rs`) are checked for the same way out.
 uid 1000: the way out of the chroot reaches no host path in a foreground run, `run -d` with `exec`, and
 `create` with `start`.
 
-## Blocker
+## Done
 
-The entry of the root is in `pod-enter` (podcrates `v0.86.0`). Clears when
-a tag of podcrates enters the tree with `pivot_root` (COORD-268).
+**Done (2026-12-03).** podcrates `v0.87.0` enters the tree with `pivot_root` (COORD-268; podvm took it in T-2128). Experiment 489 on `42c5b2c7`: clause 13, "the way out of the chroot wrote a host file in 0 of 11 rows", passes; each row reads `No such file or directory` for the way out, as root, as uid 1000 and as uid 0 of a namespace of one id, in a foreground run, `run -d` with `exec` and `create` with `start` (`experiments/results/locked-mounts.txt`). The binary of `0.2.0-beta.41` wrote the host file (the earlier result).
 
 # T-2107: `run -d` with an `:overlay` volume has no device nodes
 
