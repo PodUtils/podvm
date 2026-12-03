@@ -240,8 +240,10 @@ pub fn guest_main(args: &[String]) -> i32 {
         };
         // TODO/machine.md T-1751: the bundle is the first stream.
         if sealed && let Err(e) = fetch(&link).await {
-            eprintln!("podvm guest-channel: the run bundle: {e}");
-            let _ = std::fs::write(FAILED, format!("{e}\n"));
+            // The init gives the reason once; a line here would cut its line.
+            if std::fs::write(FAILED, format!("{e}\n")).is_err() {
+                eprintln!("podvm guest-channel: the run bundle: {e}");
+            }
             return 1;
         }
         let Some(port) = port else {
