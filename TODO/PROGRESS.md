@@ -9,9 +9,9 @@ start.
 
 723 entries: 38 open, 49 partial, 8 blocked, 628 done.
 
-* The newest release is `v0.2.0-beta.41` (2026-11-26). [CHANGELOG](../CHANGELOG.md)
-  holds what each release ships, with its known gaps. COORD-257 (#676) asks
-  podrunner to take it.
+* The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
+  holds what each release ships, with its known gaps. COORD-291 (#738) tells
+  podrunner what it delivers.
 * podvm takes the crates of PodUtils/podcrates at `v0.87.0`. A change of
   moved code goes to podcrates as a COORD issue.
 * KVM is free (the owner, 2026-11-09). Probe `/dev/kvm` on the current host.
@@ -24,9 +24,9 @@ start.
   scheduled `issue-sync` runs each day.
 * The record stays whole until podcrates gives `todo archive`
   ([T-2116](gate.md); `docs/decisions.md`, 2026-12-01, "Record archive").
-* `0.2.0-beta.42` waits for the podcrates tag that carries the fix of T-2105
-  and T-2106 in pod-enter (COORD-268, #695; the owner's ruling "P1 before
-  the beta"). The fix is on podcrates `main`, with no tag.
+* Kernels, images and hypervisors come from podos releases only (the
+  owner's ruling "Ownership of the distribution", 2026-12-03; COORD-292,
+  #739).
 
 Each partial entry names its remaining clauses. Each blocked entry names
 its blocker and the condition that clears it.
