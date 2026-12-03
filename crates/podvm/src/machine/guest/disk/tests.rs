@@ -1,6 +1,5 @@
 //! TODO/machine.md T-1968: the sized disk of a machine guest.
 
-use super::ext::{group_nr, has_super, Layout, BLOCK};
 use super::*;
 
 /// One table for the kept value of `--storage-opt size=` and each refusal
@@ -17,7 +16,7 @@ fn the_size_of_a_disk_holds_or_refuses_by_name() {
         ("17592186044416B", true, true, Err("16 TiB")),
         ("67108864B", false, true, Err("linux/arm64")),
         ("67108864B", true, false, Err("PODVM_MACHINE_KERNEL")),
-        ("1048576B", true, true, Err("hold no ext4 file system")),
+        ("1048576B", true, true, Err("fewer than 64 MiB")),
         ("64m", true, true, Err("not a count of bytes")),
         ("B", true, true, Err("not a count of bytes")),
     ];
@@ -38,48 +37,6 @@ fn the_size_of_a_disk_holds_or_refuses_by_name() {
     assert_eq!(of_value(None, false), Ok(None), "no flag is no disk");
 }
 
-/// The groups with a copy of the superblock: 0, 1 and the powers of 3, 5
-/// and 7 (`sparse_super`).
-#[test]
-fn the_superblock_copies_are_in_the_sparse_groups() {
-    let got: Vec<u64> = (0..130).filter(|g| has_super(*g)).collect();
-    assert_eq!(got, [0, 1, 3, 5, 7, 9, 25, 27, 49, 81, 125]);
-}
-
-/// Each size gives whole groups and a last group that holds its metadata,
-/// and the free blocks are the size less the metadata.
-/// PodUtils/podcrates#273 (COORD-159 of podcrates): the group number of a
-/// superblock copy is a field of 16 bits; past 65535 it records 65535.
-#[test]
-fn a_superblock_copy_past_group_65535_records_65535() {
-    for (g, want) in [
-        (0, 0),
-        (1, 1),
-        (65_535, 65_535),
-        (65_536, 65_535),
-        (78_125, 65_535),
-    ] {
-        assert_eq!(group_nr(g), want, "group {g}");
-    }
-}
-
-#[test]
-fn a_layout_has_room_in_each_group() {
-    for (bytes, groups, blocks) in [
-        (64u64 << 20, 1u64, 16384u64),
-        ((64 << 20) + 4095, 1, 16384),
-        (1 << 30, 8, 262_144),
-        // A rest of 10 blocks after 4 groups holds no group: it is left out.
-        ((512 << 20) + 10 * 4096, 4, 131_072),
-    ] {
-        let l = Layout::of(bytes).unwrap();
-        assert_eq!((l.groups, l.blocks), (groups, blocks), "{bytes}");
-        assert!(l.free_blocks() < l.blocks, "{bytes}");
-        assert!(l.free_blocks() > l.blocks * 9 / 10, "{bytes}: {l:?}");
-        assert_eq!(l.inodes_per_group % (BLOCK / 256), 0, "{bytes}");
-    }
-}
-
 fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("podvm-t1968-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -87,8 +44,9 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
-/// The disk is a sparse file of the size: its metadata take some blocks of
-/// the host, and a second make replaces it.
+/// The disk is a sparse file of the size in whole blocks: its metadata
+/// take some blocks of the host, and a second make replaces it. The layout,
+/// the counts and e2fsck of the disk are tests of `pod_guest::ext4`.
 #[test]
 fn the_disk_is_a_sparse_file_of_the_size() {
     use std::os::unix::fs::MetadataExt;
@@ -103,42 +61,13 @@ fn the_disk_is_a_sparse_file_of_the_size() {
     );
     let sb = std::fs::read(&p).unwrap();
     assert_eq!(&sb[1024 + 56..1024 + 58], &[0x53, 0xef], "the ext4 magic");
+    // The rest of a block holds no block: the disk is the whole blocks.
     assert_eq!(
-        make(&d, 64 << 20).unwrap(),
+        make(&d, (64 << 20) + 4095).unwrap(),
         p,
         "a second make replaces the disk"
     );
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// The plant: e2fsck of e2fsprogs finds no fault in a disk of each shape,
-/// with its copies of the superblock (9 groups: copies in 1, 3, 5 and 7).
-/// The test needs `e2fsck` of the host, which the gate's runner has.
-#[test]
-fn e2fsck_finds_no_fault_in_the_disk() {
-    let Some(fsck) = ["/usr/sbin/e2fsck", "/sbin/e2fsck"]
-        .into_iter()
-        .find(|p| Path::new(p).exists())
-    else {
-        eprintln!("SKIP: no e2fsck on this host; the layout tests above still run");
-        return;
-    };
-    let d = scratch("fsck");
-    for bytes in [64u64 << 20, (1 << 30) + (100 << 20)] {
-        let p = make(&d, bytes).unwrap();
-        let out = std::process::Command::new(fsck)
-            .args(["-f", "-n"])
-            .arg(&p)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{bytes}: e2fsck {}\n{}{}",
-            out.status,
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+    assert_eq!(std::fs::metadata(&p).unwrap().len(), 64 << 20);
     let _ = std::fs::remove_dir_all(&d);
 }
 
