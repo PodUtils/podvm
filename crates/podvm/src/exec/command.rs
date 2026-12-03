@@ -428,7 +428,10 @@ pub fn exec(args: &[String]) -> i32 {
         argv: podvm_enter::envvar::os(argv),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
         working_dir,
-        fds: Fds { pass, ctty: None },
+        fds: Fds {
+            pass,
+            ctty: term.as_ref().and_then(|t| t.ctty(o.interactive)), // T-2171
+        },
         // ⚠ Empty: the banner was printed above, before the steps.
         banner: String::new(),
         path_dirs,
@@ -474,7 +477,7 @@ pub fn exec(args: &[String]) -> i32 {
     // the userland families through the one shared drive, the chroot
     // sequence as before. The ephemeral memo is removed on every path
     // out, as before.
-    let relay = tty::start(term, o.interactive, false); // no PID namespace
+    let relay = tty::start(term, o.interactive);
     let code = match &userland {
         Some(u) => {
             crate::lifecycle::enter_userland_with("exec", &root, &plan, u, &mut err, &mut |p, _| {
