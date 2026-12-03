@@ -8,6 +8,20 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `if`, `with` and `else` in `--format`, 2026-12-03
+
+Record: T-2087.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--format` of `ps`, `images`, `inspect` and `system info` reads `if`
+  ... `else if` ... `else` ... `end`, `with` ... `else` ... `end`,
+  `range` ... `else` ... `end`, `true` and `false`. A value is empty as in
+  Go: `false`, a zero, `""`, an empty list or map, and a null. The
+  templates come from the shared crate `pod-gotmpl` of podcrates
+  (PodUtils/podvm#703). A variable, `printf`, `eq` and each other function
+  stay refused by name with exit 1. A letter that is not ASCII in an
+  action is refused; before, it filled the memory.
+
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.
