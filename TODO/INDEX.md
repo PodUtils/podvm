@@ -762,7 +762,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2123](machine.md) | P2 | S | none | machine | partial | Guest RAM that THP backs, and a balloon with free-page reporting |
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
-| [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
+| [T-2126](machine.md) | P2 | S | none | machine | partial | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
 | [T-2127](machine.md) | P1 | L | none | machine | partial | qemu-user: translations kept warm across processes |
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | done | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
@@ -799,7 +799,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-730 entries: 35 open, 49 partial, 10 blocked, 636 done.
+730 entries: 34 open, 50 partial, 10 blocked, 636 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -810,9 +810,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 24 | 0 | 287 | 311 |
-| P2 | 27 | 20 | 6 | 226 | 279 |
+| P2 | 26 | 21 | 6 | 226 | 279 |
 | P3 | 8 | 5 | 4 | 48 | 65 |
-| **All** | 35 | 49 | 10 | 636 | 730 |
+| **All** | 34 | 50 | 10 | 636 | 730 |
 
 ## Work order
 
