@@ -215,36 +215,6 @@ pub(crate) fn files_of(e: &Entry) -> Vec<PathBuf> {
     v
 }
 
-/// TODO/machine.md T-1861: the rows of `podvm images` for each Windows
-/// name that the store holds: `windows`, the name, the pin as the IMAGE ID,
-/// `-` for CREATED, and the bytes of its files.
-pub(crate) fn image_rows(digests: bool) -> Vec<Vec<String>> {
-    podvm_windows::catalog::CATALOG
-        .iter()
-        .filter_map(|e| {
-            let files = files_of(e);
-            if files.is_empty() {
-                return None;
-            }
-            let bytes: u64 = files
-                .iter()
-                .filter_map(|p| std::fs::metadata(p).ok())
-                .map(|m| m.len())
-                .sum();
-            let mut row = vec!["windows".to_string(), e.name.to_string()];
-            if digests {
-                row.push(format!("sha256:{}", e.sha256));
-            }
-            row.extend([
-                e.sha256[..12].to_string(),
-                "-".to_string(),
-                podvm_image::space::mib(bytes),
-            ]);
-            Some(row)
-        })
-        .collect()
-}
-
 /// TODO/machine.md T-1861: `podvm rmi windows:NAME` removes the files of
 /// the name. A name that the store does not hold is 1, as `rmi` of a
 /// missing image is.

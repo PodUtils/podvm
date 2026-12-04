@@ -278,8 +278,8 @@ pub fn ssh(args: &[String]) -> i32 {
     match podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE) {
         Ok((cur, _)) if crate::tier::mem_over_ceiling(args.mem, cur) => {
             eprintln!(
-                "podvm machine ssh: guest memory {} bytes over the RLIMIT_FSIZE ceiling {cur} bytes",
-                args.mem
+                "{}",
+                crate::tier::mem_refusal("machine ssh", args.mem, cur, None)
             );
             return EXIT_RUNTIME_ERROR;
         }

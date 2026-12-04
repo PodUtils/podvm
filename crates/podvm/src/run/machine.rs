@@ -153,7 +153,7 @@ fn machine_tier_of(
     pvm: bool,
 ) -> i32 {
     if verb != "run" {
-        return crate::tier::enter_machine(verb, o.mem);
+        return crate::tier::enter_machine(verb, o.mem, o.profile.as_deref());
     }
     if pvm && let Some(why) = checks::pvm(o, platform) {
         eprintln!("podvm {verb}: pvm tier refused: {why} (TODO/machine.md T-2112)");
@@ -165,8 +165,8 @@ fn machine_tier_of(
         && crate::tier::mem_over_ceiling(m, cur)
     {
         eprintln!(
-            "podvm {verb}: machine tier refused: guest memory {m} bytes over the \
-             RLIMIT_FSIZE ceiling {cur} bytes (prlimit(RLIMIT_FSIZE) cur={cur})"
+            "{}",
+            crate::tier::mem_refusal(verb, m, cur, o.profile.as_deref())
         );
         return podvm_image::error::EXIT_RUNTIME_ERROR;
     }

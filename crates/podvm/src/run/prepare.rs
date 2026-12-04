@@ -204,8 +204,13 @@ pub(crate) fn prepare(
         o.tmpfs.push("/tmp".to_string());
     }
     let tmp_cap = o.tmp_size.unwrap_or(crate::lifecycle::syscall::TMP_CAP);
-    let sized = super::tmpfs::take(verb, syscall, &mut o)?; // TODO/machine.md T-1968
-    add_tmpfs(verb, store, &mut o)?; // TODO/cli.md T-1655
+    let (forced_, rf_) = (ladder.is_some(), (store, rootfs.as_str(), &findings)); // T-1968, T-1952
+    let sized = super::tmpfs::plan(
+        verb,
+        (syscall, foreign.emulate, forced_, detached),
+        rf_,
+        &mut o,
+    )?;
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
     let qemu = foreign.to_env(&mut env); // T-2118: `PODVM_QEMU` for pod-enter
     super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
@@ -363,8 +368,11 @@ pub(crate) fn prepare(
     let forced = ladder.map(|m| m.name()); // TODO/machine.md T-1968: only pod-enter's rung
     let ul_ = userland.is_some();
     super::foreign::check_plan(verb, &foreign, entered.word(), ul_)?; // T-2118
-    super::tmpfs::check_entry(verb, &sized, entered.word(), ul_, forced, o.init_image)?;
-    super::tmpfs::push(&mut env, &sized, &mut banner);
+    let (given, at) = (
+        (&sized[..], &o.tmpfs_sizes[..]),
+        (entered.word(), ul_, forced),
+    );
+    super::tmpfs::enter(verb, given, at, o.init_image, (&mut env, &mut banner))?; // T-1968
     let (pid, net) = (opened.has(Part::Pid), opened.has(Part::Net));
     crate::initns::stays::check_init(verb, o.init, pid, entered.word())?; // T-2087
     crate::initns::stays::check_net(verb, o.net_host, net, entered.word())?; // T-2087
