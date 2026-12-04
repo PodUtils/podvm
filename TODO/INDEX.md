@@ -796,11 +796,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 | [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
-| [T-2218](machine.md) | P1 | S | none | machine | open | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
+| [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 
 ## Counts
 
-731 entries: 36 open, 51 partial, 9 blocked, 635 done.
+731 entries: 35 open, 51 partial, 9 blocked, 636 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -810,10 +810,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 1 | 25 | 0 | 286 | 312 |
+| P1 | 0 | 25 | 0 | 287 | 312 |
 | P2 | 26 | 21 | 5 | 226 | 278 |
 | P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 36 | 51 | 9 | 635 | 731 |
+| **All** | 35 | 51 | 9 | 636 | 731 |
 
 ## Work order
 

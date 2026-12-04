@@ -8829,7 +8829,7 @@ A table test of `Http` against a local server: a partial file of the whole lengt
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8850,3 +8850,7 @@ Read the qcow2 file by its tables into a sparse file (a seek over each cluster t
 ## Prove
 
 The unit test runs with at most 64 MiB of new bytes in the temporary directory and of resident memory (measured with `du` and `/usr/bin/time -v`), and a failed assertion leaves no directory.
+
+## Done
+
+**Done (2026-12-04).** `crates/podvm/src/incus/vm/tests.rs`: the test writes the file system of the disk to `disk.raw` as a sparse file (`write_sparse`: only a chunk of 64 KiB that is not all zero takes blocks), and a guard (`Gone`) removes its directory on drop, also when an assertion fails. The read of the qcow2 file stays in memory, but no write touches its zero pages. Measured on the cloud host (the release test binary, samples each 0.3 s): peak resident memory 16 508 KiB (`VmHWM`), at most 10 224 KiB in `/tmp/podvm-t1998-disk-*`; the test passes in 3.4 s and leaves no directory. With a planted `assert!(false)` after the write, the test fails and leaves no directory (the plant is removed).
