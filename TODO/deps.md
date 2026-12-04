@@ -2976,10 +2976,14 @@ to it, or features by group. When the release has it, move the calls of
 
 ## Decision
 
-Blocked on the release of podcrates that answers the ask.
+The cut belongs to podcrates; podvm keeps its calls of `pod_services::get` until a tag gives the handles.
 
 ## Prove
 
 `./experiments/110-bloat-delta.sh ci` exits 0 with a total at least
 400 000 bytes under 9 693 720 on the cloud host, and the tests of the
 callers of `pod_services` pass.
+
+## Blocker
+
+`pod-services` links each built-in service where a consumer calls `get`, and the crate is podcrates' code. A COORD issue `(to podcrates)` asks for a link of only the services that a consumer reads. Clears when a podcrates tag carries it.
