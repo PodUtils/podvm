@@ -3271,6 +3271,7 @@ Remaining:
 * The boot of the new guest kernels: experiment 506 for each
   architecture and the `guest` job of `kvm.yml` (no guest ran in this
   change).
-* The tests of the other crates of the workspace that the take touches
-  (`podvm-enter`, `podvm-supervise`, `podvm-extract`) run in the lead's
-  merge (`cargo test --workspace`).
+* The whole `cargo test --workspace` in the lead's merge. The tests of
+  `podvm-enter`, `podvm-supervise` and `podvm-extract` pass
+  (`cargo test --release -p podvm-enter -p podvm-supervise -p
+  podvm-extract`: 68 passed, 0 failed).
