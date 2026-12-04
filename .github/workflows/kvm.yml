@@ -1087,6 +1087,13 @@ jobs:
           PODVM_WINDOWS_INSTALL_MEM: ${{ matrix.install_mem }}
           PODVM_WINDOWS_INSTALL_CPUS: ${{ matrix.install_cpus }}
         run: |
+          # TODO/gate.md T-1947: podvm refuses an empty value of a number
+          # variable (run 47392222352); a row of the matrix with no value
+          # leaves the variable unset.
+          for v in PODVM_WINDOWS_HYPERV PODVM_WINDOWS_ROOT_BUS PODVM_WINDOWS_ISO_BUS \
+            PODVM_WINDOWS_INSTALL_MEM PODVM_WINDOWS_INSTALL_CPUS; do
+            eval "[ -n \"\${$v}\" ]" || unset "$v"
+          done
           mkdir -p "$HOME" "$RUNNER_TEMP/install-shots"
           # Run 43754060132: the ISO on a USB CD stopped as on IDE, and the
           # root on SATA as on NVMe (1.53 GiB on the disk from minute 5).
