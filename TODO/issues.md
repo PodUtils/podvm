@@ -654,11 +654,12 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |
 | #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | open | T-1869, T-2121 |
-| #758 | [test machine] requested: T-2120: unkernel bundle build and A/B of kwemu levers | open | |
+| #758 | [test machine] requested: T-2120: unkernel bundle build and A/B of kwemu levers | closed (released; Destroyed: eph-12041645-279c) | T-2120 |
 | #759 | [gh action] requested | open | the gate, `kvm.yml` (each job) and `arm.yml` at `bd401725` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222, T-2221, T-1994, T-2123 and the Windows lane |
 | #760 | COORD-309: podvm took podcrates v0.89.0: the asks of #683, #684, #737, #742 (1, 4), #751 (1, 2) and the repin of #720 (to podcrates) | open | T-2236, T-2235 |
 | #761 | [test machine] requested: Blind QA of the podvm candidate 4ff3c018 as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12041802-0792) | |
 | #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | open | T-2250 |
+| #763 | COORD-311: unkernel levers of T-2120, 2026-12-04: no kwemu patch to take; podvm moves its runtime (to podos) | open | T-2120 |
 
 ## Messages whose title does not start with COORD-NNN
 

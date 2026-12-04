@@ -647,8 +647,9 @@
 755 issue open
 756 pull closed
 757 pull closed
-758 issue open
+758 issue closed
 759 issue open
 760 issue open
 761 issue closed
 762 issue open
+763 issue open

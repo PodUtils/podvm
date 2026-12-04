@@ -116,6 +116,26 @@ Each call stays in force until the owner rules otherwise.
 
 ## Questions for the owner
 
+Q14 (2026-12-04, T-2120): the Prove of T-2120 asks that the 17-file
+build in the guest of `--podvm-tier=unkernel` runs at least as fast as
+qemu-user, and that the fork storm stays at least 10 times faster. On a
+fleet machine with 8 vCPUs and no KVM (experiment 504 with the best
+levers), the build took 60.8 s against 23.23 s (2.6 times as long), and
+the storm 1.89 s against 10.31 s (5.5 times faster). Seven levers of
+tuning (experiment 516) gave at most -10% (the newer runtime of
+unkernel-oci, which podvm now takes). Experiments 517 and 518 show
+the cause: one process runs about 2.1 times as long as under
+qemu-user, the interpreter of kwemu holds 44% of the host time, and each
+vCPU compiles the same code again. What is left is structural: one code
+cache for all vCPUs, fewer interpreted instructions before a block
+compiles, and faster compiled code. This work is in kwemu and its JS
+host, upstream of podos. The recommendation: change the Prove to the
+measured use, where unkernel is the route for workloads with many
+processes (the storm clause at 5 times) and qemu-user stays the route
+for a long compile. Keep the structural levers as one new entry, for
+podos and upstream unkernel, with no date. Until the owner answers,
+T-2120 stays partial and podvm starts no more tuning of kwemu.
+
 Q13 (2026-12-03, T-2125, call C32): the decision on a new translator in
 the style of r64m waited for the gain of the patched qemu-user (T-2127).
 On eight GitHub runs of a riscv64 xz build it is 1.64 to 1.74 times the

@@ -45,6 +45,7 @@ status with `podvm-count` in the same commit as the work.
    experiment 469 remains) and [T-1994](machine.md) (P1, experiment 507: the
    notice of the root disk on the route of a saved state). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
+   (blocked on Q14 of the decisions: no tuning lever closes the build clause)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
    tier), [T-2219](enter.md) (podvm's two steps for the qemu of pod-enter;
    waits on podcrates),
