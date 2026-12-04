@@ -75,7 +75,7 @@ pub(super) fn fg_begin(
                     }
                     None => eprintln!("podvm run: the run could not be recorded: {e}"),
                 }
-                return Err(crate::lifecycle::code_of(&e)); // T-2100
+                return Err(crate::lifecycle::record_code("run", &e)); // T-2202
             }
         };
     let log_path = podvm_supervise::table::log_path(store, &c.id);

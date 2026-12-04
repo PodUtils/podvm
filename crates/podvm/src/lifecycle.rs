@@ -69,15 +69,22 @@ fn fail(verb: &str, e: podvm_supervise::Error) -> i32 {
 }
 
 /// The exit code of a failure of the container table: 1 for the
-/// caller's (a name in use included), 125 for podvm's. One rule for
-/// `create`, `run -d` and a foreground `run` (TODO/cli.md T-2100,
-/// OR-B41-10: `run` gave 125 for the name in use that `create` gave 1 for).
+/// caller's (TODO/supervise.md T-1805), 125 for podvm's.
 pub(crate) fn code_of(e: &podvm_supervise::Error) -> i32 {
     if e.is_callers() {
         EXIT_CLI_ERROR
     } else {
         EXIT_RUNTIME_ERROR
     }
+}
+
+/// The exit code of a record that `verb` could not make: [`code_of`] for
+/// `create` (a name in use is 1), 125 for each `run` (foreground, `-d`,
+/// `container run`), as docker's `run` maps each failure before the start
+/// to 125 ([`podvm_probe::exit::before_start`], TODO/cli.md T-2202).
+/// Before, `run` gave 1 for a name in use (T-2100, OR-B41-10).
+pub(crate) fn record_code(verb: &str, e: &podvm_supervise::Error) -> i32 {
+    podvm_probe::exit::before_start(verb, code_of(e))
 }
 
 /// TODO/cli.md T-2087 (OR-B40-04): [`fail`]; where `want` names no

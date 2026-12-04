@@ -153,7 +153,8 @@ fn create(
         eprintln!(
             "podvm {verb}: the name {name:?} is in use; `podvm rm {name}` removes the old one"
         );
-        return Err(EXIT_RUNTIME_ERROR);
+        // TODO/cli.md T-2202: one rule with the record of `create` and `run`.
+        return Err(podvm_probe::exit::before_start(verb, EXIT_CLI_ERROR));
     }
     // The kind of the name decides the network, before any fetch.
     let desktop = podvm_windows::catalog::name_of(image)

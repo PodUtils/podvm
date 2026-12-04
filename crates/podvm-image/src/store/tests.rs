@@ -433,7 +433,7 @@ fn record(repo: &str, tag: Option<&str>, seed: u8) -> Record {
 
 mod extract_lock;
 mod fill_lock;
-mod locks;
+pub(super) mod locks;
 use locks::*;
 mod refs;
 mod tree_alone; // TODO/machine.md T-2085

@@ -88,7 +88,7 @@ fn the_user_is_numeric_or_refused_by_name() {
 fn a_runsc_variable_that_names_no_file_is_refused() {
     // SAFETY: the tests of this crate read the variable only here.
     unsafe { std::env::set_var(VAR, "/nonexistent/podvm-runsc") };
-    let e = binary().unwrap_err();
+    let e = binary("run", Path::new("/nonexistent/store")).unwrap_err();
     unsafe { std::env::remove_var(VAR) };
     assert!(
         e.contains("PODVM_RUNSC=/nonexistent/podvm-runsc names no file"),

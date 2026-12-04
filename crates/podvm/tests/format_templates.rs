@@ -1,6 +1,7 @@
 //! TODO/cli.md T-2087 (OR-B40-15) and T-2108 (OR-B42-08): docker's
 //! `--format` templates through each verb that takes one: `{{json .}}`,
-//! `json`, `table`, `range`, `index`, `join` and the case functions, and a
+//! `json`, `table`, `range`, `if`, `with`, `else`, `index`, `join` and the
+//! case functions (the crate `pod-gotmpl`, COORD-272, #703), and a
 //! refusal of one true line with exit 1 for each form that podvm does not
 //! read.
 //!
@@ -171,10 +172,56 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
             vec!["system", "info", "--format", "{{len .Parity}}"],
             Has(""),
         ),
+        // TODO/cli.md T-2087 (COORD-272, #703): `if`, `with` and `else` of
+        // `pod-gotmpl`; a value is empty as in Go.
+        (
+            vec![
+                "inspect",
+                "--format",
+                "{{if .State.Running}}up{{else}}{{.State.Status}}{{end}}",
+                "fmt",
+            ],
+            Is("created\n"),
+        ),
+        (
+            vec![
+                "inspect",
+                "--format",
+                "{{with .Config.Labels}}{{index . \"com.x.k\"}}{{else}}none{{end}}",
+                "fmt",
+            ],
+            Is("v\n"),
+        ),
+        (
+            vec![
+                "inspect",
+                "--format",
+                "{{range .Mounts}}{{.Source}}{{else}}no mounts{{end}}",
+                "fmt",
+            ],
+            Is("no mounts\n"),
+        ),
+        (
+            vec![
+                "ps",
+                "-a",
+                "--format",
+                "{{.Names}}{{if .Ports}} {{.Ports}}{{else}} -{{end}}",
+            ],
+            Is("fmt -\n"),
+        ),
         // The refusals: exit 1 and the part that fails.
         (
-            vec!["ps", "--format", "{{if .Names}}x{{end}}"],
-            Refused("`if` is not a part"),
+            vec!["ps", "--format", "{{eq .Names \"fmt\"}}"],
+            Refused("`eq (a function)` is not a part"),
+        ),
+        (
+            vec!["inspect", "--format", "{{.Name}} {{\u{e9}}}", "fmt"],
+            Refused("not a part of the template language"),
+        ),
+        (
+            vec!["ps", "-a", "--format", "{{.Names}}{{else}}"],
+            Refused("an `else` with no `range`, `if` or `with` before it"),
         ),
         (
             vec!["images", "--format", "table {{.Nope}}"],

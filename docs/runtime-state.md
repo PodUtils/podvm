@@ -62,6 +62,7 @@ Separate crate: `crates/podvm-interpose`.
 | `pod-core` | `0.88.0` |
 | `pod-enter` | `0.88.0` |
 | `pod-extract` | `0.88.0` |
+| `pod-gotmpl` | `0.88.0` |
 | `pod-guest` | `0.88.0` |
 | `pod-gzip` | `0.88.0` |
 | `pod-hostprobe` | `0.88.0` |
@@ -74,6 +75,7 @@ Separate crate: `crates/podvm-interpose`.
 | `pod-proxy` | `0.88.0` |
 | `pod-qga` | `0.88.0` |
 | `pod-relay` | `0.88.0` |
+| `pod-release` | `0.88.0` |
 | `pod-rootfs` | `0.88.0` |
 | `pod-services` | `0.88.0` |
 | `pod-supervise` | `0.88.0` |

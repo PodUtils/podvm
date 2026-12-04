@@ -233,6 +233,18 @@ run_case "pull, invalid reference" "$CLI_ERROR" pull UPPER -- pull UPPER
 run_case "create, invalid reference" "$CLI_ERROR" create UPPER -- create UPPER
 run_case "run, invalid reference" "$RUNTIME_ERROR" \
 	run --rm UPPER true -- run --rm UPPER true
+# TODO/cli.md T-2202: a name in use: docker's `create` returns the error
+# of the daemon (1); its `run` gives 125 (`toStatusError`).
+pb 300 create --name x330dup "$IMAGE" true >/dev/null 2>&1
+[ "$have_docker" -eq 1 ] && timeout 300 docker create --name x330dup "$IMAGE" true >/dev/null 2>&1
+run_case "create, name in use" "$CLI_ERROR" \
+	create --name x330dup "$IMAGE" true -- create --name x330dup "$IMAGE" true
+run_case "run, name in use" "$RUNTIME_ERROR" \
+	run --name x330dup "$IMAGE" true -- run --name x330dup "$IMAGE" true
+run_case "run -d, name in use" "$RUNTIME_ERROR" \
+	run -d --name x330dup "$IMAGE" true -- run -d --name x330dup "$IMAGE" true
+pb 60 rm -f x330dup >/dev/null 2>&1
+[ "$have_docker" -eq 1 ] && timeout 60 docker rm -f x330dup >/dev/null 2>&1
 
 say ""
 say "== 3. the payload's own answer"

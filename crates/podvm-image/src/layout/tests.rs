@@ -24,6 +24,9 @@ fn rootfs_tar() -> Vec<u8> {
 /// outside the store root is the defect, wherever /tmp lives.
 #[test]
 fn load_stages_inside_the_store() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("staging");
     let bytes = b"blob-bytes";
     let blob = stage_entry(&s, std::path::Path::new("x"), &mut &bytes[..]).unwrap();
@@ -39,6 +42,9 @@ fn load_stages_inside_the_store() {
 /// them; a failure of the measure leaves the field empty and fails nothing.
 #[test]
 fn import_records_the_unpacked_bytes_of_the_layer() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("unpacked");
     let tarball = std::env::temp_dir().join(format!("podvm-unpacked-{}.tar", std::process::id()));
     std::fs::write(&tarball, rootfs_tar()).unwrap();
@@ -69,6 +75,9 @@ fn import_records_the_unpacked_bytes_of_the_layer() {
 /// the digest recorded and the layer readable back.
 #[test]
 fn import_builds_a_record_from_a_rootfs_tar() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("import");
     let tar_bytes = rootfs_tar();
     let tarball = std::env::temp_dir().join(format!("podvm-import-{}.tar", std::process::id()));
@@ -92,6 +101,9 @@ fn import_builds_a_record_from_a_rootfs_tar() {
 /// media type promises a plain tar.
 #[test]
 fn import_refuses_a_compressed_file_by_name() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("import-gz");
     let mut tar_bytes = rootfs_tar();
     tar_bytes[0] = 0x1f;
@@ -147,6 +159,9 @@ fn saved_with_index(
 /// index entry with no name gives a record with no tag.
 #[test]
 fn layout_index_refuses_schema_9_and_records_no_tag_with_no_name() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("index9");
     let nine = saved_with_index(&s, "nine", |v| v["schemaVersion"] = 9.into());
     let e = load(&s, &nine, &nine).unwrap_err().to_string();
@@ -167,6 +182,9 @@ fn layout_index_refuses_schema_9_and_records_no_tag_with_no_name() {
 /// TODO/image.md T-1839: `import` refuses a member that leaves the root.
 #[test]
 fn layout_index_import_refuses_an_escaping_member() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("escape");
     for name in ["../escape", "/abs-escape"] {
         let mut h = tar::Header::new_gnu();
@@ -189,6 +207,9 @@ fn layout_index_import_refuses_an_escaping_member() {
 /// entry of the tarball and its computed digest, not "absent".
 #[test]
 fn messages_name_the_entry_of_a_changed_blob() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("changed");
     let saved = saved_with_index(&s, "chg", |_| {});
     let mut a = tar::Archive::new(std::fs::File::open(&saved).unwrap());
@@ -253,6 +274,18 @@ fn layout_from_layers(
     contents: impl IntoIterator<Item = Vec<u8>>,
     order: Order,
 ) -> (std::path::PathBuf, Digest) {
+    let rootfs = |ids: Vec<String>| Some(serde_json::json!({"type": "layers", "diff_ids": ids}));
+    layout_with_rootfs(tag, contents, order, rootfs)
+}
+
+/// [`layout_from_layers`] with the `rootfs` of the config that `rootfs`
+/// makes from the `diff_ids` of the layers (`None`: no `rootfs`).
+fn layout_with_rootfs(
+    tag: &str,
+    contents: impl IntoIterator<Item = Vec<u8>>,
+    order: Order,
+    rootfs: impl Fn(Vec<String>) -> Option<serde_json::Value>,
+) -> (std::path::PathBuf, Digest) {
     let mut blobs: Vec<(Digest, Vec<u8>)> = Vec::new();
     let mut layers = Vec::new();
     let mut diff_ids = Vec::new();
@@ -267,11 +300,11 @@ fn layout_from_layers(
         }
     }
     let host = crate::platform::Platform::host();
-    let config = serde_json::to_vec(&serde_json::json!({
-        "architecture": host.arch, "os": "linux",
-        "rootfs": {"type": "layers", "diff_ids": diff_ids}, "config": {},
-    }))
-    .unwrap();
+    let mut config = serde_json::json!({"architecture": host.arch, "os": "linux", "config": {}});
+    if let Some(r) = rootfs(diff_ids) {
+        config["rootfs"] = r;
+    }
+    let config = serde_json::to_vec(&config).unwrap();
     let config_digest = Digest::of(&config);
     let manifest = serde_json::to_vec(&serde_json::json!({
         "schemaVersion": 2,
@@ -341,6 +374,9 @@ fn rand_bytes() -> [u8; 8] {
 
 #[test]
 fn repeated_empty_layers_use_one_blob_from_the_archive() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let base = rootfs_tar();
     let empty = tar::Builder::new(Vec::new()).into_inner().unwrap();
     let base_digest = Digest::of(&base).to_string();
@@ -366,6 +402,9 @@ fn repeated_empty_layers_use_one_blob_from_the_archive() {
 /// was refused ("this process already holds 16 locks").
 #[test]
 fn an_image_with_more_layers_than_the_lock_slots_loads_and_saves() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let n = 2 * podvm_probe::sys::FORK_CLOSE_SLOTS + 8;
     for order in [Order::IndexFirst, Order::IndexLast, Order::Reversed] {
         let tag = format!("{order:?}").to_lowercase();
@@ -407,6 +446,9 @@ fn an_image_with_more_layers_than_the_lock_slots_loads_and_saves() {
 /// it names is in the store, and the refusal names the blob.
 #[test]
 fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
+    let _serialised = crate::store::STORE_TESTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let s = scratch("t2068-whole");
     let tarball = std::env::temp_dir().join(format!(
         "podvm-t2068-whole-{}.tar",
@@ -432,3 +474,5 @@ fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
     }
     let _ = std::fs::remove_dir_all(s.root());
 }
+
+mod diff_ids; // TODO/cli.md T-2100 (OR-B41-09)

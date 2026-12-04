@@ -121,7 +121,7 @@ pub const USER: &[Group] = &[
                 "PODVM_RUNSC",
                 "a program",
                 "Names the runsc program of the gVisor tier. With no value, podvm uses runsc on \
-                 PATH.",
+                 PATH, else the pinned gVisor of its store, which it fetches once.",
             ),
             v(
                 "PODVM_RUNSC_ARGS",

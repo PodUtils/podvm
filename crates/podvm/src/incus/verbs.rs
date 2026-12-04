@@ -146,6 +146,13 @@ pub(super) async fn detached(c: &Client, job: &Job<'_>, image: &str, d: &Detach)
         Ok(n) => n,
         Err(code) => return code,
     };
+    // TODO/cli.md T-2202: a name in use exits as docker's verb does (1 for
+    // `create`, 125 for `run -d`), not with the 409 of incusd as 125.
+    if d.name.is_some()
+        && let Err(code) = super::run::name_free(c, job.verb, &name).await
+    {
+        return code;
+    }
     let mut new = NewInstance::container(&name, Source::Alias(image.to_string()));
     new.devices = job_devices(job);
     new.ephemeral = d.rm; // T-2080

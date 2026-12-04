@@ -7,7 +7,7 @@
 //   1. Podman: `podman run --rm --network=host --runtime=/path/to/unkernel-oci --platform=linux/arm64 <image> <cmd>`
 //   2. PodUtils/podvm: `PODVM_RUNSC=/path/to/unkernel-oci podvm run --podvm-tier=runsc --platform=linux/arm64 <image> <cmd>`
 //   3. Direct OCI bundle execution: `unkernel-oci run --bundle <dir> <id>`
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +17,15 @@ import { daemonPidPath, defaultDaemonSockPath, pingDaemon, stopDaemon } from "./
 import { executeOciBundle } from "./supervisor.mjs";
 
 const OCI_VERSION = "1.0.2";
+// podvm: the signals that podvm relays to the runner (its set of
+// pod-enter's WAIT_FORWARDED), each sent on to the payload. A listener of
+// SIGUSR1 also keeps node from starting its inspector.
+const FORWARDED = ["HUP", "INT", "QUIT", "TERM", "USR1", "USR2", "ALRM", "PWR"];
+
+/** 128 and the number of the signal `name` ("TERM"). */
+function signalCode(name) {
+  return 128 + (os.constants.signals[`SIG${name}`] || 15);
+}
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SUPERVISOR_PATH = path.join(HERE, "supervisor.mjs");
 
@@ -258,12 +267,22 @@ async function cmdRun(rootDir, rest) {
     ) + "\n",
   );
 
+  // podvm: each relayed signal goes to the payload. One that comes before
+  // the payload can get it ends the run as that signal would (128 and its
+  // number), never lost.
   let forwardSignal = null;
   const onSig = (sig) => {
-    if (forwardSignal) forwardSignal(sig);
+    if (forwardSignal) return forwardSignal(sig);
+    try {
+      const st = readState(rootDir, id);
+      if (st) {
+        st.status = "stopped";
+        writeFileSync(stateFile, JSON.stringify(st, null, 2) + "\n");
+      }
+    } catch {}
+    process.exit(signalCode(sig));
   };
-  process.on("SIGTERM", () => onSig("TERM"));
-  process.on("SIGINT", () => onSig("INT"));
+  for (const name of FORWARDED) process.on(`SIG${name}`, () => onSig(name));
 
   try {
     const code = await executeOciBundle({
@@ -409,21 +428,36 @@ async function cmdDaemon(rest) {
 }
 
 /** A node with no JSPI by default: the same command again with the flag,
- * once. Its exit code is the exit code of this process. */
-function jspiOrRestart() {
+ * once, with each relayed signal sent on to it. Its exit code is the exit
+ * code of this process. */
+async function jspiOrRestart() {
   if (typeof WebAssembly.Suspending === "function") return;
   if (process.execArgv.includes("--experimental-wasm-jspi")) {
     process.stderr.write("unkernel-oci: this node has no WebAssembly JSPI, also with --experimental-wasm-jspi; Node 24 or later has it\n");
     process.exit(125);
   }
-  const r = spawnSync(process.execPath, ["--experimental-wasm-jspi", ...process.execArgv, ...process.argv.slice(1)], {
+  const child = spawn(process.execPath, ["--experimental-wasm-jspi", ...process.execArgv, ...process.argv.slice(1)], {
     stdio: "inherit",
   });
-  process.exit(r.status ?? (r.signal ? 128 + (os.constants.signals[r.signal] || 15) : 125));
+  for (const name of FORWARDED) {
+    process.on(`SIG${name}`, () => {
+      try {
+        child.kill(`SIG${name}`);
+      } catch {}
+    });
+  }
+  const code = await new Promise((resolve) => {
+    child.on("error", (e) => {
+      process.stderr.write(`unkernel-oci: ${process.execPath}: ${e.message}\n`);
+      resolve(125);
+    });
+    child.on("exit", (status, signal) => resolve(status ?? (signal ? signalCode(signal.replace(/^SIG/, "")) : 125)));
+  });
+  process.exit(code);
 }
 
 async function main() {
-  jspiOrRestart();
+  await jspiOrRestart();
   const { global, sub, rest } = parseGlobalAndSubcommand(process.argv.slice(2));
   const rootDir = global.root ? path.resolve(global.root) : defaultRootDir();
   mkdirSync(rootDir, { recursive: true });

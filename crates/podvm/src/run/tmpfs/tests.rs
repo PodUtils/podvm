@@ -133,8 +133,9 @@ fn each_entry_but_the_namespace_rung_refuses_a_tmpfs_by_name() {
 
 /// TODO/cli.md T-2070 (OR-B38-16): `--tmpfs P:mode=M` is not dropped. One
 /// table: a mode that does not parse is refused by name; the directory form
-/// gives M to the directory; the mount with a limit has the kernel's 1777
-/// and refuses each other mode.
+/// gives M to the directory; the mount with a limit gives M to pod-enter
+/// (`TmpfsMount::mode`, PodUtils/podvm#692 ask 2) and the record keeps it;
+/// the cap of `/tmp` on the syscall tier refuses each mode but 1777.
 #[test]
 fn a_tmpfs_mode_is_given_or_refused_never_dropped() {
     // The spellings that are not an octal mode up to 7777.
@@ -169,15 +170,32 @@ fn a_tmpfs_mode_is_given_or_refused_never_dropped() {
         assert_eq!(m & 0o7777, 0o750);
     }
     let _ = std::fs::remove_dir_all(&root);
-    // The mount with a limit: 1777 is its own mode; each other is refused.
-    let mut o = parsed(&["--tmpfs", "/w:size=1m,mode=1777"]).unwrap();
-    assert_eq!(take("run", false, &mut o).unwrap().len(), 1);
-    for spec in [
-        "/w:size=1m,mode=0755",
-        "/w:mode=700,size=1m",
-        "/w:size=1m,mode=777",
+    // The mount with a limit: the mode goes to pod-enter and to the record.
+    for (spec, want) in [
+        ("/w:size=1m", None),
+        ("/w:size=1m,mode=1777", Some(0o1777)),
+        ("/w:size=1m,mode=0755", Some(0o755)),
+        ("/w:mode=700,size=1m", Some(0o700)),
+        ("/w:size=1m,mode=0", Some(0)),
+        ("/w:size=1m,mode=7777", Some(0o7777)),
     ] {
         let mut o = parsed(&["--tmpfs", spec]).unwrap();
-        assert_eq!(take("run", false, &mut o).err(), Some(125), "{spec}");
+        let got = take("run", false, &mut o).unwrap();
+        assert_eq!(got.len(), 1, "{spec}");
+        assert_eq!(got[0].mode, want, "{spec}");
+        let (mut env, mut banner) = (Vec::new(), String::new());
+        push(&mut env, &got, &mut banner);
+        assert_eq!(
+            podvm_supervise::launcher::tmpfs::of(&env).unwrap(),
+            got,
+            "{spec}: {env:?}"
+        );
+    }
+    // The syscall tier: the cap of /tmp has the mode 1777 alone.
+    let mut o = parsed(&["--tmpfs", "/tmp:size=1m,mode=1777"]).unwrap();
+    assert_eq!(take("run", true, &mut o).unwrap().len(), 0);
+    for spec in ["/tmp:size=1m,mode=0755", "/tmp:mode=700,size=1m"] {
+        let mut o = parsed(&["--tmpfs", spec]).unwrap();
+        assert_eq!(take("run", true, &mut o).err(), Some(125), "{spec}");
     }
 }

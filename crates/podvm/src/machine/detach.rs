@@ -16,7 +16,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use podvm_image::error::{EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
+use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 use podvm_windows::machines::{self, Record};
 
 use super::guest::exec::Keeper;
@@ -66,7 +66,8 @@ pub fn start(
         eprintln!(
             "podvm {verb}: the name {name:?} is in use; `podvm rm {name}` removes the old one"
         );
-        return EXIT_RUNTIME_ERROR;
+        // TODO/cli.md T-2202: one rule with the record of `create` and `run`.
+        return podvm_probe::exit::before_start(verb, EXIT_CLI_ERROR);
     }
     // The keeper takes the caller's argv as it is: `-d` stays, and the
     // variable of the keeper makes the run a foreground boot.

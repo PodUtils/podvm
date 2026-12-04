@@ -316,6 +316,8 @@ mod list;
 mod rmi_refs; // TODO/cli.md T-2183
 pub use list::*;
 
+mod login_check; // TODO/cli.md T-2070 (OR-B38-08)
+use login_check::login_verdict;
 mod login_extract;
 pub(crate) mod machine_files; // TODO/machine.md T-1994
 pub use login_extract::*;

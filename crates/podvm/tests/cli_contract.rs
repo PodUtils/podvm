@@ -300,6 +300,16 @@ fn payload_bytes() -> Vec<String> {
     for (step, mode, args, hex) in steps {
         let o = run(mode, args);
         let (out, err) = (text(&o.stdout), text(&o.stderr));
+        // A forced rung that the host denies (the hosted runner as a user
+        // gives no chroot(2)) refuses before the payload: that is the
+        // host, not the bytes, so the step proves nothing there.
+        if !mode.is_empty()
+            && o.status.code() == Some(125)
+            && err.contains("is denied on this machine")
+        {
+            eprintln!("T-2087: {step}: the host denies the rung; skipped");
+            continue;
+        }
         if !o.status.success() || !out.contains(hex) || err.contains("panicked") {
             bad.push(format!(
                 "{step}: exit {:?}, want {hex:?} in the output: out {out:?}, err {err:?}",

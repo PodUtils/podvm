@@ -1,0 +1,23 @@
+504: the Prove of T-2120, unkernel against qemu-user through podvm
+UTC 2026-12-03T22:25:09Z; host x86_64 4 CPUs, 16087 MiB; rounds 3
+podvm podvm 0.2.0-beta.42; tree v0.2.0-beta.42-49-g75820213; qemu-aarch64 11.1.3 (static-pkgs qemu-11.1.3.1)
+image: Alpine 3.21.3 arm64, gcc (Alpine 14.2.0) 14.2.0, 17 C files with zlib and OpenSSL
+unkernel: warm VM, 4 vCPUs, 2048 MiB, kw.cache=build, guest ASLR off (the defaults of the tier)
+workload arm round load inside_s wall_s
+build17 unkernel 1 3.68 49.3 50.52
+build17 qemu 1 4.04 16.1 16.25
+storm unkernel 1 3.88 1.17 1.87
+storm qemu 1 3.65 5.42 5.51
+build17 unkernel 2 4.41 46.2 47.43
+build17 qemu 2 4.35 17.57 17.72
+storm unkernel 2 4.35 1.14 2.43
+storm qemu 2 3.84 5.88 5.97
+build17 unkernel 3 4.24 48.66 50.14
+build17 qemu 3 4.49 17.77 17.94
+storm unkernel 3 4.29 1.18 2.26
+storm qemu 3 4.02 6.8 6.90
+median build17: unkernel 48.66 s, qemu-user 17.57 s, ratio qemu/unkernel 0.36; wall: unkernel 50.14 s, qemu-user 17.72 s
+median storm: unkernel 1.17 s, qemu-user 5.88 s, ratio qemu/unkernel 5.03; wall: unkernel 2.26 s, qemu-user 5.97 s
+FAIL: clause build17: unkernel 48.66 s is not at most qemu-user 17.57 s
+FAIL: clause storm: qemu-user 5.88 s is not 10 times unkernel 1.17 s
+result 1

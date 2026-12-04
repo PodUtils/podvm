@@ -3,7 +3,8 @@
 # unkernel-oci: an OCI runtime for linux/arm64 payloads in a warm unkernel
 # (Linux on WebAssembly) daemon. From unkernel-cross v0.2.0 (MIT), changed
 # for podvm's `--podvm-tier=unkernel`; THIRD_PARTY.md names the origin.
-# Node 24 with JSPI: UNKERNEL_NODE names it, else `node` on PATH.
+# Node 24 with JSPI: UNKERNEL_NODE names it (podvm gives the static Node.js
+# of static-pkgs), else `node` on PATH.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 node=${UNKERNEL_NODE:-$(command -v node || true)}

@@ -17,7 +17,7 @@
 
 use std::os::fd::AsRawFd;
 
-use pod_supervise::launcher::{Launch, Payload};
+use pod_supervise::launcher::{EntryFailure, Launch, Payload};
 use podvm_enter::{Fds, Plan, RootDir};
 use podvm_image::Store;
 
@@ -67,6 +67,8 @@ struct Finish {
     store: std::path::PathBuf,
     id: String,
     report: std::path::PathBuf,
+    /// The leaf of the run, which the launcher left (T-2201).
+    leaf: Option<std::path::PathBuf>,
 }
 
 impl Drop for Finish {
@@ -75,7 +77,7 @@ impl Drop for Finish {
             return;
         };
         if let Ok(c) = crate::get(&s, &self.id) {
-            let _ = crate::report::finish(&self.report, &c);
+            let _ = crate::report::finish(&self.report, &c, self.leaf.as_deref());
         }
     }
 }
@@ -123,35 +125,19 @@ pub fn init_of_image(container: &Container) -> bool {
 pub fn enter<'a>(
     store: &'a Store,
     record: &'a podvm_image::Record,
-) -> impl FnOnce(&Container, Launch<'_>) -> Result<Payload, String> + 'a {
+) -> impl FnOnce(&Container, Launch<'_>) -> Result<Payload, EntryFailure> + 'a {
     move |container, launch| enter_in_launcher(store, record, container, launch)
 }
 
-/// The mark before the exit code in the text of a failed spawn. The text is
-/// the only thing that crosses from the launcher to `start` (podcrates
-/// `pod-supervise` gives it the class `Unavailable`), so the code of the
-/// failure rides in it, and [`take_code`] removes it again (TODO/cli.md
-/// T-2070, OR-B38-12: `run -d IMAGE /nonexistent` gave 125, a foreground
-/// run 127).
-const CODE_MARK: &str = "\u{1}exit=";
-
-/// The text of a failed spawn: the exit code that a foreground run gives,
-/// then the sentence.
-fn spawn_failure(e: podvm_enter::Error) -> String {
+/// The failure of a spawn of the entry: the sentence, and the exit code
+/// that a foreground run gives for it (127 not found, 126 not invocable).
+/// `pod_supervise` carries the code through the ready pipe beside the text
+/// (podcrates `v0.88.0`, T-1581, PodUtils/podvm#692 ask 3), so `start` reads
+/// it as a value (TODO/cli.md T-2070, OR-B38-12: `run -d IMAGE /nonexistent`
+/// gave 125, a foreground run 127).
+fn spawn_failure(e: podvm_enter::Error) -> EntryFailure {
     use podvm_enter::ExitCode;
-    format!("{CODE_MARK}{};{e}", e.exit_code())
-}
-
-/// Remove the mark and the code that [`spawn_failure`] put in `text`, and
-/// give the code. A text with no valid mark stays as it is.
-pub(crate) fn take_code(text: &mut String) -> Option<i32> {
-    let at = text.find(CODE_MARK)?;
-    let rest = &text[at + CODE_MARK.len()..];
-    let (num, _) = rest.split_once(';')?;
-    let code: i32 = num.parse().ok()?;
-    let end = at + CODE_MARK.len() + num.len() + 1;
-    text.replace_range(at..end, "");
-    Some(code)
+    EntryFailure::coded(e.exit_code(), e.to_string())
 }
 
 fn enter_in_launcher(
@@ -159,7 +145,7 @@ fn enter_in_launcher(
     record: &podvm_image::Record,
     container: &Container,
     launch: Launch<'_>,
-) -> Result<Payload, String> {
+) -> Result<Payload, EntryFailure> {
     let Launch { mut pass, log } = launch;
     // ⭐ T-0710: the host memo, beside this container's record. Opened here,
     // before the root changes, and dup'd to the constant child number the
@@ -200,7 +186,8 @@ fn enter_in_launcher(
             "--read-only of the record is a mount of the namespace rung, and the record \
              names {} (TODO/cli.md T-2108)",
             container.rung
-        ));
+        )
+        .into());
     }
     podvm_enter::envvar::remove(&mut env, "PODVM_BINDS");
     podvm_enter::envvar::remove(&mut env, "PODVM_BINDS_BASE");
@@ -325,7 +312,8 @@ fn enter_in_launcher(
                 "-v {}:{}:overlay needs the namespace rung, and the record names {} \
                  (TODO/enter.md T-2101)",
                 layers[0].host, layers[0].guest, container.rung
-            ));
+            )
+            .into());
         }
         let base = podvm_enter::envvar::first(&env, "PODVM_BINDS_BASE");
         // TODO/enter.md T-2107: and the devices of the host, which pod-enter
@@ -387,6 +375,10 @@ fn enter_in_launcher(
         .map_err(spawn_failure)?
     };
     let pid = child.pid;
+    // TODO/supervise.md T-2201: the payload is spawned, so the launcher
+    // leaves the leaf: an OOM event of the leaf can then take no process
+    // but the payload's, and the launcher writes the end.
+    let leaf = crate::leaf::leave().or_else(crate::report::own_leaf);
     Ok(Payload {
         pid,
         keep: Box::new(Kept {
@@ -394,6 +386,7 @@ fn enter_in_launcher(
                 store: store.root().to_path_buf(),
                 id: container.id.clone(),
                 report: r.into(),
+                leaf,
             }),
             _memo: memo,
             _held: held,

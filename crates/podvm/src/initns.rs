@@ -159,7 +159,11 @@ pub fn guest_cpus(host: usize) -> u32 {
 /// After the parse: a `run --podvm-init=image` with no tier that the
 /// namespace rung cannot hold takes the machine tier, with one line that
 /// says why.
-pub fn route(verb: &str, mut o: crate::run::Opts) -> crate::run::Opts {
+pub fn route(
+    verb: &str,
+    mut o: crate::run::Opts,
+    store_root: &std::path::Path,
+) -> crate::run::Opts {
     if verb != "run" || !o.init_image || o.detach {
         return o;
     }
@@ -172,8 +176,11 @@ pub fn route(verb: &str, mut o: crate::run::Opts) -> crate::run::Opts {
         // the code of the image runs on the CPU of the host.
         let sandbox = match crate::run::runsc_unserved(verb, &o) {
             Some(what) => Err(format!("the runsc tier {what}")),
-            None => crate::runsc::binary()
-                .and_then(|_| crate::runsc::user_namespaces())
+            // The user namespace first: a host that denies it fetches no
+            // gVisor (TODO/enter.md T-2009).
+            None => crate::runsc::user_namespaces()
+                .and_then(|()| crate::runsc::binary(verb, store_root))
+                .map(|_| ())
                 .map_err(|e| format!("no runsc tier: {e}")),
         };
         match sandbox {

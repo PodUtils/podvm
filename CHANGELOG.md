@@ -38,6 +38,110 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   416 and each later run took the Alpine kernel.
 - A guest from a saved state has the virtio balloon too.
 
+### Fixed: `login` checks the password, and four more answers of podcrates, 2026-12-03
+
+Record: T-2070, T-2087, T-2100, T-2108.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `login` sends the login to the registry (`GET /v2/`) before it stores
+  it, as docker's. A login that the registry refuses, or a registry that
+  does not answer, stores nothing and exits 1 with one line. Before,
+  `login` stored each login and printed "Login Succeeded" with no contact
+  to the registry (OR-B38-08). A registry that asks for no login takes
+  it, with a line on stderr.
+- `--tmpfs PATH:size=N,mode=M` gives the mode M to the root of the mount.
+  Before, each mode but 1777 was refused (OR-B42-03). The cap of `/tmp`
+  on the syscall tier still refuses each mode but 1777.
+- `load` and `pull` refuse an image whose configuration does not name one
+  `diff_id` for each layer of the manifest, as docker does (OR-B41-09).
+  The line names both counts; `load` exits 1.
+- A reference with a name of more than 255 characters, a tag of more than
+  128 characters, a tag that starts with `.` or `-`, or a path component
+  outside docker's grammar is refused with exit 1 (OR-B41-11). Before,
+  `tag` recorded such a name and `pull` sent it to the registry.
+- `exec -w DIR` with a missing DIR no longer says "docker creates it":
+  docker's `exec` makes no directory (OR-B41-17).
+- `doctor` and `probe` run the store copy of QEMU for the legs of the
+  machine tier where PATH has no QEMU, as `run --podvm-tier=machine`
+  does. Before, they said that the machine tier is refused on such a host
+  (OR-B41-01).
+
+### Fixed: the launcher of `run -d` is out of the cgroup of the payload, 2026-12-03
+
+Record: T-2201.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With `--memory`, `--cpus` or `--pids-limit`, the launcher of `run -d`
+  and `run -d` itself leave the cgroup of the run after the payload
+  starts; only the payload stays in it. Before, an OOM kill of a payload
+  that passed `--memory` could also end the launcher: the record then
+  read `Dead` with no exit code, and the `--report` had no end. The
+  threads of the launcher no longer count against `--pids-limit`.
+
+### Fixed: `run` with a name in use exits 125, as docker's, 2026-12-03
+
+Record: T-2202.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --name N` (foreground, `-d`, `container run`) where a container
+  has the name N exits 125 with one line, as docker's `run` does for each
+  failure before the start. `create` keeps 1, as docker's `create`.
+  Before, `run` gave 1 (T-2100).
+- On the incus tier, `create --name N` and `run -d --name N` where an
+  instance has the name N give the same line and code (1 and 125). Before,
+  both gave the error of incusd with 125.
+
+### Added: the runsc tier fetches gVisor, 2026-12-03
+
+Record: T-2009.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- Where `PODVM_RUNSC` is unset and PATH has no `runsc`, the runsc tier
+  and the route of `--podvm-init=image` take gVisor `20261102.0` from the
+  store. podvm fetches it once (75,332,313 bytes for x86_64) through the
+  proxy of the host, and checks the archive and each file by its SHA-256
+  before it uses them. The fetch uses the shared `pod_release::tool` of
+  podcrates (PodUtils/podvm#604). A fetch that fails stops the tier with
+  exit 125 and one line that names the cause for each URL.
+
+### Added: `if`, `with` and `else` in `--format`, 2026-12-03
+
+Record: T-2087.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--format` of `ps`, `images`, `inspect` and `system info` reads `if`
+  ... `else if` ... `else` ... `end`, `with` ... `else` ... `end`,
+  `range` ... `else` ... `end`, `true` and `false`. A value is empty as in
+  Go: `false`, a zero, `""`, an empty list or map, and a null. The
+  templates come from the shared crate `pod-gotmpl` of podcrates
+  (PodUtils/podvm#703). A variable, `printf`, `eq` and each other function
+  stay refused by name with exit 1. A letter that is not ASCII in an
+  action is refused; before, it filled the memory.
+
+### Added: the unkernel tier brings its own Node.js, runs an image with no shell and passes signals on, 2026-12-03
+
+Record: T-2119.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-tier=unkernel` fetches the static Node.js 26.14.0 of
+  PodUtils/static-pkgs (the pin of `pod-services` `static-pkgs-node`, 44 MiB)
+  into `<store>/tools/node/` at the first run and gives it to the runner, so
+  the host needs no node. The archive and `bin/node` are each pinned by
+  SHA-256; a file of another hash, a cut file or a refusal of the proxy
+  stops the run with one line and exit 125, and a break keeps the partial
+  file for the next run. `UNKERNEL_NODE` names another node, and podvm then
+  fetches nothing. The banner names the node.
+- An image with no `/bin/sh` runs (for example `hello-world`): the shell of
+  the VM enters the working directory and busybox `nsenter --root` of the VM
+  starts the payload. The runner writes no launcher into the image. The
+  payload gets its own environment only (the image's, `-e`, and `PATH` and
+  `HOME` where those give none), not the variables of the VM.
+- SIGTERM, SIGHUP, SIGUSR1, SIGUSR2, SIGALRM, SIGPWR, and SIGINT and SIGQUIT
+  of `kill` to podvm go to the payload in the VM, and the exit code is the
+  payload's (143 for a payload that SIGTERM ends). Before, a SIGTERM ended
+  podvm and left the runner and the payload. A signal that comes before the
+  payload starts ends the run with 128 and its number.
+
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.

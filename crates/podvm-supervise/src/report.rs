@@ -8,9 +8,10 @@ use pod_hostprobe::usage::oom_kills_of;
 use pod_supervise::end::Reason;
 use std::path::Path;
 
-/// Write the end of `c` into the report at `path`. A record with no end
+/// Write the end of `c` into the report at `path`, with the OOM kills of
+/// the cgroup `leaf` of the run where it has one. A record with no end
 /// yet, or a path with no report yet, changes nothing.
-pub fn finish(path: &Path, c: &Container) -> Result<(), String> {
+pub fn finish(path: &Path, c: &Container, leaf: Option<&Path>) -> Result<(), String> {
     let Some(code) = c.exit_code else {
         return Ok(());
     };
@@ -32,9 +33,10 @@ pub fn finish(path: &Path, c: &Container) -> Result<(), String> {
     r["timed_out"] = end.is_some_and(|e| e.reason == Reason::Wall).into();
     r["ended"] = c.finished_at.clone().into();
     // PodUtils/podrunner#296 ask 6 (TODO/supervise.md T-1969): the OOM
-    // kills of the leaf of the run, where the run has one.
-    // The reader is `pod_hostprobe::usage` (podcrates `v0.82.1`).
-    if let Some(n) = own_leaf().and_then(|l| oom_kills_of(&l)) {
+    // kills of the leaf of the run, where the run has one. The reader is
+    // `pod_hostprobe::usage` (podcrates `v0.82.1`). T-2201: the leaf is an
+    // argument, as no writer of the report stays in it.
+    if let Some(n) = leaf.and_then(oom_kills_of) {
         r["oom_kills"] = n.into();
     }
     if let Some(e) = end {

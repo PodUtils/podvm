@@ -45,22 +45,36 @@ fn a_failed_record_of_a_foreground_run_names_its_cause() {
         &["run", "--name", "dup", IMAGE, "sh", "-c", "exit 0"],
     );
     assert!(first.status.success(), "{}", text(&first.stderr));
-    // TODO/cli.md T-2100 (OR-B41-10): one code for a name in use, from each
-    // verb that makes a record: 1, a refusal after the parse.
-    for verb in [&["create"][..], &["run", "-d"], &["run"]] {
+    // TODO/cli.md T-2202: a name in use exits as docker's verb does: its
+    // `run` maps each failure before the start to 125 (`toStatusError`),
+    // its `create` returns the error, 1. One line names the name. Before,
+    // each verb gave 1 (T-2100, OR-B41-10).
+    let mut wrong = Vec::new();
+    for (verb, code) in [
+        (&["create"][..], 1),
+        (&["container", "create"], 1),
+        (&["run", "-d"], 125),
+        (&["run"], 125),
+        (&["run", "--rm"], 125),
+        (&["container", "run", "-d"], 125),
+    ] {
         let mut a = verb.to_vec();
         a.extend_from_slice(&["--name", "dup", IMAGE, "sh", "-c", "exit 0"]);
         let r = podvm(&store, &a);
         let err = text(&r.stderr);
-        assert_eq!(r.status.code(), Some(1), "{verb:?}: {err}");
-        assert!(err.contains("is already used"), "{verb:?}: {err}");
+        if r.status.code() != Some(code)
+            || !err.contains("\"dup\" is already used")
+            || err.lines().count() != 1
+        {
+            wrong.push(format!("{verb:?}: {:?}, want {code}: {err}", r.status));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // (the flags, the table, what the line must name, the exit code). A
-    // name in use is the caller's refusal, 1 as from `create` (T-2100,
-    // OR-B41-10); a table that does not parse is podvm's, 125.
+    // table that does not parse is podvm's, 125.
     let table = store.join("containers.json");
     let cases: &[(&[&str], &[u8], &str, i32)] = &[
-        (&["--name", "dup"], b"", "is already used", 1),
+        (&["--name", "dup"], b"", "is already used", 125),
         (&[], b"not json", "move it aside", 125),
         (&[], b"", "does not parse", 125),
         (
