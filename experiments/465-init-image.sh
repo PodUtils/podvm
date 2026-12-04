@@ -85,7 +85,9 @@
 #      and `rm -f` hold, and nothing stays;
 #  11. the pty of `-t` on the namespace rung (TODO/enter.md T-2002): `tty`
 #      names a pty of the init, and a shell that reads two lines from the
-#      pipe of `-it` runs them and gives its exit code;
+#      terminal of `-it` (`script` on a pipe) runs them and gives its exit
+#      code; `-it` with a pipe on stdin refuses with "the input device is
+#      not a TTY" and 1, as docker (TODO/cli.md T-2070, C35);
 #  12. the flags that limit a run (TODO/enter.md T-2017): `--podvm-confine`
 #      and a `--device` with w and no r are refused by name with 125; with
 #      `--ulimit nofile=512:1024`, `--security-opt no-new-privileges` and
@@ -578,14 +580,20 @@ if [ -n "$DELEG" ]; then
 	t=$(ind timeout 300 "$P" run --rm -t --podvm-init=image "$IMG" sh -c 'tty; ps -o tty= -p $$' </dev/null 2>"$T.11.err" | tr -d '\r\000' | tr '\n' ' ')
 	say "clause 11  run -t: tty and the terminal of the process: $t"
 	case "$t" in "/dev/pts/"*" pts/"*) ;; *) bad "clause 11: -t gives the command no pty of the init"; keep "$T.11.err" ;; esac
-	printf 'echo typed-$((40+2))\nexit 4\n' | ind timeout 300 "$P" run --rm -it --podvm-init=image "$IMG" sh >"$T.11.out" 2>"$T.11.err"
+	# `-it` needs a terminal on stdin, as docker's (T-2070, C35): `script`
+	# gives the pipe a pty.
+	printf 'echo typed-$((40+2))\nexit 4\n' | ind timeout 300 script -qec "$P run --rm -it --podvm-init=image $IMG sh" /dev/null >"$T.11.out" 2>"$T.11.err"
 	rc=$?
 	# `run -t` sets TERM=xterm (T-2061), as docker does: the bash of the
 	# image then writes the escapes of bracketed paste (ESC [ ? 2004 l)
 	# before the output of each command. The check reads the text only.
 	plain() { tr -d '\r' <"$1" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g'; }
-	say "clause 11  rc $rc (a shell that reads two lines from the pipe of -it); typed-42: $(plain "$T.11.out" | grep -c '^typed-42$')"
+	say "clause 11  rc $rc (a shell that reads two lines from the terminal of -it); typed-42: $(plain "$T.11.out" | grep -c '^typed-42$')"
 	{ [ "$rc" -eq 4 ] && plain "$T.11.out" | grep -q '^typed-42$'; } || { bad "clause 11: the input of -it"; keep "$T.11.err"; }
+	printf 'exit 4\n' | ind timeout 60 "$P" run --rm -it --podvm-init=image "$IMG" sh >/dev/null 2>"$T.11p.err"
+	rc=$?
+	say "clause 11  rc $rc (-it with a pipe on stdin)"
+	{ [ "$rc" -eq 1 ] && grep -q 'the input device is not a TTY' "$T.11p.err"; } || { bad "clause 11: -it with a pipe is not refused"; keep "$T.11p.err"; }
 	stays 11
 else
 	say "clause 11  skipped: no delegated cgroup2 directory"

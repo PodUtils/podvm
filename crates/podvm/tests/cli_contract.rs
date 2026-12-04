@@ -119,7 +119,8 @@ fn each_verb_keeps_its_contract() {
         }
         for row in rows {
             let names = spellings(row);
-            if names.iter().any(|n| n == "-h" || n == "--help") {
+            // The row of the help (`-h` is `--hostname` in run, T-2070).
+            if names.iter().any(|n| n == "--help") {
                 continue;
             }
             if !names.iter().any(|n| text.contains(n.as_str())) {

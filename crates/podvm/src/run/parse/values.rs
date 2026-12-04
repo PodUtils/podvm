@@ -331,6 +331,16 @@ pub(super) fn ports(verb: &str, a: &str) -> Result<Vec<u16>, i32> {
 /// TODO/cli.md T-1815: `-t` with `-d`, or on `create`, is refused by name.
 /// A detached terminal needs a launcher that holds the master, which podvm
 /// has not; the run took the flag and gave the payload no terminal.
+/// The rules of stdin of `run` and `create` (`names::stdin`): `-i` with
+/// `-t` needs a terminal on stdin (TODO/cli.md T-2070, decision C35); with
+/// no `-i` a foreground run gives the payload the end of input (T-2180);
+/// `run -d`, `create` and `--podvm-sealed` keep stdin.
+pub(crate) fn stdin_of(verb: &str, o: &Opts) -> std::result::Result<(), i32> {
+    crate::names::stdin::need_terminal(verb, o.interactive, o.tty)?;
+    let keep = verb != "run" || o.detach || o.sealed;
+    crate::names::stdin::detach(verb, keep, o.interactive, o.tty)
+}
+
 pub(super) fn detached_tty(verb: &str, o: &Opts) -> std::result::Result<(), i32> {
     if o.tty && (o.detach || verb == "create") {
         eprintln!(

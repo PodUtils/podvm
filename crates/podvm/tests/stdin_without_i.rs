@@ -18,6 +18,11 @@
 //! user namespace for a user (the userland rung, `tty_session::Prep`), the
 //! syscall tier, and the machine tier where `/dev/kvm` opens. A tier that
 //! does not enter here gives one SKIP line.
+//!
+//! TODO/cli.md T-2070 (decision C35): `-i` with `-t` and a file on stdin
+//! refuses with "the input device is not a TTY" and 1, as docker's, and
+//! reads nothing of the file (`it_pipe_stdin.rs` has the rows of a pipe
+//! and of a terminal).
 
 mod host_image;
 mod tty_session;
@@ -73,9 +78,22 @@ fn bounded(store: &Path, t: &Tier, args: &[&str], input: Stdio) -> Result<Output
     }
 }
 
+/// The outcome of one row.
+#[derive(Clone, Copy, PartialEq)]
+enum Want {
+    /// `-i`: the payload reads the file to its end.
+    Reads,
+    /// No `-i`: the payload reads nothing.
+    NoInput,
+    /// `-it` on a file: podvm refuses with 1 and reads nothing (C35).
+    Refused,
+}
+
 /// The rule of one row: the output holds the data only with `-i`, the
-/// caller's file keeps each byte only with no `-i`, and the payload ends.
-fn check(store: &Path, dir: &Path, t: &Tier, args: &[&str], stdin: bool) -> Result<(), String> {
+/// caller's file keeps each byte only with no `-i`, and the payload ends;
+/// a refusal exits 1 with the line and reads nothing.
+fn check(store: &Path, dir: &Path, t: &Tier, args: &[&str], want: Want) -> Result<(), String> {
+    let stdin = want == Want::Reads;
     let path = dir.join("input");
     std::fs::write(&path, DATA).map_err(|e| e.to_string())?;
     let mut ours = std::fs::File::open(&path).map_err(|e| e.to_string())?;
@@ -85,7 +103,13 @@ fn check(store: &Path, dir: &Path, t: &Tier, args: &[&str], stdin: bool) -> Resu
     ours.read_to_end(&mut rest).map_err(|e| e.to_string())?;
     let stdout = text(&out.stdout);
     let mut why = Vec::new();
-    if out.status.code() != Some(0) || !stdout.contains("end") {
+    if want == Want::Refused {
+        if out.status.code() != Some(1)
+            || !text(&out.stderr).contains("the input device is not a TTY")
+        {
+            why.push("-it on a file: no exit 1 with the line of docker");
+        }
+    } else if out.status.code() != Some(0) || !stdout.contains("end") {
         why.push("the payload did not end with 0 and `end`");
     }
     if stdin != stdout.contains(MARK) {
@@ -226,18 +250,18 @@ fn stdin_reaches_the_payload_only_with_i() {
                 text(&o.stderr)
             );
         }
-        // (the flags of the row, -i)
-        let rows: [(&[&str], bool); 4] = [
-            (&[], false),
-            (&["-i"], true),
-            (&["-t"], false),
-            (&["-i", "-t"], true),
+        // (the flags of the row, the outcome)
+        let rows: [(&[&str], Want); 4] = [
+            (&[], Want::NoInput),
+            (&["-i"], Want::Reads),
+            (&["-t"], Want::NoInput),
+            (&["-i", "-t"], Want::Refused),
         ];
         for verb in ["run", "exec"] {
             if verb == "exec" && !t.exec {
                 continue;
             }
-            for (flags, stdin) in rows {
+            for (flags, want) in rows {
                 if flags.contains(&"-t") && !ptys {
                     continue;
                 }
@@ -253,7 +277,7 @@ fn stdin_reaches_the_payload_only_with_i() {
                 } else {
                     payload
                 });
-                if let Err(why) = check(&store, &dir, t, &args, stdin) {
+                if let Err(why) = check(&store, &dir, t, &args, want) {
                     failures.push(format!("{} {args:?}: {why}", t.name));
                 }
             }

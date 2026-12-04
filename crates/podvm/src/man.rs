@@ -172,14 +172,37 @@ pub(crate) fn render_for_test() -> String {
     render(None, &|v: &str| Some(format!("usage: podvm {v}\n"))).expect("the manual renders")
 }
 
+/// The model of `pod-manual` over stub usage strings, for the table test
+/// of `-h` (TODO/cli.md T-2070).
+#[cfg(test)]
+pub(crate) fn model_for_test() -> pod_manual::Manual {
+    model::manual(&|v: &str| Some(format!("usage: podvm {v}\n")))
+}
+
 fn header(out: &mut String) {
     out.push_str(&format!("podvm {} manual\n\n", env!("CARGO_PKG_VERSION")));
+}
+
+/// The verbs whose `-h` is not help, from the parity table: "run, where
+/// -h is --hostname, as in docker, and create, where ..." (TODO/cli.md
+/// T-2070, decision C34).
+fn short_h_text() -> String {
+    let words: Vec<String> = crate::parity::short_h_not_help()
+        .iter()
+        .map(|(verb, long)| format!("{verb}, where -h is {long} as in docker"))
+        .collect();
+    if words.is_empty() {
+        "no verb".to_string()
+    } else {
+        words.join("; ")
+    }
 }
 
 fn global(out: &mut String) {
     out.push_str(&format!(
         "GLOBAL\n\
-         Every verb prints its own usage with -h or --help and exits 0.\n\
+         Every verb prints its own usage with --help and exits 0, and with \
+         -h as well, except {} (TODO/cli.md T-2070).\n\
          Installed as docker or podman, this binary takes the same \
          verbs under either of those names.\n\
          A refusal from a verb's flag parser exits {}; a refusal after the \
@@ -189,6 +212,7 @@ fn global(out: &mut String) {
          podvm never prompts: a missing input is a refusal naming what is \
          missing.\n\
          Answers go to stdout; progress and diagnostics go to stderr.\n\n",
+        short_h_text(),
         podvm_probe::exit::EXIT_FLAG_ERROR,
         podvm_probe::exit::EXIT_CLI_ERROR,
     ));

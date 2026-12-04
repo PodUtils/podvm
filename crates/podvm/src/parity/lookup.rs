@@ -193,3 +193,40 @@ pub fn text() -> String {
     }
     out
 }
+
+/// TODO/cli.md T-2070 (decision C34): the spellings that print the usage
+/// of `verb`: the row of its rows that names `--help`. Each verb has
+/// `--help`; `-h` is help where that row names it too, and docker's `run`
+/// and `create` take `-h` as `--hostname`. The parser, the help text and
+/// the manual read the rule from here, and one table test holds the three.
+pub fn help_spellings(verb: &str) -> Vec<&'static str> {
+    let rows = rows_of(verb);
+    TABLE
+        .iter()
+        .find(|r| r.verb == rows && r.names("--help"))
+        .and_then(|r| r.flag)
+        .map(|f| f.split(',').map(str::trim).collect())
+        .unwrap_or_default()
+}
+
+/// The verbs of the table, `create` with them, whose `-h` is not help,
+/// each with the flag that `-h` is there (`--hostname` for `run`): the
+/// manual names each one (TODO/cli.md T-2070).
+pub fn short_h_not_help() -> Vec<(&'static str, &'static str)> {
+    TABLE
+        .iter()
+        .filter(|r| r.flag.is_none() && r.status != Status::None)
+        .map(|r| r.verb)
+        .filter(|v| {
+            let h = help_spellings(v);
+            !h.is_empty() && !h.contains(&"-h")
+        })
+        .map(|v| {
+            let long = flag(v, "-h")
+                .and_then(|r| r.flag)
+                .and_then(|f| f.split(',').map(str::trim).find(|s| s.starts_with("--")))
+                .unwrap_or("-");
+            (v, long)
+        })
+        .collect()
+}

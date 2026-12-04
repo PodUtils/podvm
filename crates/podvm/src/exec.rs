@@ -33,7 +33,10 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    pass stdin to the command, as docker does. With no -i
                    the command reads the end of input (/dev/null), and
                    podvm reads nothing of its own stdin; with -t and no -i
-                   the pty takes no input (TODO/cli.md T-2180)
+                   the pty takes no input (TODO/cli.md T-2180). -i with -t
+                   needs a terminal on stdin: with a pipe or a file there
+                   podvm prints \"the input device is not a TTY\" and exits
+                   1, as docker (TODO/cli.md T-2070)
   -e, --env K=V    set an environment variable. Repeatable; a later one wins
   --env-file PATH  read KEY=VALUE lines from PATH, as in run: a secret then
                    stays out of the argv of podvm. Repeatable
@@ -182,7 +185,9 @@ pub(crate) fn parse_probe(args: &[String]) -> std::result::Result<(), i32> {
 /// TODO/cli.md T-2180 (QA-B42-07): with no `-i` the command gets the end
 /// of input on each target, as docker's `exec` (`names::stdin`); `run`
 /// has the same rule.
+/// TODO/cli.md T-2070 (C35): `-it` with no terminal on stdin refuses first.
 fn no_stdin_without_i(o: Opts) -> std::result::Result<Opts, i32> {
+    crate::names::stdin::need_terminal("exec", o.interactive, o.tty)?;
     crate::names::stdin::detach("exec", false, o.interactive, o.tty).map(|()| o)
 }
 

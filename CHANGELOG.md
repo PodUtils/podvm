@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `run -h` is `--hostname`, and `-it` needs a terminal, as docker, 2026-12-04
+
+Record: T-2070 (OR-B38-09, OR-B38-13), decisions C34 and C35.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run` and `create` take `-h NAME` as `--hostname NAME`, as docker
+  does: alone, in a cluster (`-qh NAME`) and as `-h=NAME`. `--help`
+  prints the usage of each verb. Each other verb keeps `-h` as its help.
+  Before, `run -h hx IMAGE CMD` printed the usage and exited 0, so a
+  script ran nothing and saw no error. `run -h` with no value now exits
+  125 with "-h needs a value". Migration: a caller that typed `run -h`
+  for the help types `run --help`.
+- `run -it` and `exec -it` (`-i` with `-t`) refuse a stdin that is not a
+  terminal: podvm prints "the input device is not a TTY" and exits 1
+  before any pull or start, as docker does. `-t` with no `-i` and `-i`
+  with no `-t` run as before. Before, podvm relayed the pipe into a pty,
+  and the payload read a pipe as a terminal. Migration: a caller that
+  pipes data drops `-t`, or puts a pty in front (`script -qec`).
+
 ### Added: foreign images for `run -d`, `create`, `start` and root, 2026-12-04
 
 Record: T-2118, T-2219.
