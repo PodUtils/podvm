@@ -1,17 +1,17 @@
-Run: python3 -I experiments/487-machine-init-lifecycle.py as uid 1000 (setpriv), PODVM_487_BIN = the release build of this commit's tree. WORK names the owned scratch directory. A control byte of the console is written as \xNN.
+Run: python3 -I experiments/487-machine-init-lifecycle.py as uid 1000 (setpriv), PODVM_487_BIN = the release build of f3bb5755 (exec -t and -i of a guest, T-2043). WORK names the owned scratch directory.
 Does a guest with systemd as PID 1 hold the lifecycle of a container?
-2026-11-27T02:50:58Z Linux 6.18.44-fc-v880, uid 1000, TCG, no /dev/kvm: True
-podvm SHA-256 26b05cd8869843cb5f956a186c8a69915374f8d7adb0571f199dc462cecabb76
+2026-12-04T13:22:28Z Linux 6.18.44-fc-v1252, uid 1000, accel tcg, /dev/kvm usable: False
+podvm SHA-256 292e720764ad999cd4069fe7ace19d91a2eda3979a9eb05d3a275c914fba78cf
 image ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b
 $ podvm pull -q ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b
-  | exit 0 in 21.6 s
+  | exit 0 in 8.4 s
 $ podvm run -d --name lc --podvm-tier=machine --podvm-net none --podvm-init=image ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b sh -c WAITER
-  | exit 0 in 20.2 s
-  | 2a67f8b612809f855f871e3fc26acd54635a1a73844d85550659b291a23ebebd
+  | exit 0 in 12.4 s
+  | ed72d634f1cd5fccc9e54210f09fa15403738d79cde17a2efa1a54c98b1d392f
 $ podvm ps -a
   | exit 0 in 0.0 s
-  | CONTAINER ID   IMAGE                                                                                                           COMMAND         CREATED                STATUS   NAMES
-  | 2a67f8b61280   ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b   (linux guest)   2026-11-27T02:51:20Z   Up       lc
+  | CONTAINER ID   IMAGE                                                                                                           COMMAND                CREATED          STATUS          PORTS   NAMES
+  | ed72d634f1cd   ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b   sh -c echo starte...   13 seconds ago   Up 13 seconds           lc
 PASS 1: run -d exited 0, lc is Up
 $ podvm logs lc
   | exit 0 in 0.0 s
@@ -25,27 +25,34 @@ $ podvm logs lc
   | exit 0 in 0.0 s
 $ podvm logs lc
   | exit 0 in 0.0 s
+$ podvm logs lc
+  | exit 0 in 0.0 s
   | started
-PASS 2: logs gave started after 25 s of the wait
+PASS 2: logs gave started after 30 s of the wait
 $ podvm exec lc sh -c echo PID1=$(cat /proc/1/comm) PID2=$(cat /proc/2/comm) STATE=$(systemctl is-system-running); exit 3
-  | exit 3 in 0.6 s
+  | exit 3 in 0.3 s
   | PID1=systemd PID2=kthreadd STATE=running
 PASS 3: exec exited 3: PID1=systemd PID2=kthreadd STATE=running
 $ podvm exec -e A=b -w /tmp lc sh -c echo A=$A PWD=$PWD
-  | exit 0 in 0.1 s
+  | exit 0 in 0.0 s
   | A=b PWD=/tmp
 PASS 4: exec -e -w exited 0
-$ podvm exec -t lc tty
-  | exit 125 in 0.0 s
-  | podvm exec: -t: the exec channel of a guest of the machine tier carries no terminal, so podvm refuses rather than running the command without one; run -t --podvm-tier=machine gives one (TODO/cli.md T-2043)
-PASS 5: exec -t exited 125 and names the refusal
+$ podvm exec -t lc sh -c tty; test -t 0 && echo STDIN-TTY; exit 5
+  | exit 5 in 0.2 s
+  | /dev/pts/0
+  | STDIN-TTY
+$ podvm exec -i lc sh -c cat; exit 6
+  | exit 6 in 0.2 s
+  | piped-1
+  | piped-2
+PASS 5: exec -t exited 5 with ['/dev/pts/0', 'STDIN-TTY'], exec -i exited 6 with 'piped-1\npiped-2\n'
 $ podvm stop lc
-  | exit 0 in 0.9 s
+  | exit 0 in 1.3 s
   | lc
 $ podvm ps -a
   | exit 0 in 0.0 s
-  | CONTAINER ID   IMAGE                                                                                                           COMMAND         CREATED                STATUS       NAMES
-  | 2a67f8b61280   ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b   (linux guest)   2026-11-27T02:51:20Z   Exited (5)   lc
+  | CONTAINER ID   IMAGE                                                                                                           COMMAND                CREATED          STATUS       PORTS   NAMES
+  | ed72d634f1cd   ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b   sh -c echo starte...   45 seconds ago   Exited (5)           lc
 $ podvm inspect --format {{.State.ExitCode}} lc
   | exit 0 in 0.0 s
   | 5
@@ -53,20 +60,22 @@ $ podvm logs lc
   | exit 0 in 0.0 s
   | started
   | got-term
-PASS 6: stop exited 0 in 0.9 s; lc is Exited (5), exit code 5, got-term in the logs: True
+  | /podvm-init: line 29:   174 Killed                     /podvm/podvm guest-channel
+  | /podvm-init: line 29:   177 Killed                     /podvm/podvm guest-channel exec > /dev/null 2>&1
+PASS 6: stop exited 0 in 1.3 s; lc is Exited (5), exit code 5, got-term in the logs: True
 $ podvm rm lc
   | exit 0 in 0.0 s
   | lc
 $ podvm ps -a
   | exit 0 in 0.0 s
-  | CONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   NAMES
+  | CONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   PORTS   NAMES
 PASS 7: rm exited 0
 $ podvm run --rm -t --podvm-tier=machine --podvm-net none --podvm-init=image ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b sh -c tty; exit 6
-  | exit 6 in 14.5 s
+  | exit 6 in 14.0 s
   | /dev/hvc0
 PASS 8: run -t exited 6
 $ podvm run --rm --podvm-tier=machine --podvm-net none --podvm-init=image ghcr.io/pkgforge-dev/archlinux:latest@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b sh -c WAITER (SIGTERM after started)
-  | exit 5 in 15.9 s
+  | exit 5 in 17.1 s
   | started
   | got-term
   | podvm run: forwarded SIGTERM to the payload in the guest
@@ -77,6 +86,6 @@ $ podvm create --podvm-tier=machine --podvm-net none --podvm-init=image ghcr.io/
 PASS 10: create exited 125
 $ podvm ps -a
   | exit 0 in 0.0 s
-  | CONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   NAMES
+  | CONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   PORTS   NAMES
 PASS 11: 0 emulator(s), run directories or partial files [], 0 container(s)
 A GUEST WITH SYSTEMD AS PID 1 HOLDS THE LIFECYCLE OF A CONTAINER

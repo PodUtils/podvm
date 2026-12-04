@@ -247,7 +247,8 @@ pub fn boot(r: &Request) -> i32 {
     // on the root disk its guest has systemd as PID 1, as each other run of
     // such an image (T-1994).
     let by_state = !r.pvm && init_image && state::serves(r, pinned);
-    let pid1 = match pid1::of(r.rootfs, init_image, on_disk) {
+    // T-1994: the unit of the run writes to `ttyS0`, which arm64 lacks.
+    let pid1 = match pid1::of(r.rootfs, init_image, on_disk && r.arch == arch::Arch::Amd64) {
         Ok(b) => b,
         Err(e) => return fail(e),
     };

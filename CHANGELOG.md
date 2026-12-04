@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `exec -t` and `exec -i` into a Linux guest of the machine tier, 2026-12-04
+
+Record: T-2043, T-1994.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `exec -t NAME CMD` into a guest of `run -d --podvm-tier=machine` gives
+  the command a pty of the guest as its controlling terminal, with the
+  window of the host terminal. Before, it exited 125.
+- `exec -i NAME CMD` gives the command the stdin of podvm, to its end.
+  Before, the command read `/dev/null`. With `-it` and a terminal on
+  stdin, the host terminal is raw until the command ends, as for `run -it`.
+- Where the host leaves the stream before the command ends, the command
+  gets the end of its input, or SIGHUP with a pty.
+- `exec -t` into a Windows guest still exits 125 by name.
+
 ### Changed: `-u UID` drops for real with the subordinate id range, by default, 2026-12-04
 
 Record: T-1911.

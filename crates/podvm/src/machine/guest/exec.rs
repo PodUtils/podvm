@@ -2,13 +2,23 @@
 //! tier. The guest of `run -d --podvm-tier=machine` has one more
 //! `virtserialport`, `podvm.exec`, on a chardev socket of the host
 //! ([`argv`]). In the guest, `podvm guest-channel exec` serves one command
-//! at a time on the port; on the host, `podvm exec NAME CMD` connects to
-//! the socket ([`client`]).
+//! at a time on the port ([`serve`]); on the host, `podvm exec NAME CMD`
+//! connects to the socket ([`client`]).
 //!
 //! The request is one line of JSON: `{"argv": [...], "env": [...],
-//! "workdir": "..."}`. The answer is frames: a tag byte, a length (u32,
-//! big-endian) and the bytes: `1` stdout, `2` stderr, `X` the exit code
-//! (i32, big-endian). The command's stdin is `/dev/null`.
+//! "workdir": "...", "tty": B, "stdin": B, "rows": N, "cols": N}`. The
+//! answer is frames: a tag byte, a length (u32, big-endian) and the bytes:
+//! `1` stdout, `2` stderr, `X` the exit code (i32, big-endian).
+//!
+//! TODO/cli.md T-2043: with `tty` (`exec -t`) the guest opens a pty of its
+//! own devpts, gives its slave to the command as its controlling terminal
+//! on descriptors 0, 1 and 2 with the window of `rows` and `cols`, and
+//! sends the bytes of the master as `1`. With `stdin` (`exec -i`) the host
+//! sends frames after the line: `0` bytes of its stdin, `E` the end of its
+//! stdin (a pipe closes; a pty got VEOF in the bytes), and `Z` after it
+//! read `X`: the host sends no more, and the port takes the line of the
+//! next command. With no `stdin` the command's stdin is `/dev/null`, or a
+//! pty that gets no input, as docker's `exec -t` with no `-i`.
 //!
 //! ⚠ One stream, one command at a time: QEMU's chardev server takes one
 //! client, so a second `exec` waits for the first to end.
@@ -90,17 +100,87 @@ pub fn read_frame(r: &mut impl Read) -> Option<(u8, Vec<u8>)> {
     Some((h[0], b))
 }
 
+/// What a command of `exec` asks of the stream: a pty (`-t`), the stdin
+/// of the host (`-i`), and the window of the pty.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Mode {
+    pub tty: bool,
+    pub stdin: bool,
+    /// Rows and columns of the host terminal, where it has one.
+    pub size: Option<(u16, u16)>,
+}
+
 /// The request of one command.
-pub fn request(argv: &[String], env: &[String], workdir: &str) -> String {
-    let mut s = serde_json::json!({ "argv": argv, "env": env, "workdir": workdir }).to_string();
+pub fn request(argv: &[String], env: &[String], workdir: &str, mode: Mode) -> String {
+    let mut v = serde_json::json!({
+        "argv": argv,
+        "env": env,
+        "workdir": workdir,
+        "tty": mode.tty,
+        "stdin": mode.stdin,
+    });
+    if let Some((rows, cols)) = mode.size {
+        v["rows"] = rows.into();
+        v["cols"] = cols.into();
+    }
+    let mut s = v.to_string();
     s.push('\n');
     s
 }
 
+/// The writer of the host's frames: the stdin thread writes `0` and `E`,
+/// and the reader of the answer writes `Z` and closes it, so that no frame
+/// of stdin follows `Z` (TODO/cli.md T-2043).
+type Input = std::sync::Arc<std::sync::Mutex<Option<std::os::unix::net::UnixStream>>>;
+
+/// Copy stdin to the guest as `0` frames and end it with `E`; with a pty
+/// (`tty`), the end is VEOF in the bytes as for `run -it` (T-1817).
+fn send_stdin(to: Input, tty: bool) {
+    let mut buf = [0u8; 4096];
+    let mut stdin = std::io::stdin();
+    let mut last: Option<u8> = None;
+    let put = |tag: u8, b: &[u8]| -> bool {
+        match to.lock() {
+            Ok(mut g) => match g.as_mut() {
+                Some(s) => s.write_all(&frame(tag, b)).is_ok(),
+                None => false,
+            },
+            Err(_) => false,
+        }
+    };
+    loop {
+        match stdin.read(&mut buf) {
+            Ok(0) | Err(_) => {
+                if tty {
+                    put(b'0', super::tty::end_of_input(last));
+                } else {
+                    put(b'E', &[]);
+                }
+                return;
+            }
+            Ok(n) => {
+                if !put(b'0', &buf[..n]) {
+                    return;
+                }
+                last = Some(buf[n - 1]);
+            }
+        }
+    }
+}
+
 /// The host side: send the command to the guest of the socket `sock`, copy
 /// its output, and give its exit code (125 where the guest cannot be
-/// reached or the stream ends with no code).
-pub fn client(verb: &str, sock: &Path, argv: &[String], env: &[String], workdir: &str) -> i32 {
+/// reached or the stream ends with no code). With `mode.stdin` the stdin
+/// of the host goes to the command; with `mode.tty` and a terminal on
+/// stdin, that terminal is raw until the end, as for `run -it`.
+pub fn client(
+    verb: &str,
+    sock: &Path,
+    argv: &[String],
+    env: &[String],
+    workdir: &str,
+    mode: Mode,
+) -> i32 {
     let mut s = match std::os::unix::net::UnixStream::connect(sock) {
         Ok(s) => s,
         Err(e) => {
@@ -111,12 +191,41 @@ pub fn client(verb: &str, sock: &Path, argv: &[String], env: &[String], workdir:
             return podvm_image::error::EXIT_RUNTIME_ERROR;
         }
     };
-    if s.write_all(request(argv, env, workdir).as_bytes()).is_err() {
+    if s.write_all(request(argv, env, workdir, mode).as_bytes())
+        .is_err()
+    {
         eprintln!("podvm {verb}: the guest took no command (TODO/machine.md T-1750)");
         return podvm_image::error::EXIT_RUNTIME_ERROR;
     }
+    // The raw mode holds to the return; its drop gives the terminal back.
+    let _raw = (mode.tty && mode.stdin).then(super::tty::Raw::new);
+    let input: Input = std::sync::Arc::new(std::sync::Mutex::new(None));
+    if mode.stdin {
+        match s.try_clone() {
+            Ok(w) => {
+                *input.lock().unwrap_or_else(|p| p.into_inner()) = Some(w);
+                let to = input.clone();
+                std::thread::spawn(move || send_stdin(to, mode.tty));
+            }
+            Err(e) => {
+                eprintln!("podvm {verb}: -i: the stream of stdin: {e} (TODO/cli.md T-2043)");
+                return podvm_image::error::EXIT_RUNTIME_ERROR;
+            }
+        }
+    }
+    let code = relay(verb, &mut s);
+    // `Z`: the host sends no more frames, and the stdin thread stops.
+    if let Some(mut w) = input.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        w.write_all(&frame(b'Z', &[])).unwrap_or(());
+    }
+    code
+}
+
+/// Copy the frames of the answer to stdout and stderr, and give the exit
+/// code; 125 where the stream ends with no code.
+fn relay(verb: &str, s: &mut impl Read) -> i32 {
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
-    while let Some((tag, b)) = read_frame(&mut s) {
+    while let Some((tag, b)) = read_frame(s) {
         match tag {
             b'1' => {
                 if let Err(e) = out.write_all(&b).and_then(|()| out.flush()) {
@@ -145,6 +254,7 @@ pub fn exec_machine(
     argv: &[String],
     env: &[String],
     workdir: Option<&str>,
+    mode: Mode,
 ) -> i32 {
     // TODO/cli.md T-2087: the request of the agent is JSON text.
     let tier = if r.flavor == "linux" {
@@ -172,192 +282,12 @@ pub fn exec_machine(
         return podvm_image::error::EXIT_FLAG_ERROR;
     }
     let sock = podvm_windows::machines::exec_socket(&podvm_windows::machines::root(), &r.name);
-    client("exec", &sock, argv, env, workdir.unwrap_or(""))
+    client("exec", &sock, argv, env, workdir.unwrap_or(""), mode)
 }
 
-/// The device of the port named [`PORT_NAME`] in the guest.
-fn port() -> Option<PathBuf> {
-    std::fs::read_dir("/sys/class/virtio-ports")
-        .ok()?
-        .flatten()
-        .find(|e| {
-            std::fs::read_to_string(e.path().join("name")).is_ok_and(|n| n.trim() == PORT_NAME)
-        })
-        .map(|e| Path::new("/dev").join(e.file_name()))
-}
+/// The guest side: `podvm guest-channel exec`.
+pub use serve::guest_main;
 
-/// Run one request and send its frames to `w`.
-fn serve_one(line: &[u8], w: &std::sync::Arc<std::sync::Mutex<std::fs::File>>) {
-    // A write that fails means that the host left: the next command waits
-    // for a host again.
-    let send = |tag: u8, b: &[u8]| {
-        if let Ok(mut f) = w.lock() {
-            f.write_all(&frame(tag, b)).unwrap_or(());
-        }
-    };
-    let req: serde_json::Value = serde_json::from_slice(line).unwrap_or_default();
-    let strings = |k: &str| -> Vec<String> {
-        req[k]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let argv = strings("argv");
-    let Some(prog) = argv.first() else {
-        send(b'2', b"podvm guest-exec: no command\n");
-        send(b'X', &125i32.to_be_bytes());
-        return;
-    };
-    let mut cmd = std::process::Command::new(prog);
-    cmd.args(&argv[1..]).stdin(std::process::Stdio::null());
-    cmd.stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    for kv in strings("env") {
-        if let Some((k, v)) = kv.split_once('=') {
-            cmd.env(k, v);
-        }
-    }
-    if let Some(d) = req["workdir"].as_str().filter(|d| !d.is_empty()) {
-        cmd.current_dir(d);
-    }
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            send(b'2', format!("podvm guest-exec: {prog}: {e}\n").as_bytes());
-            let code: i32 = if e.kind() == std::io::ErrorKind::NotFound {
-                127
-            } else {
-                126
-            };
-            send(b'X', &code.to_be_bytes());
-            return;
-        }
-    };
-    let pump = |mut r: Box<dyn Read + Send>, tag: u8| {
-        let w = w.clone();
-        std::thread::spawn(move || {
-            let mut buf = vec![0u8; 64 << 10];
-            while let Ok(n) = r.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                let sent = w.lock().map(|mut f| f.write_all(&frame(tag, &buf[..n])));
-                if !matches!(sent, Ok(Ok(()))) {
-                    break;
-                }
-            }
-        })
-    };
-    let a = pump(Box::new(child.stdout.take().expect("piped")), b'1');
-    let b = pump(Box::new(child.stderr.take().expect("piped")), b'2');
-    let status = child.wait();
-    let _ = (a.join(), b.join());
-    let code = match status {
-        Ok(s) => s.code().unwrap_or_else(|| {
-            use std::os::unix::process::ExitStatusExt;
-            128 + s.signal().unwrap_or(0)
-        }),
-        Err(_) => 125,
-    };
-    send(b'X', &code.to_be_bytes());
-}
-
-/// `podvm guest-channel exec`, in the guest: serve the commands of the port.
-pub fn guest_main() -> i32 {
-    let Some(dev) = port() else {
-        eprintln!("podvm guest-exec: no port {PORT_NAME}");
-        return 1;
-    };
-    // A virtio port opens one time (a second open is EBUSY): one open, and
-    // a duplicate of the descriptor for the writes.
-    let opened = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&dev)
-        .and_then(|f| f.try_clone().map(|w| (f, w)));
-    let Ok((mut r, w)) = opened else {
-        eprintln!("podvm guest-exec: {} does not open", dev.display());
-        return 1;
-    };
-    let w = std::sync::Arc::new(std::sync::Mutex::new(w));
-    let mut line = Vec::new();
-    let mut b = [0u8; 1];
-    loop {
-        match r.read(&mut b) {
-            // No host on the socket: the port reads nothing; wait for one.
-            Ok(0) | Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
-            Ok(_) if b[0] == b'\n' => {
-                serve_one(&line, &w);
-                line.clear();
-            }
-            Ok(_) => line.push(b[0]),
-        }
-    }
-}
-
+mod serve;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The frames round-trip, and the request names argv, env and workdir.
-    #[test]
-    fn machine_exec_frames_round_trip() {
-        let mut s = frame(b'1', b"out");
-        s.extend(frame(b'X', &7i32.to_be_bytes()));
-        let mut r = &s[..];
-        assert_eq!(read_frame(&mut r), Some((b'1', b"out".to_vec())));
-        assert_eq!(
-            read_frame(&mut r),
-            Some((b'X', 7i32.to_be_bytes().to_vec()))
-        );
-        assert_eq!(read_frame(&mut r), None);
-        let q = request(
-            &["sh".into(), "-c".into(), "exit 3".into()],
-            &["A=1".into()],
-            "/w",
-        );
-        let v: serde_json::Value = serde_json::from_str(q.trim()).unwrap();
-        assert_eq!(v["argv"][2], "exit 3");
-        assert_eq!(v["env"][0], "A=1");
-        assert_eq!(v["workdir"], "/w");
-        assert!(q.ends_with('\n') && !q.trim().contains('\n'));
-    }
-
-    /// One request of the guest side gives the output and the exit code of
-    /// its command, on a pipe in place of the port.
-    #[test]
-    fn machine_exec_serves_one_command() {
-        let path = std::env::temp_dir().join(format!("podvm-exec-{}", std::process::id()));
-        let f = std::fs::File::create(&path).unwrap();
-        let w = std::sync::Arc::new(std::sync::Mutex::new(f));
-        let q = request(
-            &[
-                "sh".into(),
-                "-c".into(),
-                "echo hi; echo e >&2; exit 4".into(),
-            ],
-            &[],
-            "/",
-        );
-        serve_one(q.trim().as_bytes(), &w);
-        drop(w);
-        let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-        let mut r = &bytes[..];
-        let mut out = Vec::new();
-        let mut code = None;
-        while let Some((t, b)) = read_frame(&mut r) {
-            match t {
-                b'1' => out.extend(b),
-                b'X' => code = Some(i32::from_be_bytes([b[0], b[1], b[2], b[3]])),
-                _ => {}
-            }
-        }
-        assert_eq!(out, b"hi\n");
-        assert_eq!(code, Some(4));
-    }
-}
+mod tests;

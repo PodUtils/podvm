@@ -5,7 +5,9 @@ code of the command come back?
 TODO/machine.md T-1994, steps 2 and 3 (PodUtils/podrunner#313 ask 2, #316
 ask 2). Run with Python 3.11 or later on an x86_64 host, as a user that is
 not root. PODVM_483_BIN selects the binary. podvm fetches its own QEMU
-where none is on PATH, and the runs use TCG.
+where none is on PATH, and the runs use TCG;
+PODVM_483_ACCEL=kvm asks for KVM, and podvm then refuses a run with no
+KVM rather than fall back to TCG (the job `disk` of kvm.yml).
 
 The script pulls the pinned Arch Linux image of experiment 473 and makes
 two more images from it with `save` and `load`: one with a unit that
@@ -59,6 +61,8 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# TCG, or KVM where the job has /dev/kvm (TODO/machine.md T-1994).
+ACCEL = os.environ.get("PODVM_483_ACCEL", "tcg")
 IMAGE = (
     "ghcr.io/pkgforge-dev/archlinux:latest"
     "@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b"
@@ -155,7 +159,7 @@ def add_unit(src, dst, kind, ref):
 
 def prove(binary, work):
     store = work / "store"
-    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL="tcg",
+    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL=ACCEL,
                PODVM_RUNSC="/nonexistent/runsc", HOME=str(work / "home"))
     for k in ("PODVM_MACHINE_KERNEL", "PODVM_MACHINE_ROOT", "PODVM_MACHINE_STATE",
               "PODVM_INIT_BOOT_TIMEOUT"):
@@ -266,12 +270,20 @@ def prove(binary, work):
     return 0 if not missing and all(rows.values()) else 1
 
 
+def kvm_usable():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
 def main():
     if sys.version_info < (3, 11) or sys.platform != "linux" or os.uname().machine != "x86_64":
         print("COULD NOT RUN: use Python 3.11 or later on x86_64 Linux")
         return 2
     if os.getuid() == 0:
         print("COULD NOT RUN: run as a user that is not root")
+        return 2
+    if ACCEL not in ("tcg", "kvm") or (ACCEL == "kvm" and not kvm_usable()):
+        print(f"COULD NOT RUN: PODVM_483_ACCEL={ACCEL}: the values are tcg and kvm, "
+              "and kvm needs a usable /dev/kvm")
         return 2
     binary = Path(os.environ.get(
         "PODVM_483_BIN", ROOT / "target/x86_64-unknown-linux-musl/release/podvm"
@@ -284,7 +296,7 @@ def main():
     print("Is systemd of the image PID 1 of a machine guest, and does the exit code "
           "of the command come back?")
     print(f"{datetime.datetime.now(datetime.timezone.utc):%FT%TZ} Linux {os.uname().release}, "
-          f"uid {os.getuid()}, TCG, no /dev/kvm: {not os.path.exists('/dev/kvm')}")
+          f"uid {os.getuid()}, accel {ACCEL}, /dev/kvm usable: {kvm_usable()}")
     print(f"podvm SHA-256 {digest}\nimage {IMAGE}", flush=True)
     with tempfile.TemporaryDirectory(prefix="podvm-483-", dir="/var/tmp") as name:
         try:

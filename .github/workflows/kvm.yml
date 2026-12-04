@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "One job to run (guest, windows, cgroup, incus, incusvm, hosted, nonroot, mem, init, arch or install); empty runs each"
+        description: "One job to run (guest, windows, cgroup, incus, incusvm, hosted, disk, nonroot, mem, init, arch or install); empty runs each"
         required: false
         default: ""
       windows:
@@ -533,6 +533,79 @@ jobs:
         with:
           name: machine-hosted-slice
           path: experiments/results/machine-hosted-slice.txt
+          if-no-files-found: warn
+
+  # TODO/machine.md T-1994: the root disk of an image (experiment 482), the
+  # init of the image as PID 1 (483), the saved state on the root disk
+  # (486), the lifecycle with systemd as PID 1 with `exec -t` and `exec -i`
+  # (487, T-2043) and the kernel of the image (491), each under KVM: each
+  # experiment asks podvm for KVM (PODVM_4NN_ACCEL=kvm), and podvm refuses
+  # a run with no KVM rather than fall back to TCG. One guest at a time;
+  # each step has its bound and checks that no emulator stays.
+  disk:
+    if: always() && (inputs.only == '' || inputs.only == 'disk')
+    name: the root disk, the init, the state, the lifecycle and the kernel of an image under KVM (experiments 482, 483, 486, 487, 491)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: give the job /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle || true
+          [ -e /dev/kvm ] && sudo chmod 0666 /dev/kvm
+          if [ -w /dev/kvm ] && [ -r /dev/kvm ]; then
+            ls -l /dev/kvm
+          else
+            echo "no usable /dev/kvm on this runner: COULD NOT RUN"
+            exit 2
+          fi
+          # The default rung of podvm extracts in a user namespace, which the
+          # AppArmor of the runner restricts.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 --version
+          df -h / /var/tmp
+
+      - name: bootstrap
+        run: ./scripts/common/bootstrap-env.sh rust cc zig tools
+
+      - name: build podvm
+        run: cargo build --release -p podvm
+
+      - name: experiments under KVM
+        run: |
+          B="$PWD/target/x86_64-unknown-linux-musl/release/podvm"
+          rc=0
+          for e in 482-machine-disk-root 483-machine-image-init 486-machine-disk-state \
+            487-machine-init-lifecycle 491-machine-image-kernel; do
+            n=${e%%-*}
+            echo "::group::experiment $e"
+            r=0
+            env "PODVM_${n}_BIN=$B" "PODVM_${n}_ACCEL=kvm" \
+              timeout 40m python3 -I "experiments/$e.py" >"experiments/results/kvm-$e.txt" 2>&1 || r=$?
+            cat "experiments/results/kvm-$e.txt"
+            echo "::endgroup::"
+            echo "experiment $e: exit $r"
+            [ "$r" = 0 ] || rc=1
+            # Nothing of a guest may stay after a run.
+            if pgrep -a qemu-system; then
+              echo "an emulator stayed after experiment $e"
+              pkill -9 qemu-system || true
+              rc=1
+            fi
+          done
+          exit "$rc"
+
+      - name: keep the transcripts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machine-disk
+          path: experiments/results/kvm-*.txt
           if-no-files-found: warn
 
   # TODO/machine.md T-1922 (PodUtils/podrunner#195): the machine tier as a

@@ -5,10 +5,11 @@
 //! `not a tty`. Now each rung of `exec` that `run -t` serves (the chroot,
 //! the namespace rung and its join, the userland families) gets the slave
 //! of a host pty as its descriptors 0, 1 and 2, through the relay of
-//! `run -t` ([`crate::run::pty`]). Where no pty can serve, `exec -t`
-//! refuses by name ([`refusal`]): `/dev/ptmx` is unusable, or the target
-//! is a guest of the machine tier or an instance of the incus tier, whose
-//! exec channel carries no terminal.
+//! `run -t` ([`crate::run::pty`]). A Linux guest of the machine tier opens
+//! a pty of its own for the command (`machine::guest::exec`). Where no pty
+//! can serve, `exec -t` refuses by name ([`refusal`]): `/dev/ptmx` is
+//! unusable, or the target is a Windows guest or an instance of the incus
+//! tier, whose exec channel carries no terminal.
 
 use std::io::Write;
 use std::os::fd::OwnedFd;
@@ -20,9 +21,12 @@ use crate::run::pty::{Pty, Relay};
 pub(crate) enum Target {
     /// A container or an image of the store, entered on this host.
     Host,
-    /// A detached guest of the machine tier (Linux or Windows): its exec
-    /// channel carries frames of stdout and stderr, not a terminal.
+    /// A detached Linux guest of the machine tier: the guest opens the pty
+    /// (the host's `/dev/ptmx` does not count).
     Machine,
+    /// A Windows guest of the machine tier: its QEMU Guest Agent carries
+    /// stdout and stderr, not a terminal.
+    Windows,
     /// An instance of the incus tier: its job carries no terminal.
     Incus,
 }
@@ -33,10 +37,11 @@ pub(crate) fn refusal(target: Target, ptmx: bool) -> Option<&'static str> {
     match target {
         Target::Host if ptmx => None,
         Target::Host => Some(super::TTY_REFUSAL),
-        Target::Machine => Some(
-            "podvm exec: -t: the exec channel of a guest of the machine tier carries no \
-             terminal, so podvm refuses rather than running the command without one; \
-             run -t --podvm-tier=machine gives one (TODO/cli.md T-2043)",
+        Target::Machine => None,
+        Target::Windows => Some(
+            "podvm exec: -t: the guest agent of a Windows guest of the machine tier \
+             carries no terminal, so podvm refuses rather than running the command \
+             without one (TODO/cli.md T-2043)",
         ),
         Target::Incus => Some(
             "podvm exec: -t: an instance of the incus tier gets no terminal from podvm, \
@@ -44,6 +49,28 @@ pub(crate) fn refusal(target: Target, ptmx: bool) -> Option<&'static str> {
              (TODO/cli.md T-2043)",
         ),
     }
+}
+
+/// `exec` into a detached guest of the machine tier (T-1750): a Linux
+/// guest opens a pty of its own for `-t` and takes stdin for `-i`; a
+/// Windows guest carries no terminal (T-2043).
+pub(super) fn machine(r: &podvm_windows::machines::Record, o: &super::Opts) -> i32 {
+    let target = if r.flavor == "linux" {
+        Target::Machine
+    } else {
+        Target::Windows
+    };
+    if let Some(text) = o.tty.then(|| refusal(target, true)).flatten() {
+        eprintln!("{text}");
+        return podvm_enter::EXIT_RUNTIME_ERROR;
+    }
+    let mode = crate::machine::guest::exec::Mode {
+        tty: o.tty,
+        stdin: o.interactive,
+        size: o.tty.then(crate::machine::guest::tty::size).flatten(),
+    };
+    let workdir = o.workdir.as_deref();
+    crate::machine::guest::exec::exec_machine(r, &o.command, &o.env, workdir, mode)
 }
 
 /// An open pty of one `exec -t`, before the entry.
@@ -176,8 +203,10 @@ mod tests {
         let cases = [
             (Target::Host, true, None),
             (Target::Host, false, Some("/dev/ptmx is not usable")),
-            (Target::Machine, true, Some("machine tier")),
-            (Target::Machine, false, Some("machine tier")),
+            (Target::Machine, true, None),
+            (Target::Machine, false, None),
+            (Target::Windows, true, Some("Windows guest")),
+            (Target::Windows, false, Some("Windows guest")),
             (Target::Incus, true, Some("incus tier")),
             (Target::Incus, false, Some("incus tier")),
         ];

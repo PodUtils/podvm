@@ -6127,11 +6127,49 @@ from the cache and gave 7 in 92 s; PID 1 systemd and PID 2 kthreadd, the
 same failed `systemd-remount-fs.service`; clause 3, nested KVM with `-cpu
 host`: KVM_CREATE_VM in the guest gave a VM (`NESTED=yes api 12`).
 
-Remaining: steps 1 to 3, the state, the lifecycle and the kernel of the
-image under KVM on `kvm.yml` (the step of experiment 469 makes its base
-archive with `PODVM_MACHINE_ROOT=initramfs`, as the routes of 468 keep the
-root on the disk); an arm64 guest; `exec -t` of a guest (T-2043); a saved state of the kernel of the
-image.
+**Partial (2026-12-04), the routes under KVM, `exec -t`, and arm64.**
+(1) Experiments 482, 483, 486, 487 and 491 take `PODVM_4NN_ACCEL=kvm`
+(default `tcg`): podvm then asks for KVM, and refuses a run with no KVM
+rather than fall back to TCG. The new job `disk` of `kvm.yml` runs the
+five under KVM as the user of the runner, each with a bound of 40 min and
+a check that no emulator stays. The job `init` runs 468 and 469 under KVM
+(its step of 469 makes the base archive with
+`PODVM_MACHINE_ROOT=initramfs`). (2) `exec -t` and `exec -i` of a guest
+hold (T-2043, amended); experiment 487 clause 5 expects them now and
+passed as uid 1000 under TCG, eleven of eleven clauses. (3) The default
+root of a guest is the disk also for an arm64 guest on an arm64 host
+(`disk::Guest`, `root_choice`): podvm runs in a guest of the architecture
+of the host only, and the podos kernel builds ext4, the virtio disk and
+overlay in. An arm64 guest on an x86_64 host keeps the initramfs, and
+`PODVM_MACHINE_ROOT=disk` refuses it by name. The init of the image keeps
+its PID namespace on the disk of an arm64 guest: the unit of the run
+writes to `ttyS0`, which a guest of `-M virt` does not have. The table
+test `the_root_of_the_guest_is_the_disk_where_it_can_be` (15 cases)
+pins the choice. The step "an arm64 guest on the root disk under TCG" of
+`arm.yml` boots it twice under TCG on the arm64 runner (no /dev/kvm,
+T-2197): the build, the cache, the overlay root, the exit code. Not run
+yet: the job `disk`, the job `init` and that step of `arm.yml`.
+
+The saved state of the kernel of the image (read 2026-12-04; not done:
+it is more than a small change). `state::refusal` refuses it as "a
+kernel that is not the pin". A state of it needs: (a) the group `NINE`
+of `kernel_image::groups` in each guest of a state, also with no `-v`, as
+the template loads the 9p modules before the save (`SLOTS` devices); an
+image kernel with no 9p (`CONFIG_NET_9P` not set) saves a state with no
+volume slot, or the state refuses a run with `-v`; (b) the release in
+`state::Ctx`, so that the save builds its archive with
+`archive::tools(.., Some(release), ..)` and the mark
+`/podvm/modules/image-kernel`, and `RootLine::load` takes `Own::load` of
+those groups; (c) the release and the length of the kernel file of the
+image in the fingerprint (the digest of the image is in it already);
+(d) `Asks::pinned_kernel` true for the kernel of the image; (e) the
+proof: experiment 491 clause 1 expects a saved state (now: none) and a
+second run that starts from it, as uid 1000 under TCG, then the job
+`disk` of `kvm.yml`.
+
+Remaining: the runs of the job `disk` and the job `init` of `kvm.yml`
+and of the arm64 step of `arm.yml`; a saved state of the kernel of the
+image (above).
 
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
 podcrates `v0.88.0` for the writer of the root disk and for the closure

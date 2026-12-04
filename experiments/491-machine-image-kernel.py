@@ -6,7 +6,9 @@ TODO/machine.md T-1994, part 2 (PodUtils/podrunner#316 ask 2). Run with
 Python 3.11 or later on an x86_64 host, as a user that is not root.
 PODVM_491_BIN selects the binary, and PODVM_491_DEBS a directory that
 holds the two packages (else the script fetches them). podvm fetches its
-own QEMU where none is on PATH, and the runs use TCG.
+own QEMU where none is on PATH, and the runs use TCG;
+PODVM_491_ACCEL=kvm asks for KVM, and podvm then refuses a run with no
+KVM rather than fall back to TCG (the job `disk` of kvm.yml).
 
 The fixture: the pinned Arch Linux image of experiments 473, 483 and 487
 (systemd as /sbin/init) with one more layer that holds a kernel package of
@@ -68,6 +70,8 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# TCG, or KVM where the job has /dev/kvm (TODO/machine.md T-1994).
+ACCEL = os.environ.get("PODVM_491_ACCEL", "tcg")
 IMAGE = (
     "ghcr.io/pkgforge-dev/archlinux:latest"
     "@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b"
@@ -256,7 +260,7 @@ def add_layer(src, dst, layer, ref):
 
 def prove(binary, work):
     store = work / "store"
-    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL="tcg",
+    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL=ACCEL,
                PODVM_RUNSC="/nonexistent/runsc", HOME=str(work / "home"))
     for k in ("PODVM_MACHINE_KERNEL", "PODVM_MACHINE_ROOT", "PODVM_MACHINE_STATE",
               "PODVM_INIT_BOOT_TIMEOUT", VAR):
@@ -414,12 +418,20 @@ def prove(binary, work):
     return 0 if not missing and all(rows.values()) else 1
 
 
+def kvm_usable():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
 def main():
     if sys.version_info < (3, 11) or sys.platform != "linux" or os.uname().machine != "x86_64":
         print("COULD NOT RUN: use Python 3.11 or later on x86_64 Linux")
         return 2
     if os.getuid() == 0:
         print("COULD NOT RUN: run as a user that is not root")
+        return 2
+    if ACCEL not in ("tcg", "kvm") or (ACCEL == "kvm" and not kvm_usable()):
+        print(f"COULD NOT RUN: PODVM_491_ACCEL={ACCEL}: the values are tcg and kvm, "
+              "and kvm needs a usable /dev/kvm")
         return 2
     binary = Path(os.environ.get(
         "PODVM_491_BIN", ROOT / "target/x86_64-unknown-linux-musl/release/podvm"
@@ -432,7 +444,7 @@ def main():
     print("Does a machine guest boot the kernel of its image, with systemd of the image "
           "as PID 1, a 9p volume and the exit code of the command?")
     print(f"{datetime.datetime.now(datetime.timezone.utc):%FT%TZ} Linux {os.uname().release}, "
-          f"uid {os.getuid()}, TCG, no /dev/kvm: {not os.path.exists('/dev/kvm')}")
+          f"uid {os.getuid()}, accel {ACCEL}, /dev/kvm usable: {kvm_usable()}")
     print(f"podvm SHA-256 {digest}\nimage {IMAGE}")
     for kind, (release, name, sha) in KERNELS.items():
         print(f"kernel {kind}: {release}, {name} SHA-256 {sha}")

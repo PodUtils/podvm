@@ -3,7 +3,9 @@
 
 TODO/machine.md T-1994. Run with Python 3.11 or later on an x86_64 host,
 as a user that is not root. PODVM_487_BIN selects the binary. podvm
-fetches its own QEMU where none is on PATH, and the runs use TCG. The
+fetches its own QEMU where none is on PATH, and the runs use TCG;
+PODVM_487_ACCEL=kvm asks for KVM, and podvm then refuses a run with no
+KVM rather than fall back to TCG (the job `disk` of kvm.yml). The
 image is the pinned Arch Linux image of experiments 473, 483 and 486.
 
 Each guest runs with `--podvm-tier=machine --podvm-net none
@@ -17,8 +19,10 @@ Clauses:
      `systemctl is-system-running` gives running or degraded, and the
      exit code 3 passes.
   4. `exec -e A=b -w /tmp lc` gives A=b and PWD=/tmp, and exits 0.
-  5. `exec -t lc` exits 125 and names the refusal (T-2043): the exec
-     channel of a guest carries no terminal.
+  5. `exec -t lc` gives the command a pty of the guest (`tty` names
+     /dev/pts/N, and stdin is a terminal) and its exit code 5; `exec -i lc`
+     gives the command the stdin of podvm to its end, and its exit code 6
+     (T-2043).
   6. `stop lc` gives the command SIGTERM: `ps -a` shows Exited (5),
      `inspect --format {{.State.ExitCode}}` gives 5, and `logs lc` has
      `got-term`.
@@ -48,6 +52,8 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# TCG, or KVM where the job has /dev/kvm (TODO/machine.md T-1994).
+ACCEL = os.environ.get("PODVM_487_ACCEL", "tcg")
 IMAGE = (
     "ghcr.io/pkgforge-dev/archlinux:latest"
     "@sha256:b2507f1964270cab3cc190aa8df858521f6a7e45e969146a012877891d5dfc9b"
@@ -74,7 +80,7 @@ def emulators(store):
 
 def prove(binary, work):
     store = work / "store"
-    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL="tcg",
+    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL=ACCEL,
                PODVM_RUNSC="/nonexistent/runsc", HOME=str(work / "home"))
     for k in ("PODVM_MACHINE_KERNEL", "PODVM_MACHINE_ROOT", "PODVM_MACHINE_STATE",
               "PODVM_INIT_BOOT_TIMEOUT"):
@@ -88,10 +94,12 @@ def prove(binary, work):
             if "MiB of" not in line:
                 print(f"  | {line}")
 
-    def podvm(*args, bound=RUN_BOUND):
+    def podvm(*args, bound=RUN_BOUND, given=None):
         start = time.monotonic()
-        r = subprocess.run([binary, *args], env=env, stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, errors="replace", timeout=bound)
+        r = subprocess.run([binary, *args], env=env,
+                           stdin=subprocess.DEVNULL if given is None else None,
+                           input=given, capture_output=True, text=True,
+                           errors="replace", timeout=bound)
         show(args, r.returncode, r.stdout + r.stderr, time.monotonic() - start)
         return r.returncode, r.stdout, r.stderr
 
@@ -137,10 +145,14 @@ def prove(binary, work):
     code, out, _ = podvm("exec", "-e", "A=b", "-w", "/tmp", "lc", "sh", "-c",
                          "echo A=$A PWD=$PWD")
     verdict(4, code == 0 and "A=b PWD=/tmp" in out, f"exec -e -w exited {code}")
-    code, _, err = podvm("exec", "-t", "lc", "tty")
-    verdict(5, code == 125 and "carries no terminal" in err,
-            f"exec -t exited {code} and {'names' if 'carries no terminal' in err else 'does not name'} "
-            f"the refusal")
+    code, out, _ = podvm("exec", "-t", "lc", "sh", "-c",
+                         "tty; test -t 0 && echo STDIN-TTY; exit 5")
+    code_i, out_i, _ = podvm("exec", "-i", "lc", "sh", "-c", "cat; exit 6",
+                             given="piped-1\npiped-2\n")
+    verdict(5, code == 5 and re.search(r"^/dev/pts/\d+\r?$", out, re.M) is not None
+            and "STDIN-TTY" in out and code_i == 6 and out_i == "piped-1\npiped-2\n",
+            f"exec -t exited {code} with {out.split()[:2]}, exec -i exited {code_i} "
+            f"with {out_i!r}")
     start = time.monotonic()
     code, _, _ = podvm("stop", "lc")
     took = time.monotonic() - start
@@ -191,12 +203,20 @@ def prove(binary, work):
     return 0 if not missing and all(rows.values()) else 1
 
 
+def kvm_usable():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
 def main():
     if sys.version_info < (3, 11) or sys.platform != "linux" or os.uname().machine != "x86_64":
         print("COULD NOT RUN: use Python 3.11 or later on x86_64 Linux")
         return 2
     if os.getuid() == 0:
         print("COULD NOT RUN: run as a user that is not root")
+        return 2
+    if ACCEL not in ("tcg", "kvm") or (ACCEL == "kvm" and not kvm_usable()):
+        print(f"COULD NOT RUN: PODVM_487_ACCEL={ACCEL}: the values are tcg and kvm, "
+              "and kvm needs a usable /dev/kvm")
         return 2
     binary = Path(os.environ.get(
         "PODVM_487_BIN", ROOT / "target/x86_64-unknown-linux-musl/release/podvm"
@@ -208,7 +228,7 @@ def main():
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     print("Does a guest with systemd as PID 1 hold the lifecycle of a container?")
     print(f"{datetime.datetime.now(datetime.timezone.utc):%FT%TZ} Linux {os.uname().release}, "
-          f"uid {os.getuid()}, TCG, no /dev/kvm: {not os.path.exists('/dev/kvm')}")
+          f"uid {os.getuid()}, accel {ACCEL}, /dev/kvm usable: {kvm_usable()}")
     print(f"podvm SHA-256 {digest}\nimage {IMAGE}", flush=True)
     with tempfile.TemporaryDirectory(prefix="podvm-487-", dir="/var/tmp") as name:
         try:
