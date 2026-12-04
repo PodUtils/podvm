@@ -259,9 +259,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `argv[0]` to the end of the last argument as the room of the process
   title: `npm` and `npx` of `node:22-slim` run on the tier. A listing of
   `/` does not name a volume whose guest path the image lacks.
-- `--podvm-tier=runsc` (T-1729) needs a `runsc` (`PODVM_RUNSC` or
-  `PATH`, with its `gvisor-bin/` sidecars) and a host that grants user
-  namespaces; otherwise it refuses by name. It serves a foreground `run`
+- `--podvm-tier=runsc` (T-1729) needs a host that grants user
+  namespaces; otherwise it refuses by name. It runs the `runsc` of
+  `PODVM_RUNSC`, else of `PATH` (with its `gvisor-bin/` sidecars), else
+  the pinned gVisor of the store, which podvm fetches once (T-2009). A
+  fetch that fails refuses by name. It serves a foreground `run`
   only, with no terminal, a numeric `--user`, and no `--timeout`,
   `--tmpfs`, `--network broker` or `--podvm-confine`. The network is the
   host's. Where podvm runs as root, `runsc` keeps a mounted `null-netns`
@@ -409,17 +411,21 @@ the limit, so none owns it. T-1003 in [packaging](../TODO/packaging.md)
 stays `done`: everything it claimed to deliver is delivered and its
 `Prove` exits 0.
 
-`--format` reads a part of Go's templates (T-2087): fields (`.`,
-`.A.B`), strings, integers, `( )`, `|`, `range` ... `end`, and the
-functions `json`, `index`, `join`, `upper`, `lower`, `len` and `println`.
-`ps` and `images` also take the `table` prefix (a header and columns
-aligned as docker aligns them) and `json` alone. podvm refuses `if`,
-`with`, `else`, a variable and each other function by name, with exit 1.
-A template has at most 64 KiB, 16 levels of `range` and `( )`, and 16 MiB
-of output. `index` of a key that a map does not have gives an empty
-string, as docker gives for a label. A key that a map does not have in
-`.A.B` is refused with the keys that it has, where docker prints
-`<no value>`.
+`--format` reads a part of Go's templates (T-2087), through the crate
+`pod-gotmpl` of podcrates: fields (`.`, `.A.B`), strings, integers,
+`true` and `false`, `( )`, `|`, `range`, `if` and `with` with `else`
+(`else if`, `else with`) and `end`, and the functions `json`, `index`,
+`join`, `upper`, `lower`, `len` and `println`. A value is empty as in Go:
+`false`, a zero, `""`, an empty list or map, and a null. `ps` and
+`images` also take the `table` prefix (a header and columns aligned as
+docker aligns them) and `json` alone. podvm refuses a variable (`$`),
+`define`, `template`, `block`, `break`, `continue`, `nil` and each other
+function (`printf`, `eq`, `and`, `not`) by name, with exit 1. A template
+has at most 64 KiB, 16 levels of blocks and `( )`, and 16 MiB of output.
+A letter that is not ASCII in an action is refused. `index` of a key
+that a map does not have gives an empty string, as docker gives for a
+label. A key that a map does not have in `.A.B` is refused with the keys
+that it has, where docker prints `<no value>`.
 
 `inspect` of a container gives docker's `.Mounts`, `.HostConfig.Binds`
 and `.HostConfig.Tmpfs` from the list of mounts in its record (T-2108).
@@ -821,8 +827,7 @@ C26). Experiment 465 measures each line below as uid 1000.
   CAP_SYS_RAWIO and CAP_SYS_TIME are out of the bounding set, as they
   hold nothing in a user namespace.
 - Where the host lacks a part (no range, no delegated cgroup, a caller
-  that is uid 0) and has gVisor's `runsc` (`PODVM_RUNSC`, else PATH) and
-  user namespaces, the run takes the runsc tier and names the part on
+  that is uid 0) and has user namespaces, the run takes the runsc tier and names the part on
   stderr (T-2007). The init is PID 1 of a sandbox: gVisor's kernel gives
   it a cgroup2 tree and each uid, and the code of the image runs on the
   CPU of the host. The owners of the image go onto the files in the
@@ -830,12 +835,16 @@ C26). Experiment 465 measures each line below as uid 1000.
   run; a volume is a bind mount. `systemd-sysctl.service` is masked, as
   the sandbox takes no sysctl. `uname -r` names gVisor, and a program
   that needs a call that gVisor lacks fails there. The tier takes no
-  `-t`, `--timeout` or `--tmpfs`: such a run goes to the guest. podvm
-  fetches no runsc (T-2009 waits for a fetch module of podcrates,
-  podcrates@T-977). On the cloud host a run with MariaDB and
+  `-t`, `--timeout` or `--tmpfs`: such a run goes to the guest. The
+  tier runs gVisor's `runsc` of `PODVM_RUNSC`, else of PATH, else the
+  pinned gVisor `20261102.0` of the store: podvm fetches it once
+  (75,332,313 bytes for x86_64) and checks each file by its SHA-256
+  before each run (T-2009). A failed fetch stops the tier with exit 125
+  and one line. On the cloud host a run with MariaDB and
   PostgreSQL takes 10 s on this tier, as on the namespace rung, and 46 s
   in the guest under TCG.
-- Where the host has no runsc or no user namespace (the userland rung),
+- Where the host has no user namespace (the userland rung), or the fetch
+  of gVisor fails,
   the run takes the machine tier
   and names the part on stderr. On the root disk of the image (T-1994),
   where `/sbin/init` of the image is systemd, systemd is PID 1 of the

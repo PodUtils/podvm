@@ -2932,3 +2932,49 @@ podvm and `cli_contract`, as root); the tests of `podvm-enter`,
 `a_variable_matches_by_its_bytes_and_its_equals_sign` of `envvar` and
 `the_store_copy_of_qemu_holds_the_facts_of_pod_services` against the pins
 of `qemu-11.1.3.1`. No run of the binary on a constrained host.
+
+# T-2210: The other pinned fetches of podvm take `pod_release::tool`
+
+**Source:** T-2009 (2026-12-03): the take of `pod_release::tool` for gVisor; AGENTS.md, section 2a
+**Category:** deps
+**Milestone:** none
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podvm has more than one pinned fetch of a static tool. The runsc tier
+takes `pod_release::tool` of podcrates `v0.88.0` (T-2009). The programs of
+the runtime profiles (`profile/tools.rs`: workerd and wasmtime, T-1661)
+and the files of the unkernel tier (`unkernel/bundle.rs`, through
+`podvm_windows::fetch::store`) keep fetches of their own: a pin, a
+length, a SHA-256 and a store directory, with no lock of the store and
+no resume of a partial file. Each one is a copy of a capability that
+podcrates now has (AGENTS.md, section 2a).
+
+## Premise
+
+`pod_release::tool` takes an archive in gzip, xz or bzip2 or a plain file
+(`Pack`), a mirror for each asset, a lock, a resume and the check of each
+member before mode 0755 (podcrates@T-977, T-1906). The pins of workerd
+and wasmtime are facts of `pod-services` already. Not measured: whether
+the layout of the store of each tool can change with no step for an old
+store.
+
+## Approach
+
+Build a `Tool` from the facts of each service, as `runsc::pinned` does,
+and give its directory to the run. Keep the extra files of a profile
+(`config.capnp`) beside it, outside the directory of the crate. Ask
+podcrates by a COORD issue for what the crate does not have.
+
+## Decision
+
+-
+
+## Prove
+
+The table tests of each tool give the pins of `pod-services`; a run of
+each profile and of the unkernel tier with a fresh store fetches once and
+a second run fetches nothing; `sh scripts/dev/checks.sh` passes.

@@ -40,6 +40,12 @@ podvm-dispatch = { path = "../podvm-dispatch" }
 pod-incus = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-gzip = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
+# TODO/cli.md T-2087 (COORD-272, PodUtils/podvm#703): docker's `--format`
+# templates, a bounded part of Go's text/template.
+pod-gotmpl = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
+# TODO/enter.md T-2009 (COORD-208, PodUtils/podvm#604): the pinned fetch
+# of gVisor's runsc into the store (`pod_release::tool`).
+pod-release = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["fetch"] }
 # TODO/deps.md T-1679: the hosts of other parties (the guest kernel's
 # archive, the default server of login), one list in podcrates.
 pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }

@@ -103,11 +103,36 @@ pub fn environment(var: &dyn Fn(&str) -> Option<OsString>) -> Environment {
 /// ⚠ `ip6-localhost` is pinned to `::1`, so that `pod-proxy` reads it as
 /// loopback: a name pinned to loopback alone goes directly.
 pub fn dialer(env: Environment) -> std::io::Result<blocking::Dialer> {
-    let pins = vec![("ip6-localhost".to_string(), IpAddr::V6(Ipv6Addr::LOCALHOST))];
     blocking::Dialer::new(
         Settings::new("podvm", ProxyChoice::FromEnvironment(env)),
-        Arc::new(System::with_pins(pins)),
+        resolver(),
     )
+}
+
+/// The system resolver with `ip6-localhost` pinned to `::1`.
+fn resolver() -> Arc<System> {
+    let pins = vec![("ip6-localhost".to_string(), IpAddr::V6(Ipv6Addr::LOCALHOST))];
+    Arc::new(System::with_pins(pins))
+}
+
+/// The async client of `pod-proxy` for a caller that runs its own runtime
+/// (`pod_release::tool`, the pinned runsc of TODO/enter.md T-2009): the
+/// proxy of `env` and podvm's trust. The host bundle is the CA file of the
+/// context, used alone, as [`crate::tls::client_config`] uses it; a host with
+/// no bundle takes the compiled-in roots.
+pub fn client_async(env: Environment) -> pod_proxy::Client {
+    let dialer = pod_proxy::Dialer::new(
+        Settings::new("podvm", ProxyChoice::FromEnvironment(env)),
+        resolver(),
+    );
+    let mut settings = pod_tls::Settings::new(pod_tls::Words::new("podvm"));
+    settings.ca_file = crate::tls::host_bundle_bytes()
+        .map(|b| pod_tls::CaFile::new(b.announced_by.unwrap_or_else(|| b.path.clone()), b.path));
+    let context = Arc::new(pod_tls::Context::new(
+        Arc::new(rustls::crypto::ring::default_provider()),
+        settings,
+    ));
+    pod_proxy::Client::new(context, Arc::new(dialer)).with_user_agent(USER_AGENT)
 }
 
 /// The transport of one caller: the client of `pod-proxy` and the two

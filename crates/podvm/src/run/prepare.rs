@@ -13,7 +13,7 @@ pub(crate) fn prepare(
     store: &podvm_image::Store,
     verb: &str,
 ) -> std::result::Result<crate::lifecycle::Prepared, i32> {
-    let mut o = crate::initns::route(verb, parse(verb, args)?); // T-2002
+    let mut o = crate::initns::route(verb, parse(verb, args)?, store.root()); // T-2002
     let keep = verb != "run" || o.detach || o.sealed; // T-2180 (`names::stdin`)
     crate::names::stdin::detach(verb, keep, o.interactive, o.tty)?;
     crate::initns::stays::check(verb, &o)?; // T-2002: an init that stays

@@ -61,6 +61,33 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   instance has the name N give the same line and code (1 and 125). Before,
   both gave the error of incusd with 125.
 
+### Added: the runsc tier fetches gVisor, 2026-12-03
+
+Record: T-2009.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- Where `PODVM_RUNSC` is unset and PATH has no `runsc`, the runsc tier
+  and the route of `--podvm-init=image` take gVisor `20261102.0` from the
+  store. podvm fetches it once (75,332,313 bytes for x86_64) through the
+  proxy of the host, and checks the archive and each file by its SHA-256
+  before it uses them. The fetch uses the shared `pod_release::tool` of
+  podcrates (PodUtils/podvm#604). A fetch that fails stops the tier with
+  exit 125 and one line that names the cause for each URL.
+
+### Added: `if`, `with` and `else` in `--format`, 2026-12-03
+
+Record: T-2087.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--format` of `ps`, `images`, `inspect` and `system info` reads `if`
+  ... `else if` ... `else` ... `end`, `with` ... `else` ... `end`,
+  `range` ... `else` ... `end`, `true` and `false`. A value is empty as in
+  Go: `false`, a zero, `""`, an empty list or map, and a null. The
+  templates come from the shared crate `pod-gotmpl` of podcrates
+  (PodUtils/podvm#703). A variable, `printf`, `eq` and each other function
+  stay refused by name with exit 1. A letter that is not ASCII in an
+  action is refused; before, it filled the memory.
+
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.

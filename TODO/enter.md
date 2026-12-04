@@ -5482,7 +5482,7 @@ Partial (2026-11-19). `runsc/init.rs`, `initns/sandbox.rs`, `userns/owners.rs::a
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -5504,9 +5504,13 @@ Where no `runsc` is found, fetch the pinned release for the architecture of the 
 
 On a host with a user namespace and no `runsc` on PATH, as a user with no root: `run --rm --podvm-init=image ghcr.io/pkgforge-dev/archlinux:latest systemctl is-system-running` fetches gVisor once, names the runsc tier, and prints `running` or `degraded`; a second run fetches nothing.
 
-## Blocker
+## Done
 
-Blocked (2026-11-20) on `podcrates@T-977` (PodUtils/podcrates#243, COORD-148, the answer to COORD-208, #604): a `fetch` module of `pod-release` (a pinned URL for each architecture with its SHA-256, a cache under a lock, the hash checked before the first exec). podvm writes no fetch; `PODVM_RUNSC` and PATH stay. podvm keeps the pin and the order of its tiers. The pin for x86_64, read from the file that experiment 436 checks by its SHA-512: `https://storage.googleapis.com/gvisor/releases/release/20261102/x86_64/gvisor.tar.bz2`, 75,332,313 bytes, SHA-256 `6f6b1a8f0f4665a403238135167d0d990bfaeaff5544abf68f5e0d822b35484a`; the tier needs its members `runsc` and `gvisor-bin/` (the release has no `runsc` as a file of its own: that URL gives 404). The call site is `runsc::binary` (`crates/podvm/src/runsc.rs`) and the check of `initns::route`. The condition that clears it: the tag of podcrates with the module.
+**Done (2026-12-03).** podvm takes `pod_release::tool` of podcrates `v0.88.0` (podcrates@T-977, T-1905, T-1906; COORD-208, #604). Where `PODVM_RUNSC` is unset and PATH has no `runsc`, `runsc::binary` takes the gVisor of the store: `runsc::pinned` builds the tool from the facts of the service `gvisor-release` of `pod-services` (the archive of each host, its SHA-256 and its length, the publisher's URL first and the mirror of the podcrates release second, and the SHA-256 of `runsc` and of each of the six files of `gvisor-bin/`), and the crate fetches it into `<store>/tools/gvisor/20261102.0-6f6b1a8f0f4665a4/` under a lock, bounded by the pinned length, with a resume of a partial file, the check of the archive before the unpack and of each member before mode 0755, and the check of a cached copy before each use. The fetch goes through the proxy of the environment and the trust of podvm (`podvm_image::net::client_async`: the host bundle as the CA file, else the compiled-in roots). The runsc tier and `initns::route` check the user namespace first, so a host that denies it fetches nothing. A failed fetch is one line with the cause of each URL and exit 125, before the pull; on the route of an init it sends the run to the machine tier with that line. A process keeps its answer, so the route and the tier fetch and check once.
+
+Proof, on the cloud host (x86_64, no KVM, no `runsc` on PATH): with a fresh store, `run --rm --podvm-tier=runsc mirror.gcr.io/library/alpine:3.20 uname -r` fetched gVisor (75,332,313 bytes) and printed `4.19.0-gvisor` with exit 0 in 20.5 s, as root and as uid 1000 (`setpriv`); the second run fetched nothing (0.16 s). A member changed in the store was found by its SHA-256 and fetched again ("failed its check ... fetched it again"). As uid 1000 with a fresh store, the Prove of this entry, `run --rm --podvm-init=image ghcr.io/pkgforge-dev/archlinux:latest systemctl is-system-running`, fetched gVisor once, named the runsc tier and printed `running` (exit 0); a second run printed no line of a fetch. The table tests `the_pins_of_gvisor_give_runsc_and_gvisor_bin_for_each_host` (`runsc/pinned_tests.rs`: the pins of each host from `pod-services`) and `a_fetch_of_runsc_that_fails_ends_with_125_and_runs_nothing` (`tests/runsc_fetch.rs`: an empty store and a forged copy in the store behind a closed proxy: exit 125, one line, the forged `runsc` does not run, no executable file stays). Again after the merge of `main` `38f030c2` (2026-12-04, as root, a fresh store): the same run fetched gVisor and printed `4.19.0-gvisor` with exit 0 in 14.5 s, and the second run fetched nothing (0.24 s, exit 0). `podvm doctor` does not name the copy of the store: not done here.
+
+The entry was blocked (2026-11-20) on `podcrates@T-977` (PodUtils/podcrates#243, COORD-148, the answer to COORD-208, #604): a `fetch` module of `pod-release` (a pinned URL for each architecture with its SHA-256, a cache under a lock, the hash checked before the first exec). podvm writes no fetch; `PODVM_RUNSC` and PATH stay. podvm keeps the pin and the order of its tiers. The pin for x86_64, read from the file that experiment 436 checks by its SHA-512: `https://storage.googleapis.com/gvisor/releases/release/20261102/x86_64/gvisor.tar.bz2`, 75,332,313 bytes, SHA-256 `6f6b1a8f0f4665a403238135167d0d990bfaeaff5544abf68f5e0d822b35484a`; the tier needs its members `runsc` and `gvisor-bin/` (the release has no `runsc` as a file of its own: that URL gives 404). The call site is `runsc::binary` (`crates/podvm/src/runsc.rs`) and the check of `initns::route`. The condition that clears it: the tag of podcrates with the module.
 
 # T-2010: Each route of `--podvm-init=image` as fast as it can be: a measured baseline, then each gain
 
@@ -5535,7 +5539,7 @@ What the baseline shows: (1) on the namespace rung systemd reaches `basic.target
 
 ## Approach
 
-In the order of the owner: the runsc tier (its flags, its start, its stop), the boot of systemd on each route, the machine tier (T-2008 and the settings of TCG), podvm's own setup on the namespace rung. The UML route waits for `podcrates@T-975` (T-2005), and the fetch of runsc for `podcrates@T-977` (T-2009).
+In the order of the owner: the runsc tier (its flags, its start, its stop), the boot of systemd on each route, the machine tier (T-2008 and the settings of TCG), podvm's own setup on the namespace rung. The UML route waits for `podcrates@T-975` (T-2005); the fetch of runsc is done (T-2009, 2026-12-03).
 
 ## Decision
 

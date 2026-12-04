@@ -671,7 +671,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2006](supervise.md) | P1 | S | none | supervise | done | A SIGKILL of podvm leaves the processes of a foreground run in its PID namespace |
 | [T-2007](enter.md) | P1 | M | none | enter | partial | The init of the image as PID 1 of a gVisor sandbox: the runsc tier, for a host with a user namespace and no delegated cgroup |
 | [T-2008](machine.md) | P3 | L | none | machine | partial | The machine tier boots systemd at each run: a saved state of the guest for each digest |
-| [T-2009](enter.md) | P2 | M | none | enter | blocked | podvm fetches no runsc: the gVisor route of an init is there only where the host has one |
+| [T-2009](enter.md) | P2 | M | none | enter | done | podvm fetches no runsc: the gVisor route of an init is there only where the host has one |
 | [T-2010](enter.md) | P1 | L | none | enter | partial | Each route of `--podvm-init=image` as fast as it can be: a measured baseline, then each gain |
 | [T-2011](machine.md) | P1 | S | none | machine | done | `run -d --podvm-init=image` of an image whose Entrypoint is its init runs `/sbin/init CMD` and not the command |
 | [T-2012](enter.md) | P1 | S | none | enter | done | `exec` into a `run -d` container of the namespace rung refuses its volumes where the probe of the host denies chroot |
@@ -792,10 +792,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
+| [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 
 ## Counts
 
-726 entries: 35 open, 50 partial, 8 blocked, 633 done.
+727 entries: 36 open, 50 partial, 7 blocked, 634 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -806,9 +807,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 28 | 20 | 5 | 224 | 277 |
-| P3 | 7 | 5 | 3 | 48 | 63 |
-| **All** | 35 | 50 | 8 | 633 | 726 |
+| P2 | 28 | 20 | 4 | 225 | 277 |
+| P3 | 8 | 5 | 3 | 48 | 64 |
+| **All** | 36 | 50 | 7 | 634 | 727 |
 
 ## Work order
 

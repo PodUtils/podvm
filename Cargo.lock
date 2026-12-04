@@ -1354,6 +1354,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pod-gotmpl"
+version = "0.88.0"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.88.0#ccfca29070521af2dfc9c9be78b740c8642e022d"
+dependencies = [
+ "pod-core",
+ "serde_json",
+]
+
+[[package]]
 name = "pod-guest"
 version = "0.88.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.88.0#ccfca29070521af2dfc9c9be78b740c8642e022d"
@@ -1560,6 +1569,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pod-release"
+version = "0.88.0"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.88.0#ccfca29070521af2dfc9c9be78b740c8642e022d"
+dependencies = [
+ "base64 0.23.1",
+ "bzip2",
+ "flate2",
+ "libc",
+ "pod-core",
+ "pod-proxy",
+ "pod-tls",
+ "rand",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tar",
+ "tokio",
+ "x509-parser",
+ "xz4rust",
+]
+
+[[package]]
 name = "pod-rootfs"
 version = "0.88.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.88.0#ccfca29070521af2dfc9c9be78b740c8642e022d"
@@ -1697,6 +1729,7 @@ dependencies = [
  "pod-beneath",
  "pod-broker",
  "pod-core",
+ "pod-gotmpl",
  "pod-guest",
  "pod-gzip",
  "pod-hostprobe",
@@ -1706,6 +1739,7 @@ dependencies = [
  "pod-manual",
  "pod-netlab",
  "pod-proxy",
+ "pod-release",
  "pod-services",
  "podvm-api",
  "podvm-complete",
@@ -2138,7 +2172,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
