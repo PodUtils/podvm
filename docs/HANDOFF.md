@@ -39,22 +39,23 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   482, 486, 487 and 491 pass under KVM; experiment 483 failed clauses 4
   and 8. Clause 8 was a stale match (fixed in the experiment). Clause 4
   is a defect, T-2221: the line of the boot bound reaches stdout.
-* Lanes not merged at the end of the session, each with its branch on
+* A lane not merged at the end of the session, with its branch on
   `origin`:
   * `wip/machine-state` (`697eaebd`, on `234685d6`): the saved state of
     the kernel of the image (T-1994, steps a to d). No guest ran this
     code. Run experiment 491 under TCG as uid 1000 first (the command is
     in T-1994), then merge, then dispatch `kvm.yml -f only=disk`.
-  * `wip/cross-arch` (T-2123: `--podvm-balloon` in place of
-    `PODVM_MACHINE_BALLOON`; T-2121 review; T-2140 recon; its
-    experiment is 510). Read the head of the branch and its TODO
-    paragraphs; run `sh scripts/dev/checks.sh` on a merge with `main`.
+* The lane `cross-arch` is merged (T-2123: `--podvm-balloon` in place of
+  `PODVM_MACHINE_BALLOON`, refused by name on each other tier; a program
+  under a volume of a machine run is not checked in the image; T-2121
+  reviewed; T-2140 recon in its Premise). Experiment 510 and the
+  `kvm.yml` job `touch` give the first-touch clause of T-2123 under KVM.
 
 ## Next steps, in order
 
-0. Merge `wip/machine-state` and `wip/cross-arch` (above). Then
-   dispatch and read: `gh workflow run kvm.yml -R PodUtils/podvm --ref
-   main -f only=disk`, `-f only=init`, `-f only=install -f
+0. Merge `wip/machine-state` (above). Then dispatch and read:
+   `gh workflow run kvm.yml -R PodUtils/podvm --ref main -f only=disk`,
+   `-f only=init`, `-f only=touch` (T-2123 clause 2), `-f only=install -f
    windows=2025` (experiments 508 and 509 of the Windows lane, for the
    KVM clauses of T-1869, T-1870, T-1872 and T-1877), and `gh workflow
    run arm.yml -R PodUtils/podvm --ref main` (the arm64 root-disk step
