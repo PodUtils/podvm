@@ -781,7 +781,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
 | [T-2170](cli.md) | P1 | M | none | cli | done | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
-| [T-2171](cli.md) | P2 | S | none | cli | open | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
+| [T-2171](cli.md) | P2 | S | none | cli | done | `exec -it CTR sh -i` as root loses the input after Ctrl-C on the namespace rung |
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
@@ -793,11 +793,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
+| [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 
 ## Counts
 
-728 entries: 36 open, 50 partial, 8 blocked, 634 done.
+729 entries: 35 open, 50 partial, 9 blocked, 635 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -808,9 +809,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 28 | 20 | 5 | 225 | 278 |
-| P3 | 8 | 5 | 3 | 48 | 64 |
-| **All** | 36 | 50 | 8 | 634 | 728 |
+| P2 | 27 | 20 | 5 | 226 | 278 |
+| P3 | 8 | 5 | 4 | 48 | 65 |
+| **All** | 35 | 50 | 9 | 635 | 729 |
 
 ## Work order
 

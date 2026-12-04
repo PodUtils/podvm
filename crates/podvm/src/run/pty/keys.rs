@@ -1,15 +1,14 @@
 //! The interrupt and quit keys of the pty of `-it` (OQ-05 of the sixth
 //! outside pass, TODO/cli.md T-2052).
 //!
-//! `pod-enter` makes no session (COORD-188 asks for one). Where podvm left
-//! the caller's session, the pty is the controlling terminal of podvm's
-//! session (`super::session`, T-2070), and the foreground group
-//! of that session can be podvm's own: a SIGINT of the line discipline
-//! would reach podvm, whose waiter forwards it, and the payload would take
-//! it twice. Elsewhere the pty is the controlling terminal of no process,
-//! and the line discipline signals none. So podvm takes `VINTR` and
-//! `VQUIT` out of the input of `-i` and sends the signal itself
-//! ([`super::send`]).
+//! With `-it` the payload leads a session of its own with the pty as its
+//! terminal (`super::session`, T-2171), and the line discipline sends the
+//! signal of a key itself: podvm passes each byte ([`super::send`]). This
+//! module serves where the pty of `-it` is the terminal of no session:
+//! before the payload took it, and where `pod-enter` could not give it the
+//! terminal (one line on its standard error). There the line discipline
+//! signals no process, so podvm takes `VINTR` and `VQUIT` out of the input
+//! of `-i` and sends the signal itself.
 //!
 //! A terminal sends the signal to its foreground process group, not to one
 //! process. Before this module podvm signalled the payload alone: `sh -c

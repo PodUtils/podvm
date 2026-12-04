@@ -12,9 +12,6 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   47110210670 on `88c0222`). Each change after it is in the
   `## Unreleased` sections of `CHANGELOG.md`. COORD-291 (#738) tells
   podrunner what it delivers.
-* A root payload on the namespace rung gets no controlling terminal for
-  `run -it` (job control is off; Ctrl-C works). COORD-188 (#584) names the
-  place in `launch::spawn_with`.
 * T-2017 Prove: experiment 465 clause 12 needs a host whose user has a
   subordinate id range. Clauses 2 and 3 (cgroup2 limits, the runsc and
   machine tiers) are open.

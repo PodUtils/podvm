@@ -97,9 +97,9 @@ impl Term {
     }
 
     /// Start the relay of `run -t`; stdin goes to the pty only with `-i`.
-    pub(crate) fn start(self, stdin: bool, ctty: bool) -> Running {
+    pub(crate) fn start(self, stdin: bool) -> Running {
         Running {
-            relay: self.pty.relay(stdin, ctty),
+            relay: self.pty.relay(stdin),
             slaves: self.slaves,
         }
     }
@@ -124,13 +124,17 @@ impl Running {
     }
 }
 
+/// The descriptor of the command that is its controlling terminal
+/// (`Fds::ctty`): the slave of `term` with `-i` (`stdin`), as `run -it`
+/// gives it (TODO/cli.md T-2171).
+pub(crate) fn ctty(term: Option<&Term>, stdin: bool) -> Option<i64> {
+    crate::run::pty::session::ctty(term.is_some() && stdin, false)
+}
+
 /// Start the relay where a pty is open; the target of the interrupt key
 /// is set at the spawn ([`on_spawn`]).
-/// `outside`: the command enters a PID namespace that this process is not
-/// a member of ([`crate::run::pty::session::ctty_holds`]).
-pub(crate) fn start(term: Option<Term>, stdin: bool, outside: bool) -> Option<Running> {
-    let ctty = crate::run::pty::session::ctty_holds(outside);
-    term.map(|t| t.start(stdin, ctty))
+pub(crate) fn start(term: Option<Term>, stdin: bool) -> Option<Running> {
+    term.map(|t| t.start(stdin))
 }
 
 /// The hook of the spawn: the interrupt key of the pty goes to `pid`.

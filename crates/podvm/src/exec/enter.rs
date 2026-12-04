@@ -395,7 +395,10 @@ pub(super) fn enter(
         argv: podvm_enter::envvar::os(o.command.clone()),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
         working_dir,
-        fds: Fds { pass, ctty: None },
+        fds: Fds {
+            pass,
+            ctty: super::tty::ctty(term.as_ref(), o.interactive),
+        }, // T-2171
         // ⚠ Empty: the banner was printed above, before the steps.
         banner: String::new(),
         path_dirs,
@@ -437,13 +440,7 @@ pub(super) fn enter(
     // ⭐ TODO/enter.md T-1410: the shared entry decision drives here. The
     // container's memo is its own: nothing ephemeral is removed on a way out.
     super::tty::proc_of();
-    // T-2070: a join of a run of root enters its PID namespace, which this
-    // process is not a member of; the join of a user namespace (T-1910)
-    // made this process a member.
-    let outside = userland.is_none()
-        && joins_the_run(state, &container.rung, container.pid)
-        && !crate::userns::joined();
-    let relay = super::tty::start(term, o.interactive, outside);
+    let relay = super::tty::start(term, o.interactive);
     let code = match &userland {
         Some(u) => {
             let outcome = crate::lifecycle::enter_userland_with(

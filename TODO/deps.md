@@ -2906,7 +2906,8 @@ own text where podvm reads its argv and its environment as text.
 * `Plan::qemu`: `None`; `Plan::pts`: `PtsSource::New` (the devpts of
   `v0.87.0`); `Fds::ctty`: `None` (podvm makes the pty the controlling
   terminal itself, as before). Their takes are COORD-278, COORD-289 and
-  COORD-188.
+  COORD-188. Amended (2026-12-03): podvm takes `Fds::ctty` with `-it`
+  ([T-2171](cli.md)).
 * `Registration { offset, magic, mask }` of `crossarch/host.rs`: the
   values of the file. The take of `pod_hostprobe::binfmt::find_for_header`
   in place of `crossarch` is COORD-278.

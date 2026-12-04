@@ -228,11 +228,12 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         }
     }
     let pid_init = pid_ns::wanted(&p);
+    let ctty = super::pty::session::ctty(p.tty && p.interactive, crate::initns::takes(&p.env));
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(p.argv.clone()),
         env: podvm_enter::envvar::os(env),
         working_dir: p.working_dir.clone(),
-        fds: Fds { pass, ctty: None },
+        fds: Fds { pass, ctty }, // T-2171: with `-it` the payload's session
         // ⚠ Empty, and that is the same reason the launcher's is: `prepare`
         // printed the banner, because T-0412's steps run inside the rootfs
         // after it and every one of them has to be named before it runs.
@@ -334,8 +335,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     // From here the payload is entered: its code is its own (T-1695).
     r.ran = true;
     r.container = Some(fg.id.clone());
-    let ctty = super::pty::session::ctty_holds(pid_init); // T-2070
-    let relay = pty.map(|(t, slaves)| (t.relay(p.interactive, ctty), slaves)); // #545
+    let relay = pty.map(|(t, slaves)| (t.relay(p.interactive), slaves)); // #545
     let code = match p.ladder {
         Some(mode) => {
             let _ = writeln!(

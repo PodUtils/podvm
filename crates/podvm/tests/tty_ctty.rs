@@ -1,37 +1,30 @@
-//! TODO/cli.md T-2070 (OR-B38-17) and T-2087 (OR-B40-13): the pty of
-//! `run -it` and `exec -it` is the controlling terminal of the payload, as
-//! docker makes it (`setsid`, then `TIOCSCTTY`), and the process group of
-//! the shell is its foreground group. Before, a job-control shell printed
-//! "can't access tty; job control turned off".
+//! TODO/cli.md T-2070 (OR-B38-17), T-2087 (OR-B40-13) and T-2171: the pty
+//! of `run -it` and `exec -it` is the controlling terminal of the payload,
+//! and the payload leads its session, as docker makes it (`setsid`, then
+//! `TIOCSCTTY`; `Fds::ctty` of `pod-enter`, podcrates `v0.88.0`). Before, a
+//! job-control shell printed "can't access tty; job control turned off";
+//! then (2026-11-27) podvm led the session, and on the namespace rung of
+//! root the payload got no terminal.
 //!
 //! The payload reads its own `/proc/self/stat`: the terminal (`tty_nr`)
 //! is not 0, the foreground group of that terminal (`tpgid`) is the group
-//! of the shell, and the leader of its session is the shell or its parent.
-//! `tty` names the terminal (T-2181).
-//! The keys of the terminal then reach the foreground job of the shell:
-//! Ctrl-C ends `sleep 30` and the shell goes on, and Ctrl-Z stops it as a
-//! job of the shell. The image is the one of the host's programs
+//! of the shell, and the shell leads its session. `tty` names the terminal
+//! (T-2181). The keys of the terminal then reach the foreground job of the
+//! shell: Ctrl-C ends `sleep 30` and the shell goes on, and Ctrl-Z stops it
+//! as a job of the shell. The image is the one of the host's programs
 //! (`host_image`).
 //!
 //! The table has a row for each rung that this host and CI give: the rung
 //! that podvm takes here (a user: the namespace rung through podvm's own
-//! user namespace; root: the namespace rung of root), and the rung of a
-//! host that refuses each user namespace (the userland rung), which the
-//! test makes with a user namespace that allows no child. The runner of
-//! GitHub refuses each user namespace, so there the first row is the
-//! userland rung already and the second row cannot be made: the test says
-//! so in one line. As root the second row is not made: a user namespace of
-//! the test would make podvm uid 0 of a nested namespace, which no caller
-//! has.
-//!
-//! ⚠ One rung gives no job control: where the shell is in a PID namespace
-//! that holds no process of podvm (the namespace rung of root: its parent
-//! is the init of `pod-enter`, or is outside the namespace). The first
-//! group of the shell is podvm's there, which the shell cannot name, so
-//! podvm gives that payload no terminal (`run/pty/session.rs`,
-//! `ctty_holds`) until `pod-enter` gives it a session (podcrates@T-927).
-//! For that rung the rule is the gap as documented: no terminal (not the
-//! caller's), job control off, Ctrl-C ends `sleep 30`, and exit 0.
+//! user namespace; root: the namespace rung of root, where the shell is in
+//! a PID namespace of `pod-enter` that holds no process of podvm), and the
+//! rung of a host that refuses each user namespace (the userland rung),
+//! which the test makes with a user namespace that allows no child. The
+//! runner of GitHub refuses each user namespace, so there the first row is
+//! the userland rung already and the second row cannot be made: the test
+//! says so in one line. As root the second row is not made: a user
+//! namespace of the test would make podvm uid 0 of a nested namespace,
+//! which no caller has.
 
 mod host_image;
 mod tty_session;
@@ -40,8 +33,9 @@ use tty_session::{can_prep_no_userns, podvm_on, pty, session_on, Prep, Steps};
 
 const IMAGE: &str = "localhost/t2070:1";
 
-/// The line that the shell types: its own stat and the one of its parent
-/// (none where the parent is outside its PID namespace: `$PPID` is 0).
+/// The line that the shell types: its own stat and, for the output of a
+/// failure, the one of its parent (none where the parent is outside its PID
+/// namespace: `$PPID` is 0).
 /// TODO/cli.md T-2181 (QA-B42-01): and the name of its terminal (`tty`),
 /// which resolves in the `/dev/pts` of the payload only where the pty is of
 /// the devpts instance there.
@@ -53,7 +47,6 @@ const PROBE: &[u8] = b"read s < /proc/self/stat; echo \"S=$s\"; \
 #[derive(Debug)]
 struct Stat {
     pid: i64,
-    ppid: i64,
     pgrp: i64,
     session: i64,
     tty_nr: i64,
@@ -78,7 +71,6 @@ fn stat_of(out: &str, tag: &str) -> Option<Stat> {
         .collect::<Option<_>>()?;
     Some(Stat {
         pid: pid.trim().parse().ok()?,
-        ppid: f[0],
         pgrp: f[1],
         session: f[2],
         tty_nr: f[3],
@@ -87,9 +79,9 @@ fn stat_of(out: &str, tag: &str) -> Option<Stat> {
 }
 
 /// One rule for each rung and each path of `-it`: the controlling
-/// terminal is not the caller's (its session is another), the foreground group,
-/// the leader of the session, the keys, and no line of a shell that has no
-/// terminal.
+/// terminal is not the caller's (its session is another), the foreground
+/// group, the shell as the leader of its session, the keys, and no line of
+/// a shell that has no terminal.
 #[test]
 fn the_pty_of_run_it_and_exec_it_is_the_controlling_terminal() {
     let Some(tar) = host_image::layout(IMAGE, &["sleep", "tty"]) else {
@@ -162,18 +154,19 @@ fn check(store: &std::path::Path, prep: Prep, args: &[&str]) -> Result<(), Strin
         &[(PROBE, "E42N", 1), (b"exit 0\n", "exit 0", 1)],
     )?;
     let s = stat_of(&out, "S=").ok_or_else(|| format!("no stat of the shell; output: {out:?}"))?;
-    let parent = stat_of(&out, "P=");
     let fail = |why: &[&str]| Err(format!("{}; {s:?}; output: {out:?}", why.join(", ")));
-    // The gap of the module: no process of podvm in the PID namespace.
-    let gap = s.ppid == 0 || out.contains("(podvm-init)");
     // `sleep 30` outlasts the wait of a step (20 s): only the key ends it.
+    // The job prints `R61` (or `R62`) first: the key comes after the job is
+    // the foreground group (dash's child sets it before its exec). A key
+    // after the echo of the line alone came before the fork at times, and
+    // the shell, not the job, took it (2026-12-03, as uid 1000).
     let ctrl_c: &[(&[u8], &str, usize)] = &[
-        (b"sleep 30\n", "sleep 30", 1),
+        (b"sh -c 'echo R$((60+1)); exec sleep 30'\n", "R61", 1),
         (b"\x03", "", 0),
         (b"echo C$((40+3))\n", "C43", 1),
     ];
     let ctrl_z: &[(&[u8], &str, usize)] = &[
-        (b"sleep 30\n", "sleep 30", 2),
+        (b"sh -c 'echo R$((60+2)); exec sleep 30'\n", "R62", 1),
         (b"\x1a", "Stopped", 1),
         (b"kill -9 %1; sleep 1; jobs; echo Z$((40+4))\n", "Z44", 1),
     ];
@@ -188,27 +181,15 @@ fn check(store: &std::path::Path, prep: Prep, args: &[&str]) -> Result<(), Strin
     if caller > 0 && s.session == caller {
         why.push("the shell is in the session of the caller's terminal");
     }
-    if gap {
-        if s.tty_nr != 0 {
-            why.push("a shell with no podvm in its PID namespace has a terminal");
-        }
-        if !why.is_empty() {
-            return fail(&why);
-        }
-        return run(store, prep, args, &[ctrl_c, exit].concat()).map(|_| ());
-    }
-    // The leader of the session is the shell or its parent (podvm).
-    if s.session != s.pid && s.session != s.ppid {
-        why.push("the leader of the session is not the shell or its parent");
+    // T-2171: the shell leads its session, as in docker (not its parent).
+    if s.session != s.pid {
+        why.push("the shell does not lead its session");
     }
     if s.tty_nr == 0 {
         why.push("the shell has no controlling terminal (tty_nr 0)");
     }
     if s.tpgid != s.pgrp {
         why.push("the group of the shell is not the foreground group");
-    }
-    if parent.is_some_and(|p| p.tty_nr != s.tty_nr) {
-        why.push("the parent leads the session on another terminal");
     }
     if out.contains("job control turned off") {
         why.push("the shell turned job control off");

@@ -7,7 +7,7 @@ start.
 
 ## State
 
-728 entries: 36 open, 50 partial, 8 blocked, 634 done.
+729 entries: 35 open, 50 partial, 9 blocked, 635 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -57,7 +57,7 @@ status with `podvm-count` in the same commit as the work.
    xattr proof, and [T-1994](machine.md)), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
-3. The open findings of the outside passes: [T-2171](cli.md),
+3. The open findings of the outside passes:
    [T-2070](cli.md), [T-2054](enter.md), [T-2044](cli.md).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of

@@ -111,6 +111,23 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   payload's (143 for a payload that SIGTERM ends). Before, a SIGTERM ended
   podvm and left the runner and the payload. A signal that comes before the
   payload starts ends the run with 128 and its number.
+
+### Fixed: the payload of `-it` leads its session with the pty as its terminal, 2026-12-03
+
+Record: T-2171, T-2070 (OR-B38-17), T-2087 (OR-B40-13), T-1970.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With `run -it` and `exec -it`, the payload starts a session of its own
+  and takes the pty as its controlling terminal, as in docker, on each
+  rung (podcrates `v0.88.0`, COORD-188). On the namespace rung of root a
+  shell now has a terminal and job control: Ctrl-C ends its foreground
+  job, Ctrl-Z stops it, and the shell gets the input after Ctrl-C (T-2171).
+- podvm no longer forks a second process at its start for `-it`, and
+  passes Ctrl-C, Ctrl-\ and Ctrl-Z to the pty, whose line discipline
+  sends the signal.
+- Not changed: with `-t` and no `-i`, the pty is the controlling terminal
+  of no process (T-2205).
+
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.

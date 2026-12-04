@@ -9,17 +9,15 @@
 //! raw for the run, so each key goes to the payload once and its echo comes
 //! from the pty.
 //!
-//! With `-i` the slave is the controlling terminal of the payload: podvm
-//! makes it the terminal of a new session of its own, and the payload is a
-//! member of that session ([`session`], TODO/cli.md T-2070). A job-control
-//! shell then has `/dev/tty`, takes a group of its own and makes it the
-//! foreground group.
-//! ⚠ `pod-enter` makes no session of the payload (COORD-188,
-//! podcrates@T-927): with `-t` and no `-i`, and where the payload enters a
-//! PID namespace that holds no process of podvm (the namespace rung of
-//! root, [`session::ctty_holds`]), the slave is the controlling terminal of
-//! no process. `isatty`, `ttyname` and the line discipline work; job
-//! control of an interactive shell does not.
+//! With `-i` the slave is the controlling terminal of the payload, as in
+//! docker: the payload starts a session of its own and takes the slave
+//! (`Fds::ctty` of `pod-enter`, [`session`], TODO/cli.md T-2070, T-2171).
+//! A job-control shell then has `/dev/tty`, takes a group of its own and
+//! makes it the foreground group, and the line discipline sends the
+//! signal of each key to that group.
+//! ⚠ With `-t` and no `-i` the slave is the controlling terminal of no
+//! process ([`session`]): `isatty`, `ttyname` and the line discipline
+//! work; job control of an interactive shell does not.
 
 use std::ffi::{c_int, c_ulong};
 use std::io::{Read, Write};
@@ -29,7 +27,6 @@ use std::time::Duration;
 
 mod keys;
 pub(crate) mod session;
-use session::leave_the_session;
 
 unsafe extern "C" {
     fn ioctl(fd: c_int, req: c_ulong, ...) -> c_int;
@@ -156,18 +153,14 @@ impl Pty {
     /// Start the relay. The caller drops the slaves that it passed after
     /// the payload exits, then calls [`Relay::finish`].
     /// PodUtils/podvm#545: stdin reaches the pty only with `stdin` (`-i`), as
-    /// docker's `-t` with no `-i` attaches none. `ctty`: the pty may be the
-    /// controlling terminal of the payload ([`session::ctty_holds`]).
-    pub fn relay(self, stdin: bool, ctty: bool) -> std::io::Result<Relay> {
+    /// docker's `-t` with no `-i` attaches none.
+    pub fn relay(self, stdin: bool) -> std::io::Result<Relay> {
         let mut from = self.master.try_clone()?;
         let mut to = self.master;
         // OR-03 of the outside pass of 2026-11-18: with no `-i` podvm relays
         // no input, and the terminal stays cooked, so its interrupt key is a
         // SIGINT of podvm, which the waiter forwards to the payload.
         let raw = stdin.then(Raw::new);
-        if stdin {
-            leave_the_session(self.slave.as_raw_fd(), ctty);
-        }
         let (done, wait) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             block_forwarded();
@@ -209,12 +202,13 @@ impl Pty {
                 last = Some(buf[n - 1]);
             }
             // OR-B38-13 (TODO/cli.md T-2070): the master stays open until
-            // podvm exits, as it does while a terminal gives keys. podvm
-            // leads the session of the pty (`leave_the_session`), so the
+            // podvm exits, as it does while a terminal gives keys. The
             // close of the last master hangs the pty up, and the kernel
-            // sends SIGHUP to podvm. After a pipe on stdin ended, the
-            // reader closed the last master after the payload: podvm ended
-            // with 129 before its record, and `run --rm` left it `Dead`.
+            // sends SIGHUP to the session of the pty: the payload's
+            // (`session`, T-2171), podvm's before. After a pipe on stdin
+            // ended, the reader closed the last master after the payload:
+            // podvm ended with 129 before its record, and `run --rm` left
+            // it `Dead`.
             std::mem::forget(to);
         });
         Ok(Relay {
@@ -239,17 +233,24 @@ pub fn set_proc(proc: std::path::PathBuf) {
     let _ = keys::PROC.set(proc);
 }
 
-/// The outside pass of 2026-11-18, OQ-02 (TODO/cli.md T-1970): the slave
-/// is no controlling terminal (pod-enter makes no session), so the line
-/// discipline sends no SIGINT for the interrupt key. Where the pty has
-/// `ISIG`, podvm takes the byte of each key of [`keys::KEYS`] (`VINTR`,
-/// `VQUIT`) out of the input and sends its signal to the processes of the
-/// payload, as a terminal sends it to its foreground process group
-/// ([`keys::signal`], OQ-05 of the sixth pass, T-2052). A raise on podvm
-/// itself reached the relay thread, which does not block SIGINT, and ended
-/// podvm and its payload with it (OR-02 of the second pass). A payload that
-/// turns `ISIG` off (an editor) gets the byte.
+/// The outside pass of 2026-11-18, OQ-02 (TODO/cli.md T-1970): where the
+/// slave is the controlling terminal of a session (the payload's,
+/// [`session`]), each byte goes to the pty, and the line discipline sends
+/// the signal of a key to the foreground group of that session, as a
+/// terminal does. Where it is the terminal of no session (before the
+/// payload took it, or where `pod-enter` could not give it), the line
+/// discipline signals no process: where the pty has `ISIG`, podvm takes
+/// the byte of each key of [`keys::KEYS`] (`VINTR`, `VQUIT`) out of the
+/// input and sends its signal to the processes of the payload, as a
+/// terminal sends it to its foreground process group ([`keys::signal`],
+/// OQ-05 of the sixth pass, T-2052). A raise on podvm itself reached the
+/// relay thread, which does not block SIGINT, and ended podvm and its
+/// payload with it (OR-02 of the second pass). A payload that turns
+/// `ISIG` off (an editor) gets the byte.
 fn send(to: &mut std::fs::File, mut input: &[u8]) -> std::io::Result<()> {
+    if has_session(to.as_raw_fd()) {
+        return to.write_all(input);
+    }
     while !input.is_empty() {
         let keys = keys_of(to.as_raw_fd());
         let at = input
@@ -268,6 +269,18 @@ fn send(to: &mut std::fs::File, mut input: &[u8]) -> std::io::Result<()> {
         input = &input[at + 1..];
     }
     Ok(())
+}
+
+/// True where the slave of the master `fd` is the controlling terminal of
+/// a session. `TIOCGSID` on a master reads the session of its slave, and
+/// gives `ENOTTY` where no session has it; the number can be 0 where the
+/// session is outside the PID namespace of podvm, so only the success
+/// counts.
+fn has_session(fd: c_int) -> bool {
+    const TIOCGSID: c_ulong = 0x5429;
+    let mut sid: c_int = 0;
+    // SAFETY: TIOCGSID writes one int.
+    unsafe { ioctl(fd, TIOCGSID, &mut sid) == 0 }
 }
 
 /// The byte and the signal of each key of [`keys::KEYS`] of the pty of
@@ -360,6 +373,46 @@ mod tests {
         assert_eq!(keys_of(fd), [(0x03, 2), (0x1c, 3)]);
         crate::machine::guest::tty::make_raw(p.slave.as_raw_fd());
         assert_eq!(keys_of(fd), [(0, 2), (0, 3)], "raw: no ISIG");
+    }
+
+    /// T-2171: the relay passes each key to a pty that is the controlling
+    /// terminal of a session, and takes the keys out where it is the
+    /// terminal of none: a fresh pty has no session, and a child that
+    /// leads a session of its own and takes the slave gives it one.
+    #[test]
+    fn a_pty_has_a_session_once_a_child_takes_it() {
+        use std::os::unix::process::CommandExt;
+        let Ok(p) = Pty::open() else {
+            eprintln!("T-1760: /dev/ptmx does not open here; skipped");
+            return;
+        };
+        let fd = p.master.as_raw_fd();
+        assert!(!has_session(fd), "a fresh pty");
+        unsafe extern "C" {
+            fn setsid() -> c_int;
+        }
+        const TIOCSCTTY: c_ulong = 0x540E;
+        let [a, _b, _c] = p.slaves().unwrap();
+        let mut cmd = std::process::Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 5"])
+            .stdin(std::process::Stdio::from(a));
+        // SAFETY: the hook makes two system calls on descriptor 0.
+        unsafe {
+            cmd.pre_exec(|| {
+                if setsid() < 0 || ioctl(0, TIOCSCTTY, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            })
+        };
+        let Ok(mut child) = cmd.spawn() else {
+            eprintln!("T-2171: no /bin/sh, or the session was refused here; skipped");
+            return;
+        };
+        let held = has_session(fd);
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(held, "the child leads a session with the slave");
     }
 
     /// TODO/cli.md T-1817: VEOF written to the master is the end of input

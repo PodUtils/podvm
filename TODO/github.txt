@@ -473,7 +473,7 @@
 581 issue open
 582 issue closed
 583 issue closed
-584 issue open
+584 issue closed
 585 issue closed
 586 issue closed
 587 issue closed
@@ -635,3 +635,4 @@
 743 issue open
 744 issue open
 745 issue open
+746 issue open

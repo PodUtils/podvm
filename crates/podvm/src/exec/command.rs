@@ -424,13 +424,13 @@ pub fn exec(args: &[String]) -> i32 {
     let memo_host = std::os::fd::AsRawFd::as_raw_fd(&memo) as i64;
     let mut pass = vec![(podvm_supervise::table::MEMO_CHILD_FD, memo_host)];
     pass.extend(term.as_ref().map(tty::Term::pass).into_iter().flatten());
+    let ctty = tty::ctty(term.as_ref(), o.interactive); // T-2171
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(argv),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
         working_dir,
-        fds: Fds { pass, ctty: None },
-        // ⚠ Empty: the banner was printed above, before the steps.
-        banner: String::new(),
+        fds: Fds { pass, ctty },
+        banner: String::new(), // empty: the banner was printed above, before the steps
         path_dirs,
         names: podvm_enter::NAMES,
         limits: Vec::new(),
@@ -474,7 +474,7 @@ pub fn exec(args: &[String]) -> i32 {
     // the userland families through the one shared drive, the chroot
     // sequence as before. The ephemeral memo is removed on every path
     // out, as before.
-    let relay = tty::start(term, o.interactive, false); // no PID namespace
+    let relay = tty::start(term, o.interactive);
     let code = match &userland {
         Some(u) => {
             crate::lifecycle::enter_userland_with("exec", &root, &plan, u, &mut err, &mut |p, _| {
