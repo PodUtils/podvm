@@ -626,7 +626,8 @@ podos kernel has the driver built in. With the Alpine kernel podvm loads
 its module `virtio_balloon` from the modloop, which it fetches once into
 the store; with another kernel the balloon works only where the kernel has
 the driver. A guest from a saved
-state has no balloon. Measured under TCG (experiment 500): a guest of 2G
+state has the balloon too (T-2123): the device is part of the shape of
+the state, so the save and the load have the same line. Measured under TCG (experiment 500): a guest of 2G
 filled and freed 1000 MiB of a tmpfs; the resident set of QEMU went from
 1,259 MiB to 291 MiB within 8 s with the balloon, and stayed at 1,257 MiB
 without it; 1,192 MiB of the 1,257 MiB were transparent huge pages.

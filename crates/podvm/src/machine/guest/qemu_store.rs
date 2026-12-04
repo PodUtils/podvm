@@ -169,12 +169,15 @@ pub fn ensure(store_root: &Path, verb: &str, spec: &Spec) -> Result<PathBuf, Str
     let fsize = podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE)
         .map(|(cur, _)| cur)
         .map_err(|e| format!("prlimit(RLIMIT_FSIZE) could not be read: {}", e.name()))?;
+    let wanted = if spec.min_qemu == (0, 0) {
+        spec.emulator.to_string()
+    } else {
+        format!("{} of QEMU {} or later", spec.emulator, version_text(spec.min_qemu))
+    };
     eprintln!(
-        "podvm {verb}: machine tier: no {} of QEMU {} or later on PATH; podvm fetches the \
-         static {} of PodUtils/static-pkgs and its firmware ({} MiB, pinned by SHA-256) into {} \
+        "podvm {verb}: machine tier: no {wanted} on PATH; podvm fetches the static {} of \
+         PodUtils/static-pkgs and its firmware ({} MiB, pinned by SHA-256) into {} \
          (TODO/machine.md T-2121)",
-        spec.emulator,
-        version_text(spec.min_qemu),
         spec.emulator,
         total.div_ceil(1 << 20),
         root.display()

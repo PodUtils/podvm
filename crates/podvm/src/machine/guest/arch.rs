@@ -53,6 +53,12 @@ pub struct Spec {
     pub bus: &'static str,
     /// The balloon device (TODO/machine.md T-2110).
     pub balloon: &'static str,
+    /// The port of stderr is the second UART of the machine (`-serial`),
+    /// not a virtio port: x86_64 (`-M pc` has COM2), and loong64, whose
+    /// `-M virt` has four UARTs and whose podos kernel finds no PCI host in
+    /// the device tree (T-2121: `CONFIG_PCI_HOST_GENERIC` is not set in
+    /// `tcg-loongarch64-config` of `kernels-20261202-656c3b3`).
+    pub err_uart: bool,
     /// The endpoint of the podos kernel in the service `podos-kernels` of
     /// `pod-services` (TODO/machine.md T-2197, [`super::kernel_podos`]).
     pub podos: &'static str,
@@ -89,6 +95,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: None,
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        err_uart: true,
         podos: "pvm-guest-bzimage",
         min_qemu: (0, 0),
         firmware: &[],
@@ -104,6 +111,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some(KERNEL_ARM64),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        err_uart: false,
         podos: "tcg-arm64-image",
         min_qemu: ARM64_CPU_QEMU,
         firmware: &["efi-virtio.rom"],
@@ -122,6 +130,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_RISCV64"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        err_uart: false,
         podos: "tcg-riscv64-image",
         min_qemu: (0, 0),
         firmware: &["opensbi-riscv64-generic-fw_dynamic.bin", "efi-virtio.rom"],
@@ -137,6 +146,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_LOONG64"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        err_uart: true,
         podos: "tcg-loongarch64-vmlinux",
         min_qemu: LOONG64_QEMU,
         firmware: &["efi-virtio.rom"],
@@ -152,6 +162,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_PPC64LE"),
         bus: "pci",
         balloon: "virtio-balloon-pci",
+        err_uart: false,
         podos: "tcg-ppc64le-vmlinux",
         min_qemu: (0, 0),
         firmware: &["slof.bin", "efi-virtio.rom"],
@@ -167,6 +178,7 @@ pub const TABLE: &[Spec] = &[
         kernel_var: Some("PODVM_MACHINE_KERNEL_S390X"),
         bus: "ccw",
         balloon: "virtio-balloon-ccw",
+        err_uart: false,
         podos: "tcg-s390x-bzimage",
         min_qemu: (0, 0),
         firmware: &["s390-ccw.img"],
@@ -414,9 +426,17 @@ pub fn adapt(argv: &mut Vec<String>, arch: Arch) {
 
 /// The second port (stderr) of a guest of another architecture than
 /// x86_64: `-M virt` has one PL011, so the port of the chardev `podvmerr`
-/// is a virtio port named `podvm.err`.
-pub fn err_port(argv: &mut Vec<String>, arch: Arch) {
-    if arch == Arch::Amd64 {
+/// is a virtio port named `podvm.err`. A row with [`Spec::err_uart`] keeps
+/// the second UART.
+///
+/// TODO/machine.md T-2197: an x86_64 guest of a kernel with each driver
+/// built in (`virtio`, the podos kernel `pvm-guest`) takes the virtio port
+/// too. That kernel has `CONFIG_SERIAL_8250_DETECT_IRQ=y`: at boot the
+/// 8250 driver writes the byte 0xff to each legacy UART to find its IRQ,
+/// and on `ttyS1` that byte came before the stderr of each command
+/// (measured 2026-12-04, kernels-20261202-656c3b3).
+pub fn err_port(argv: &mut Vec<String>, arch: Arch, virtio: bool) {
+    if arch.spec().err_uart && !(arch == Arch::Amd64 && virtio) {
         return;
     }
     if let Some(i) = argv
@@ -451,6 +471,19 @@ mod tests {
         adapt(&mut x, Arch::Amd64);
         assert_eq!(x, base);
         let err = super::super::stderr::argv(Path::new("/s"));
+        // T-2197: the x86_64 port of stderr is the second UART, and a
+        // virtio port for a kernel with each driver built in.
+        let (mut uart, mut virtio) = (err.clone(), err.clone());
+        err_port(&mut uart, Arch::Amd64, false);
+        err_port(&mut virtio, Arch::Amd64, true);
+        assert_eq!(uart, err);
+        let v = virtio.join(" ");
+        assert!(
+            v.contains("virtio-serial-pci,id=podvmes")
+                && v.contains("virtserialport,chardev=podvmerr,name=podvm.err")
+                && !v.contains("-serial chardev"),
+            "{v}"
+        );
         // (arch, the words the line holds, the words it must not hold)
         let rows: &[(Arch, &[&str], &[&str])] = &[
             (
@@ -508,14 +541,19 @@ mod tests {
             );
             assert!(line.contains("memory-backend-ram,id=podvm.ram"), "{line}");
             let mut e = err.clone();
-            err_port(&mut e, *arch);
+            err_port(&mut e, *arch, true);
             let e = e.join(" ");
-            assert!(
-                e.contains(&format!("virtio-serial-{}", s.bus))
-                    && e.contains("virtserialport,chardev=podvmerr")
-                    && !e.contains("-serial chardev"),
-                "{e}"
-            );
+            if s.err_uart {
+                // T-2121: the second UART of loong64, also for a podos kernel.
+                assert_eq!(e, err.join(" "), "{}", s.oci);
+            } else {
+                assert!(
+                    e.contains(&format!("virtio-serial-{}", s.bus))
+                        && e.contains("virtserialport,chardev=podvmerr")
+                        && !e.contains("-serial chardev"),
+                    "{e}"
+                );
+            }
             assert!(s
                 .kernel_var
                 .is_some_and(|v| v.ends_with(&s.oci.to_uppercase())));

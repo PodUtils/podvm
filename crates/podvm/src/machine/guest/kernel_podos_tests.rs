@@ -64,11 +64,38 @@ impl Origin for Down {
     }
 }
 
+/// An origin of `bytes` as a server of ranges: `200` from zero, `206`
+/// from inside, and past the end the 416 that the HTTP client of podvm
+/// gives as an error.
+struct Ranged(Vec<u8>);
+
+impl Origin for Ranged {
+    type Body = std::io::Cursor<Vec<u8>>;
+    fn get(
+        &mut self,
+        from: u64,
+    ) -> std::io::Result<pod_guest::fetch::Reply<std::io::Cursor<Vec<u8>>>> {
+        let len = self.0.len() as u64;
+        if from >= len {
+            return Err(std::io::Error::other("HTTP 416"));
+        }
+        let rest = self.0[from as usize..].to_vec();
+        Ok(pod_guest::fetch::Reply {
+            status: if from == 0 { 200 } else { 206 },
+            length: Some(rest.len() as u64),
+            range: (from > 0).then(|| format!("bytes {from}-{}/{len}", len - 1)),
+            body: std::io::Cursor::new(rest),
+        })
+    }
+}
+
 /// One table for the edges of the fetch: the pinned bytes land; bytes of
 /// another SHA-256 (the planted bad hash), more bytes than the pin and a
 /// short body refuse the run with one line and leave no file; an origin
 /// that cannot be reached and a status are the second path. Each line
-/// names the URL.
+/// names the URL. A partial file of other bytes that the resume completes
+/// is the planted bad hash of the store; a whole partial file starts again
+/// (T-2197: its resume got 416 and took the second path for each run).
 #[test]
 fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path() {
     let good = b"podos kernel bytes".to_vec();
@@ -102,6 +129,23 @@ fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path()
             Err((true, "ceiling")),
         ),
         (
+            "planted partial file",
+            Box::new(|d| {
+                std::fs::write(pod_guest::fetch::partial(&path(d, &p)), [0u8; 6]).unwrap();
+                fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
+            }),
+            Err((true, "sha256 mismatch")),
+        ),
+        (
+            "whole partial file",
+            Box::new(|d| {
+                std::fs::write(pod_guest::fetch::partial(&path(d, &p)), vec![0u8; good.len()])
+                    .unwrap();
+                fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
+            }),
+            Ok(()),
+        ),
+        (
             "unreachable",
             Box::new(|d| fetch_from(&mut Down, d, &p, u64::MAX)),
             Err((false, "connection refused")),
@@ -128,6 +172,10 @@ fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path()
                     "{what}: {line}"
                 );
                 assert_eq!(held(&path(&d, &p), &p), Held::Absent, "{what}");
+                if refused {
+                    let part = pod_guest::fetch::partial(&path(&d, &p));
+                    assert!(!part.exists(), "{what}: {}", part.display());
+                }
             }
             (w, g) => panic!("{what}: want {w:?}, got {g:?}"),
         }

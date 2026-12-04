@@ -326,6 +326,8 @@ pub fn boot(r: &Request) -> i32 {
             modules: &all,
             pinned_kernel: pinned,
             built_in,
+            balloon, // T-2123
+            engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),
         };
         if let state::Outcome::Done(code) = state::run(r, &ctx) {
             return code;
@@ -471,7 +473,7 @@ pub fn boot(r: &Request) -> i32 {
         );
     }
     argv.extend(r.keeper.iter().flat_map(exec::keeper_args));
-    arch::err_port(&mut argv, r.arch);
+    arch::err_port(&mut argv, r.arch, built_in); // T-2197: no 0xff of the 8250 probe
     if r.net_none {
         no_nic(&mut argv);
     }

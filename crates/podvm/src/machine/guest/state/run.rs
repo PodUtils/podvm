@@ -119,6 +119,11 @@ pub struct Ctx<'a> {
     /// The kernel builds each driver in (TODO/machine.md T-2197): the
     /// guest has podvm and loads no module.
     pub built_in: bool,
+    /// The guest has the virtio balloon (TODO/machine.md T-2123).
+    pub balloon: bool,
+    /// The modules of the list of the archive: the balloon driver of the
+    /// Alpine kernel (T-2123; a state takes no `--podvm-engine`).
+    pub engine: &'a [String],
 }
 
 /// Try the run from a saved state, or with the save of one.
@@ -169,7 +174,11 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
             return Outcome::Boot;
         }
     };
-    let fixed = Paths::fixed(c.root.as_ref());
+    let fixed = Paths {
+        virtio_err: c.built_in,
+        balloon: c.balloon,
+        ..Paths::fixed(c.root.as_ref())
+    };
     let shape = Shape {
         digest: r.digest,
         accel: c.accel,
@@ -269,6 +278,8 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 slots,
                 incoming: Some(incoming),
                 root: root_line.clone(),
+                virtio_err: c.built_in,
+                balloon: c.balloon,
             };
             let argv = line(r, c.accel, meta.mem_mib << 20, c.kernel, &paths);
             let warm = Warm {
@@ -281,7 +292,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         }
         Plan::Save { .. } => {
             let script = template(&files.nonce);
-            let made = super::super::archive::tools(c.modules, Vec::new(), None, c.built_in)
+            let made = super::super::archive::tools(c.modules, c.engine.to_vec(), None, c.built_in)
                 .and_then(|tools| {
                     // The root disk holds the image: the initrd has podvm's
                     // files only (T-1994).
@@ -314,6 +325,8 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 slots,
                 incoming: None,
                 root: root_line.clone(),
+                virtio_err: c.built_in,
+                balloon: c.balloon,
             };
             let argv = line(r, c.accel, mem, c.kernel, &paths);
             let warm = Warm {

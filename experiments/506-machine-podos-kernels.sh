@@ -12,8 +12,10 @@
 #
 # Inputs (arguments): PODVM, IMAGE, then the architectures (default: each
 # of amd64 arm64 riscv64 loong64 ppc64le s390x). PODVM_STORE names the store;
-# a fresh store also measures the fetch. Each guest runs alone, under a
-# timeout of 900 s. Set PODVM_MACHINE_ACCEL to pick the accelerator.
+# a fresh store also measures the fetch. library/alpine has no loong64
+# image: IMAGE_LOONG64 (default ghcr.io/loong64/alpine:3.22) names the image
+# of linux/loong64. Each guest runs alone, under a
+# timeout of 600 s. Set PODVM_MACHINE_ACCEL to pick the accelerator.
 # Exit: 0 each check holds, 1 a check fails, 2 no input.
 set -u
 PODVM=${1:-}
@@ -37,9 +39,11 @@ if left >/dev/null; then
 fi
 for arch in "$@"; do
 	want=$(case $arch in amd64) echo x86_64 ;; arm64) echo aarch64 ;; loong64) echo loongarch64 ;; *) echo "$arch" ;; esac)
+	img=$IMAGE
+	[ "$arch" = loong64 ] && img=${IMAGE_LOONG64:-ghcr.io/loong64/alpine:3.22}
 	s=$(date +%s)
-	out=$(timeout 900 "$PODVM" run --rm --podvm-tier=machine --platform "linux/$arch" \
-		"$IMAGE" sh -c 'uname -m; uname -r; echo err >&2; exit 3' 2>"$err")
+	out=$(timeout 600 "$PODVM" run --rm --podvm-tier=machine --platform "linux/$arch" \
+		"$img" sh -c 'uname -m; uname -r; echo err >&2; exit 3' 2>"$err")
 	rc=$?
 	echo "== linux/$arch: exit $rc in $(($(date +%s) - s)) s; stdout: $(echo "$out" | tr '\n' ' ')"
 	grep -E "fetches|second path|machine tier" "$err" | head -3 | sed 's/^/   stderr: /'
@@ -56,15 +60,16 @@ for arch in "$@"; do
 		fail=1
 	fi
 done
-# The planted bad hash: a partial file of the pinned length with other
-# bytes. The resume asks for the bytes past its end, the origin answers
-# 416, and the digest of the whole file is not the pin.
+# The planted bad hash: a partial file of half the pinned length with
+# other bytes. The resume fetches the rest from the release, and the
+# digest of the whole file is not the pin. (A partial file of the whole
+# length starts again from zero: its resume gets 416.)
 if [ -n "$store" ]; then
 	dir=$store/machine/podos
 	k=$(ls "$dir" 2>/dev/null | grep -E '^pvm-guest-bzimage-[0-9a-f]{16}$' | head -1)
 	if [ -n "$k" ]; then
 		mv "$dir/$k" "$dir/$k.good"
-		head -c "$(stat -c %s "$dir/$k.good")" /dev/zero >"$dir/$k.part"
+		head -c "$(($(stat -c %s "$dir/$k.good") / 2))" /dev/zero >"$dir/$k.part"
 		timeout 300 "$PODVM" run --rm --podvm-tier=machine "$IMAGE" true 2>"$err"
 		rc=$?
 		lines=$(grep -c "sha256 mismatch" "$err")
