@@ -601,9 +601,18 @@ Alpine 6.12.120 kernels. Experiment 506 (2026-12-04, TCG) ran each of the
 six architectures with its podos kernel and the static QEMU 11.1.3 of the
 store: `uname -m` of the guest, its stderr apart and exit 3 back, no
 emulator left. A loong64 guest boots `tcg-loongarch64-vmlinux` on the
-device tree, and that kernel has no driver of the PCI host of `-M virt`
-(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p volume
+device tree. The kernel of `kernels-20261202-656c3b3`, which
+`pod-services` pins today, has no driver of the PCI host of `-M virt`
+(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p device
 and no balloon, and its stderr is the second UART of the machine. The
+kernel of `podos-20261204-36fdae2` has that driver: the guest finds its
+NIC, 9p device, balloon and virtio console, and podvm gives stderr a
+virtio port where the kernel is not the old pin (1 MiB of stderr took
+2.1 s over the UART and 0.2 s over the virtio port, measured
+2026-12-04). A kernel of `PODVM_MACHINE_KERNEL_LOONG64` keeps the UART. A
+`-v` volume of each foreign guest is a copy: podvm mounts a 9p share from
+inside the guest, and podvm runs in a guest of the host architecture
+only. The
 stderr of an x86_64 guest of `pvm-guest` is a virtio port: the 8250 driver
 of that kernel writes the byte 0xff to each legacy UART at boot.
 `/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware

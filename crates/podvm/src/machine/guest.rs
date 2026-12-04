@@ -191,12 +191,11 @@ pub fn boot(r: &Request) -> i32 {
         Ok(b) => b, // TODO/machine.md T-2110
         Err(e) => return fail(e),
     };
-    // TODO/machine.md T-1723: a volume is a 9p mount where the kernel has
-    // the modules (the pin, or the kernel of the image); a kernel of
-    // PODVM_MACHINE_KERNEL has none, and a volume is then a copy.
-    let nine = !r.volumes.is_empty()
-        && (own.is_some() || !assets.volume_modules.is_empty() || (built_in && podvm_in_guest));
-    if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, nine) {
+    // TODO/machine.md T-1723, T-2121: a 9p mount, or a copy with its cause.
+    let has_9p = own.is_some() || !assets.volume_modules.is_empty() || built_in;
+    let copy = vol::copy_cause(&r.volumes, podvm_in_guest, has_9p, r.arch.oci());
+    let nine = !r.volumes.is_empty() && copy.is_none();
+    if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, copy.as_deref()) {
         return fail(e); // T-2103
     }
     let mut copies = r.copies.clone();
@@ -393,7 +392,7 @@ pub fn boot(r: &Request) -> i32 {
     if let Some(line) = line::notice_of(r, accel, kvm, &source) {
         eprintln!("{line}");
     }
-    vol::notices(r.verb, &r.volumes, &r.mapped, nine, r.disk.is_some());
+    vol::notices(r.verb, &r.volumes, &r.mapped, &copy, r.disk.is_some());
     let sock = stderr::socket_path(&nonce);
     let _ = std::fs::remove_file(&sock);
     let mut extra = stderr::argv(&sock);
@@ -445,7 +444,7 @@ pub fn boot(r: &Request) -> i32 {
         );
     }
     argv.extend(r.keeper.iter().flat_map(exec::keeper_args));
-    arch::err_port(&mut argv, r.arch, built_in); // T-2197: no 0xff of the 8250 probe
+    arch::err_port(&mut argv, r.arch, arch::virtio_err_of_pin(r.arch, built_in)); // T-2121
     if r.net_none {
         no_nic(&mut argv);
     }

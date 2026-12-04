@@ -53,11 +53,12 @@ pub struct Spec {
     pub bus: &'static str,
     /// The balloon device (TODO/machine.md T-2110).
     pub balloon: &'static str,
-    /// The port of stderr is the second UART of the machine (`-serial`),
-    /// not a virtio port: x86_64 (`-M pc` has COM2), and loong64, whose
-    /// `-M virt` has four UARTs and whose podos kernel finds no PCI host in
-    /// the device tree (T-2121: `CONFIG_PCI_HOST_GENERIC` is not set in
-    /// `tcg-loongarch64-config` of `kernels-20261202-656c3b3`).
+    /// The machine has a second UART that a kernel finds with no PCI host:
+    /// x86_64 (`-M pc` has COM2) and loong64 (`-M virt` has four UARTs on
+    /// the device tree). The port of stderr is that UART (`-serial`) where
+    /// the kernel has no virtio port ([`virtio_err`]): a kernel of the
+    /// variable of the row, the Alpine kernel, or a podos kernel of
+    /// [`NO_PCI_HOST`].
     pub err_uart: bool,
     /// The endpoint of the podos kernel in the service `podos-kernels` of
     /// `pod-services` (TODO/machine.md T-2197, [`super::kernel_podos`]).
@@ -427,19 +428,53 @@ pub fn adapt(argv: &mut Vec<String>, arch: Arch) {
     }
 }
 
-/// The second port (stderr) of a guest of another architecture than
-/// x86_64: `-M virt` has one PL011, so the port of the chardev `podvmerr`
-/// is a virtio port named `podvm.err`. A row with [`Spec::err_uart`] keeps
-/// the second UART.
+/// TODO/machine.md T-2121: the podos kernels that find no PCI host on the
+/// device tree of their machine, by endpoint and SHA-256. Such a guest has
+/// no NIC, no 9p device, no balloon and no virtio port, so its stderr is
+/// the second UART of its row ([`Spec::err_uart`]). podvm reads the SHA-256
+/// of the kernel that it boots (the pin of `pod-services`, checked at each
+/// run), so a repin to a kernel with the PCI host takes the virtio port
+/// with no change here.
+pub const NO_PCI_HOST: &[(&str, &str)] = &[(
+    // kernels-20261202-656c3b3: `CONFIG_PCI_HOST_GENERIC` is not set
+    // (experiment 506). podos-20261204-36fdae2 sets it (PodUtils/podos#13).
+    "tcg-loongarch64-vmlinux",
+    "8f390a0e83063ca367f1a5fd524bf1d890d4b25161ce3de14f7c1962a2b3a5d2",
+)];
+
+/// Whether the port of stderr of a guest of `arch` is a virtio port: the
+/// kernel builds each driver in (`built_in`, a podos kernel) and is not of
+/// [`NO_PCI_HOST`]. `sha256` is the SHA-256 of that kernel; an unknown
+/// one (`None`) keeps the UART of a row that has one, which a kernel finds
+/// with or without the PCI host.
+pub fn virtio_err(arch: Arch, built_in: bool, sha256: Option<&str>) -> bool {
+    let s = arch.spec();
+    built_in && sha256.is_some_and(|h| !NO_PCI_HOST.iter().any(|(e, n)| *e == s.podos && *n == h))
+}
+
+/// [`virtio_err`] for the pin of the row: [`super::kernel_podos::ensure`]
+/// gives `built_in` only for the file of the pin.
+pub fn virtio_err_of_pin(arch: Arch, built_in: bool) -> bool {
+    let pin = built_in.then(|| super::kernel_podos::pin(arch.spec().podos));
+    virtio_err(arch, built_in, pin.and_then(Result::ok).map(|p| p.sha256))
+}
+
+/// The second port (stderr) of a guest. `-M virt` of arm64 has one PL011,
+/// and riscv64, ppc64le and s390x have no second UART for a kernel, so the
+/// port of the chardev `podvmerr` is a virtio port named `podvm.err`. A
+/// row with [`Spec::err_uart`] keeps the second UART, except where the
+/// kernel has a virtio port (`virtio`, [`virtio_err`]).
 ///
-/// TODO/machine.md T-2197: an x86_64 guest of a kernel with each driver
-/// built in (`virtio`, the podos kernel `pvm-guest`) takes the virtio port
-/// too. That kernel has `CONFIG_SERIAL_8250_DETECT_IRQ=y`: at boot the
-/// 8250 driver writes the byte 0xff to each legacy UART to find its IRQ,
-/// and on `ttyS1` that byte came before the stderr of each command
-/// (measured 2026-12-04, kernels-20261202-656c3b3).
+/// TODO/machine.md T-2197: the podos kernel `pvm-guest` of an x86_64 guest
+/// has `CONFIG_SERIAL_8250_DETECT_IRQ=y`: at boot the 8250 driver writes
+/// the byte 0xff to each legacy UART to find its IRQ, and on `ttyS1` that
+/// byte came before the stderr of each command (measured 2026-12-04,
+/// kernels-20261202-656c3b3). T-2121: a loong64 guest of a podos kernel
+/// with the PCI host (podos-20261204-36fdae2) moved 1 MiB of stderr in
+/// 2.1 s over the UART and in 0.2 s over the virtio port (measured
+/// 2026-12-04, TCG, QEMU 11.1.3).
 pub fn err_port(argv: &mut Vec<String>, arch: Arch, virtio: bool) {
-    if arch.spec().err_uart && !(arch == Arch::Amd64 && virtio) {
+    if arch.spec().err_uart && !virtio {
         return;
     }
     if let Some(i) = argv
