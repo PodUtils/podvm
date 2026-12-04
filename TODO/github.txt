@@ -636,7 +636,7 @@
 744 issue open
 745 issue open
 746 issue open
-747 issue open
+747 issue closed
 748 issue open
 749 issue open
 750 issue open
