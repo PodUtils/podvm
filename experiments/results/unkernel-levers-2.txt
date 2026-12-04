@@ -1,0 +1,53 @@
+516: the levers of T-2120, A/B of unkernel arms through podvm
+UTC 2026-12-04T18:17:18Z; host x86_64 8 CPUs, 15998 MiB; AMD EPYC 7663 56-Core Processor; rounds 3
+podvm podvm 0.2.0-beta.42; tree v0.2.0-beta.42-182-g1eb818b2-dirty
+image: podvm-504/build17:1 of experiment 504 (Alpine 3.21.3 arm64, gcc 14.2.0, 17 C files); VM: 4 vCPUs, warm, the defaults of the tier
+arm rt: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci
+arm rtbig: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci,PODVM_UNKERNEL_KWCACHE=big
+arm rtv2: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci,KW_JIT_V2=1
+arm thr16: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci,UNKERNEL_KERNEL_WASM=/root/t2120/k/thr16/unkernel.wasm,UNKERNEL_OCI_DISTRO=/root/t2120/k/thr16/alpine.erofs
+arm thr16: kernel sha256 71eb43dba217dbd25f99ca819ce8aa70350eeb2ea06623b0b6bff595adc9fe6d
+arm thr16p: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci,UNKERNEL_KERNEL_WASM=/root/t2120/k/thr16p/unkernel.wasm,UNKERNEL_OCI_DISTRO=/root/t2120/k/thr16p/alpine.erofs
+arm thr16p: kernel sha256 8ceeb3153210e760a73d5564e2757f99970a333ac3fb33107c67b6339dbe28f5
+workload arm round load inside_s wall_s
+build17 rt 1 3.18 63.01 63.67
+build17 rtbig 1 3.40 60.16 60.94
+build17 rtv2 1 3.03 62.46 63.05
+build17 thr16 1 3.24 60.6 61.41
+build17 thr16p 1 3.25 64.86 65.48
+storm rt 1 2.99 1.91 2.58
+storm rtbig 1 2.99 1.85 2.30
+storm rtv2 1 2.83 1.91 2.55
+storm thr16 1 2.83 2.09 2.67
+storm thr16p 1 2.68 1.82 2.52
+build17 rt 2 3.22 63.29 63.90
+build17 rtbig 2 3.26 65.91 66.71
+build17 rtv2 2 3.27 63.96 64.55
+build17 thr16 2 3.67 60.31 61.09
+build17 thr16p 2 3.62 57.93 58.52
+storm rt 2 3.62 1.74 2.38
+storm rtbig 2 3.41 1.79 2.28
+storm rtv2 2 3.41 1.74 2.46
+storm thr16 2 3.30 1.83 2.31
+storm thr16p 2 3.30 1.78 2.42
+build17 rt 3 2.90 70.04 70.68
+build17 rtbig 3 3.31 58.46 59.35
+build17 rtv2 3 3.06 67.76 68.41
+build17 thr16 3 3.25 63.04 63.85
+build17 thr16p 3 3.47 64.46 65.05
+storm rt 3 3.47 1.81 2.47
+storm rtbig 3 3.47 1.78 2.28
+storm rtv2 3 3.35 1.91 2.58
+storm thr16 3 3.35 1.77 2.29
+storm thr16p 3 3.33 1.79 2.52
+median build17 rt: 63.29 s (63.01 to 70.04); wall 63.90 s; against rt: +0.0%
+median build17 rtbig: 60.16 s (58.46 to 65.91); wall 60.94 s; against rt: -4.9%
+median build17 rtv2: 63.96 s (62.46 to 67.76); wall 64.55 s; against rt: +1.1%
+median build17 thr16: 60.6 s (60.31 to 63.04); wall 61.41 s; against rt: -4.3%
+median build17 thr16p: 64.46 s (57.93 to 64.86); wall 65.05 s; against rt: +1.8%
+median storm rt: 1.81 s (1.74 to 1.91); wall 2.47 s; against rt: +0.0%
+median storm rtbig: 1.79 s (1.78 to 1.85); wall 2.28 s; against rt: -1.1%
+median storm rtv2: 1.91 s (1.74 to 1.91); wall 2.55 s; against rt: +5.5%
+median storm thr16: 1.83 s (1.77 to 2.09); wall 2.31 s; against rt: +1.1%
+median storm thr16p: 1.79 s (1.78 to 1.82); wall 2.52 s; against rt: -1.1%
+result 0

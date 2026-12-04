@@ -239,12 +239,15 @@ if [ ! -x "$rootfs/usr/bin/gcc" ] || [ ! -f "$rootfs/usr/include/openssl/evp.h" 
 	tar xzf "$work/minirootfs.tar.gz" -C "$rootfs" || exit 2
 	node=$("$podvm" version >/dev/null 2>&1; ls -d "$HOME"/.local/share/podvm/tools/node/*/bin/node 2>/dev/null | head -1)
 	[ -n "${UNKERNEL_NODE:-$node}" ] || { echo "504: no static node yet: run one podvm run --podvm-tier=unkernel first" >&2 && exit 2; }
-	bundle=$(ls -d "$HOME"/.local/share/podvm/tools/podos-unkernel-* 2>/dev/null | head -1)
-	[ -n "$bundle" ] || { echo "504: no kernel bundle yet: run one podvm run --podvm-tier=unkernel first" >&2 && exit 2; }
+	# The store keeps each file of the release in its own directory
+	# (crates/podvm/src/unkernel/bundle.rs): tools/podos-unkernel/RELEASE-DIGEST/FILE.
+	kwasm=$(ls "$HOME"/.local/share/podvm/tools/podos-unkernel/*/unkernel.wasm 2>/dev/null | head -1)
+	kdistro=$(ls "$HOME"/.local/share/podvm/tools/podos-unkernel/*/alpine.erofs 2>/dev/null | head -1)
+	[ -n "$kwasm" ] && [ -n "$kdistro" ] || { echo "504: no kernel bundle yet: run one podvm run --podvm-tier=unkernel first" >&2 && exit 2; }
 	"${UNKERNEL_NODE:-$node}" -e 'process.stdout.write(JSON.stringify({ociVersion:"1.0.2",process:{terminal:false,user:{uid:0,gid:0},args:["/bin/sh","-c",process.argv[1]],env:["PATH=/usr/sbin:/usr/bin:/sbin:/bin","HOME=/root"],cwd:"/"},root:{path:"rootfs"},hostname:"t",mounts:[]}))' \
 		"sed -i 's/https:/http:/' /etc/apk/repositories && apk add --no-progress build-base zlib-dev openssl-dev >/dev/null && gcc --version | head -1" >"$work/oci/config.json" || exit 2
 	UNKERNEL_NODE=${UNKERNEL_NODE:-$node} UNKERNEL_OCI_NO_DAEMON=1 XDG_CACHE_HOME=$work/cache \
-		UNKERNEL_KERNEL_WASM=$bundle/unkernel.wasm UNKERNEL_OCI_DISTRO=$bundle/alpine.erofs \
+		UNKERNEL_KERNEL_WASM=$kwasm UNKERNEL_OCI_DISTRO=$kdistro \
 		UNKERNEL_OCI_CPUS=2 UNKERNEL_OCI_MEM=2048 \
 		timeout 3600 "$runner" --root="$work/state" run --bundle="$work/oci" "podvm-504-setup-$$" >"$work/setup.log" 2>&1 ||
 		{ echo "504: apk add in the guest failed: $(tail -3 "$work/setup.log")" >&2 && exit 2; }

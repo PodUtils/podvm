@@ -1,0 +1,53 @@
+516: the levers of T-2120, A/B of unkernel arms through podvm
+UTC 2026-12-04T17:25:10Z; host x86_64 8 CPUs, 15998 MiB; AMD EPYC 7663 56-Core Processor; rounds 3
+podvm podvm 0.2.0-beta.42; tree v0.2.0-beta.42-182-g1eb818b2-dirty
+image: podvm-504/build17:1 of experiment 504 (Alpine 3.21.3 arm64, gcc 14.2.0, 17 C files); VM: 4 vCPUs, warm, the defaults of the tier
+arm release: the defaults
+arm own: UNKERNEL_KERNEL_WASM=/root/t2120/k/base/unkernel.wasm,UNKERNEL_OCI_DISTRO=/root/t2120/k/base/alpine.erofs
+arm own: kernel sha256 ece3734d84e19050dfb51f8044720dd413e10fe2db606a1ad3d3b9fb7f457827
+arm rt: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci
+arm rtcost1: PODVM_UNKERNEL=/root/t2120/oci-new/bin/unkernel-oci,KW_JIT_COST=1
+arm pool4096: UNKERNEL_KERNEL_WASM=/root/t2120/k/pool4096/unkernel.wasm,UNKERNEL_OCI_DISTRO=/root/t2120/k/pool4096/alpine.erofs
+arm pool4096: kernel sha256 24f5a6588630287499e781ce93952dd03f8c3d834022a8816acf2c91fef767cb
+workload arm round load inside_s wall_s
+build17 release 1 3.31 66.96 67.59
+build17 own 1 3.20 63.83 64.61
+build17 rt 1 4.09 61.25 61.92
+build17 rtcost1 1 4.39 62.57 63.58
+build17 pool4096 1 3.96 64.26 64.92
+storm release 1 3.96 1.9 2.63
+storm own 1 3.72 1.83 2.34
+storm rt 1 3.72 1.83 2.47
+storm rtcost1 1 3.67 1.82 2.33
+storm pool4096 1 3.67 1.9 2.62
+build17 release 2 3.55 68.13 68.78
+build17 own 2 3.70 63.2 64.01
+build17 rt 2 3.56 59.44 60.05
+build17 rtcost1 2 3.94 62.17 63.03
+build17 pool4096 2 3.83 65.64 66.25
+storm release 2 3.83 1.8 2.46
+storm own 2 3.61 1.84 2.31
+storm rt 2 3.61 1.75 2.41
+storm rtcost1 2 3.61 1.87 2.35
+storm pool4096 2 3.40 1.82 2.47
+build17 release 3 3.41 63.58 64.18
+build17 own 3 3.17 64.45 65.22
+build17 rt 3 3.44 59.96 60.58
+build17 rtcost1 3 3.32 60.22 61.06
+build17 pool4096 3 3.77 64.95 65.56
+storm release 3 3.46 1.86 2.55
+storm own 3 3.46 1.82 2.31
+storm rt 3 3.19 1.91 2.59
+storm rtcost1 3 3.19 1.74 2.22
+storm pool4096 3 3.01 1.85 2.59
+median build17 release: 66.96 s (63.58 to 68.13); wall 67.59 s; against release: +0.0%
+median build17 own: 63.83 s (63.2 to 64.45); wall 64.61 s; against release: -4.7%
+median build17 rt: 59.96 s (59.44 to 61.25); wall 60.58 s; against release: -10.5%
+median build17 rtcost1: 62.17 s (60.22 to 62.57); wall 63.03 s; against release: -7.2%
+median build17 pool4096: 64.95 s (64.26 to 65.64); wall 65.56 s; against release: -3.0%
+median storm release: 1.86 s (1.8 to 1.9); wall 2.55 s; against release: +0.0%
+median storm own: 1.83 s (1.82 to 1.84); wall 2.31 s; against release: -1.6%
+median storm rt: 1.83 s (1.75 to 1.91); wall 2.47 s; against release: -1.6%
+median storm rtcost1: 1.82 s (1.74 to 1.87); wall 2.33 s; against release: -2.2%
+median storm pool4096: 1.85 s (1.82 to 1.9); wall 2.59 s; against release: -0.5%
+result 0

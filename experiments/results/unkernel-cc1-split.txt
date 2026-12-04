@@ -1,0 +1,25 @@
+517: where the time of build17 goes, unkernel against qemu-user through podvm
+UTC 2026-12-04T19:25:08Z; host x86_64 8 CPUs; AMD EPYC 7663 56-Core Processor
+podvm podvm 0.2.0-beta.42; tree v0.2.0-beta.42-182-g1eb818b2-dirty; runner /root/src/podvm/tools/unkernel-oci/bin/unkernel-oci
+== unkernel
+E15 preprocess of 15 files: 20.23
+C3 compile of 3 preprocessed files: 33.82
+F3 compile of 3 C files: 33.96
+B17 build17 in /dev/shm: 61.44
+B17 build17 in /src: 52.31
+kw9p:fs9 on / type 9p (rw,relatime,negtimeout=0,metatimeout=1000,aname=fs9,cache=0x3,access=client,noxattr,msize=131072,trans=fd,rfd=3,wfd=3)
+== qemu
+E15 preprocess of 15 files: 11.54
+C3 compile of 3 preprocessed files: 15.45
+F3 compile of 3 C files: 15.53
+B17 build17 in /dev/shm: 21.58
+B17 build17 in /src: 22.79
+/dev/loop0 on / type btrfs (rw,relatime,idmapped,discard=async,space_cache=v2,user_subvol_rm_allowed,subvolid=263,subvol=/containers/eph-12041645-279c)
+== unkernel
+E15 preprocess of 15 files: 19.47
+C3 compile of 3 preprocessed files: 32.64
+F3 compile of 3 C files: 35.98
+B17 build17 in /dev/shm: 60.78
+B17 build17 in /src: 58.41
+kw9p:fs10 on / type 9p (rw,relatime,negtimeout=0,metatimeout=1000,aname=fs10,cache=0x3,access=client,noxattr,msize=131072,trans=fd,rfd=3,wfd=3)
+result 0
