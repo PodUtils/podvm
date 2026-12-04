@@ -77,21 +77,60 @@ fn the_err_marker_needs_the_nonce_and_the_start_of_a_line() {
 }
 
 /// The init scripts that end before the command take the same rule: the
-/// second port where it is there, else the marked lines, never `>&2`
-/// (the console). The shell form marks each line of its source.
+/// second port where it is there, else the marked lines, never the bare
+/// console (TODO/machine.md T-2221: the reason of `guest-9p` and of the
+/// channel reached stdout). Each line of a script that ends the run with
+/// 125 finds the port and marks its lines; no line writes `>&2` but the
+/// copy of the command's own stderr. The shell form marks each line of its
+/// source.
 #[test]
 fn the_early_ends_of_the_init_mark_their_lines_without_a_port() {
+    use crate::machine::guest::{init::Chan, init::Held, vol::Vol};
     let n = "abc1";
+    let argv = ["true".to_string()];
+    let vols = [Vol {
+        tag: "podvm0".into(),
+        guest: "/v".into(),
+        ro: false,
+        mapped: false,
+    }];
+    let chan = |sealed| {
+        Some(Chan {
+            port: Some(5),
+            sealed,
+        })
+    };
     let scripts = [
         init::early_exit_with(n, "why", None),
         init::early_exit_with(n, "why", Some("/podvm-pvm.err")),
         init::disk_fail(n),
+        init::script(n, &argv, &[], "/w", true, &vols, None, chan(false)),
+        init::script(n, &argv, &[], "/w", false, &vols, Some(""), chan(true)),
+        init::with_pids(
+            init::script(n, &argv, &[], "/w", false, &[], None, None),
+            Some("9"),
+            n,
+        ),
+        init::job(n, &argv, &[], "/w", &vols, Some(5), Some("9"), Held::Ns),
+        init::job(n, &argv, &[], "/w", &vols, Some(5), None, Held::Pid1),
     ];
+    let mut ends = 0;
     for s in &scripts {
-        assert!(!s.contains(">&2"), "{s}");
-        assert!(s.contains(&format!("{}{n} $x", super::ERR_MARK)), "{s}");
-        assert!(s.contains(&format!("PODVM-EXIT-{n} 125")), "{s}");
+        for l in s.lines() {
+            assert!(
+                !l.contains(">&2") || l.contains("cat /podvm-err >&2"),
+                "{l}"
+            );
+            if l.contains(&format!("PODVM-EXIT-{n} 125")) {
+                ends += 1;
+                assert!(l.contains("-c \"$E\""), "{l}");
+                assert!(l.contains(&format!("{}{n} $x", super::ERR_MARK)), "{l}");
+            }
+        }
     }
+    // Each early end is there: the 3 alone, `cd` (5), `guest-9p` (4), the
+    // process limit (2), the channel (2), the bundle (3).
+    assert_eq!(ends, 19);
     let o = std::process::Command::new("sh")
         .arg("-c")
         .arg(super::sh_err_lines(n, "printf 'a b\\n\\\\t\\nlast'"))
