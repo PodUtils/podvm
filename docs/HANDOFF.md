@@ -15,6 +15,13 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * T-2017 Prove: experiment 465 clause 12 needs a host whose user has a
   subordinate id range. Clauses 2 and 3 (cgroup2 limits, the runsc and
   machine tiers) are open.
+* podvm takes podcrates `v0.89.0` (T-2236, partial: `hybrid_first` of
+  `pod-tls` and the repin of `podos-kernels` to `podos-20261204-36fdae2`
+  with `native-arm64` stay). The machine tier now boots the guest kernels
+  of `podos-20261203-ac8389b`. The release `podvm` was about 24 KB under
+  the size ceiling (estimate). T-2235 (the `v0.87.0` items: the xattr
+  reader, `cp` with `..`) is done: #683 and #684 can close when the
+  next beta ships it.
 * Open asks to podcrates and podrunner are the open issues `COORD-NNN` of
   this repository; `TODO/issues.md` maps each one to its entries.
 * The cross-architecture program of 2026-12-02 ([cross-arch](cross-arch.md)):
@@ -67,8 +74,14 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    -f only=init`). The cause was T-2105, not the range: `exec` stayed in
    the caller's user namespace, because the record of `run -d` names the
    outer process, whose mount namespace is the caller's. `exec` now joins
-   the user namespace that owns the init's PID namespace first. Then
-   T-2221 (P2): the boot-bound line of a guest on stderr.
+   the user namespace that owns the init's PID namespace first. T-2221
+   (P2) is fixed on `main` (partial: `kvm.yml -f only=disk`, experiment
+   483 clause 4): the guest's end line found no port with the podos
+   `pvm-guest` kernel (the virtio port `podvm.err`), and its fallback wrote
+   on the console; a marked console line now goes to podvm's stderr. Two
+   findings stay open: experiment 483 clause 8 failed in CI and passes
+   under TCG (cause not known), and the 9p failure of the init
+   (`init.rs`) still writes on the console with no marker.
 2. Post the podrunner replies of the hosted snapshot
    (PodUtils/podrunner#277, #189, #296, #313, #316) when T-1994 is done
    (T-1996 and T-1999 are done).

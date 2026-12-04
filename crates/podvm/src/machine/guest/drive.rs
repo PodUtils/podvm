@@ -210,6 +210,14 @@ pub(super) fn drive(
                         .write_all(&init::stdout_bytes(&out))
                         .and_then(|()| o.flush());
                 }
+                // TODO/machine.md T-2221: a line of podvm in the guest
+                // that had no second port: the host's stderr, not stdout.
+                init::Line::Err(text) => {
+                    let mut e = std::io::stderr().lock();
+                    let _ = e
+                        .write_all(&[text, &b"\n"[..]].concat())
+                        .and_then(|()| e.flush());
+                }
                 exit @ init::Line::Exit(c, _) => {
                     let mut o = stdout.lock();
                     let _ = o

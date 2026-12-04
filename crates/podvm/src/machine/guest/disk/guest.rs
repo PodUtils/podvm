@@ -226,8 +226,8 @@ fn root_up(modules: &[&str], upper: Upper) -> Result<(), String> {
 }
 
 /// The end of a guest whose root did not come: the markers of `nonce`
-/// with 125, and the reason on the second port (stderr where it is not
-/// there), then a reset, which ends the emulator (`-no-reboot`).
+/// with 125, and the reason on the stderr of the host ([`end_run`]), then
+/// a reset, which ends the emulator (`-no-reboot`).
 fn root_fail(nonce: &str, why: &str) -> ! {
     end_run(
         nonce,
@@ -239,26 +239,22 @@ fn root_fail(nonce: &str, why: &str) -> ! {
 }
 
 /// The end of a run before its command: the ready marker of `nonce`,
-/// `line` on the second port (stderr where it is not there), the exit
-/// marker with 125, then a reset, which ends the emulator (`-no-reboot`).
+/// `line` on the second port, the exit marker with 125, then a reset,
+/// which ends the emulator (`-no-reboot`). See [`end_with`].
 pub(crate) fn end_run(nonce: &str, line: &str) -> ! {
     use std::io::Write;
-    let say = |text: &str| {
-        let mut out = std::io::stdout();
-        out.write_all(text.as_bytes())
-            .and_then(|()| out.flush())
-            .is_ok()
+    let to_port = |text: &str| {
+        crate::machine::guest::stderr::guest_port(Path::new("/sys"), Path::new("/dev")).is_some_and(
+            |p| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(p)
+                    .and_then(|mut f| f.write_all(text.as_bytes()))
+                    .is_ok()
+            },
+        )
     };
-    // A line of its own: the console can hold the queries of an init.
-    say(&format!("\nPODVM-READY-{nonce}\n"));
-    let to_port = std::fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/ttyS1")
-        .and_then(|mut f| f.write_all(line.as_bytes()));
-    if to_port.is_err() {
-        eprint!("{line}");
-    }
-    say(&format!("PODVM-EXIT-{nonce} 125\n"));
+    end_with(nonce, line, &mut std::io::stdout(), to_port);
     const RB_AUTOBOOT: i32 = 0x0123_4567;
     // SAFETY: sync(2) and reboot(2) take no pointer.
     unsafe {
@@ -268,6 +264,34 @@ pub(crate) fn end_run(nonce: &str, line: &str) -> ! {
     loop {
         std::thread::sleep(Duration::from_secs(3600));
     }
+}
+
+/// The markers of [`end_run`] on the console `out`, and `line` through
+/// `to_port` (the second port, whose bytes the host gives its stderr).
+/// TODO/machine.md T-2221: where `to_port` fails, `line` goes on the
+/// console with the marker [`crate::machine::guest::stderr::ERR_MARK`] of `nonce`, which the host
+/// gives its stderr and not its stdout. The unit of `--podvm-init=image`
+/// has its stderr on the console, so a plain `eprint!` there came on the
+/// stdout of podvm (`kvm.yml` run 47349668712).
+pub(crate) fn end_with(
+    nonce: &str,
+    line: &str,
+    out: &mut dyn std::io::Write,
+    to_port: impl FnOnce(&str) -> bool,
+) {
+    // The console is the only channel left: a failed write has no place to
+    // be named, and the exit marker still goes.
+    let mut say = |text: &str| {
+        out.write_all(text.as_bytes())
+            .and_then(|()| out.flush())
+            .is_ok()
+    };
+    // A line of its own: the console can hold the queries of an init.
+    say(&format!("\nPODVM-READY-{nonce}\n"));
+    if !to_port(line) {
+        say(&crate::machine::guest::stderr::err_lines(nonce, line));
+    }
+    say(&format!("PODVM-EXIT-{nonce} 125\n"));
 }
 
 /// The arguments of `podvm guest-root`.
