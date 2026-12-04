@@ -37,6 +37,33 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   file of another owner of the image shows as 65534, until podcrates
   fixes two faults of the namespace rung.
 
+### Fixed: the log of a foreground run keeps the order of stdout and stderr, 2026-12-04
+
+Record: T-2087.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- Where podvm's stdout and stderr go to one place (a terminal, or
+  `>file 2>&1`), a foreground run carries both streams through one pipe.
+  The log, and a file of `>file 2>&1`, keep the lines in the order that
+  the payload wrote them, as the log of `run -d` does. Before, `echo out1; echo err1 >&2; echo
+  out2; echo err2 >&2` could give `out1 out2 err1 err2` (OR-B40-20).
+- Where stdout and stderr go to two places (`>o 2>e`), each stream keeps
+  its own pipe, and the log has no order between the two streams, as
+  docker's two pipes. `podvm man` says so in the row of `logs`.
+
+### Fixed: no memo descriptor and no variable of the interposer in a payload that does not load it, 2026-12-04
+
+Record: T-2054.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- On an entry with a root (the namespace and the chroot rung), a payload
+  that the interposer declines (a static or a Go program, a libc with no
+  object) gets no descriptor 17 of the memo of the store and no
+  `PODVM_MEMO_FD`, `PODVM_MEMO_ID` or `PODVM_GUEST_EXE`, in `run`,
+  `run -d`, `create` with `start`, and `exec`. `PODVM_ACTIVE_MODE` stays.
+  A payload that loads the interposer keeps them: the interposer reads
+  them.
+
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.

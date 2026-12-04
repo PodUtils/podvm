@@ -66,7 +66,7 @@ pub fn carried() -> String {
 /// Where the placed object sits, as the payload sees it.
 ///
 /// ⭐ One path, and T-0702's `Prove` reads it back from inside the payload.
-pub const GUEST_PATH: &str = "/.podvm/interpose.so";
+pub const GUEST_PATH: &str = podvm_supervise::table::PRELOAD_GUEST_PATH;
 
 /// What the tier does with one payload.
 ///

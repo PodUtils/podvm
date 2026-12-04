@@ -196,7 +196,7 @@ fn enter_in_launcher(
     let tmpfs = tmpfs::of(&env)?;
     tmpfs::drop_var(&mut env);
     if container.userland_exec.is_empty() {
-        table::drop_host_paths(&mut env); // T-2054: an entry with a root
+        table::for_a_root(&mut env, &mut pass); // T-2054: an entry with a root
     }
     let mut plan = Plan {
         argv: container.argv.clone(),

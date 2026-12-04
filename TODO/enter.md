@@ -5802,7 +5802,7 @@ As uid 1000 under `scripts/dev/nouserns.c` with `mirror.gcr.io/library/alpine:3.
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5826,7 +5826,7 @@ As root and as uid 1000 with `public.ecr.aws/docker/library/alpine:3.20`, on the
 
 ## Done
 
-**Partial (2026-11-21).** `title.rs` of `podvm-enter` (new: `hide`, `restore`, `blank_in_place`; since T-2084 the one copy is `pod_enter::title`) gives the title and the name, and `restore` gives both back; `userns.rs` gives it to pid 1 (`podvm-init`, also for the reaper, which now starts with no environment and `podvm-init` as its `argv[0]`) and to pid 2 (`podvm-run`); `userns/join.rs` to the process of the join of an `exec` (`podvm-exec`); `exec::ns::spawn_joined` to the relay of pod-enter; `podvm-supervise/src/launcher.rs` to the init of `run -d` (the launcher takes its own back after the fork). The lock of the image goes to the payload only where no PID namespace holds its tree: `run -d` of the namespace rung keeps it in the launcher, which outlives the init, and a foreground run in podvm's user namespace keeps it in pid 2, the child subreaper that ends each process of the tree (T-1708). `podvm_supervise::table::drop_host_paths` removes `PODVM_MEMO_PATH` and `PODVM_DISPATCH_SELF` from the environment of an entry with a root (`run`, `run -d`, `exec`). Measured on the cloud host, `-e SECRET=hunter2`. Before (`main` at `3fa36a6`), as uid 1000: pid 1 and pid 2 of a foreground run showed `./podvm-main run --rm -e SECRET=hunter2 ...`, `/proc/1/environ` gave the variables of the caller, `env` gave both host paths, and descriptor 5 named `store/locks/<digest>.lock`; `run -d`: pid 1 `./podvm-main run -d --rm --name pvu -e SECRET=hunter2 ...` and pid 3 `./podvm-main exec pvu ...`. After, as uid 1000: `1 podvm-init`, `2 podvm-run` (and `/proc/1/comm` is `podvm-init`), an empty `/proc/1/environ`, no host path in `env`, no lock descriptor; `run -d`: `1 podvm-init`, `2 sleep 30`, `3 podvm-exec` (also with `exec -t`), and the descriptors of `sleep` are its log and its memo; as root, `run -d` gives `1 podvm-init` and no lock descriptor. The unit tests `a_hidden_process_shows_its_title_and_no_environment` (a refusal in the threads of the harness; in a process of its own: the title, the name of the thread, the empty environment, `std::env::args`, the restore of the command line and of the name), `the_map_is_read_from_the_fields_of_proc_stat` (the map, the count of threads, a field that is no number) and `an_entry_with_a_root_drops_the_host_paths_of_the_loader_family` hold the rule.
+**Done (2026-12-04; partial since 2026-11-21).** `title.rs` of `podvm-enter` (new: `hide`, `restore`, `blank_in_place`; since T-2084 the one copy is `pod_enter::title`) gives the title and the name, and `restore` gives both back; `userns.rs` gives it to pid 1 (`podvm-init`, also for the reaper, which now starts with no environment and `podvm-init` as its `argv[0]`) and to pid 2 (`podvm-run`); `userns/join.rs` to the process of the join of an `exec` (`podvm-exec`); `exec::ns::spawn_joined` to the relay of pod-enter; `podvm-supervise/src/launcher.rs` to the init of `run -d` (the launcher takes its own back after the fork). The lock of the image goes to the payload only where no PID namespace holds its tree: `run -d` of the namespace rung keeps it in the launcher, which outlives the init, and a foreground run in podvm's user namespace keeps it in pid 2, the child subreaper that ends each process of the tree (T-1708). `podvm_supervise::table::drop_host_paths` removes `PODVM_MEMO_PATH` and `PODVM_DISPATCH_SELF` from the environment of an entry with a root (`run`, `run -d`, `exec`). Measured on the cloud host, `-e SECRET=hunter2`. Before (`main` at `3fa36a6`), as uid 1000: pid 1 and pid 2 of a foreground run showed `./podvm-main run --rm -e SECRET=hunter2 ...`, `/proc/1/environ` gave the variables of the caller, `env` gave both host paths, and descriptor 5 named `store/locks/<digest>.lock`; `run -d`: pid 1 `./podvm-main run -d --rm --name pvu -e SECRET=hunter2 ...` and pid 3 `./podvm-main exec pvu ...`. After, as uid 1000: `1 podvm-init`, `2 podvm-run` (and `/proc/1/comm` is `podvm-init`), an empty `/proc/1/environ`, no host path in `env`, no lock descriptor; `run -d`: `1 podvm-init`, `2 sleep 30`, `3 podvm-exec` (also with `exec -t`), and the descriptors of `sleep` are its log and its memo; as root, `run -d` gives `1 podvm-init` and no lock descriptor. The unit tests `a_hidden_process_shows_its_title_and_no_environment` (a refusal in the threads of the harness; in a process of its own: the title, the name of the thread, the empty environment, `std::env::args`, the restore of the command line and of the name), `the_map_is_read_from_the_fields_of_proc_stat` (the map, the count of threads, a field that is no number) and `an_entry_with_a_root_drops_the_host_paths_of_the_loader_family` hold the rule.
 
 
 The size cut of the branch `wip/oq-run` (2026-11-21, under call C24), reviewed at its merge on 2026-11-23 under call C29. Kept: the count of threads comes from field 20 of the read of `/proc/self/stat` that gives the map, not from a second file; the test of the title runs on the thread of the harness with `alone` false (`hide_as`), so it no longer passes as "refused" on each host. Not kept from the cut: its parse that read each field that is no number as 0 (a bad field now refuses the title, as before). Reverted: the removal of `blank_in_place` (the second path of pid 1 where the kernel refuses `PR_SET_MM_MAP`, as with no `CONFIG_CHECKPOINT_RESTORE`; rule 2b wants a second path at each edge), the removal of the saved name (the launcher takes its title for the fork of the init and gives it back; without the saved name the launcher on the host kept the name `podvm-init`), the removal of `host_paths_out` from `exec` of an image (the cut let `PODVM_MEMO_PATH` and `PODVM_DISPATCH_SELF` reach that payload again), and the shorter lines of `--verbose` and of the log of the container.
@@ -5901,6 +5901,69 @@ changes the interface of the interposer and of the record; the log of
 `run -d` is the design of `pod-supervise`. Item 3: the interposer reads
 each variable in the payload, and a child that a raw `execve` starts loses
 a copy that only the interposer holds. The entry stays partial.
+
+Amended (2026-12-04): done. Items 2 and 3 are fixed where the interposer
+does not load, and by design where it loads (the session's call, below).
+
+The fix. Each entry with a root (`run`, `run -d`, `create` with `start`,
+`exec`) hands the memo descriptor (17) and the variables that only the
+interposer reads (`PODVM_MEMO_FD`, `PODVM_MEMO_ID`, `PODVM_GUEST_EXE`)
+only where its `LD_PRELOAD` names podvm's object
+(`podvm_supervise::table::for_a_root`: `drop_host_paths`,
+`drop_unloaded_interposer`, `memo_only_where_loaded`; one constant of the
+guest path, `PRELOAD_GUEST_PATH`). Where the interposer declines the
+payload (a static or a Go program, a libc with no object, a build with no
+object), nothing in the tree of the payload loads it, as `interpose::apply`
+says ("a declined tier carries no memo and needs none"), but each entry
+handed them. `PODVM_ACTIVE_MODE` stays: it tells the payload its rung. The
+steps of T-0412 keep the memo: they take the environment before the cut.
+Measured on the cloud host with `mirror.gcr.io/library/alpine:3.20` and
+the build of the checkout, which carries no object of the interposer, so
+the interposer declines each payload. Before (`main` at `969fcc22`), as
+uid 1000: `env` of a foreground run gave `PODVM_ACTIVE_MODE`,
+`PODVM_GUEST_EXE=/bin/busybox`, `PODVM_MEMO_FD=17` and `PODVM_MEMO_ID`, and
+descriptor 17 named `store/staging/memo-2-N.tmp`; a `run -d` payload (pid 2,
+through `exec`) and the `exec` payload had the same variables and
+descriptor 17 on `containers/ID/ownership.memo`; as root, the same in a
+foreground run. After: `PODVM_ACTIVE_MODE=namespace` alone and no
+descriptor 17 in each of these. With a build that carries the glibc and
+the musl objects (`scripts/build-interpose.sh`), as uid 1000: a static
+payload (`/sp/envfd` of a volume, linked by zig for musl) got the four
+variables and descriptor 17 from `main` at `969fcc22`, and gets
+`PODVM_ACTIVE_MODE=namespace` alone from the fix; the `sh` of Alpine (a
+musl program) keeps `LD_PRELOAD=/.podvm/interpose.so`, the three variables
+and descriptor 17, and `chown 5:5 /tmp` then `stat` gives `5:5`, in a
+foreground run and in a `run -d` payload. The table test
+`the_interposer_gets_its_memo_and_variables_only_where_it_loads` (eight
+shapes of `LD_PRELOAD`) holds the rule.
+
+The session's call (2026-12-04) for the rest of items 2 and 3, which
+closes them by design:
+
+- A payload that loads the interposer keeps descriptor 17, `LD_PRELOAD`
+  and the three variables: the interposer reads them in each process.
+  A copy that only the interposer holds (a hidden environment, restored
+  at each `execve` that it routes) is lost in each child that a path
+  past the interposer starts: a raw `execve` (`syscall(2)`), and each call
+  that libc makes inside itself where the interposer routes none (on an
+  entry with a root, `system` and `popen` are the real calls, and glibc
+  and musl start the shell through `posix_spawn` inside libc, T-1703).
+  That child would start with no preload and no memo. None of the values
+  is a host path.
+- The link of descriptor 17 and the log of `run -d` (descriptors 1 and 2)
+  name paths of the store. The mount table of the payload names the path
+  of its root in the store anyway (`/proc/self/mountinfo`: the root of the
+  bind of the tree, for example `/var/tmp/X/store/trees/ID/rootfs`), which
+  is the record of the kernel, as `upperdir=` of T-2108 (OR-B42-08). A
+  pipe for the log of `run -d` would be a pump in the launcher of
+  `pod-supervise`, which a payload can block, for no gain of secrecy.
+- QA-B42-11 (T-2180) named `/` of mode 775 in the payload: not reproduced.
+  As uid 1000, with a umask of 022 and of 002, with and without the spare
+  tree, `stat -c %a /` of the payload gives 755.
+
+The line in "Known gaps" of 0.2.0-beta.42 (descriptor 17 and
+`/.podvm/interpose.so` in the payload) names a design, and a release after
+this commit names it in the same way.
 
 # T-2055: `--podvm-volume-base` on the loader family: a link under DIR resolves into the image, not to ELOOP
 

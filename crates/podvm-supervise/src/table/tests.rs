@@ -245,3 +245,48 @@ fn an_entry_with_a_root_drops_the_host_paths_of_the_loader_family() {
         ]
     );
 }
+
+/// TODO/enter.md T-2054 (items 2 and 3): an entry with a root hands the
+/// memo descriptor and the variables that only the interposer reads only
+/// where its `LD_PRELOAD` names podvm's object; `PODVM_ACTIVE_MODE`, the
+/// caller's variables and each other descriptor stay in each row.
+#[test]
+fn the_interposer_gets_its_memo_and_variables_only_where_it_loads() {
+    let ours = format!("LD_PRELOAD={PRELOAD_GUEST_PATH}");
+    #[rustfmt::skip]
+    let rows: &[(&str, Option<String>, bool)] = &[
+        ("no preload: a static or a Go program, or no object", None, false),
+        ("podvm's object", Some(ours.clone()), true),
+        ("podvm's object first, then the caller's", Some(format!("{ours}:/usr/lib/libx.so")), true),
+        ("the caller's preload after podvm's, with a space", Some(format!("LD_PRELOAD=/lib/a.so {PRELOAD_GUEST_PATH}")), true),
+        ("the caller's preload only", Some("LD_PRELOAD=/usr/lib/libx.so".into()), false),
+        ("a longer name with the same start", Some(format!("{ours}.old")), false),
+        ("an empty preload", Some("LD_PRELOAD=".into()), false),
+        ("podvm's object in an earlier entry, the last entry wins", Some("LD_PRELOAD=/lib/a.so".into()), false),
+    ];
+    for (why, preload, loads) in rows {
+        let mut env = vec![
+            format!("{MEMO_PATH_VAR}=/store/staging/memo-1.tmp"),
+            memo_fd_env(),
+            format!("{MEMO_ID_VAR}=65024:42"),
+            "PODVM_GUEST_EXE=/bin/prog".to_string(),
+            "PODVM_ACTIVE_MODE=namespace".to_string(),
+            "PATH=/usr/bin".to_string(),
+        ];
+        if why.starts_with("podvm's object in an earlier") {
+            env.insert(0, ours.clone());
+        }
+        env.extend(preload.iter().cloned());
+        let mut pass = vec![(MEMO_CHILD_FD, 9), (3, 10)];
+        for_a_root(&mut env, &mut pass);
+        let has = |name: &str| env.iter().any(|e| e.starts_with(&format!("{name}=")));
+        assert!(!has(MEMO_PATH_VAR), "{why}: {env:?}");
+        for name in [MEMO_FD_VAR, MEMO_ID_VAR, "PODVM_GUEST_EXE"] {
+            assert_eq!(has(name), *loads, "{why}: {name} in {env:?}");
+        }
+        assert!(has("PODVM_ACTIVE_MODE") && has("PATH"), "{why}: {env:?}");
+        let memo_goes = pass.contains(&(MEMO_CHILD_FD, 9));
+        assert_eq!(memo_goes, *loads, "{why}: {pass:?}");
+        assert!(pass.contains(&(3, 10)), "{why}: {pass:?}");
+    }
+}

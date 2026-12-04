@@ -685,7 +685,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2041](machine.md) | P1 | M | none | machine | done | On the machine tier, a SIGTERM, SIGINT or SIGHUP to a foreground run ends podvm and does not reach the payload |
 | [T-2042](machine.md) | P1 | M | none | machine | done | After `run -d --podvm-tier=machine`, `inspect`, `kill`, `wait` and the filters of `ps` do not find the container |
 | [T-2043](cli.md) | P1 | S | none | cli | done | `exec -t` gives the command no terminal and does not refuse |
-| [T-2044](cli.md) | P2 | M | none | cli | partial | The faults of the sixth outside pass (2026-11-20, the gate of the next beta) |
+| [T-2044](cli.md) | P2 | M | none | cli | done | The faults of the sixth outside pass (2026-11-20, the gate of the next beta) |
 | [T-2045](enter.md) | P1 | M | none | enter | done | On the userland rung, a link to the host path of the rootfs with `..` reads host files |
 | [T-2046](cli.md) | P1 | S | none | cli | done | `logs` loads the whole log into memory and has no bound of bytes |
 | [T-2047](machine.md) | P2 | M | none | machine | done | The memory that a guest of the machine tier needs for an initrd of N bytes, as a curve |
@@ -694,7 +694,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2051](machine.md) | P2 | M | none | machine | done | The save and the load of the Linux guest of the machine tier keep their own code beside `pod_guest::warm::line` |
 | [T-2052](cli.md) | P2 | S | none | cli | done | `run -it`: the interrupt key does not stop the foreground child of the payload |
 | [T-2053](cli.md) | P2 | M | none | cli | done | The banner, `--strict` and `inspect` of the namespace rung deny the PID namespace and the `/proc` that the run has |
-| [T-2054](enter.md) | P2 | M | none | enter | partial | The namespace rung: podvm's argv, its environment, host paths and descriptors of the store reach the payload |
+| [T-2054](enter.md) | P2 | M | none | enter | done | The namespace rung: podvm's argv, its environment, host paths and descriptors of the store reach the payload |
 | [T-2055](enter.md) | P2 | S | none | enter | done | `--podvm-volume-base` on the loader family: a link under DIR resolves into the image, not to ELOOP |
 | [T-2060](cli.md) | P2 | S | none | cli | done | The sixth outside pass, OQ-06: `inspect --format` gives lists and maps as flat strings |
 | [T-2061](cli.md) | P2 | S | none | cli | done | The sixth outside pass, OQ-09: docker differences of `-t`, `exec`, `logs`, `-v` and the manual |
@@ -723,7 +723,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2084](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.82.1`: the title and the dump flag of the init and the relay of pod-enter, the join of the payload, the meter of a cgroup |
 | [T-2085](machine.md) | P1 | M | none | machine | done | On the incus tier, an import of a large image keeps three copies of its tree on one file system |
 | [T-2086](machine.md) | P1 | M | none | machine | done | On a hosted runner with cgroup v2, `inspect` of an ended incus instance gives no peak memory and no OOM kill of a child |
-| [T-2087](cli.md) | P1 | M | none | cli | partial | The faults of the ninth outside pass (2026-11-24, the gate of 0.2.0-beta.40) |
+| [T-2087](cli.md) | P1 | M | none | cli | done | The faults of the ninth outside pass (2026-11-24, the gate of 0.2.0-beta.40) |
 | [T-2088](cli.md) | P2 | M | none | cli | done | The faults of the external QA of `0.2.0-beta.31` that stay open on `0.2.0-beta.40` |
 | [T-2089](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.83.0`: the classes and the bounds of pod-incus, the exit of an exec with 126 or 127, the mounts of a cgroup, the shared watchers |
 | [T-2090](gate.md) | P2 | S | none | gate | done | The external QA of `0.2.0-beta.31`: the reports that `0.2.0-beta.40` passes |
@@ -801,7 +801,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-732 entries: 34 open, 50 partial, 10 blocked, 638 done.
+732 entries: 34 open, 47 partial, 10 blocked, 641 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -811,10 +811,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 24 | 0 | 288 | 312 |
-| P2 | 25 | 21 | 6 | 227 | 279 |
+| P1 | 0 | 23 | 0 | 289 | 312 |
+| P2 | 25 | 19 | 6 | 229 | 279 |
 | P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 34 | 50 | 10 | 638 | 732 |
+| **All** | 34 | 47 | 10 | 641 | 732 |
 
 ## Work order
 

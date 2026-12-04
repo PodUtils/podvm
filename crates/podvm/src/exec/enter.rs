@@ -394,7 +394,7 @@ pub(super) fn enter(
     );
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(o.command.clone()),
-        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
+        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none(), &mut pass)), // T-2054
         working_dir,
         fds: Fds {
             pass,
