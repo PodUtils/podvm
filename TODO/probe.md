@@ -2164,7 +2164,7 @@ pod-enter (podcrates `v0.88.0`) writes no map with `newuidmap`, and has no field
 
 ## Approach
 
-Ask podcrates by a COORD issue `(to podcrates)`: (a) the user namespace of the rung with the subordinate range of the caller, written by the parent with `newuidmap` and `newgidmap` (with the parse of `/etc/subuid` in `pod-hostprobe`, which podvm then takes in place of `userns/range.rs`); (b) where the caller's namespace maps the ids of `Plan::userns_ids`, `setgroups`, `setresgid` and `setresuid` in the child before `execve`, with no nested namespace of one id. Then take the tag, remove the drop at load where pod-enter drops, and give the overlay and read-only launcher the range.
+Ask podcrates by COORD-307 (#754, `(to podcrates)`): (a) the user namespace of the rung with the subordinate range of the caller, written by the parent with `newuidmap` and `newgidmap` (with the parse of `/etc/subuid` in `pod-hostprobe`, which podvm then takes in place of `userns/range.rs`); (b) where the caller's namespace maps the ids of `Plan::userns_ids`, `setgroups`, `setresgid` and `setresuid` in the child before `execve`, with no nested namespace of one id. Then take the tag, remove the drop at load where pod-enter drops, and give the overlay and read-only launcher the range.
 
 ## Decision
 

@@ -139,6 +139,13 @@ impl Pty {
         crate::machine::guest::tty::make_raw(self.slave.as_raw_fd());
     }
 
+    /// The master and the slave, for a relay of another kind: the exec
+    /// server of a guest sends the bytes of the master in frames
+    /// (TODO/cli.md T-2043, `machine::guest::exec`).
+    pub fn into_parts(self) -> (std::fs::File, OwnedFd) {
+        (self.master, self.slave)
+    }
+
     /// Three descriptors of the slave, for the payload's 0, 1 and 2: the
     /// child closes each host descriptor after its `dup2`, so each needs
     /// its own.

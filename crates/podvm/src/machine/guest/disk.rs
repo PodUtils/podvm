@@ -176,32 +176,67 @@ pub fn modules(store_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     )
 }
 
+/// The architectures of a guest and of its host, for the root disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Guest {
+    pub arch: super::arch::Arch,
+    pub host: super::arch::Arch,
+}
+
+impl Guest {
+    /// Why the guest cannot run `guest-root` on a virtio-pci disk, or
+    /// `None`: podvm puts its own binary in a guest of the architecture of
+    /// the host only (T-1890), and the disk is `virtio-blk-pci`, which the
+    /// guests of x86_64 and arm64 take ([`argv`]).
+    pub fn not_native(self) -> Option<String> {
+        use super::arch::Arch;
+        if self.arch != self.host {
+            Some(format!(
+                "linux/{} on a linux/{} host, and podvm has no binary of linux/{} for the guest",
+                self.arch.oci(),
+                self.host.oci(),
+                self.arch.oci()
+            ))
+        } else if !matches!(self.arch, Arch::Amd64 | Arch::Arm64) {
+            Some(format!(
+                "linux/{}, which takes no virtio-pci disk of podvm",
+                self.arch.oci()
+            ))
+        } else {
+            None
+        }
+    }
+}
+
 /// TODO/machine.md T-1994: whether the root of the guest is the disk of
 /// its image, for the value of [`ROOT_VAR`]. The default takes it where
-/// the guest is x86_64 with the module set of the pinned kernel, and keeps
-/// the initramfs elsewhere; `disk` refuses such a guest by name. The
-/// default keeps the initramfs for `--podvm-engine` (`engine`) too: the
-/// overlay2 driver of an engine refuses a directory on overlayfs.
+/// podvm runs in the guest ([`Guest::not_native`]: x86_64 on x86_64, arm64
+/// on arm64) and the kernel has ext4, the virtio disk and overlay
+/// (`drivers`: the modules of the pin, a podos kernel that builds them in,
+/// or the kernel of the image), and keeps the initramfs elsewhere; `disk`
+/// refuses such a guest by name. The default keeps the initramfs for
+/// `--podvm-engine` (`engine`) too: the overlay2 driver of an engine
+/// refuses a directory on overlayfs.
 pub fn root_choice(
     var: Option<&str>,
-    amd64: bool,
-    pinned: bool,
+    guest: Guest,
+    drivers: bool,
     engine: bool,
 ) -> Result<bool, String> {
-    let can = amd64 && pinned;
+    let foreign = guest.not_native();
+    let can = foreign.is_none() && drivers;
     match var {
         None | Some("") => Ok(can && !engine),
         Some("initramfs") => Ok(false),
         Some("disk") if can => Ok(true),
         Some("disk") => Err(format!(
-            "{ROOT_VAR}=disk: the root disk needs podvm and the ext4, virtio disk and overlay \
-             modules of the pinned x86_64 kernel in the guest, and this guest is {} \
-             (TODO/machine.md T-1994)",
-            if amd64 {
-                "of PODVM_MACHINE_KERNEL"
-            } else {
-                "linux/arm64"
-            }
+            "{ROOT_VAR}=disk: the root disk needs podvm in the guest and a kernel with ext4, \
+             the virtio disk and overlay, and this guest is {} (TODO/machine.md T-1994)",
+            foreign.unwrap_or_else(|| {
+                "of a kernel with none of them (PODVM_MACHINE_KERNEL, \
+                 PODVM_MACHINE_KERNEL_ARM64, or the Alpine kernel of linux/arm64)"
+                    .to_string()
+            })
         )),
         Some(other) => Err(format!(
             "{ROOT_VAR}={other}: the values are disk and initramfs (TODO/machine.md T-1994)"
@@ -209,17 +244,16 @@ pub fn root_choice(
     }
 }
 
-/// [`root_choice`] for the run `r`; `modules`: the kernel has the module
-/// set of the pin.
+/// [`root_choice`] for the run `r`; `modules`: the kernel has the drivers
+/// of the disk (modules of the pin, built in, or of the image).
 pub fn root_wanted(r: &super::Request, modules: bool) -> Result<bool, String> {
-    let pinned = modules && std::env::var_os("PODVM_MACHINE_KERNEL").is_none();
+    let drivers = modules && std::env::var_os("PODVM_MACHINE_KERNEL").is_none();
     let var = std::env::var(ROOT_VAR).ok();
-    root_choice(
-        var.as_deref(),
-        r.arch == super::arch::Arch::Amd64,
-        pinned,
-        r.engine,
-    )
+    let guest = Guest {
+        arch: r.arch,
+        host: super::arch::Arch::host(),
+    };
+    root_choice(var.as_deref(), guest, drivers, r.engine)
 }
 
 /// The root disk of the run `r`, from the cache or built now; a damaged

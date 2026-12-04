@@ -23,20 +23,7 @@ pub fn exec(args: &[String]) -> i32 {
     }
     // TODO/machine.md T-1750: exec into a detached guest of the machine tier.
     if let Some(r) = o.image.as_deref().and_then(crate::windows::machine::find) {
-        if let Some(text) = o
-            .tty
-            .then(|| tty::refusal(tty::Target::Machine, true))
-            .flatten()
-        {
-            eprintln!("{text}"); // T-2043: no terminal on the exec channel
-            return podvm_enter::EXIT_RUNTIME_ERROR;
-        }
-        return crate::machine::guest::exec::exec_machine(
-            &r,
-            &o.command,
-            &o.env,
-            o.workdir.as_deref(),
-        );
+        return tty::machine(&r, &o);
     }
     // ⭐ TODO/machine.md T-1302, as in `run`'s `prepare`: the tier is decided
     // before the store is touched, so a machine-tier refusal names the legs

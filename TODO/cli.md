@@ -6457,6 +6457,37 @@ As uid 1000: `exec -t NAME tty` prints a `/dev/pts/N` path and exits 0 on the na
 
 **Done (2026-11-20).** `exec -t` opens a pty of the host's `/dev/ptmx` as `run -t` does, and gives its slave to the command as descriptors 0, 1 and 2 on each entry of `exec`: the chroot, the namespace rung, the join of a running container of the namespace rung, and the userland families (`crates/podvm/src/exec/tty.rs`, with the relay of `crates/podvm/src/run/pty.rs`). The pty takes stdin only with `-i`, as in `run`, and its interrupt key goes to the command. A running container of the namespace rung mounts a devpts of its own on `/dev/pts`, so the join takes a pty of that devpts (`/proc/PID/root/dev/pts/ptmx`, `run::pty::Pty::open_in`), and `tty` names it in the container; where that does not open, a pty of the host still gives a terminal (measured: with a pty of the host, `tty` said `not a tty` and `test -t 1` passed). `exec -t` refuses by name, with 125, where `/dev/ptmx` is unusable (T-0503), and into a guest of the machine tier or an instance of the incus tier, whose exec channel carries no terminal. A container with the init of the image keeps the pty of its init (T-2002). The unit test `exec_t_gives_a_pty_or_refuses_by_name` holds the rule for each target. As uid 1000 with `alpine:3.20`, before (`d9b152f`) and after: `exec -t tt tty` of a container of the namespace rung, in a pty and with stdin `/dev/null`, gave `not a tty` and 1, and now gives `/dev/pts/1` and `/dev/pts/0` and 0; `exec -it tt sh` takes input (`echo hi-from-input` prints, `exit 3` gives 3); on the loader family (the fixture of experiment 356, `deny-chroot` with `/dev/ptmx` usable) `exec -t cl tty` and `exec -t IMAGE tty` gave `not a tty` and 1, and now give `/dev/pts/0` and 0; with `/dev/pts` hidden, `exec -t` refuses with the line of T-0503 and 125. On the chroot rung `test -t 0` passes and `tty` finds no name, as `run -t` on that rung (no `/proc`, T-1758).
 
+Amended (2026-12-04, T-1994). `exec -t` and `exec -i` into a Linux guest
+of `run -d --podvm-tier=machine` now hold; before, `-t` exited 125 and
+`-i` gave the command `/dev/null`. The request of the exec port carries
+`tty`, `stdin` and the window of the host terminal. With `-t`, `podvm
+guest-channel exec` mounts a devpts where the guest has none, opens a pty,
+and gives its slave to the command as its controlling terminal in a
+session of its own; the bytes of the master come back as stdout frames.
+With `-i`, the host sends its stdin in frames (`0`), the end of a pipe
+(`E`) or VEOF of a pty, and `Z` after the exit code, so that the port
+takes the next command only after the last frame. A host that leaves
+first gives a pipe its end and the session of a pty SIGHUP. The answer
+of a command closes with its exit code, so that a process that the
+command left behind writes nothing into the next stream; the output of a
+pty is drained 1 s after the end of the command
+(`crates/podvm/src/machine/guest/exec.rs`, `exec/serve.rs`). With `-it`
+and a terminal on stdin, the host terminal is raw to the end. A Windows
+guest keeps the refusal of `-t`. Not served: a change of the window
+after the start. The table test
+`the_exec_port_serves_each_mode_with_one_exit_code` (pipes and a pty,
+with and without stdin, the end of stdin, a host that leaves, a command
+that does not start, no command: one exit code each, after the output)
+and `exec_t_gives_a_pty_or_refuses_by_name` pin the rules. As uid 1000
+under TCG, experiment 487 clause 5 with systemd as PID 1: `exec -t` gave
+`/dev/pts/0`, a terminal on stdin and 5, and `exec -i` gave the two piped
+lines and 6; eleven of eleven clauses PASS
+([transcript](../experiments/results/machine-init-lifecycle.txt)). A
+check by hand with `alpine:3.22` and podvm's init: `exec -t` gave
+`/dev/pts/0` and 5, `exec -i` the piped lines and 6, `exec -it tt sh`
+under `script` ran `echo got-$((6*7))` and `exit 3` and gave 3, and
+`exec` with no `-t` had no terminal; no emulator stayed.
+
 # T-2044: The faults of the sixth outside pass (2026-11-20, the gate of the next beta)
 
 **Source:** the sixth outside pass (2026-11-20, the gate of the next beta; [the report](../docs/history/outside-pass-2026-11-20.md)): an agent with the binary of `2fc28af` and `podvm man` only, as uid 1000

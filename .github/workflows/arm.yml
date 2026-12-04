@@ -74,6 +74,36 @@ jobs:
           if pgrep -a qemu-system; then echo "an emulator stayed after the run"; pkill -9 qemu-system || true; ok=0; fi
           [ "$ok" = 1 ]
 
+      # TODO/machine.md T-1994: an arm64 guest on the root disk of its image,
+      # under TCG (this runner has no /dev/kvm, T-2197). podvm of arm64 runs
+      # in a guest of arm64, and the podos kernel builds ext4, the virtio
+      # disk and overlay in. The first run builds the disk; the second takes
+      # it from the cache.
+      - name: an arm64 guest on the root disk under TCG (T-1994)
+        if: always()
+        run: |
+          B=./target/aarch64-unknown-linux-musl/release/podvm
+          export PODVM_MACHINE_ACCEL=tcg PODVM_STORE="$RUNNER_TEMP/store-disk"
+          ok=1
+          for n in 1 2; do
+            rc=0
+            timeout 20m "$B" run --rm --verbose --podvm-tier=machine --podvm-net none \
+              mirror.gcr.io/library/alpine:3.22 \
+              sh -c 'uname -m; grep " / " /proc/mounts; echo w >/etc/podvm-w && echo WRITE-OK; exit 7' \
+              >"disk-out$n.txt" 2>"disk-err$n.txt" || rc=$?
+            cat "disk-out$n.txt"
+            grep -E 'machine tier|root disk' "disk-err$n.txt" || tail -5 "disk-err$n.txt"
+            [ "$rc" = 7 ] || { echo "run $n: exit $rc, want 7"; ok=0; }
+            grep -qx aarch64 "disk-out$n.txt" || { echo "run $n: no aarch64"; ok=0; }
+            grep -q '^overlay / overlay .*lowerdir=' "disk-out$n.txt" || { echo "run $n: the root is no overlay on the disk"; ok=0; }
+            grep -qx WRITE-OK "disk-out$n.txt" || { echo "run $n: no write to /etc"; ok=0; }
+          done
+          grep -q 'root disk built now' disk-err1.txt || { echo "run 1 built no root disk"; ok=0; }
+          grep -q 'root disk from the cache' disk-err2.txt || { echo "run 2 did not take the disk from the cache"; ok=0; }
+          ls -l "$PODVM_STORE"/machine/root-*.img || ok=0
+          if pgrep -a qemu-system; then echo "an emulator stayed after the run"; pkill -9 qemu-system || true; ok=0; fi
+          [ "$ok" = 1 ]
+
       - name: experiment 356 on arm64
         env:
           PODVM_356_BIN: ${{ github.workspace }}/target/aarch64-unknown-linux-musl/release/podvm

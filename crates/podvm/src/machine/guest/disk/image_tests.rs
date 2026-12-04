@@ -247,37 +247,62 @@ fn the_cache_of_the_root_disk_takes_only_a_whole_disk() {
 /// asked disk that the guest cannot have refuses by name.
 #[test]
 fn the_root_of_the_guest_is_the_disk_where_it_can_be() {
+    use super::super::arch::Arch;
     type Want = Result<bool, &'static str>;
-    // (the variable, an x86_64 guest, the pinned kernel, --podvm-engine)
-    let cases: [(Option<&str>, bool, bool, bool, Want); 10] = [
-        (None, true, true, false, Ok(true)),
-        (None, false, true, false, Ok(false)),
-        (None, true, false, false, Ok(false)),
-        (None, true, true, true, Ok(false)),
-        (Some("initramfs"), true, true, false, Ok(false)),
-        (Some("disk"), true, true, false, Ok(true)),
-        (Some("disk"), true, true, true, Ok(true)),
-        (Some("disk"), false, true, false, Err("linux/arm64")),
+    let g = |arch, host| super::Guest { arch, host };
+    let x86 = g(Arch::Amd64, Arch::Amd64);
+    let arm = g(Arch::Arm64, Arch::Arm64);
+    let arm_on_x86 = g(Arch::Arm64, Arch::Amd64);
+    let x86_on_arm = g(Arch::Amd64, Arch::Arm64);
+    let rv = g(Arch::Riscv64, Arch::Riscv64);
+    // (the variable, the guest and its host, the drivers of the disk,
+    // --podvm-engine)
+    let cases: [(Option<&str>, super::Guest, bool, bool, Want); 15] = [
+        (None, x86, true, false, Ok(true)),
+        (None, arm, true, false, Ok(true)),
+        (None, arm_on_x86, true, false, Ok(false)),
+        (None, x86_on_arm, true, false, Ok(false)),
+        (None, rv, true, false, Ok(false)),
+        (None, x86, false, false, Ok(false)),
+        (None, arm, false, false, Ok(false)),
+        (None, x86, true, true, Ok(false)),
+        (Some("initramfs"), x86, true, false, Ok(false)),
+        (Some("disk"), x86, true, false, Ok(true)),
+        (Some("disk"), arm, true, true, Ok(true)),
         (
             Some("disk"),
+            arm_on_x86,
             true,
             false,
+            Err("linux/arm64 on a linux/amd64 host, and podvm has no binary"),
+        ),
+        (
+            Some("disk"),
+            rv,
+            true,
             false,
-            Err("PODVM_MACHINE_KERNEL"),
+            Err("takes no virtio-pci disk"),
+        ),
+        (
+            Some("disk"),
+            arm,
+            false,
+            false,
+            Err("PODVM_MACHINE_KERNEL_ARM64"),
         ),
         (
             Some("ram"),
-            true,
+            x86,
             true,
             false,
             Err("the values are disk and initramfs"),
         ),
     ];
-    for (var, amd64, pinned, engine, want) in cases {
-        match (super::root_choice(var, amd64, pinned, engine), want) {
-            (Ok(g), Ok(w)) => assert_eq!(g, w, "{var:?} {amd64} {pinned}"),
-            (Err(g), Err(w)) => assert!(g.contains(w) && g.contains("T-1994"), "{g}"),
-            (g, w) => panic!("{var:?} {amd64} {pinned}: want {w:?}, got {g:?}"),
+    for (var, guest, drivers, engine, want) in cases {
+        match (super::root_choice(var, guest, drivers, engine), want) {
+            (Ok(got), Ok(w)) => assert_eq!(got, w, "{var:?} {guest:?} {drivers}"),
+            (Err(got), Err(w)) => assert!(got.contains(w) && got.contains("T-1994"), "{got}"),
+            (got, w) => panic!("{var:?} {guest:?} {drivers}: want {w:?}, got {got:?}"),
         }
     }
     let mut argv: Vec<String> = ["-append", "console=ttyS0 rdinit=/podvm-init", "-m"]
