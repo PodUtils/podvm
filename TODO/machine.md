@@ -5289,7 +5289,7 @@ Experiment 452 on `kvm.yml` passes clause 5 on the leg with 2 CPUs for `windows:
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5309,11 +5309,16 @@ Either the two profiles take the soft ceiling where it is under their memory, or
 
 ## Decision
 
--
+The session took the second half of the Prove (2026-12-04): the check of T-1305 stays, and its line names the profile and the remedies. A check only where a memory image is written changes the ruling of T-1305, which belongs to the owner; it is not urgent, as the remedy is one flag.
 
 ## Prove
 
 With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the check, or refuses with a reason that names the profile and a remedy.
+
+## Done
+
+**Done (2026-12-04).** One line for a guest memory over the ceiling (`tier::mem_refusal`), for `run`, `create`, `exec` and `machine ssh`: both numbers, then with `--profile NAME` "give -s limits.memory=SIZE or --podvm-mem SIZE of at most CUR bytes", else "give --podvm-mem SIZE ...", and "or raise the ceiling with `ulimit -f unlimited`". The table test `the_ceiling_refusal_names_the_profile_and_a_remedy` holds the three forms. Measured as uid 1000 with `prlimit --fsize=1000000000`: `run --profile machine alpine:3.20 true`, `run --profile bun-runtime true` and `run --podvm-tier=machine --podvm-mem 2g ...` exit 125 before and after; before, the line named the two numbers only; after, it names the profile and each remedy. No guest started.
+
 
 # T-1954: The external QA of `0.2.0-beta.31`, third batch: the machine tier
 

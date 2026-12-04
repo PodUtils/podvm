@@ -600,10 +600,10 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1935](enter.md) | P1 | M | none | enter | partial | `run -d` on the userland rung: a raw path call of a dynamic program reaches the host |
 | [T-1936](gate.md) | P1 | S | none | gate | done | A gate of the tools of a CI job: a raw syscall, a spawn, a pty, `uv` and `ruff` in a unit |
 | [T-1937](cli.md) | P2 | M | none | cli | done | The external QA of `0.2.0-beta.31`: the argument checks of the CLI |
-| [T-1938](supervise.md) | P1 | S | none | supervise | partial | The external QA of `0.2.0-beta.31`: two runs at once lose the table of containers or the exec probe |
+| [T-1938](supervise.md) | P1 | S | none | supervise | done | The external QA of `0.2.0-beta.31`: two runs at once lose the table of containers or the exec probe |
 | [T-1939](enter.md) | P2 | M | none | enter | done | The external QA of `0.2.0-beta.31`: `--device` and `run -d --rm` |
-| [T-1940](image.md) | P2 | S | none | image | partial | The external QA of `0.2.0-beta.31`: `images --filter`, `load`, `verify` and `--add-host` |
-| [T-1941](machine.md) | P3 | S | none | machine | open | The built-in `machine` profile asks for 1 GiB, which a file-size ceiling under 1 GiB refuses |
+| [T-1940](image.md) | P2 | S | none | image | done | The external QA of `0.2.0-beta.31`: `images --filter`, `load`, `verify` and `--add-host` |
+| [T-1941](machine.md) | P3 | S | none | machine | done | The built-in `machine` profile asks for 1 GiB, which a file-size ceiling under 1 GiB refuses |
 | [T-1942](gate.md) | P1 | M | none | gate | done | The external QA of `0.2.0-beta.31`: verify the second batch of reports |
 | [T-1943](cli.md) | P1 | M | none | cli | done | The external QA of `0.2.0-beta.31`, second batch: panics, flags and messages |
 | [T-1944](cli.md) | P2 | M | none | cli | done | The external QA of `0.2.0-beta.31`, second batch: `cp`, `import` and the helpers of credentials |
@@ -614,7 +614,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1949](gate.md) | P1 | S | none | gate | done | The gate of a beta: workloads, the harness, an outside pass, and the known gaps |
 | [T-1950](gate.md) | P1 | M | none | gate | done | The external QA of `0.2.0-beta.31`: verify the third batch of reports |
 | [T-1951](cli.md) | P1 | M | none | cli | done | The external QA of `0.2.0-beta.31`, third batch: the output contract |
-| [T-1952](image.md) | P2 | M | none | image | partial | The external QA of `0.2.0-beta.31`, third batch: images, `import`, `cp` and the store |
+| [T-1952](image.md) | P2 | M | none | image | done | The external QA of `0.2.0-beta.31`, third batch: images, `import`, `cp` and the store |
 | [T-1953](enter.md) | P1 | M | none | enter | done | The external QA of `0.2.0-beta.31`, third batch: signals, rungs and runs |
 | [T-1954](machine.md) | P2 | M | none | machine | done | The external QA of `0.2.0-beta.31`, third batch: the machine tier |
 | [T-1955](deps.md) | P2 | M | none | deps | partial | Remove the copies of shared code that podcrates names (COORD-131 of podcrates) |
@@ -801,7 +801,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-732 entries: 31 open, 47 partial, 10 blocked, 644 done.
+732 entries: 30 open, 44 partial, 10 blocked, 648 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -811,10 +811,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 23 | 0 | 289 | 312 |
-| P2 | 24 | 19 | 6 | 230 | 279 |
-| P3 | 7 | 5 | 4 | 50 | 66 |
-| **All** | 31 | 47 | 10 | 644 | 732 |
+| P1 | 0 | 22 | 0 | 290 | 312 |
+| P2 | 24 | 17 | 6 | 232 | 279 |
+| P3 | 6 | 5 | 4 | 51 | 66 |
+| **All** | 30 | 44 | 10 | 648 | 732 |
 
 ## Work order
 

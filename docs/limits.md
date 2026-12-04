@@ -73,7 +73,14 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   userland rung, a rung that `PODVM_MODE` forces, the init of the image
   and the syscall tier (other than its `/tmp`) refuse it by name with
   125. podvm never gives a directory with no limit in its place. A
-  `--tmpfs` with no `size=` stays a directory of a foreground run. The
+  `--tmpfs` with no `size=` (or `size=0`) is a tmpfs mount on the namespace
+  rung too, of half the memory of the machine (the default of the kernel),
+  so `/proc/mounts` and `df` name a tmpfs (T-1952). It stays a directory of
+  a foreground run where the run enters another rung, where `ro` marks it,
+  and where a volume is under or over it; that directory is
+  `STORE/tmpfs/run-RANDOM/N`, one for each run, and `/proc/mounts` names
+  the filesystem of the store there. A `--tmpfs` at the guest path of a
+  `-v`, or at a file of the image, is refused by its flag with 125. The
   option `mode=M` (octal, up to 7777) is the mode of that directory, and
   the mode of the root of a mount with `size=` (OR-B38-16, T-2070). A
   mount with no `mode=` has the mode 1777 of the kernel. The cap of `/tmp`

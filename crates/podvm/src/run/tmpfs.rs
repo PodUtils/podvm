@@ -270,12 +270,13 @@ fn whole(guest: &str, sizes: &[(String, u64)]) -> bool {
 /// [`check_entry`], then [`push`]: the mounts of the run, or its refusal.
 pub(super) fn enter(
     verb: &str,
-    given: (&[TmpfsMount], &[(String, u64)]),
+    mounts: &[TmpfsMount],
+    o: &Opts,
     (rung, userland, forced): (&str, bool, Option<&str>),
-    init_image: bool,
     (env, banner): (&mut Vec<String>, &mut String),
 ) -> Result<(), i32> {
-    check_entry(verb, given, rung, userland, forced, init_image)?;
+    let given = (mounts, &o.tmpfs_sizes[..]);
+    check_entry(verb, given, rung, userland, forced, o.init_image)?;
     push(env, given, banner);
     Ok(())
 }
