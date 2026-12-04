@@ -23,7 +23,7 @@ pub enum Configured {
 pub fn configured() -> Result<Configured, String> {
     // The path of the store, never the store itself: a verb that refuses
     // must write nothing, and `open_store` makes the directory.
-    let Ok(root) = podvm_image::Store::default_root(|| None) else {
+    let Ok(root) = podvm_image::Store::default_root() else {
         return Ok(Configured::Nothing);
     };
     match crate::complete::config_value_at(&root, crate::complete::TIER_KEY).as_deref() {

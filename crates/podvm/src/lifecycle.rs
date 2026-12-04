@@ -254,7 +254,8 @@ fn start_one(s: &podvm_image::Store, verb: &str, want: &str) -> Result<String, i
     // instead of refusing here. A record without one genuinely blocks
     // detached operation, and the refusal names the call with the
     // affected verbs.
-    let findings = podvm_probe::run();
+    // TODO/cli.md T-2250 (QA-B43-02): the cache of the probe, as `run`.
+    let findings = crate::run::probe_cache::findings(verb, s);
     if !crate::ladder::ns_reachable(&findings) && c.userland_exec.is_empty() {
         eprintln!(
             "podvm {verb}: chroot(2) is denied on this machine and container {} carries \

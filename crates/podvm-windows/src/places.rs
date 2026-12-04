@@ -27,9 +27,10 @@ fn set(env: Env, name: &str) -> Option<PathBuf> {
     env(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// The store root of `env`. Where no variable gives one, the root that the
-/// probe chooses (`podvm_image::default_root`), else `podvm` in the
-/// temporary directory.
+/// The store root of `env`. Where no variable gives one, the root of the
+/// home of the user database (`podvm_image::default_root`), else `podvm`
+/// in the temporary directory. No probe runs here: the probe reads the
+/// store copy of QEMU through this function (TODO/cli.md T-2251).
 pub fn store_root_in(env: Env) -> PathBuf {
     podvm_image::Store::configured_root(env)
         .or_else(|| podvm_image::default_root().ok())

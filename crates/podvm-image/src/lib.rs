@@ -51,37 +51,22 @@ pub use error::{Error, Result};
 pub use reference::Reference;
 pub use store::{Record, Store};
 
-/// Open the store this machine should use, choosing a fallback root by free
-/// space among the paths the probe obtained **by writing**.
+/// Open the store this machine should use ([`Store::default_root`]).
 ///
 /// ⛔ Deliberately not `$TMPDIR`. On the runtime podvm targets `/tmp` is
 /// 64 MiB, which almost no image fits in, and taking the environment's
 /// temporary directory with no space check is the shipped default this project
 /// read in the corpus at
 /// `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`.
-///
-/// ⚠ The probe is only run when the three configured locations are all unset,
-/// which is the one case where podvm has nothing else to go on.
 pub fn open_store() -> Result<Store> {
     Store::open(default_root()?)
 }
 
 /// The root of the store that [`open_store`] opens, without opening it.
+///
+/// ⛔ TODO/cli.md T-2251 (QA-B43-01): no probe runs here. The probe reads
+/// the store copy of QEMU, which asks for this root: a probe here was a
+/// recursion with no end where no variable and no home gave a root.
 pub fn default_root() -> Result<std::path::PathBuf> {
-    Store::default_root(|| {
-        let (document, _) = probe_cache::measure("choosing a store root");
-        let probe = probe_cache::Probe {
-            document,
-            source: probe_cache::Source::Measured("choosing a store root".into()),
-            path: std::path::PathBuf::new(),
-            not_written: None,
-        };
-        let writable = probe.writable();
-        let mut dropped = Vec::new();
-        let ranked = space::choose(
-            writable.iter().map(|(p, s)| (p.as_str(), s.as_str())),
-            &mut dropped,
-        );
-        ranked.into_iter().next().map(|c| c.path)
-    })
+    Store::default_root()
 }

@@ -140,7 +140,7 @@ pub fn prepare(
         host_cas: !ask.no_host_cas,
         steps: !ask.no_steps,
         // TODO/image.md T-1762: the verdicts of the HTTPS probe, across runs.
-        reach_cache: podvm_image::Store::default_root(|| None)
+        reach_cache: podvm_image::Store::default_root()
             .ok()
             .filter(|r| r.is_dir())
             .map(|r| r.join(REACH_CACHE)),

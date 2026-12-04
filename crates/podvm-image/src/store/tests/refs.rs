@@ -129,120 +129,70 @@ fn an_index_written_by_a_later_podvm_is_refused_rather_than_reinterpreted() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// TODO/cli.md T-2180 (QA-B42-18) and T-2251 (QA-B43-01): the root of the
+/// store for each shape of `HOME` (unset, empty, relative, absolute), each
+/// entry of the uid in the user database (an absolute home, a relative
+/// home, none) and each variable that names the store (none,
+/// `PODVM_STORE`, `XDG_DATA_HOME`). One rule: a variable first, then an
+/// absolute `HOME`, then the home of the entry; with none of them one
+/// error that names the uid and the cure. Before T-2251, the last case ran
+/// the probe, which asked for this root again: the recursion ended at the
+/// guard page of the stack. Never `$TMPDIR` (the corpus's shipped default
+/// at `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`).
 #[test]
-fn the_store_root_prefers_podvm_store_and_never_falls_to_tmpdir_silently() {
-    let _serialised = STORE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
-    // ⚠ The corpus's shipped default is `env::temp_dir()` with no space
-    // check, at
-    // `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`.
-    // podvm asks the caller instead, and the caller ranks by free space.
-    let got = Store::default_root(|| Some("/from-the-probe".into())).unwrap();
-    assert!(
-        got.starts_with(
-            std::env::var_os("PODVM_STORE")
-                .map(PathBuf::from)
-                .unwrap_or(PathBuf::from(std::env::var_os("HOME").unwrap_or_default()))
-        ) || got.starts_with("/from-the-probe"),
-        "{}",
-        got.display()
-    );
-}
-
-/// TODO/cli.md T-2180 (QA-B42-18): the root of the store for each state of
-/// the variables and of the user database. Where no variable gives one,
-/// the home of the uid's entry gives the store of a login; only a uid with
-/// no home goes to the probe, with one line that names the store. Before,
-/// an unset `HOME` sent the store to the probe's choice with no word.
-#[test]
-fn the_store_root_without_home_is_the_home_of_the_passwd_entry_or_named() {
+fn the_store_root_is_a_variable_a_home_or_one_error_that_names_the_uid() {
     use std::ffi::OsString;
-    type Vars = &'static [(&'static str, &'static str)];
-    // (the variables, the home of uid 1000, the probe, the root, a line)
-    type Row = (
-        Vars,
-        Option<&'static str>,
-        Option<&'static str>,
-        Option<&'static str>,
-        bool,
-    );
-    let rows: [Row; 8] = [
-        (
-            &[("PODVM_STORE", "/s")],
-            Some("/home/u"),
-            Some("/tmp"),
-            Some("/s"),
-            false,
-        ),
-        (
-            &[("XDG_DATA_HOME", "/x")],
-            None,
-            None,
-            Some("/x/podvm"),
-            false,
-        ),
-        (
-            &[("HOME", "/h")],
-            Some("/home/u"),
-            None,
-            Some("/h/.local/share/podvm"),
-            false,
-        ),
-        (
-            &[],
-            Some("/home/u"),
-            Some("/tmp"),
-            Some("/home/u/.local/share/podvm"),
-            false,
-        ),
-        (
-            &[("HOME", "")],
-            Some("/home/u"),
-            None,
-            Some("/home/u/.local/share/podvm"),
-            false,
-        ),
-        (
-            &[("HOME", "rel")],
-            Some("/home/u"),
-            None,
-            Some("/home/u/.local/share/podvm"),
-            false,
-        ),
-        (
-            &[],
-            Some("relative"),
-            Some("/tmp"),
-            Some("/tmp/podvm"),
-            true,
-        ),
-        (&[], None, None, None, true),
+    let homes: [Option<&str>; 4] = [None, Some(""), Some("rel"), Some("/h")];
+    let entries: [Option<&str>; 3] = [Some("/home/u"), Some("relative"), None];
+    let named: [Option<(&str, &str)>; 3] = [
+        None,
+        Some(("PODVM_STORE", "/s")),
+        Some(("XDG_DATA_HOME", "/x")),
     ];
-    for (i, (vars, home, probe, want, line)) in rows.into_iter().enumerate() {
-        let env = |k: &str| {
-            vars.iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| OsString::from(v))
-        };
-        let home_of = |uid: u32| home.filter(|_| uid == 1000).map(PathBuf::from);
-        let got = Store::root_from(&env, &home_of, 1000, || probe.map(String::from));
-        match (want, got) {
-            (Some(w), Ok((root, note))) => {
-                assert_eq!(root, PathBuf::from(w), "row {i}");
-                assert_eq!(note.is_some(), line, "row {i}: {note:?}");
-                if let Some(n) = note {
-                    assert!(n.contains("uid 1000") && n.contains(w), "row {i}: {n}");
+    let mut rows = 0;
+    for home in homes {
+        for entry in entries {
+            for var in named {
+                rows += 1;
+                let env = |k: &str| {
+                    if k == "HOME" {
+                        return home.map(OsString::from);
+                    }
+                    var.filter(|(n, _)| *n == k).map(|(_, v)| OsString::from(v))
+                };
+                let home_of = |uid: u32| entry.filter(|_| uid == 4242).map(PathBuf::from);
+                let want = match (var, home, entry) {
+                    (Some(("PODVM_STORE", v)), _, _) => Some(v.to_string()),
+                    (Some((_, v)), _, _) => Some(format!("{v}/podvm")),
+                    (None, Some(h), _) if h.starts_with('/') => {
+                        Some(format!("{h}/.local/share/podvm"))
+                    }
+                    (None, _, Some(e)) if e.starts_with('/') => {
+                        Some(format!("{e}/.local/share/podvm"))
+                    }
+                    _ => None,
+                };
+                let got = Store::root_from(&env, &home_of, 4242);
+                let case = format!("HOME {home:?}, entry {entry:?}, {var:?}");
+                match (want, got) {
+                    (Some(w), Ok(root)) => assert_eq!(root, PathBuf::from(w), "{case}"),
+                    (None, Err(e)) => {
+                        let e = e.to_string();
+                        assert_eq!(
+                            e,
+                            format!("store: {}", crate::store::root::no_home_line(4242))
+                        );
+                        for words in ["uid 4242", "/etc/passwd", "HOME", "PODVM_STORE"] {
+                            assert!(e.contains(words), "{case}: {e}");
+                        }
+                        assert_eq!(e.lines().count(), 1, "{case}: {e}");
+                    }
+                    (w, g) => panic!("{case}: {g:?}, want {w:?}"),
                 }
             }
-            (None, Err(e)) => {
-                let e = e.to_string();
-                assert!(
-                    e.contains("uid 1000") && e.contains("PODVM_STORE"),
-                    "row {i}: {e}"
-                );
-            }
-            (w, g) => panic!("row {i}: {g:?}, want {w:?}"),
         }
     }
+    assert_eq!(rows, 36);
 }
 
 /// ⛔ T-1310's pin on the ceiling: sixteen slots, and the seventeenth is
@@ -360,4 +310,25 @@ fn a_tag_record_and_a_digest_record_of_one_manifest_are_one_image() {
     let host = crate::platform::Platform::parse("linux/amd64").unwrap();
     assert_eq!(s.find_one_for(&want, Some(&host)).unwrap().tag, None);
     let _ = std::fs::remove_dir_all(s.root());
+}
+
+/// TODO/cli.md T-2251: the uid whose home gives the store is the caller's,
+/// also in the user namespace of `run`, where the caller is uid 0. One
+/// table of the shapes of `/proc/self/uid_map`.
+#[test]
+fn the_home_is_the_one_of_the_uid_outside_the_user_namespace() {
+    use crate::store::root::outer_uid;
+    let rows: [(u32, &str, u32); 8] = [
+        (0, "         0          0 4294967295\n", 0),
+        (1000, "         0          0 4294967295\n", 1000),
+        (0, "         0       1000          1\n", 1000),
+        (0, "0 1000 1\n1 165536 65536\n", 1000),
+        (5, "0 1000 1\n1 165536 65536\n", 165540),
+        (70000, "0 1000 1\n1 165536 65536\n", 70000),
+        (0, "", 0),
+        (0, "x y z\n0 4242 1\n", 4242),
+    ];
+    for (euid, map, want) in rows {
+        assert_eq!(outer_uid(euid, map), want, "{euid} {map:?}");
+    }
 }

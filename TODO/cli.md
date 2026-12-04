@@ -7839,7 +7839,7 @@ The table test of the exit codes has a row for a name in use for `run` (125) and
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7861,6 +7861,18 @@ Fix QA-B43-01 first (T-2251). Then find the cause of each P2 finding and fix it 
 
 Each fixed finding: its reproducer before and after as uid 1000, and a test that fails on the candidate; `sh scripts/dev/checks.sh` passes.
 
+## Done
+
+**Partial (2026-12-04).** The state of each finding:
+
+| Finding | Sev | Triage | State |
+| --- | --- | --- | --- |
+| QA-B43-01, a uid with no `HOME` and no entry in `/etc/passwd`: exit 139 | P0 | fix | done ([T-2251](cli.md)): one line and 125; the recursion of the store root, the probe and the store copy of QEMU is gone |
+| QA-B43-02, `/tmp/nodprobe-HEX16` stays after `run -d`, `start`, `probe`, `doctor` | P2 | fix | done in part: the census of `pod-hostprobe` (podcrates `v0.89.0`, `probes/census.rs`) makes the node in `/tmp` and drops the error of its unlink. podvm removes each census node of its own uid (`nodprobe-HEX16` 1:3, `wprobe-HEX16` 0:0, a character device) after each run of the probe, also a node of an earlier run (`podvm_probe::scratch`), and reports a node whose unlink fails, not tried again. `start` and the launcher of `run -d` take the cache of the probe (`probe_cache::findings_of`), as `run` does, so they make no node where the cache holds. Proof: the tables `only_a_census_node_of_the_caller_is_a_scratch_node`, `each_node_takes_one_unlink_and_a_failure_is_reported` and `the_listing_finds_only_device_nodes` (`podvm-probe/src/scratch.rs`). Not reproduced on the host of the checkout: its kernel refuses the `mknod` (EPERM), so no node is made. Open, in podcrates: a scratch directory of the caller in place of the shared `/tmp`, and no new node where an old one could not be removed |
+| QA-B43-03, `staging/memo-2-N.tmp` stays after `kill -9` of `run --rm` | P3 | - | not reproduced: as uid 1000 (user namespace) and as root, after `kill -9` of `run --rm busybox sleep 30`, the memo stays until the next command 10 s or more after it, which removes it (`Store::sweep_staging`, T-2063; the lock of the memo is the proof of an owner). Open (P3) for a reproducer of the tester's host |
+
+Remaining: QA-B43-02 in podcrates, QA-B43-03, and QA-B43-04 to QA-B43-14.
+
 # T-2251: With `HOME` unset and no entry in `/etc/passwd`, podvm ends in a segmentation fault
 
 **Source:** QA-B43-01 of the thirteenth outside pass ([T-2250](cli.md))
@@ -7868,7 +7880,7 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 **Milestone:** none
 **Priority:** P0
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7889,3 +7901,11 @@ Find the frame or the recursion. With no home, refuse once by name ("no HOME and
 ## Prove
 
 `setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin podvm images` gives one line and 125 on the fixed binary, 139 on `4ff3c018`; the table test passes.
+
+## Done
+
+**Done (2026-12-04).** The cause is a recursion with no end. With no variable that names a store and no home of the uid in `/etc/passwd`, `Store::default_root` ran the probe to choose a root (T-2180). The settings of the probe (`podvm_probe::settings`) ask for the store copy of QEMU (`STORE_QEMU`, T-2100), and that path asks `podvm_image::default_root` again (`podvm_windows::places::store_root_in`). An strace of `images` as uid 4242 shows 3326 reads of `/etc/passwd` and then `SIGSEGV` at the guard page, with no probe child. The fix: `Store::default_root` and `Store::root_from` run no probe. A variable, then an absolute `HOME`, then the home of the entry give the root; with none, one error that names the uid and the cure, exit 125 ("store: HOME is unset, empty or relative, and uid 4242 has no home in /etc/passwd; set HOME to an absolute path, or PODVM_STORE (or --store) to the directory of the store"). The lookup takes the uid outside the user namespace of `run` and `probe` (`root::outer_uid` on `/proc/self/uid_map`): before, uid 1000 with `HOME` unset got the store `/root/.local/share/podvm` in `run` and exit 125 ("Permission denied"), a second fault of T-2180.
+
+Before and after, as root with `setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin`: `images` 139 with no line on `5385b19e`, 125 with the line; `ps`, `run --rm busybox true`, `probe --cached`, and `HOME=` or `HOME=rel` with `ps`: 125 with the line; `probe`, `doctor` (a note and two lines `MISSING scope.*` that name the cause), `system info` (`store unavailable: ...`), `version` and `man --no-pager`: 0. As uid 1000 with `HOME` unset, `run --rm busybox echo hi`: 125 before, 0 after (the store of `/home/ubuntu`).
+
+Proof: the table tests `the_store_root_is_a_variable_a_home_or_one_error_that_names_the_uid` (36 rows: `HOME` unset, empty, relative, absolute, by an entry with an absolute home, with a relative home, none, by no variable, `PODVM_STORE`, `XDG_DATA_HOME`) and `the_home_is_the_one_of_the_uid_outside_the_user_namespace` (`podvm-image/src/store/tests/refs.rs`), and the integration test `a_uid_with_no_home_gets_one_line_and_125_never_a_crash` (`crates/podvm/tests/no_home.rs`, as root through `setpriv`: 12 rows of verbs, shapes of `HOME` and variables). The manual (`podvm man`, ENVIRONMENT, `PODVM_STORE`) says that a command that needs the store exits 125 with one line where neither gives one.

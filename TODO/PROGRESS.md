@@ -7,7 +7,7 @@ start.
 
 ## State
 
-740 entries: 31 open, 43 partial, 10 blocked, 656 done.
+740 entries: 29 open, 44 partial, 10 blocked, 657 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -40,8 +40,8 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First [T-2251](cli.md) (P0, a segmentation fault with no home) and the other
-   findings of the thirteenth outside pass, [T-2250](cli.md). Then the faults that `kvm.yml` found on 2026-12-04: [T-2222](enter.md) (P1,
+1. First the findings of the thirteenth outside pass, [T-2250](cli.md)
+   (QA-B43-02 in podcrates, QA-B43-03, and QA-B43-04 to QA-B43-14). Then the faults that `kvm.yml` found on 2026-12-04: [T-2222](enter.md) (P1,
    experiment 469 remains) and [T-1994](machine.md) (P1, experiment 507: the
    notice of the root disk on the route of a saved state). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
