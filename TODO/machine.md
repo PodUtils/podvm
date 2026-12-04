@@ -3236,7 +3236,7 @@ podvm machine_help` exits 0.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3280,8 +3280,30 @@ T-1867 allows it. Language is a later flag with the default en-US.
 ## Prove
 
 `cargo test -p podvm-windows catalog` exits 0, with new tests: the pin table
+parses, each name resolves, an unknown name is refused with the list, and the
+refusal text names the store path. `cargo test -p podvm --bin podvm
+windows_name` exits 0, with new tests that `run windows:dos` and `run
+windows:11` reach the Windows driver with no tier flag. A new experiment (the
+next free number) pulls `windows:dos` end to end on the cloud host, with
+`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 ## Done
+
+**Done 2026-12-04.** The clause that remained, the run of a setup ISO
+under KVM, passed with T-1867: run 44037861805 (`kvm.yml`, `only=install`,
+on `0da1a9c`) installed `windows:2025`, and `podvm run windows:2025 ver`
+printed "Microsoft Windows [Version 10.0.26100.32230]" with rc 0. A check
+of the Prove against the code found one gap: the refusal of a setup ISO
+with no golden image named `podvm pull` but not the store path. Now
+`podvm_windows::catalog::not_installed` names the golden image file that
+podvm looked for in the store (`catalog::golden_file`, which
+`windows/install.rs` also takes), and the new test
+`catalog_not_installed_names_the_store_path_and_the_pull` checks it for
+each setup ISO. `cargo test -p podvm-windows catalog` exits 0 (three
+tests: the pin table and each name, the unknown name with the list, the
+store path). `cargo test -p podvm --bin podvm windows_name` exits 0
+(`windows_name_takes_the_driver_door_with_no_flag`: `windows:dos` and
+`windows:11`). Experiment 451 passed on the cloud host (2026-11-15, below).
 
 **Partial 2026-11-15.** `podvm run windows:validationos CMD` runs: the
 VHDX comes out of the ISO (T-1863), the first run provisions it one time
@@ -3343,12 +3365,6 @@ exits 0 and `images` lists it no more, and no emulator stays
 (`experiments/results/windows-dos-pull.txt`). `pull`, `images` and `rmi`
 of the Windows names and the disk of `validationos` (T-1863) are done.
 The clause that remains: the disk of a setup ISO (T-1867).
-parses, each name resolves, an unknown name is refused with the list, and the
-refusal text names the store path. `cargo test -p podvm --bin podvm
-windows_name` exits 0, with new tests that `run windows:dos` and `run
-windows:11` reach the Windows driver with no tier flag. A new experiment (the
-next free number) pulls `windows:dos` end to end on the cloud host, with
-`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 # T-1862: The download has no resume, no free-disk check and no `RLIMIT_FSIZE` check
 
@@ -3951,6 +3967,33 @@ T-1865, T-1867 and T-1870.
 
 ## Done
 
+**Partial 2026-12-04.** `podvm windows rdp NAME [--podvm-timeout S]`
+sends the X.224 Connection Request of an RDP client to the forward of
+3389/tcp and waits for the Connection Confirm (300 s by default, an
+estimate), then prints the address (`podvm_windows::rdp`,
+`crates/podvm/src/windows/machine/rdp.rs`). `podvm windows creds NAME`
+prints the user `podvm` and the password from the file of mode 0600 beside
+the golden image; `run -d` of a desktop prints one hint line with the two
+verbs and never the password. `--podvm-net none` on `run -d` keeps the
+NIC for `-p` and sets `restrict=on` (the record field `net`), so the guest
+reaches no address. The policy of 10.0.2.2 is call C36 of
+`docs/decisions.md`: the guest reaches the loopback of the host as the
+Linux guest does, and `--podvm-net none` removes it. `docs/limits.md`
+names the verbs, C36 and the `ping` behaviour of QEMU's user-mode network.
+VNC is done by T-1899 (`windows view`: the keeper serves VNC on a Unix
+socket). Tests: `cargo test -p podvm-windows windows_rdp` exits 0 (the
+parse of six replies and two broken ones, and a stand-in server that
+answers or closes); `cargo test -p podvm --bin podvm windows_ports` exits
+0 (five tests, two new: the address of the forward, the file of the
+password). Experiment 508 (new) checks under KVM on `kvm.yml` (job
+`install`, after experiment 452 with `PODVM_452_KEEP=1`): the RDP confirm
+after `run -d -p 127.0.0.1:33890:3389`, `podvm port`, `creds`, no password
+in the output of `run -d`, 10.0.2.2 and the internet with the default NIC,
+and with `--podvm-net none` RDP on the forward but no `curl.exe` to the
+internet or to 10.0.2.2. The clause that remains: the run of experiment
+508 on `kvm.yml`.
+
+
 **Partial 2026-11-15.** `podvm windows screenshot NAME FILE` writes a
 screen dump (PPM) of a running machine of T-1870 through QMP `screendump`
 (`crates/podvm/src/windows/machine/view.rs`); on the cloud host it gave a
@@ -4034,6 +4077,40 @@ fault at run time instead: it kills the keeper with SIGKILL, so the
 emulator has no owner, and checks that `rm -f` still ends it.
 
 ## Done
+
+**Partial 2026-12-04.** The door of the Windows driver honours a set of
+flags of `run` and refuses each other one by name with exit 125
+(`crates/podvm/src/run/windows_door.rs`). Before, `run -e A=1 windows:dos
+ver`, `run -d --podvm-cpus 4 windows:2025` and a foreground `run --timeout
+60 windows:dos` took the flag and dropped it. The door honours `--rm` and
+`--podvm-qemu-arg` with no `-d`; `--name`, `--timeout`, `-p`,
+`--podvm-net none` and `-v` with `-d`; `--podvm-mem`, `--platform` and
+`--podvm-tier` on both. `cargo test -p podvm --bin podvm windows_door`
+exits 0: a table of 25 flags, each on a foreground run and with `-d`, and
+a test that names each field of `Opts`, so that a new flag fails the
+build until the door has a rule for it. Experiment 508 (new) is the clause
+that remains: on the golden image of `windows:2025` under KVM, `ps` shows
+the machine Up, `logs` exits 0, `stop` gives Exited with no emulator,
+`start` gives Up and `exec ver` answers, `rm` of the running machine exits
+125, `rm -f` removes it, and no emulator stays. It runs on `kvm.yml` (job
+`install`). Two defects found on the way, now fixed: (1) each detached
+machine failed at once on a host with no QEMU of its own ("the emulator
+ended at once ... exit status: 1"), because the keeper gave `-vnc` to the
+static QEMU 11.1.3 of the store, which is built with no VNC ("-vnc:
+invalid option"); the keeper now gives `-vnc` only where `-help` of the
+emulator names it (`windows::plan::has_vnc`, the test
+`windows_lifecycle_vnc_follows_the_options_of_the_build`), and `windows
+view` of a machine with no screen socket names the cause (exit 125);
+(2) `rm -f` of a machine whose keeper was killed left its QMP socket in
+the runtime directory; `rm` now removes the sockets of the machine.
+Experiment 454 was stale against T-2042 (`run -d` prints the id) and the
+column order of `ps`, and pod-guest now gives the emulator
+`PR_SET_PDEATHSIG(SIGKILL)`, so a killed keeper takes its emulator with
+it: clause 6 now checks that the emulator ends with the keeper. Experiment
+454 passes again on the cloud host under TCG with the store QEMU (each of
+eight clauses, `experiments/results/windows-lifecycle.txt`). The clause
+that remains: the run of experiment 508.
+
 
 **Partial 2026-11-15.** `podvm run -d [--name N] [--timeout S]
 windows:NAME` makes a machine in `windows/machines/NAME/`
@@ -4160,7 +4237,7 @@ and for the `kvm` refusal. A plant that breaks one check turns the gate red
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4202,6 +4279,30 @@ and of the refusal of a path that escapes. Copy, on a guest of the cloud host:
 a file appears in the guest, a write in the guest does not appear on the host,
 and the run says that it is a copy. Live share: a new experiment (the next free number) shows that a guest
 write lands on the host with the right owner. The proof runs on `kvm.yml` (T-1682), because a cloud session has no `/dev/kvm`.
+
+## Done
+
+**Partial 2026-12-04.** `run -d -v HOST:/GUEST[:ro] windows:NAME` of a
+desktop guest copies HOST (a file, or a directory with its tree) into
+`C:\GUEST` through the QEMU Guest Agent of T-1868, after the agent
+answers and before `run -d` prints the id
+(`crates/podvm/src/windows/machine/volume.rs`). The run says on stderr
+that it is a copy: a write in the guest does not reach the host, so `:ro`
+holds also. The plan is made before any fetch and refuses a symbolic link
+(it can point out of the volume), a device, a `..` or `.` part, a name
+that cmd.exe cannot take through the agent, more than 10 000 entries and
+more than 4 GiB. A failed copy removes the machine and exits 125. A DOS or
+ValidationOS guest refuses `-v` by name: the copy disk of the mailbox
+needs the FAT writer with directories of podcrates (podcrates@T-649,
+COORD-123). `-v` with no `-d` and `:overlay` or `:mapped` refuse by name
+(T-1870). `cargo test -p podvm --bin podvm windows_volume` exits 0 (three
+tests: nine guest paths, the walk with a link that escapes and a name with
+a space, the parent at the drive). Experiment 508, clause 9, checks the
+copy under KVM: the files of a directory with a subdirectory in
+`C:\pv508\in`, the line that says it is a copy, and a file that the guest
+writes does not appear on the host. The clauses that remain: the run of
+experiment 508 on `kvm.yml`, the copy disk of a mailbox guest (podcrates@T-649), and
+the experiment of a live share.
 
 
 # T-1873: `windows setup` sleeps the whole wait with no readiness check
@@ -4433,7 +4534,7 @@ scripts/common/check-catalog-drift.sh` exits 0 (7 pins hold), and
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4462,6 +4563,19 @@ The decision follows the measurement.
 free number) does an A/B run of the boot to RDP time with and without the flags
 and prints both. The proof runs on `kvm.yml` (T-1682), because a cloud session has no `/dev/kvm`. It needs T-1867 and
 T-1869.
+
+## Done
+
+**Partial 2026-12-04.** The keeper of a desktop machine reads
+`PODVM_WINDOWS_HYPERV=0`, as the install does, and boots with no Hyper-V
+flag; the flags stay the default under KVM. Experiment 509
+(`509-windows-hyperv.sh`, new) runs the A/B on the golden image of
+experiment 452: three rounds, each with leg A (the flags) and leg B (none)
+in turn, the time from `run -d` to the X.224 Connection Confirm of
+`podvm windows rdp` and to the first `exec ver`, a check of the flags on
+the line of the emulator, and the median of each leg. It runs on
+`kvm.yml` (job `install`, after experiment 508). The clauses that remain:
+the run of experiment 509 and the decision from its medians.
 
 
 # T-1878: `podvm run -it windows:11 -- powershell`, streamed logs, a web viewer and Windows ARM64 are not planned in detail

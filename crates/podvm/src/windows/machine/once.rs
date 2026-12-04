@@ -29,7 +29,12 @@ const LIFETIME: Duration =
 /// gave no answer within [`qga::READY_WAIT`]: the machine is gone, and the
 /// caller runs the command through the mailbox.
 pub(crate) fn run_once(verb: &str, image: &str, mem: Option<u64>, argv: &[String]) -> Option<i32> {
-    let name = match super::create(verb, None, image, mem, Some(LIFETIME.as_secs()), &[]) {
+    let want = super::Want {
+        mem,
+        lifetime: Some(LIFETIME.as_secs()),
+        ..Default::default()
+    };
+    let name = match super::create(verb, image, &want) {
         Ok(n) => n,
         Err(code) => return Some(code),
     };

@@ -383,8 +383,8 @@ pub const USER: &[Group] = &[
             v(
                 "PODVM_WINDOWS_HYPERV",
                 "0",
-                "0 drops the Hyper-V flags of an install, to tell a stall of nested KVM from a \
-                 stall of the emulated disk.",
+                "0 drops the Hyper-V flags of an install and of a desktop machine of run -d \
+                 (the B leg of experiment 509).",
             ),
             v(
                 "PODVM_WINDOWS_INSTALL_DEADLINE",
