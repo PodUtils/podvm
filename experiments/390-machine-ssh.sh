@@ -135,7 +135,7 @@ else
 fi
 timeout 60 $PODVM machine ssh --podvm-timeout 0 >"$work/t0.out" 2>"$work/t0.err"
 tcode=$?
-if [ "$tcode" -eq 125 ] && grep -q "positive count" "$work/t0.err"; then
+if [ "$tcode" -eq 125 ] && grep -q "whole seconds from 1" "$work/t0.err"; then
   ok "machine ssh --podvm-timeout 0 refused with 125"
 else
   miss "machine ssh timeout-0 FAILED (exit $tcode)"
