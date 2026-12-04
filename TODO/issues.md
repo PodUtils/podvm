@@ -573,10 +573,10 @@ lands on `main` as its own commit, and its pull request then closes.
 | #672 | COORD-255: the answer to PodUtils/podrunner#359: bytes read through each volume is feasible with a counting layer that podvm serves; no counter exists today (to podrunner) | open | T-2099 |
 | #673 | [gh action] requested | closed (not run: the head check of the block named a wrong full SHA; #674 replaces it) | the gate and workloads runs of `2287890`, before the version bump of the next beta |
 | #674 | [gh action] requested | closed (on `332efaa`: gate 45772974200, workloads 45772978726, nightly 45772982947, arm 45772987551 and release 45777325284 passed) | the release gate of 0.2.0-beta.41 on `332efaa` (the gate, workloads, the nightly trial, arm), then the release |
-| #675 | COORD-256: pod-hostprobe: the machine legs take the path of the emulator, for a QEMU copy that is not on PATH (to podcrates) | open | T-2100 |
+| #675 | COORD-256: pod-hostprobe: the machine legs take the path of the emulator, for a QEMU copy that is not on PATH (to podcrates) | closed (2026-12-04: the machine legs take the store copy of QEMU, merge `65079c5d`) | T-2128 |
 | #676 | COORD-257: podvm 0.2.0-beta.41: live Incus limits (podrunner#354), saved states with channels and process limits (podrunner#355), repeated OCI layers (#671) (to podrunner) | closed (2026-12-03: PodUtils/podrunner#354 and #355 cite it, "Delivered in podvm 0.2.0-beta.41") | T-2093, T-2094, T-2098 |
-| #677 | COORD-258: pod-oci: the config gives rootfs.diff_ids, and a check of their count against the layers of the manifest (to podcrates) | open | T-2100 |
-| #678 | COORD-259: pod-oci: bounds of a reference (name 255, tag 128) and pod-enter: the refusal of a missing working directory of exec (to podcrates) | open | T-2100 |
+| #677 | COORD-258: pod-oci: the config gives rootfs.diff_ids, and a check of their count against the layers of the manifest (to podcrates) | closed (2026-12-04: `check_layers` in `load` and `pull`, merge `65079c5d`; the `.Size` half is COORD-297) | T-2128 |
+| #678 | COORD-259: pod-oci: bounds of a reference (name 255, tag 128) and pod-enter: the refusal of a missing working directory of exec (to podcrates) | closed (2026-12-04: the bounds test and `check_exec_workdir`, merge `65079c5d`) | T-2128 |
 | #679 | [gh action] requested | closed (on `d9c687a`: gate 45798323008 and the `incus` job of `kvm.yml` 45798328658 passed) | the gate and the `incus` job of `kvm.yml` on `main` after the merges of T-1968, T-2079, T-2087 and T-2100 |
 | #680 | COORD-260: pod-guest: take podvm's ext4 writer (an empty disk and a whole tree) beside fat16 and squashfs (to podcrates) | closed (2026-12-03: podvm takes `pod_guest::ext4` of `v0.88.0`, `58a21c2c`) | T-1968, T-1994 |
 | #681 | [gh action] requested | closed (on `930bc0e`: kvm `guest` 45812353746 and `mem` 45812389330 passed; `init` cancelled by the concurrency group, run by #682; gate 45812348716 failed on a unit test as a user with no root, fixed in `c287ca7`, #685) | the gate and the KVM jobs `guest`, `init` and `mem` after the disk root of T-1994 and the sized disk of T-1968 |
@@ -590,7 +590,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #689 | COORD-264: pod-enter: an overlay kind of volume in Plan::volumes (to podcrates) | closed (2026-12-03: PodUtils/podcrates#286, v0.87.0; podvm took it in T-2128) | T-2101, T-2107 |
 | #690 | COORD-265: podvm took podcrates v0.86.0 (T-2102) and answers #667 with --tmpfs GUEST:size=N (to podcrates) | closed (2026-12-03: PodUtils/podcrates#272 lists the take) | T-2102, T-1968 |
 | #691 | [gh action] requested | closed (on `04d8e00`: gate 45899896587, kvm `init` 45899901002 and `guest` 45903501515 passed) | the gate and the `kvm.yml` jobs `init` and `guest` after the saved state on the disk root (T-1994, T-2008) |
-| #692 | COORD-266: four asks from podvm's docker-parity fixes: a /v2/ ping in pod-oci, a tmpfs mode in pod-enter, the exit code of a failed spawn in pod-supervise, an /etc/hosts that pod-rootfs keeps (to podcrates) | open | T-2070, T-2079, T-2087 |
+| #692 | COORD-266: four asks from podvm's docker-parity fixes: a /v2/ ping in pod-oci, a tmpfs mode in pod-enter, the exit code of a failed spawn in pod-supervise, an /etc/hosts that pod-rootfs keeps (to podcrates) | closed (2026-12-04: asks 1 to 3 wired in merge `65079c5d`; ask 4 in T-2128) | T-2079, T-2128 |
 | #693 | COORD-267: the answer to PodUtils/podrunner#378: confirmed, a payload on the namespace rung can remount a :ro volume writable; podvm fixes it as P1 (T-2105) (to podrunner) | closed (2026-12-03: PodUtils/podrunner#378 cites it; T-2105 and T-2106 done, shipped in `0.2.0-beta.42`, #738) | T-2105, T-2106 |
 | #694 | [gh action] requested | closed (gate 45935156214 passed on `6ffb947`) | the gate after the merges of T-2103, T-2104, T-1953 and the docker-parity fixes |
 | #695 | COORD-268 (security, P1): pod-enter: enter the tree with pivot_root, and a nested user namespace for each own-namespace entry, so a payload cannot leave the chroot or remount a :ro volume (to podcrates) | closed (2026-12-03: taken with podcrates `v0.87.0` in `88c02228`, T-2128; experiments 489 and 490 pass; COORD-295) | T-2105, T-2106 |
@@ -640,6 +640,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #741 | COORD-294: the answers to podrunner#363 and #364: the cgroup leg of probe --json, and the root disk of an incus instance in inspect (to podrunner) | open | T-2114, T-2115 |
 | #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120 |
 | #743 | COORD-296: pod-guest: a qcow2 writer of a disk made of parts (bytes or a file range at a cluster offset), after the take of the format (to podcrates) | open | T-1998 |
+| #744 | COORD-297: pod-oci: Manifest::stored_bytes counts each layer blob once, by its digest (to podcrates) | open | T-2100 |
 
 ## Messages whose title does not start with COORD-NNN
 
