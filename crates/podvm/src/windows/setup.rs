@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use podvm_image::error::{EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
-use podvm_image::net::{Body, Limits, Net};
+use podvm_image::net::{Body, Limits, Net, Refusal};
 use podvm_windows::Ceiling;
 
 use super::args::{Args, USAGE};
@@ -35,10 +35,16 @@ pub(crate) const FETCH_LIMITS: Limits = Limits {
 /// (`podvm_image::net`), with the redirects followed. A black-holed origin
 /// fails loud instead of hanging a caller that cannot prompt.
 pub(crate) fn get(url: &str, headers: &[(&str, String)], limits: Limits) -> Result<Body, String> {
+    send(url, headers, limits).map_err(|e| e.to_string())
+}
+
+/// One GET as [`get`] sends it, with a status of 400 or more kept as
+/// [`Refusal::Status`] and its answer, for a caller that reads the status
+/// (`super::origin::Http`: a `416` to a resume, TODO/machine.md T-2217).
+pub(crate) fn send(url: &str, headers: &[(&str, String)], limits: Limits) -> Result<Body, Refusal> {
     let (config, _roots) = podvm_image::tls::client_config();
-    let mut net = Net::from_environment(config)?;
+    let mut net = Net::from_environment(config).map_err(Refusal::Refused)?;
     net.send("GET", url, headers, true, limits)
-        .map_err(|e| e.to_string())
 }
 
 /// Where `setup` leaves the provisioned image: beside the vendor's, under a

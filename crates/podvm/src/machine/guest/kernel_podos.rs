@@ -184,17 +184,10 @@ pub fn fetch_from<O: Origin>(
     fsize: u64,
 ) -> Result<PathBuf, Fetch> {
     let dest = path(dir, p);
-    // A partial file of the pinned length or more is no resume: it is a
-    // whole file that did not get its name (its digest was not the pin, or
-    // the run stopped before the rename). Its resume asks for the bytes
-    // past its end, the origin answers 416, and the HTTP client of podvm
-    // gives that as a break: each later run would take the second path
-    // (measured 2026-12-04). The transfer starts again from zero.
-    let part = pod_guest::fetch::partial(&dest);
-    if std::fs::metadata(&part).is_ok_and(|m| m.len() >= p.bytes) {
-        std::fs::remove_file(&part)
-            .map_err(|e| Fetch::Refused(format!("{}: {e}", part.display())))?;
-    }
+    // A partial file of the pinned length is a whole file that did not get
+    // its name. Its resume gets 416, and the HTTP origin gives the 416 to
+    // `store` (TODO/machine.md T-2217): the digest decides. A longer one is
+    // over the ceiling, and `store` starts again from zero.
     let ceiling = Ceiling {
         max_bytes: p.bytes,
         fsize,
