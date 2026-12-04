@@ -7732,7 +7732,7 @@ The reproducer refuses with exit 1 and the name of the container, and `start` wo
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7753,3 +7753,7 @@ Give `run` (foreground, `-d`, `container run`) 125 for a name in use; keep 1 for
 ## Prove
 
 The table test of the exit codes has a row for a name in use for `run` (125) and for `create` (1), and experiment 330 passes.
+
+## Done
+
+**Done (2026-12-03).** One rule, `podvm_probe::exit::before_start(verb, code)`: for `run` each failure before the start is 125, for each other verb the code of the error. `run/acquire.rs` (`image_code`, T-2180), `lifecycle::record_code` (the record of a foreground `run` and of `run -d`), the check of a name of the machine tier and of a Windows guest, and the check of the incus tier (`incus::run::name_free`, now also before the create of `create` and `run -d`) use it. `podvm-probe/src/exit.rs` moves "a name in use" of `run` from cli-error to runtime-error. docker's `rename` gives 1 too, and podvm has no `rename` (parity table). Measured with the release binary and `public.ecr.aws/docker/library/alpine:3.20`: before, `create`, `run`, `run -d` with a name in use gave 1, 1, 1; after, as root `create` 1, `container create` 1, `run` 125, `run --rm` 125, `run -d` 125, `container run -d` 125, each with the one line "the name "dup" is already used by a container. ...", and as uid 1000 `create` 1, `run` 125, `run -d` 125. Proof: the table test `a_failed_record_of_a_foreground_run_names_its_cause` (`tests/record_failure.rs`, six verbs; it fails on `d5939f93` for the four `run` rows), and the table test `a_name_in_use_on_the_incus_tier_exits_as_the_verb_of_docker` (`incus/verbs_tests.rs`: in use, free, and an incusd that fails the read). Experiment 330 has three new rows (`create`, `run` and `run -d` with a name in use); not run here: this host has no docker or podman engine (the experiment exits 2, "no engine").

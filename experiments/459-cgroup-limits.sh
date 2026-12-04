@@ -16,7 +16,9 @@
 # Clauses:
 #   1. `run -d --memory 64m --cpus 0.5 --pids-limit 32` makes one leaf
 #      `podvm-*` beside the cgroup of the shell, with memory.max 67108864,
-#      cpu.max "50000 100000" and pids.max 32, and the payload in it;
+#      cpu.max "50000 100000" and pids.max 32, and the payload in it,
+#      and not the launcher (TODO/supervise.md T-2201: an OOM event of the
+#      leaf took the launcher, and the run had no end);
 #   2. `run --rm --pids-limit 16` of a shell that starts 40 processes
 #      fails a fork;
 #   3. `run --rm --memory 32m` of a shell that holds 200 MB ends with 137,
@@ -60,12 +62,14 @@ say "probe     cgroup: $cg"
 id=$(timeout 120 "$BIN" run -d --memory 64m --cpus 0.5 --pids-limit 32 "$IMG" sleep 60 2>"$OUT.1.err")
 rc=$?
 leaf=$(leaves | head -1)
+lp=$(timeout 60 "$BIN" inspect --format '{{.LauncherPid}}' "$id" 2>/dev/null)
 if [ -n "$leaf" ]; then
-	say "leaf      $leaf: memory.max $(cat "$leaf/memory.max"), cpu.max $(cat "$leaf/cpu.max"), pids.max $(cat "$leaf/pids.max"), $(wc -l <"$leaf/cgroup.procs") process(es)"
+	say "leaf      $leaf: memory.max $(cat "$leaf/memory.max"), cpu.max $(cat "$leaf/cpu.max"), pids.max $(cat "$leaf/pids.max"), $(wc -l <"$leaf/cgroup.procs") process(es), launcher ${lp:--} in it: $(grep -cx "${lp:-x}" "$leaf/cgroup.procs")"
 fi
 [ "$rc" -eq 0 ] && [ -n "$leaf" ] && [ "$(cat "$leaf/memory.max")" = 67108864 ] &&
 	[ "$(cat "$leaf/cpu.max")" = "50000 100000" ] && [ "$(cat "$leaf/pids.max")" = 32 ] &&
-	[ "$(wc -l <"$leaf/cgroup.procs")" -gt 0 ] || { bad "clause 1 (rc $rc)"; cat "$OUT.1.err" | tee -a "$OUT"; }
+	[ "$(wc -l <"$leaf/cgroup.procs")" -gt 0 ] && [ "${lp:-0}" -gt 0 ] &&
+	! grep -qx "$lp" "$leaf/cgroup.procs" || { bad "clause 1 (rc $rc)"; cat "$OUT.1.err" | tee -a "$OUT"; }
 timeout 60 "$BIN" rm -f "$id" >/dev/null 2>&1
 
 timeout 120 "$BIN" run --rm --pids-limit 16 "$IMG" sh -c 'i=0; while [ $i -lt 40 ]; do sleep 3 & i=$((i+1)); done; wait' >/dev/null 2>"$OUT.2.err"

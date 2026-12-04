@@ -36,6 +36,31 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   does. Before, they said that the machine tier is refused on such a host
   (OR-B41-01).
 
+### Fixed: the launcher of `run -d` is out of the cgroup of the payload, 2026-12-03
+
+Record: T-2201.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With `--memory`, `--cpus` or `--pids-limit`, the launcher of `run -d`
+  and `run -d` itself leave the cgroup of the run after the payload
+  starts; only the payload stays in it. Before, an OOM kill of a payload
+  that passed `--memory` could also end the launcher: the record then
+  read `Dead` with no exit code, and the `--report` had no end. The
+  threads of the launcher no longer count against `--pids-limit`.
+
+### Fixed: `run` with a name in use exits 125, as docker's, 2026-12-03
+
+Record: T-2202.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --name N` (foreground, `-d`, `container run`) where a container
+  has the name N exits 125 with one line, as docker's `run` does for each
+  failure before the start. `create` keeps 1, as docker's `create`.
+  Before, `run` gave 1 (T-2100).
+- On the incus tier, `create --name N` and `run -d --name N` where an
+  instance has the name N give the same line and code (1 and 125). Before,
+  both gave the error of incusd with 125.
+
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.

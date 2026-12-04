@@ -20,7 +20,8 @@
 //! | --- | --- | --- |
 //! | `run --badflag`, `--pull=bogus`, `--memory=notasize` | **125** | the FLAG PARSER refused it |
 //! | `images --format '{{.Nope}}'`, `rmi no-such-image`, `run` with no image | **1** | the verb refused it after the flags parsed |
-//! | `run` could not run the command at all, an invalid reference or a failed pull included (T-2180) | **125** | docker's `run` maps each failure before the start to 125 |
+//! | `run` could not run the command at all, an invalid reference, a failed pull or a name in use included (T-2180, T-2202) | **125** | docker's `run` maps each failure before the start to 125 |
+//! | `create --name N` where a container has the name N | **1** | docker's `create` returns the error of the daemon (T-2202) |
 //! | the command was found and is not invocable | **126** | |
 //! | the command was not found | **127** | |
 //! | anything else | the payload's own status, and `128+N` for a signal | |
@@ -41,6 +42,19 @@ pub const EXIT_FLAG_ERROR: i32 = 125;
 /// a `--format` template no verb can answer, a name that resolves to nothing, a
 /// required argument that is not there, a verb neither tool has.
 pub const EXIT_CLI_ERROR: i32 = 1;
+
+/// The code of a failure before the payload starts, for `verb`: docker's
+/// `run` maps each such failure to 125 (`toStatusError` of the docker CLI);
+/// each other verb (`create`, `pull`) returns the error, and `code` is the
+/// code of the error. One rule for an invalid reference, a failed pull
+/// (TODO/cli.md T-2180) and a name in use (T-2202).
+pub fn before_start(verb: &str, code: i32) -> i32 {
+    if verb == "run" {
+        EXIT_RUNTIME_ERROR
+    } else {
+        code
+    }
+}
 
 /// The command was found and could not be invoked.
 pub const EXIT_CANNOT_INVOKE: i32 = 126;
@@ -77,7 +91,7 @@ pub const CASES: &[(&str, i32, &str)] = &[
         "the verb refused after the flags parsed: an invalid reference (pull, \
          create, rmi, tag), a template \
          no verb can answer, a name that resolves to nothing, a name that a \
-         container uses already (create, run), a missing argument, \
+         container uses already (create), a missing argument, \
          an image that a container uses (rmi), an archive that load or import \
          will not read, a copy that leaves its tree (cp), or a verb neither \
          podvm nor docker has",
@@ -86,7 +100,8 @@ pub const CASES: &[(&str, i32, &str)] = &[
         "runtime-error",
         EXIT_RUNTIME_ERROR,
         "podvm could not run the command at all; for run, each failure before \
-         the payload starts, an invalid reference and a failed pull included",
+         the payload starts, an invalid reference, a failed pull and a name in \
+         use included",
     ),
     (
         "cannot-invoke",

@@ -49,6 +49,16 @@ fn stand_in(sock: &std::path::Path) -> Seen {
                 ("GET", p) if p.starts_with("/1.0/operations/") => {
                     sync(json!({"status_code": 200, "metadata": {}}))
                 }
+                // TODO/cli.md T-2202: a name that no instance has, and an
+                // incusd that fails the read.
+                ("GET", p) if p.starts_with("/1.0/instances/free1") => (
+                    404,
+                    json!({"type": "error", "error": "Instance not found", "error_code": 404}),
+                ),
+                ("GET", p) if p.starts_with("/1.0/instances/busy1") => (
+                    500,
+                    json!({"type": "error", "error": "database is locked", "error_code": 500}),
+                ),
                 // T-2080 (OR-B39-12): an instance that is not there.
                 ("DELETE", p) if p.starts_with("/1.0/instances/gone1") => (
                     404,
@@ -156,6 +166,34 @@ fn incus_verbs_discard_and_rm_name_what_stays() {
     assert_eq!(rows[0][0], "inc1");
     assert!(rows[0][4].starts_with("Up"), "{rows:?}");
     assert_eq!(rows[0].len(), 7, "the columns of the containers: {rows:?}");
+}
+
+/// TODO/cli.md T-2202: a name in use exits as docker's verb does: 125 for
+/// `run` (`toStatusError`), 1 for `create`; a free name passes, and an
+/// incusd that fails the read is podvm's failure, 125.
+#[test]
+fn a_name_in_use_on_the_incus_tier_exits_as_the_verb_of_docker() {
+    let d = crate::test_socket::SocketDir::new("t2202");
+    let sock = d.join("unix.socket");
+    let _seen = stand_in(&sock);
+    let c = Client::new(Settings::new(sock));
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    #[rustfmt::skip]
+    let rows: &[(&str, &str, Result<(), i32>)] = &[
+        ("run", "inc1", Err(125)),
+        ("create", "inc1", Err(1)),
+        ("run", "free1", Ok(())),
+        ("create", "free1", Ok(())),
+        ("run", "busy1", Err(125)),
+        ("create", "busy1", Err(125)),
+    ];
+    for (verb, name, want) in rows {
+        let got = rt.block_on(super::run::name_free(&c, verb, name));
+        assert_eq!(&got, want, "{verb} {name}");
+    }
 }
 
 /// PodUtils/podrunner#316 ask 1 (TODO/machine.md T-1996): the init of the

@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> i32 {
             && let Ok(c) = podvm_supervise::get(&s, id)
         {
             let abs = std::path::absolute(&path).unwrap_or(path.clone());
-            let _ = podvm_supervise::report::finish(&abs, &c);
+            let _ = super::report::finish_detached(&abs, &c); // T-2201
         }
     }
     code
@@ -97,7 +97,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                 // OQ-03 of the outside pass (T-1970): a refused `run -d`
                 // (a name in use) leaves no tree, as `create` (T-1709).
                 super::drop_unrecorded(&store, &p.rootfs);
-                return crate::lifecycle::code_of(&e); // T-2100
+                return crate::lifecycle::record_code("run", &e); // T-2202
             }
         };
         let kept = podvm_supervise::set_wall(&store, &c.id, p.wall_ms)
@@ -119,6 +119,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         }
         return match podvm_supervise::start_coded(&store, &c.id, &p.record) {
             Ok(c) => {
+                super::cgroup::hand_over(); // TODO/supervise.md T-2201
                 println!("{}", c.id);
                 r.ran = true;
                 r.container = Some(c.id.clone());
