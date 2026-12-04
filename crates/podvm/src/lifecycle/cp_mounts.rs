@@ -149,6 +149,18 @@ pub(super) fn check(
     }
 }
 
+/// TODO/probe.md T-1911: does a copy of `inside` with the running container
+/// `c` of the namespace rung go through its tree, with no mount of the run
+/// on the path? Such a copy can run in a user namespace with the range.
+pub(crate) fn through_tree(
+    c: &podvm_supervise::table::Container,
+    name: &str,
+    inside: &str,
+    into: bool,
+) -> bool {
+    check(c, name, inside, into).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

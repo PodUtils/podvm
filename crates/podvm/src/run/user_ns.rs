@@ -57,7 +57,7 @@ pub(super) fn push(
     let top = if crate::userns::active() {
         Some(crate::userns::owners::TOP.load(std::sync::atomic::Ordering::Relaxed))
     } else if o.detach || verb == "create" {
-        crate::userns::range_for_launcher(podvm_supervise::launcher::RangeAsk {
+        crate::userns::range::launcher_takes(podvm_supervise::launcher::RangeAsk {
             namespace_rung: true,
             loader: false,
             init: o.init_image,
@@ -90,7 +90,10 @@ fn preloaded(env: &[String]) -> bool {
     env.iter()
         .rev()
         .find_map(|e| e.strip_prefix("LD_PRELOAD="))
-        .is_some_and(|v| v.split([' ', ':']).any(|p| p == crate::interpose::GUEST_PATH))
+        .is_some_and(|v| {
+            v.split([' ', ':'])
+                .any(|p| p == crate::interpose::GUEST_PATH)
+        })
 }
 
 /// TODO/probe.md T-1911: how a run of a uid other than 0 on the namespace
@@ -238,6 +241,10 @@ fn a_route_drops_for_real_only_where_the_range_holds_the_ids() {
         (None, 1234, 1234, true, true, one()),
     ];
     for (top, uid, gid, pre, rec, want) in rows {
-        assert_eq!(Route::of(top, uid, gid, pre, rec), want, "{top:?} {uid} {gid} {pre} {rec}");
+        assert_eq!(
+            Route::of(top, uid, gid, pre, rec),
+            want,
+            "{top:?} {uid} {gid} {pre} {rec}"
+        );
     }
 }

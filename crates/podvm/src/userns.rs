@@ -88,7 +88,6 @@ pub use host::{bind_devices, bind_onto, bind_volumes, check_volume_under_base};
 pub use host::{host_binfmt_dir, host_pid};
 pub use join::{joined_mount_ns, joined_pid, joined_pidfd, joined_root, rejoin, target};
 pub use range::{again_in_range, available as range_available, cp_in_range, enter_alone};
-pub use range::launcher_takes as range_for_launcher;
 pub use sweep::{end_tree, kill_others, sweep};
 use title::HIDDEN;
 pub use title::{shown_line, TITLE_EXEC, TITLE_INIT, TITLE_RUN};
@@ -329,10 +328,7 @@ pub fn enter_if(argv: &[String]) {
         sweep::reap_all();
     }
     range::serve_rm(argv);
-    // T-1911: a tree that a run with the range left is removed with it.
-    let _ = podvm_extract::live::RANGE_REMOVER.set(range::remover);
-    // T-1911: the launcher of `run -d`, `create` and `start` takes the range.
-    let _ = podvm_supervise::launcher::RANGE_ENTRY.set(range::launcher_entry);
+    range::hooks(); // T-1911
     join::join_if();
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (getuid(), getgid()) };

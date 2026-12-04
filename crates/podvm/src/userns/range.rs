@@ -166,6 +166,14 @@ pub fn write_maps(p: &Plan, pid: i32, uid: u32, gid: u32) -> bool {
     run(&p.uidmap, map_args(pid, uid, p.uids)) && run(&p.gidmap, map_args(pid, gid, p.gids))
 }
 
+/// The hooks of the range in the crates below: a tree that a run with the
+/// range left is removed in a namespace with it, and the launcher of `run
+/// -d`, `create` and `start` enters it.
+pub fn hooks() {
+    let _ = podvm_extract::live::RANGE_REMOVER.set(remover);
+    let _ = podvm_supervise::launcher::RANGE_ENTRY.set(launcher_entry);
+}
+
 /// The internal verb: remove the tree DIR in a user namespace with the
 /// range (the hook `RANGE_REMOVER` of podvm-extract).
 pub const RM_ARG: &str = "--podvm-range-rm";
@@ -250,7 +258,8 @@ pub fn cp_in_range(s: &podvm_image::Store, a: &str, b: &str, args: &[String]) ->
     let c = podvm_supervise::get(s, &name).ok()?;
     let running = c.state == podvm_supervise::table::State::Running;
     let joins = running
-        && (c.rung != "namespace" || !crate::lifecycle::cp_through_tree(&c, &name, &inside, into));
+        && (c.rung != "namespace"
+            || !crate::lifecycle::cp_mounts::through_tree(&c, &name, &inside, into));
     again_in_range("cp", joins, args)
 }
 

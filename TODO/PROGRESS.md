@@ -7,7 +7,7 @@ start.
 
 ## State
 
-732 entries: 31 open, 47 partial, 10 blocked, 644 done.
+733 entries: 32 open, 46 partial, 10 blocked, 645 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -70,7 +70,7 @@ status with `podvm-count` in the same commit as the work.
    table of the number flags (`number::tests`) guard the surface.
 5. [T-2220](probe.md): the subordinate range for a static payload, an
    overlay volume and `--read-only`, and pod-enter's own map with the
-   range (a COORD ask to podcrates). T-1911 made the range the default.
+   range (a COORD ask to podcrates); the range is the default now.
 6. The Windows guest plan (`podvm run windows:NAME`; the owner accepts the
    vendor terms, `docs/decisions.md`, "Windows media"). Take the P1 entry
    [T-1861](machine.md) first, then the open P2 entries T-1869, T-1870,

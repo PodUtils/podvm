@@ -144,7 +144,13 @@ fn only_a_plain_payload_of_the_namespace_rung_takes_the_range() {
             },
             false,
         ),
-        (RangeAsk { init: true, ..plain }, false),
+        (
+            RangeAsk {
+                init: true,
+                ..plain
+            },
+            false,
+        ),
         (
             RangeAsk {
                 overlay: true,

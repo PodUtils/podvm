@@ -153,6 +153,7 @@ pub fn drop_at_load(wanted: Option<(u32, u32)>, ruid: u32, euid: u32) -> Option<
 /// this object. The groups go first, then the gid, then the uid: after the
 /// uid no change is allowed. A refusal of a step leaves the rest as it is,
 /// and the record answers as before (the fakeroot behaviour of T-0711).
+#[cfg_attr(test, allow(dead_code))]
 extern "C" fn drop_now() {
     let (Some(getuid), Some(geteuid)) = (crate::next_getuid(), crate::next_geteuid()) else {
         return;
@@ -382,7 +383,8 @@ mod tests {
     /// identity that is not `0:0`.
     #[test]
     fn only_a_process_of_uid_0_drops_at_load() {
-        let rows: [(Option<(u32, u32)>, u32, u32, Option<(u32, u32)>); 7] = [
+        type Ids = Option<(u32, u32)>;
+        let rows: [(Ids, u32, u32, Ids); 7] = [
             (Some((1234, 1234)), 0, 0, Some((1234, 1234))),
             (Some((0, 42)), 0, 0, Some((0, 42))),
             (Some((0, 0)), 0, 0, None),
@@ -392,7 +394,11 @@ mod tests {
             (None, 0, 0, None),
         ];
         for (wanted, ruid, euid, want) in rows {
-            assert_eq!(drop_at_load(wanted, ruid, euid), want, "{wanted:?} {ruid} {euid}");
+            assert_eq!(
+                drop_at_load(wanted, ruid, euid),
+                want,
+                "{wanted:?} {ruid} {euid}"
+            );
         }
     }
 

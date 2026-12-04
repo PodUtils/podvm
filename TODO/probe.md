@@ -2172,8 +2172,4 @@ Ask podcrates by a COORD issue `(to podcrates)`: (a) the user namespace of the r
 
 ## Prove
 
-As uid 1000 with a range: a static payload of an image with `USER 1001` gives uid 1001 of the kernel and cannot write a file of root; `run -d -v DIR:/d:overlay -u 1234 alpine sh -c 'echo x > /root/qa'` fails with "Permission denied".
-
-## Done
-
--
+As uid 1000 with a range: a static payload of an image with `USER 1001` gives uid 1001 of the kernel and cannot write a file of root; `run -d -v DIR:/d:overlay -u 1234 public.ecr.aws/docker/library/alpine:3.20 sh -c 'echo x > /root/qa'` fails with "Permission denied".
