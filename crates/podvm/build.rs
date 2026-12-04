@@ -17,8 +17,9 @@
 //! ⛔ **A MISSING OBJECT IS NOT AN ERROR HERE.** A plain `cargo build` on a
 //! fresh clone, on a machine with no zig and no musl target, has to work:
 //! `cargo test --workspace`, the acceptance and every contributor's first
-//! command all run through it. So an absent object becomes an EMPTY file in
-//! `OUT_DIR`, `include_bytes!` still compiles, and the run-time path refuses
+//! command all run through it. So an absent object has the size 0 and no
+//! bytes in the xz stream of `OUT_DIR` (an EMPTY file where no object is
+//! present), `include_bytes!` still compiles, and the run-time path refuses
 //! the payload with a named reason rather than pretending to interpose. ⚠ That
 //! refusal is [`TODO/interpose.md`](../../TODO/interpose.md) T-0706's channel
 //! and it is the whole reason an empty object is allowed to exist.
@@ -26,7 +27,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use flate2::{write::GzEncoder, Compression};
+use lzma_rust2::{CheckType, XzOptions, XzWriter};
 use sha2::{Digest, Sha256};
 
 /// Hex sha256 of the embedded object bytes.
@@ -77,11 +78,28 @@ fn machine_for(arch: &str) -> Option<&'static str> {
     }
 }
 
-/// Store one gzip member for a present object.
-fn pack_object(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut gzip = GzEncoder::new(std::fs::File::create(path)?, Compression::default());
-    gzip.write_all(bytes)?;
-    gzip.finish()?;
+/// Store the present objects as ONE xz stream, in the order of [`OBJECTS`].
+///
+/// TODO/deps.md T-0910: the three objects hold mostly the same code. A gzip
+/// member for each (window 32 KiB) cost 652 657 bytes of the binary; one
+/// LZMA2 stream over the three costs 239 548, as its dictionary holds the
+/// whole run. The run-time path finds each object by the sizes that this
+/// script reports. No object at all writes an empty file.
+fn pack_objects(path: &Path, run: &[u8]) -> io::Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    if run.is_empty() {
+        return Ok(());
+    }
+    let mut options = XzOptions::with_preset(6);
+    options.set_check_sum_type(CheckType::Crc64);
+    // The decoder's dictionary grows to this size: no larger than the run.
+    let dict = u32::try_from(run.len().next_power_of_two())
+        .unwrap_or(u32::MAX)
+        .clamp(4096, options.lzma_options.dict_size);
+    options.lzma_options.dict_size = dict;
+    let mut xz = XzWriter::new(&mut file, options)?;
+    xz.write_all(run)?;
+    xz.finish()?;
     Ok(())
 }
 
@@ -96,6 +114,7 @@ fn main() {
         .to_path_buf();
 
     let mut embedded = 0;
+    let mut run = Vec::new();
     // TODO/interpose.md T-1721: the objects of this binary's own machine.
     let target = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     for (name, rest, dir) in OBJECTS {
@@ -109,7 +128,6 @@ fn main() {
         // watched path APPEARS, which is what makes a later
         // `scripts/build-interpose.sh` reach a binary that was built without it.
         println!("cargo::rerun-if-changed={}", from.display());
-        let to = out.join(format!("interpose-{name}.so.gz"));
         // TODO/interpose.md T-1721: an object embeds only where its ELF
         // machine is the binary's; any other object is refused by name,
         // rather than one that each payload of this machine declines.
@@ -132,7 +150,6 @@ fn main() {
                 // ⚠ Zero bytes, and the run-time path reads that as absent.
                 // Not a stub object: a stub that loads and does nothing is the
                 // silent degradation `TOOL.md` section 4.1 forbids.
-                std::fs::write(&to, b"").expect("writing the placeholder");
                 println!(
                     "cargo::warning=no {name} interposer at {}. \
                      Run ./scripts/build-interpose.sh; until then podvm \
@@ -143,7 +160,7 @@ fn main() {
             }
         };
         if !bytes.is_empty() {
-            pack_object(&to, &bytes).expect("packing the embedded object");
+            run.extend_from_slice(&bytes);
             embedded += 1;
         }
         println!(
@@ -179,6 +196,7 @@ fn main() {
     // run-time path reads the bytes it has rather than a compile-time flag,
     // so one object present and one absent is a state podvm can describe.
     println!("cargo::rustc-env=PODVM_INTERPOSE_EMBEDDED={embedded}");
+    pack_objects(&out.join("interpose.xz"), &run).expect("packing the embedded objects");
 
     build_info(&root);
 }

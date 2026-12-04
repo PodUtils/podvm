@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: one xz stream holds the embedded interposers, 2026-12-04
+
+Record: T-0910.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The binary packs its three interposer objects as one xz stream, not as
+  three gzip members. The release `podvm` is 409 760 bytes smaller. The
+  placed ELF and the digests of `version --verbose` do not change.
+- `110-bloat-delta.sh` gives the count of embedded interposer objects, and
+  a warning line when a measured binary does not hold all of them.
+
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.
