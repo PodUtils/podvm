@@ -63,6 +63,8 @@ jobs:
             echo "no usable /dev/kvm on this runner: the arm64 KVM boot is not measured"
             exit 0
           fi
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-system-arm >/dev/null
           rc=0
           timeout 15m ./target/aarch64-unknown-linux-musl/release/podvm run --rm --podvm-tier=machine \
             mirror.gcr.io/library/alpine:3.22 sh -c 'uname -m; uname -r; exit 3' >out.txt 2>err.txt || rc=$?
@@ -82,6 +84,10 @@ jobs:
       - name: an arm64 guest on the root disk under TCG (T-1994)
         if: always()
         run: |
+          # pod-services pins no static qemu-system-aarch64 for an arm64
+          # host (T-2121): the runner installs the package.
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-system-arm >/dev/null
           B=./target/aarch64-unknown-linux-musl/release/podvm
           export PODVM_MACHINE_ACCEL=tcg PODVM_STORE="$RUNNER_TEMP/store-disk"
           ok=1

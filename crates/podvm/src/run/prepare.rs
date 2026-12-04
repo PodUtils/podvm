@@ -60,8 +60,7 @@ pub(crate) fn prepare(
         );
         return Err(EXIT_FLAG_ERROR);
     }
-    // ⭐ TODO/machine.md T-1861, T-1870: a Windows guest takes its door
-    // ahead of the OS gate; `run -d windows:NAME` makes a machine.
+    // ⭐ TODO/machine.md T-1861, T-1870: the Windows door sits ahead of the OS gate.
     if let Some(c) = crate::windows::machine::detach_if(verb, &o) {
         return Err(c);
     }
@@ -72,6 +71,7 @@ pub(crate) fn prepare(
         &platform.os,
         o.image.as_deref(),
     ) {
+        super::windows_door::refuse(verb, &o)?; // TODO/machine.md T-1870
         return Err(crate::windows::run_windows(
             verb,
             o.mem,

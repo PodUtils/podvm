@@ -189,6 +189,26 @@ pub fn store_dir() -> std::path::PathBuf {
     }
 }
 
+/// The golden image of a setup ISO: beside its ISO in the store
+/// (TODO/machine.md T-1867).
+pub fn golden_file(e: &Entry) -> std::path::PathBuf {
+    store_dir().join(format!("windows-{}.golden.qcow2", e.name))
+}
+
+/// TODO/machine.md T-1861: the refusal of a run of a setup ISO that has no
+/// golden image. It names the file that podvm looked for and the verb that
+/// writes it.
+pub fn not_installed(e: &Entry, golden: &std::path::Path) -> String {
+    format!(
+        "windows:{}: {} is not installed (no {}); `podvm pull windows:{}` installs it \
+         (KVM, about an hour: estimate)",
+        e.name,
+        e.what,
+        golden.display(),
+        e.name
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,5 +244,23 @@ mod tests {
         assert!(e.contains("windows:11") && e.contains("windows:dos"), "{e}");
         assert_eq!(name_of("windows:dos"), Some("dos"));
         assert_eq!(name_of("alpine:3.20"), None);
+    }
+
+    /// The refusal of each setup ISO with no golden image names the store
+    /// path and the verb that installs it.
+    #[test]
+    fn catalog_not_installed_names_the_store_path_and_the_pull() {
+        let store = store_dir();
+        for e in CATALOG.iter().filter(|e| e.kind == Kind::Iso) {
+            let golden = golden_file(e);
+            assert!(golden.starts_with(&store), "{}", golden.display());
+            let line = not_installed(e, &golden);
+            assert!(line.contains(&golden.display().to_string()), "{line}");
+            assert!(
+                line.contains(&format!("`podvm pull windows:{}`", e.name)),
+                "{line}"
+            );
+            assert!(!line.contains('\n'), "{line}");
+        }
     }
 }

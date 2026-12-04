@@ -118,9 +118,8 @@ pub(super) fn golden_image(verb: &str, e: &Entry) -> Result<PathBuf, i32> {
         return Ok(golden);
     }
     eprintln!(
-        "podvm {verb}: windows:{}: {} is not installed; `podvm pull windows:{}` installs it \
-         (KVM, about an hour: estimate)",
-        e.name, e.what, e.name
+        "podvm {verb}: {}",
+        podvm_windows::catalog::not_installed(e, &golden)
     );
     Err(EXIT_RUNTIME_ERROR)
 }
