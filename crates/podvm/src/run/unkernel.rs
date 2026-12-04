@@ -33,12 +33,13 @@ pub(super) fn unkernel_tier(
         || o.channel.is_some()
         || o.sealed
         || o.engine
+        || o.balloon.is_some()
         || o.init
         || o.init_image
     {
         return refuse(
             "takes no --podvm-qemu-arg, --podvm-net, --podvm-channel, --podvm-sealed, \
-             --podvm-engine, --network broker, --podvm-confine, --timeout, --tmpfs, --init or \
+             --podvm-engine, --podvm-balloon, --network broker, --podvm-confine, --timeout, --tmpfs, --init or \
              --podvm-init yet",
         );
     }

@@ -6716,3 +6716,33 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 ## Done
 
 **Done (2026-12-03, commit `0ee6420d`).** `run/binds.rs`: `late` gives each volume at or under `/tmp` and `/dev` to pod-enter (`split_tmp`, `push_foreground`); `run/pty/binds.rs` (`pts_binds`, split out of `run/pty.rs` for its size): `pts_binds` takes the guest paths of the plan and gives no bind that shares a path with one; `run/foreground.rs` passes them. Measured on the host of the checkout (Linux 6.18) as uid 1000 with `mirror.gcr.io/library/alpine:3.20`: with the binary of `2e511b79`, `-v DIR:/dev` left the six files in DIR, and `-v DIR:/dev/pts` gave the payload pod-enter's devpts (`ptmx`) and not DIR; with the fix DIR holds the file of the user alone, the payload lists that file at `/dev` and at `/dev/pts`, `run -t` with no volume and with `-v DIR:/dev/shm` names `/dev/pts/0`, and `run -t -v DIR:/dev` and `-v DIR:/dev/pts` print "not a tty". Proof: `tests/volume_fixups.rs` passes as uid 1000 and as root; `tests/tty_ctty.rs` and `tests/stdin_without_i.rs` pass as uid 1000; as root `stdin_without_i` passes and the `exec -it` row of `tty_ctty` fails as [T-2171](cli.md) records. The table tests `a_volume_over_a_mount_of_the_entry_goes_to_pod_enter` (15 guest paths) and `the_tree_of_run_t_gets_the_devpts_of_its_slave` (15 rows, 7 with volumes) pass; the 723 unit tests of podvm pass as uid 1000.
+
+
+# T-2222: `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init
+
+**Source:** `kvm.yml` run 47349689582 (job `init`, `only=init`, on `234685d6`, 2026-12-04), experiment 468 clauses 10 and 12
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`run -d --podvm-init=image` exits 0, but each `exec` into the container exits 125 with "podvm: --podvm-init=image: the PID namespace of the init PID: Operation not permitted (os error 1) (TODO/enter.md T-2002)". Clause 10 (the state, `exec -u -e -w`, `exec -t`, the exit code, stop, start) and clause 12 (the limits of `run -d`) of experiment 468 fail. Experiment 469 did not run, because it needs the kernel of 468.
+
+## Premise
+
+`main` took T-1911 (`1ebd5694`) before this run: the subordinate range is the default, and the launcher of `run -d` can enter a user namespace with the range. T-1911 names only a payload with no init of the image for the range (`range_route`), so the cause is not proven (-). A join of a PID namespace that a user namespace other than the caller's owns gives EPERM.
+
+## Approach
+
+Run experiment 468 clause 10 on this host as uid 1000 with a range in `/etc/subuid`, and with `PODVM_USERNS_RANGE=0`. If the range is the cause, make `exec` join the user namespace of the init before its PID namespace (`initns::join`), or keep the init route out of the range. Pin the route in a table test.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` `-f only=init`: experiments 468 and 469 pass each clause.

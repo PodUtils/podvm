@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use podvm_image::error::EXIT_FLAG_ERROR;
 
 pub(crate) const USAGE: &str = "\
-usage: podvm windows <doctor|setup|fetch|run> [options] [--] [command]
+usage: podvm windows <doctor|setup|fetch|run|screenshot|view|rdp|creds> [options] [--] [command]
   doctor                       report the machine profile and the accelerator a
                                guest run would use, and refuse where none holds
   fetch    --url <url>         download a base image into the cache, bounded by
@@ -21,6 +21,12 @@ usage: podvm windows <doctor|setup|fetch|run> [options] [--] [command]
                                that uses the guest console.
   run      --image <disk>      boot a disposable guest, run one cmd.exe line,
                                and print its stdout, stderr and exit code.
+the verbs of a machine of `podvm run -d windows:NAME`:
+  screenshot NAME FILE         write a screen dump (PPM) of the machine
+  view       NAME [--port P]   serve its screen to a browser on 127.0.0.1
+  rdp        NAME              wait until RDP answers on its port of -p 3389,
+                               then print the address (--podvm-timeout, 300 s)
+  creds      NAME              print the user and the password of the machine
 options:
   --image <path>               the Windows disk image (vhdx, qcow2 or raw)
   --url <url>                  the base image to download

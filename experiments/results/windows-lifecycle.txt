@@ -1,13 +1,13 @@
-date      2026-11-15T05:08:20Z
-podvm     podvm 0.2.0-beta.20
-run -d    rc 0: m1
-ps        m1             windows:dos   (dos guest)   2026-11-15T05:08:21Z   Up       m1
+date      2026-12-04T13:57:53Z
+podvm     podvm 0.2.0-beta.42
+run -d    rc 0: 5eb9e3c59b3e614f303b976f25eb67db6faa96182ae9be8c597cfb6985551560
+ps        5eb9e3c59b3e   windows:dos   (dos guest)   1 second ago   Up 1 second           m1
 rm (runs) rc 125
-stop      rc 0 in 11 s; m1             windows:dos   (dos guest)   2026-11-15T05:08:21Z   Exited (stopped by podvm stop (QMP quit))   m1
-start     rc 0; m1             windows:dos   (dos guest)   2026-11-15T05:08:21Z   Up       m1
+stop      rc 0 in 10 s; 5eb9e3c59b3e   windows:dos   (dos guest)   11 seconds ago   Exited           m1
+start     rc 0; 5eb9e3c59b3e   windows:dos   (dos guest)   11 seconds ago   Up 11 seconds           m1
 logs -f   rc 0, ended 0 s after stop
 rm        rc 0
-fault     the keeper 21887 is killed; the emulator runs with no owner
+fault     the keeper 15668 is killed; the emulator ended with it
 rm -f     rc 0
-lifetime  win-dc081a     windows:dos   (dos guest)   2026-11-15T05:08:56Z   Exited (its lifetime of 5 s ended; the emulator 21987 was killed and reaped, so its process group is gone)   win-dc081a
+lifetime  win-741ab1: "ended":"its lifetime of 5 s ended; the emulator 15698 was killed and reaped, so its process group is gone"
 PASS

@@ -24,7 +24,7 @@ use podvm_windows::Plan;
 
 /// The golden image of a catalog name: beside its ISO in the store.
 pub(crate) fn golden_path(e: &Entry) -> PathBuf {
-    podvm_windows::catalog::store_dir().join(format!("windows-{}.golden.qcow2", e.name))
+    podvm_windows::catalog::golden_file(e)
 }
 
 /// TODO/machine.md T-1871: the meta file of the golden image of `e`: the
@@ -374,7 +374,7 @@ fn log_tail(plan: &Plan) -> String {
 }
 
 /// [`password_path`] of a golden image path.
-fn password_path_of(golden: &Path) -> PathBuf {
+pub(crate) fn password_path_of(golden: &Path) -> PathBuf {
     golden.with_extension("password")
 }
 

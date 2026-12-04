@@ -14,6 +14,8 @@
 #   podvm   PODVM_452_BIN (default the release build of the workspace)
 #   names   PODVM_452_NAMES (default "2025")
 #   store   HOME (the caller gives a disk with room: about 60 GB)
+#   keep    PODVM_452_KEEP=1 keeps the golden image of each name for the
+#           experiments that follow (508, 509); else `rmi` removes it
 #
 # Clauses, for each name:
 #   1. `podvm pull windows:NAME` exits 0 and prints the golden image;
@@ -140,7 +142,7 @@ for name in $NAMES; do
 	fi
 	# The next name needs the room of this one.
 	rm -f "$STORE"/*.iso
-	"$BIN" rmi "windows:$name" >/dev/null 2>&1 || true
+	[ "${PODVM_452_KEEP:-0}" = 1 ] || "$BIN" rmi "windows:$name" >/dev/null 2>&1 || true
 done
 [ "$fail" -eq 0 ] && say "PASS" || say "FAIL"
 exit "$fail"

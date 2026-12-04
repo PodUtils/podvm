@@ -42,6 +42,7 @@ fn request() -> Request<'static> {
         channel: None,
         sealed: None,
         engine: false,
+        balloon: true,
     }
 }
 

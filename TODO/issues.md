@@ -651,6 +651,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |
+| #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | open | T-1869, T-2121 |
 
 ## Messages whose title does not start with COORD-NNN
 

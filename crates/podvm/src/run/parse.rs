@@ -121,6 +121,7 @@ fn parse_flags_with(
                 },
                 "--podvm-qemu-arg" => o.qemu_args.push(a.clone()),
                 "--podvm-init" => o.init_image = opts::init_arg(verb, a)?, // T-1993
+                "--podvm-balloon" => o.balloon = Some(opts::balloon_arg(verb, a)?), // T-2123
                 "--podvm-net" if a == "none" => o.net_none = true,
                 "--podvm-net" => {
                     eprintln!(
@@ -257,6 +258,10 @@ fn parse_flags_with(
             "--podvm-engine" => o.engine = true,
             "--podvm-vm" => o.vm = true, // T-1998
             "--podvm-init" => expecting = Some("--podvm-init"),
+            "--podvm-balloon" => expecting = Some("--podvm-balloon"),
+            x if x.starts_with("--podvm-balloon=") => {
+                o.balloon = Some(opts::balloon_arg(verb, &x["--podvm-balloon=".len()..])?)
+            }
             x if x.starts_with("--podvm-init=") => opts::init_eq(verb, x, &mut o)?,
             "--add-host" => expecting = Some("--add-host"),
             "--podvm-tier" => expecting = Some("--podvm-tier"),

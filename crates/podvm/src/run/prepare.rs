@@ -60,8 +60,7 @@ pub(crate) fn prepare(
         );
         return Err(EXIT_FLAG_ERROR);
     }
-    // ⭐ TODO/machine.md T-1861, T-1870: a Windows guest takes its door
-    // ahead of the OS gate; `run -d windows:NAME` makes a machine.
+    // ⭐ TODO/machine.md T-1861, T-1870: the Windows door sits ahead of the OS gate.
     if let Some(c) = crate::windows::machine::detach_if(verb, &o) {
         return Err(c);
     }
@@ -72,6 +71,7 @@ pub(crate) fn prepare(
         &platform.os,
         o.image.as_deref(),
     ) {
+        super::windows_door::refuse(verb, &o)?; // TODO/machine.md T-1870
         return Err(crate::windows::run_windows(
             verb,
             o.mem,
@@ -102,11 +102,11 @@ pub(crate) fn prepare(
         eprintln!("podvm {verb}: --podvm-mem needs --podvm-tier=machine");
         return Err(EXIT_FLAG_ERROR);
     }
-    if o.cpus.is_some() || o.net_none || o.channel.is_some() || o.sealed || o.engine {
-        // ⛔ The same rule: a rootfs tier has no vCPU, NIC or channel (T-1654, T-1751).
+    if o.names_a_guest_flag() {
+        // ⛔ The same rule: a rootfs tier has no vCPU, NIC, channel or balloon.
         eprintln!(
-            "podvm {verb}: --podvm-cpus, --podvm-sealed and --podvm-engine need --podvm-tier=machine; \
-             --podvm-net and --podvm-channel need --podvm-tier=machine or incus"
+            "podvm {verb}: --podvm-cpus, --podvm-sealed, --podvm-engine and --podvm-balloon need \
+             --podvm-tier=machine; --podvm-net and --podvm-channel need --podvm-tier=machine or incus"
         );
         return Err(EXIT_FLAG_ERROR);
     }

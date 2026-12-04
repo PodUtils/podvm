@@ -312,9 +312,18 @@ pub(crate) fn view(args: &[String]) -> i32 {
         eprintln!("podvm windows view: no running machine {name:?} (`podvm ps` lists them)");
         return EXIT_RUNTIME_ERROR;
     }
-    ensure_novnc();
     let root = machines::root();
     let vnc = machines::vnc_socket(&root, &name);
+    if !vnc.exists() {
+        eprintln!(
+            "podvm windows view: {name} has no screen socket: its emulator {} takes no -vnc \
+             (the static QEMU of the store is built with no VNC); a QEMU of the host with \
+             VNC serves the screen (`podvm windows screenshot` works with each)",
+            super::super::plan::emulator().display()
+        );
+        return EXIT_RUNTIME_ERROR;
+    }
+    ensure_novnc();
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(l) => l,
         Err(e) => {

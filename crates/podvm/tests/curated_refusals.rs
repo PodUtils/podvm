@@ -164,6 +164,70 @@ fn unimplemented_verbs_exit_125_with_their_note() {
     let _ = std::fs::remove_dir_all(&store);
 }
 
+/// TODO/machine.md T-2123: a flag of a guest tier is refused by name, exit
+/// 125, on each tier that does not take it, before any image work; and a
+/// value that the flag does not take names the flag. One table: a new flag
+/// of a guest tier gets one row, with the tiers that take it.
+#[test]
+fn machine_only_flags_refuse_by_name_on_each_other_tier() {
+    let _lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let store = fresh_store("machine-only");
+    // The flag, and the tiers of the walk below that take it.
+    let flags: [(&[&str], &[&str]); 5] = [
+        (&["--podvm-balloon", "off"], &[]),
+        (&["--podvm-balloon=on"], &[]),
+        (&["--podvm-cpus", "2"], &["--podvm-tier=unkernel"]),
+        (&["--podvm-mem=1G"], &["--podvm-tier=unkernel"]),
+        (&["--podvm-sealed"], &[]),
+    ];
+    let tiers: [&[&str]; 6] = [
+        &[],
+        &["--podvm-tier=emulate"],
+        &["--podvm-tier=syscall"],
+        &["--podvm-tier=runsc"],
+        &["--podvm-tier=unkernel"],
+        &["--podvm-tier=incus"],
+    ];
+    let mut bad = Vec::new();
+    for (f, takes) in flags {
+        let name = f[0].split('=').next().unwrap_or(f[0]);
+        for t in tiers {
+            if t.first().is_some_and(|t| takes.contains(t)) {
+                continue;
+            }
+            let mut argv = vec!["run", "--rm"];
+            argv.extend_from_slice(t);
+            argv.extend_from_slice(f);
+            argv.extend_from_slice(&[DUMMY_IMAGE, "true"]);
+            let out = run(&argv, &store);
+            let err = text(&out.stderr);
+            if out.status.code() != Some(EXIT_FLAG_ERROR) || !err.contains(name) {
+                bad.push(format!(
+                    "{argv:?}: exit {:?} stderr {err:?}",
+                    out.status.code()
+                ));
+            }
+        }
+    }
+    for v in [&["--podvm-balloon", "yes"][..], &["--podvm-balloon=1"][..]] {
+        let mut argv = vec!["run", "--rm", "--podvm-tier=machine"];
+        argv.extend_from_slice(v);
+        argv.extend_from_slice(&[DUMMY_IMAGE, "true"]);
+        let out = run(&argv, &store);
+        let err = text(&out.stderr);
+        if out.status.code() != Some(EXIT_FLAG_ERROR)
+            || !err.contains("--podvm-balloon takes on or off")
+        {
+            bad.push(format!(
+                "{argv:?}: exit {:?} stderr {err:?}",
+                out.status.code()
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "machine-only flags:\n{}", bad.join("\n"));
+    let _ = std::fs::remove_dir_all(&store);
+}
+
 /// Clause 4: `create` is served by `run`'s parser, so it inherits the rows.
 /// A refused flag under `create` answers the same flag-error code with the
 /// same status None sentence, naming the verb the caller typed.

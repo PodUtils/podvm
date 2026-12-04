@@ -3236,7 +3236,7 @@ podvm machine_help` exits 0.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3280,8 +3280,30 @@ T-1867 allows it. Language is a later flag with the default en-US.
 ## Prove
 
 `cargo test -p podvm-windows catalog` exits 0, with new tests: the pin table
+parses, each name resolves, an unknown name is refused with the list, and the
+refusal text names the store path. `cargo test -p podvm --bin podvm
+windows_name` exits 0, with new tests that `run windows:dos` and `run
+windows:11` reach the Windows driver with no tier flag. A new experiment (the
+next free number) pulls `windows:dos` end to end on the cloud host, with
+`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 ## Done
+
+**Done 2026-12-04.** The clause that remained, the run of a setup ISO
+under KVM, passed with T-1867: run 44037861805 (`kvm.yml`, `only=install`,
+on `0da1a9c`) installed `windows:2025`, and `podvm run windows:2025 ver`
+printed "Microsoft Windows [Version 10.0.26100.32230]" with rc 0. A check
+of the Prove against the code found one gap: the refusal of a setup ISO
+with no golden image named `podvm pull` but not the store path. Now
+`podvm_windows::catalog::not_installed` names the golden image file that
+podvm looked for in the store (`catalog::golden_file`, which
+`windows/install.rs` also takes), and the new test
+`catalog_not_installed_names_the_store_path_and_the_pull` checks it for
+each setup ISO. `cargo test -p podvm-windows catalog` exits 0 (three
+tests: the pin table and each name, the unknown name with the list, the
+store path). `cargo test -p podvm --bin podvm windows_name` exits 0
+(`windows_name_takes_the_driver_door_with_no_flag`: `windows:dos` and
+`windows:11`). Experiment 451 passed on the cloud host (2026-11-15, below).
 
 **Partial 2026-11-15.** `podvm run windows:validationos CMD` runs: the
 VHDX comes out of the ISO (T-1863), the first run provisions it one time
@@ -3343,12 +3365,6 @@ exits 0 and `images` lists it no more, and no emulator stays
 (`experiments/results/windows-dos-pull.txt`). `pull`, `images` and `rmi`
 of the Windows names and the disk of `validationos` (T-1863) are done.
 The clause that remains: the disk of a setup ISO (T-1867).
-parses, each name resolves, an unknown name is refused with the list, and the
-refusal text names the store path. `cargo test -p podvm --bin podvm
-windows_name` exits 0, with new tests that `run windows:dos` and `run
-windows:11` reach the Windows driver with no tier flag. A new experiment (the
-next free number) pulls `windows:dos` end to end on the cloud host, with
-`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 # T-1862: The download has no resume, no free-disk check and no `RLIMIT_FSIZE` check
 
@@ -3951,6 +3967,33 @@ T-1865, T-1867 and T-1870.
 
 ## Done
 
+**Partial 2026-12-04.** `podvm windows rdp NAME [--podvm-timeout S]`
+sends the X.224 Connection Request of an RDP client to the forward of
+3389/tcp and waits for the Connection Confirm (300 s by default, an
+estimate), then prints the address (`podvm_windows::rdp`,
+`crates/podvm/src/windows/machine/rdp.rs`). `podvm windows creds NAME`
+prints the user `podvm` and the password from the file of mode 0600 beside
+the golden image; `run -d` of a desktop prints one hint line with the two
+verbs and never the password. `--podvm-net none` on `run -d` keeps the
+NIC for `-p` and sets `restrict=on` (the record field `net`), so the guest
+reaches no address. The policy of 10.0.2.2 is call C36 of
+`docs/decisions.md`: the guest reaches the loopback of the host as the
+Linux guest does, and `--podvm-net none` removes it. `docs/limits.md`
+names the verbs, C36 and the `ping` behaviour of QEMU's user-mode network.
+VNC is done by T-1899 (`windows view`: the keeper serves VNC on a Unix
+socket). Tests: `cargo test -p podvm-windows windows_rdp` exits 0 (the
+parse of six replies and two broken ones, and a stand-in server that
+answers or closes); `cargo test -p podvm --bin podvm windows_ports` exits
+0 (five tests, two new: the address of the forward, the file of the
+password). Experiment 508 (new) checks under KVM on `kvm.yml` (job
+`install`, after experiment 452 with `PODVM_452_KEEP=1`): the RDP confirm
+after `run -d -p 127.0.0.1:33890:3389`, `podvm port`, `creds`, no password
+in the output of `run -d`, 10.0.2.2 and the internet with the default NIC,
+and with `--podvm-net none` RDP on the forward but no `curl.exe` to the
+internet or to 10.0.2.2. The clause that remains: the run of experiment
+508 on `kvm.yml`.
+
+
 **Partial 2026-11-15.** `podvm windows screenshot NAME FILE` writes a
 screen dump (PPM) of a running machine of T-1870 through QMP `screendump`
 (`crates/podvm/src/windows/machine/view.rs`); on the cloud host it gave a
@@ -4034,6 +4077,40 @@ fault at run time instead: it kills the keeper with SIGKILL, so the
 emulator has no owner, and checks that `rm -f` still ends it.
 
 ## Done
+
+**Partial 2026-12-04.** The door of the Windows driver honours a set of
+flags of `run` and refuses each other one by name with exit 125
+(`crates/podvm/src/run/windows_door.rs`). Before, `run -e A=1 windows:dos
+ver`, `run -d --podvm-cpus 4 windows:2025` and a foreground `run --timeout
+60 windows:dos` took the flag and dropped it. The door honours `--rm` and
+`--podvm-qemu-arg` with no `-d`; `--name`, `--timeout`, `-p`,
+`--podvm-net none` and `-v` with `-d`; `--podvm-mem`, `--platform` and
+`--podvm-tier` on both. `cargo test -p podvm --bin podvm windows_door`
+exits 0: a table of 25 flags, each on a foreground run and with `-d`, and
+a test that names each field of `Opts`, so that a new flag fails the
+build until the door has a rule for it. Experiment 508 (new) is the clause
+that remains: on the golden image of `windows:2025` under KVM, `ps` shows
+the machine Up, `logs` exits 0, `stop` gives Exited with no emulator,
+`start` gives Up and `exec ver` answers, `rm` of the running machine exits
+125, `rm -f` removes it, and no emulator stays. It runs on `kvm.yml` (job
+`install`). Two defects found on the way, now fixed: (1) each detached
+machine failed at once on a host with no QEMU of its own ("the emulator
+ended at once ... exit status: 1"), because the keeper gave `-vnc` to the
+static QEMU 11.1.3 of the store, which is built with no VNC ("-vnc:
+invalid option"); the keeper now gives `-vnc` only where `-help` of the
+emulator names it (`windows::plan::has_vnc`, the test
+`windows_lifecycle_vnc_follows_the_options_of_the_build`), and `windows
+view` of a machine with no screen socket names the cause (exit 125);
+(2) `rm -f` of a machine whose keeper was killed left its QMP socket in
+the runtime directory; `rm` now removes the sockets of the machine.
+Experiment 454 was stale against T-2042 (`run -d` prints the id) and the
+column order of `ps`, and pod-guest now gives the emulator
+`PR_SET_PDEATHSIG(SIGKILL)`, so a killed keeper takes its emulator with
+it: clause 6 now checks that the emulator ends with the keeper. Experiment
+454 passes again on the cloud host under TCG with the store QEMU (each of
+eight clauses, `experiments/results/windows-lifecycle.txt`). The clause
+that remains: the run of experiment 508.
+
 
 **Partial 2026-11-15.** `podvm run -d [--name N] [--timeout S]
 windows:NAME` makes a machine in `windows/machines/NAME/`
@@ -4160,7 +4237,7 @@ and for the `kvm` refusal. A plant that breaks one check turns the gate red
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4202,6 +4279,30 @@ and of the refusal of a path that escapes. Copy, on a guest of the cloud host:
 a file appears in the guest, a write in the guest does not appear on the host,
 and the run says that it is a copy. Live share: a new experiment (the next free number) shows that a guest
 write lands on the host with the right owner. The proof runs on `kvm.yml` (T-1682), because a cloud session has no `/dev/kvm`.
+
+## Done
+
+**Partial 2026-12-04.** `run -d -v HOST:/GUEST[:ro] windows:NAME` of a
+desktop guest copies HOST (a file, or a directory with its tree) into
+`C:\GUEST` through the QEMU Guest Agent of T-1868, after the agent
+answers and before `run -d` prints the id
+(`crates/podvm/src/windows/machine/volume.rs`). The run says on stderr
+that it is a copy: a write in the guest does not reach the host, so `:ro`
+holds also. The plan is made before any fetch and refuses a symbolic link
+(it can point out of the volume), a device, a `..` or `.` part, a name
+that cmd.exe cannot take through the agent, more than 10 000 entries and
+more than 4 GiB. A failed copy removes the machine and exits 125. A DOS or
+ValidationOS guest refuses `-v` by name: the copy disk of the mailbox
+needs the FAT writer with directories of podcrates (podcrates@T-649,
+COORD-123). `-v` with no `-d` and `:overlay` or `:mapped` refuse by name
+(T-1870). `cargo test -p podvm --bin podvm windows_volume` exits 0 (three
+tests: nine guest paths, the walk with a link that escapes and a name with
+a space, the parent at the drive). Experiment 508, clause 9, checks the
+copy under KVM: the files of a directory with a subdirectory in
+`C:\pv508\in`, the line that says it is a copy, and a file that the guest
+writes does not appear on the host. The clauses that remain: the run of
+experiment 508 on `kvm.yml`, the copy disk of a mailbox guest (podcrates@T-649), and
+the experiment of a live share.
 
 
 # T-1873: `windows setup` sleeps the whole wait with no readiness check
@@ -4433,7 +4534,7 @@ scripts/common/check-catalog-drift.sh` exits 0 (7 pins hold), and
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4462,6 +4563,19 @@ The decision follows the measurement.
 free number) does an A/B run of the boot to RDP time with and without the flags
 and prints both. The proof runs on `kvm.yml` (T-1682), because a cloud session has no `/dev/kvm`. It needs T-1867 and
 T-1869.
+
+## Done
+
+**Partial 2026-12-04.** The keeper of a desktop machine reads
+`PODVM_WINDOWS_HYPERV=0`, as the install does, and boots with no Hyper-V
+flag; the flags stay the default under KVM. Experiment 509
+(`509-windows-hyperv.sh`, new) runs the A/B on the golden image of
+experiment 452: three rounds, each with leg A (the flags) and leg B (none)
+in turn, the time from `run -d` to the X.224 Connection Confirm of
+`podvm windows rdp` and to the first `exec ver`, a check of the flags on
+the line of the emulator, and the median of each leg. It runs on
+`kvm.yml` (job `install`, after experiment 508). The clauses that remain:
+the run of experiment 509 and the decision from its medians.
 
 
 # T-1878: `podvm run -it windows:11 -- powershell`, streamed logs, a web viewer and Windows ARM64 are not planned in detail
@@ -8381,6 +8495,8 @@ One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the
 
 **Partial (2026-12-04, the loong64 PCI host).** Branch `work/loong-pci`. podos answered COORD-300 (#747) in PodUtils/podos#13: `tcg-loongarch64-vmlinux` of `podos-20261204-36fdae2` (SHA-256 `65f387a0...ad38b`, the same in its `SHA256SUMS`) sets `CONFIG_PCI_HOST_GENERIC=y`. Measured with that kernel through `PODVM_MACHINE_KERNEL_LOONG64` (experiment 506, results file, TCG, QEMU 11.1.3 of the store, one guest under `/tmp/podvm-guest.lock`, no emulator left): `pci-host-generic` takes the ECAM of `-M virt`, and `virtio_net`, `9pnet_virtio`, `virtio_balloon` and `virtio_console` bind their devices. `run --rm --podvm-tier=machine ghcr.io/loong64/alpine:3.22 sh -c 'uname -m; echo to-stderr >&2; exit 3'` gives `loongarch64`, stderr apart and exit 3 in 4 s. A guest `mount -t 9p` of a `-virtfs` share writes a file that lands on the host; `udhcpc` gets 10.0.2.15 and `wget` reads a server on the host loopback through 10.0.2.2. 1 MiB of stderr took 2.1 s over the second UART and 0.2 s over the virtio port. The code: the port of stderr follows the kernel that the guest boots (`machine/guest/arch.rs`, `virtio_err`, `NO_PCI_HOST`): a podos kernel takes the virtio port unless its SHA-256 is one of `NO_PCI_HOST` (the loong64 kernel of `kernels-20261202-656c3b3`); a kernel of the variable keeps the UART. The pinned kernel still boots on the UART (exit 3, no PCI device), so the repin changes the port with no change of podvm. The `-v` line and the `:mapped` refusal of a foreign guest give the true cause of a copy (a foreign guest has no podvm to mount the 9p share), not "the kernel of PODVM_MACHINE_KERNEL" (`vol::copy_cause`). A foreign guest now never takes a 9p mount: before, an arm64 guest of the Alpine kernel (the second path, with the 9p modules) on an x86_64 host got the 9p devices and `podvm guest-9p` in a guest with no podvm of its architecture (read in the code, not run). The table tests `machine_arch_the_port_of_stderr_follows_the_kernel` and `the_line_of_a_volume_tells_the_true_cause_of_a_copy` pin both rules. Remaining: the repin of `podos-kernels` to `podos-20261204-36fdae2` or later (COORD-295, #742, podcrates), then experiment 506 for loong64 with the pin; the TCG and RAM lines of a `windows` guest from `pod_guest::plan`; `qemu_store.rs` on `pod_release::tool` (T-2210).
 
+**Review (2026-12-04, branch `work/cross-arch`).** The two code clauses of the first Remaining are in `main`: the QEMU version check of the arm64 CPU line (`arch::cpu_for_version`, `ARM64_CPU_QEMU` 7.1, the table test in `qemu_store_tests.rs`; the run calls it in `machine/guest.rs`), and the TCG and RAM lines of `machine ssh` (`machine/ssh/qemu.rs`, `38311d04`). `machine ssh` boots an x86_64 guest only (`-M pc`), so the arm64 CPU line has no place in it. No code change. Each clause that remains waits on another party: loong64 with the pin and the podos kernels on the repin of `podos-kernels` (podcrates, COORD-295, #742); the `windows` lines on `pod_guest::plan` (podcrates, COORD-301, #748; the lane of `crates/podvm/src/windows/`); `qemu_store.rs` on T-2210.
+
 # T-2122: PVM: the probe, the grade and the firmware rule
 
 **Source:** PodUtils/podvm#715, its three comments (the owner, 2026-12-01)
@@ -8450,6 +8566,8 @@ Back guest RAM with `memory-backend-ram,share=off` unless a device needs shared 
 **Partial (2026-12-02).** `9e842f09` and `c892f002` (merged in main): guest RAM is `memory-backend-ram,share=off` by name, and each guest has `virtio-balloon-pci,free-page-reporting=on` (`-ccw` on s390x); `PODVM_MACHINE_BALLOON=off` removes it. Experiment 500 (TCG): after the guest freed 1000 MiB, QEMU's memory fell from 1,259 MiB to 291 MiB within 8 s with the balloon and stayed at 1,257 MiB without it; 1,192 MiB of the guest RAM was transparent huge pages. Remaining: the first-touch page fault on a KVM host, a flag in place of the variable, and the balloon on a guest from a saved state.
 
 **Partial (2026-12-04).** `dc4767ef` (branch `work/podos-kernels`): a guest from a saved state has the balloon too. The device is part of the line of the state and of its fingerprint (a test pins that the balloon and the port of stderr change the shape), and the Alpine kernel takes its `virtio_balloon` module through the module list of the state archive. Proof on TCG (experiment 506 results): with `PODVM_MACHINE_STATE=1` and `--podvm-init=image`, the run that saves and the run from the state each list a device under `/sys/bus/virtio/drivers/virtio_balloon/` (exit 0 in 25 s and in 1 s). Remaining: the first-touch page fault on a KVM host (`kvm.yml`), and the flag in place of `PODVM_MACHINE_BALLOON` (the refusal lists of the other tiers are in `run/prepare.rs`, `run/runsc.rs` and `run/unkernel.rs`, which other lanes change now).
+
+**Partial (2026-12-04, the flag).** Branch `work/cross-arch`: `run --podvm-balloon on|off` replaces `PODVM_MACHINE_BALLOON` (the variable is gone, with its row of `podvm system env`). `on` is the default; `off` boots the guest with no balloon, also from a saved state (the device stays part of the shape of the state). Another value exits 125 and names the flag. The rootfs tiers (`run/prepare.rs`), the runsc tier, the unkernel tier and the incus tier refuse the flag by name (exit 125). The parser, the help and the parity table (which the manual reads) name it; `cli_contract` and `flag_equals` walk it. The table test `machine_only_flags_refuse_by_name_on_each_other_tier` (`crates/podvm/tests/curated_refusals.rs`) pins each flag of a guest tier against each tier that does not take it. It found that the help and the parity rows of `--podvm-mem` and `--podvm-cpus` said "machine tier only" where the unkernel tier takes both (T-2119); both texts now say "machine and unkernel tiers". Experiment 500 takes the flag. Experiment 510 (`experiments/510-machine-first-touch.sh`, the program `experiments/src/first-touch.c`) measures the first touch of a page: 1024 MiB that no one touched, one byte for each 4 KiB page, three runs on the host and three guests (`--podvm-mem 3G`) for each of `--podvm-balloon on` and `off`; under KVM, clause 2 asks that the median of the first rounds of the guests with the balloon is at most 2 times the host's. `kvm.yml` has the job `touch` for it. A trial under TCG on the session's host (no KVM, `PODVM_510_TCG=1`, one guest at a time under `/tmp/podvm-guest.lock`, no emulator left; `experiments/results/machine-first-touch.txt`): host 1,307 ns per page, guest 10,310 ns with the balloon and 11,282 ns without (TCG, not judged). The trial found a defect, fixed here: a command under the guest path of a `-v` (`run -v DIR:/t IMAGE /t/prog`) exited 127, as podvm looked for it in the image tree before the boot (`run/machine.rs`, T-1823); docker runs it. Now such a program passes that check (`machine::in_a_volume`, path components; the table test `a_program_under_a_volume_is_not_checked_in_the_image`). Remaining: the run of `kvm.yml` job `touch` on a KVM host (clause 2).
 
 # T-2124: Front ends for riscv64 and the other CI targets in kwemu
 
@@ -8809,9 +8927,11 @@ After the persistent cache ([T-2127](machine.md)), the lookup of the next block 
 
 At each indirect branch, `helper_lookup_tb_ptr` looks the next block up by a hash. A return-address stack (as rv8 has) predicts the target of a return. The lever stacks with the cache: the cache removes translation, this removes lookups.
 
+Who owns the code (recon of 2026-12-04). podvm writes the QEMU patches; podos builds and releases them. The ruling "Ownership of the distribution" (`docs/decisions.md`, 2026-12-03) gives each hypervisor and emulator build to podos, with the variant `qemu-pcache`; podvm keeps only patch files, on the branch `wip/qemu-patches`, `patches/qemu-11.1.3/warm/` (14 patches on QEMU 11.1.3, [T-2127](machine.md)). podos took them at `48dc84f1` (PodUtils/podos#7, podos@T-022) in answer to COORD-292 (#739); no podos release holds `qemu-pcache` yet. Until one does, the qemu-user that podvm pins is the stock QEMU 11.1.3 of the static-pkgs release `qemu-11.1.3.1` (`pod-services` `static-pkgs-qemu-user`, `crates/podvm/src/assets/static_pkgs.rs`); static-pkgs built the series only as a test (PodUtils/static-pkgs#6, COORD-282, #727). The series already has the jump cache of 64K entries (patch 0004); the lookup itself is still the helper call. So this work is a patch 0015 or later on the same series in `wip/qemu-patches`, measured with experiment 502, and then an amendment of COORD-292 that asks podos to take it into `qemu-pcache`. No COORD ask is due before the patch exists.
+
 ## Approach
 
-Profile the warm build. Measure the share of `helper_lookup_tb_ptr` and of the exits of `cpu_exec`. Try a prediction of the return address for `ret` (riscv64 `jalr x0, 0(ra)`, aarch64 `ret`) and an inline lookup in the jump cache of 64K entries. Compare with experiment 502 (3 interleaved rounds). The patch goes to static-pkgs after COORD-282 (#727).
+Profile the warm build. Measure the share of `helper_lookup_tb_ptr` and of the exits of `cpu_exec`. Try a prediction of the return address for `ret` (riscv64 `jalr x0, 0(ra)`, aarch64 `ret`) and an inline lookup in the jump cache of 64K entries. Compare with experiment 502 (3 interleaved rounds). The patch joins the series of `wip/qemu-patches`, and podos builds it into `qemu-pcache` (COORD-292, #739).
 
 ## Decision
 
@@ -9018,3 +9138,33 @@ The unit test runs with at most 64 MiB of new bytes in the temporary directory a
 ## Done
 
 **Done (2026-12-04).** `crates/podvm/src/incus/vm/tests.rs`: the test writes the file system of the disk to `disk.raw` as a sparse file (`write_sparse`: only a chunk of 64 KiB that is not all zero takes blocks), and a guard (`Gone`) removes its directory on drop, also when an assertion fails. The read of the qcow2 file stays in memory, but no write touches its zero pages. Measured on the cloud host (the release test binary, samples each 0.3 s): peak resident memory 16 508 KiB (`VmHWM`), at most 10 224 KiB in `/tmp/podvm-t1998-disk-*`; the test passes in 3.4 s and leaves no directory. With a planted `assert!(false)` after the write, the test fails and leaves no directory (the plant is removed).
+
+
+# T-2221: The bound of the boot of the image's init reaches the host's stdout, not its stderr
+
+**Source:** `kvm.yml` run 47349668712 (job `disk`, on `234685d6`, 2026-12-04), experiment 483 clause 4
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On the machine tier with `--podvm-init=image`, a unit that never ends its start makes the run exit 125 after the bound (`PODVM_INIT_BOOT_TIMEOUT=60`: 71 s). The line "the init of the image did not finish its boot in 60 s (PODVM_INIT_BOOT_TIMEOUT)" is correct. In run 47349668712 it came on the stdout of `podvm`, and no line came on its stderr, so clause 4 of experiment 483 failed. The transcript of 2026-11 (`experiments/results/machine-image-init.txt:58`) had the line on stderr. A failure line of podvm belongs on stderr; a payload that pipes stdout loses it.
+
+## Premise
+
+`machine/guest/pid1.rs` (`wait_boot`) writes the line in the guest. The host relays the guest's failure. The serial console of the guest goes to the host's stdout. The machine-kvm lane (merge `234685d6`) changed the exec port (`machine/guest/exec.rs`, `exec/serve.rs`), not `pid1.rs`. Which change moved the line is not known (-).
+
+## Approach
+
+Find the path of the guest's failure line to the host (the console, the exec port or the answer stream). Make the host write it to its own stderr once, and keep it off stdout. Pin the stream in a test of the relay.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` `-f only=disk`: experiment 483 passes each clause; clause 4 finds one line that names the bound on stderr and none on stdout.
