@@ -8,6 +8,24 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: a stream from the host into a box of the machine tier, 2026-12-04
+
+Record: T-2198 (PodUtils/podvm#740, PodUtils/podssh#382).
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A box of `run -d --podvm-tier=machine` has two Unix sockets, mode 0600,
+  in its directory. `inspect` gives them as `.PodLink.Socket` and
+  `.PodLink.PortSocket`, with `.PodLink.Port` (22).
+- Each connection to `.PodLink.Socket` is a plain stream to port 22 in the
+  guest: `ssh -o ProxyCommand='socat - UNIX-CONNECT:SOCKET'` reaches an
+  SSH server there. A stream that does not open gives one line
+  `podvm: WHY`.
+- On `.PodLink.PortSocket` the client writes the port on the first line;
+  podvm answers `ok`, or `error: WHY` and closes.
+- The box needs no NIC and no vsock: each stream is a `pod-link` stream
+  over the port `podvm.ch`. A stopped box removes both sockets, and an
+  open stream ends.
+
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.

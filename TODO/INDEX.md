@@ -788,7 +788,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
 | [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
 | [T-2197](machine.md) | P2 | M | none | machine | partial | The machine tier takes its guest kernels from podos releases |
-| [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
+| [T-2198](net.md) | P2 | M | none | net | done | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | done | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
@@ -800,7 +800,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-731 entries: 35 open, 50 partial, 9 blocked, 637 done.
+731 entries: 34 open, 50 partial, 9 blocked, 638 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -811,9 +811,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 287 | 312 |
-| P2 | 26 | 20 | 5 | 227 | 278 |
+| P2 | 25 | 20 | 5 | 228 | 278 |
 | P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 35 | 50 | 9 | 637 | 731 |
+| **All** | 34 | 50 | 9 | 638 | 731 |
 
 ## Work order
 

@@ -199,8 +199,10 @@ where
             } else {
                 format!("podvm: {why}\n")
             };
-            let _ = c.write_all(line.as_bytes()).await;
-            let _ = c.shutdown().await;
+            // A client that left takes no line: nobody is there to read why.
+            if c.write_all(line.as_bytes()).await.is_ok() {
+                let _ = c.shutdown().await;
+            }
         }
     }
 }
@@ -328,8 +330,13 @@ where
             }
         }
         Err(why) => {
-            let _ = s.write_all(format!("error: {why}\n").as_bytes()).await;
-            let _ = s.shutdown().await;
+            // A host that left takes no answer: its stream is gone.
+            if s.write_all(format!("error: {why}\n").as_bytes())
+                .await
+                .is_ok()
+            {
+                let _ = s.shutdown().await;
+            }
         }
     }
 }

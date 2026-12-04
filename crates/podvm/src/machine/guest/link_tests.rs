@@ -76,7 +76,7 @@ impl Dir {
         let d = std::env::temp_dir().join(format!(
             "podvm-link-{tag}-{}-{}",
             std::process::id(),
-            crate::machine::guest::init::nonce().unwrap()[..8].to_string()
+            &crate::machine::guest::init::nonce().unwrap()[..8]
         ));
         std::fs::create_dir_all(&d).unwrap();
         Dir(d)
