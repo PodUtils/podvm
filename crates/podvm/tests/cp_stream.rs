@@ -208,10 +208,13 @@ fn cp_to_dash_writes_the_tar_that_docker_writes() {
     let o = podvm(&base, &["cp", "c1:/etc/missing", "-"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(o.stdout.is_empty());
-    // A path out of the root refuses by name, as the files copy does.
-    let o = podvm(&base, &["cp", "c1:/../../etc/passwd", "-"]);
-    assert_eq!(o.status.code(), Some(1));
-    assert!(o.stdout.is_empty());
+    // TODO/deps.md T-2235: a `..` at the root stays at the root, as the
+    // kernel and docker do: the stream is the one of the path in the root.
+    let up = ok(&base, &["cp", "c1:/../../etc/os-release", "-"]).stdout;
+    let plain = ok(&base, &["cp", "c1:/etc/os-release", "-"]).stdout;
+    let names = |t: &[u8]| entries(t).into_iter().map(|e| e.0).collect::<Vec<_>>();
+    assert_eq!(names(&up), names(&plain));
+    assert_eq!(names(&up), vec!["os-release".to_string()]);
 }
 
 /// The stream coming in: a clean tar lands with its modes and times, and

@@ -91,18 +91,20 @@ fn cp_onto_a_directory_keeps_modes_and_names_a_refused_copy() {
         "y\n"
     );
 
-    // A refusal of containment names the copy, in both directions.
-    for args in [
-        &["cp", "c1:/../../etc/os-release", "x"][..],
-        &["cp", "f.txt", "c1:/../../x"],
-    ] {
-        let o = podvm(&base, args);
-        let err = String::from_utf8_lossy(&o.stderr);
-        // A refusal after the parse exits 1 (T-2062, OQ-10).
-        assert_eq!(o.status.code(), Some(1), "{args:?}: {err}");
-        assert!(err.contains("copy"), "{args:?}: {err}");
-        assert!(!err.contains("delete"), "{args:?}: {err}");
-    }
+    // TODO/deps.md T-2235: a `..` at the root stays at the root, as the
+    // kernel and docker do, in both directions.
+    ok(&base, &["cp", "c1:/../../etc/os-release", "up.txt"]);
+    ok(&base, &["cp", "c1:/etc/os-release", "plain.txt"]);
+    assert_eq!(
+        std::fs::read(base.join("up.txt")).unwrap(),
+        std::fs::read(base.join("plain.txt")).unwrap()
+    );
+    ok(&base, &["cp", "f.txt", "c1:/../../x"]);
+    ok(&base, &["cp", "c1:/x", "x-back.txt"]);
+    assert_eq!(
+        std::fs::read(base.join("x-back.txt")).unwrap(),
+        std::fs::read(base.join("f.txt")).unwrap()
+    );
 }
 
 /// TODO/cli.md T-2079 (OR-B39-04, OR-B39-14): docker's rule of the

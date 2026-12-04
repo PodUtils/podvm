@@ -3157,6 +3157,8 @@ and `a_list_of_names_of_any_size_is_read_in_full_or_refused_by_name`
 (the error of a missing path names the path and `llistxattr`). No run of
 `cp` on a constrained host.
 
+**Amended (2026-12-04).** The gate of `bd401725` (run 47392215966, job "workspace and interposer tests") failed `tests/cp_stream.rs`, and `cargo test --workspace` failed `tests/cp_tree.rs`: both still asked for the refusal of a `..` above the root. Each now checks that the path lands in the root, in both directions (`cp_to_dash_writes_the_tar_that_docker_writes`, `cp_onto_a_directory_keeps_modes_and_names_a_refused_copy`). The rest of `cargo test --release --workspace --no-fail-fast` passed on the cloud host as root.
+
 # T-2236: Take podcrates `v0.89.0`
 
 **Source:** PodUtils/podcrates `v0.89.0` (`8d47a4c`), docs/releases/v0.89.0.md of the tag
