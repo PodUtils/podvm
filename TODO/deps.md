@@ -806,6 +806,8 @@ breakdown was not taken, because a skip is not a pass.
 
 **Amended (2026-11-23), the ceiling raised a third time.** The ceiling moves from 9 000 000 to 9 500 000 bytes (call C29, `docs/decisions.md`): 8 980 664 bytes at `ed4c530` on the cloud host, and about 9 022 000 bytes (an estimate) with the take of podcrates `v0.81.0` and the fixes of OQ-05 to OQ-11 of the sixth outside pass.
 
+**Amended (2026-12-03), the ceiling raised a fourth time.** The ceiling moves from 9 500 000 to 9 800 000 bytes (call C33, `docs/decisions.md`). The gate of `d5939f93` (run 47179728441) measured 9 697 816 bytes, against 9 468 440 at `8038b168` before the take of podcrates `v0.88.0` (T-2200). On the cloud host the take adds 196 608 bytes: `.text` +39 360, `.data.rel.ro` +70 288 (the tables `pod_services::builtin::S*` hold 70 216), `.rela.dyn` +42 312, `.rodata` +40 960. `pod_services::get` links each of the 96 built-in services, and podvm reads 7: the other 89 cost 569 344 bytes (a local copy of `pod-services` with the 7 only measured 9 124 376 bytes against 9 693 720). The cut needs podcrates; [T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads) asks for it and lowers the ceiling after the take. At `e89b2abf` (the take of `pod_guest::{ext4,qcow2,modloop}`) the gate measured 9 722 392 bytes (run 47222367630), and the cloud host measured 9 718 296 with this ceiling: 77 608 bytes of headroom in CI.
+
 **Amended (2026-11-16), the ceiling raised.** The ceiling moves from 8 000 000 to 8 500 000 bytes (call C23, `docs/decisions.md`). The gate of `88a04a60` (run 43830360668) measured 8 140 824 bytes on podcrates `v0.61.0`, against 7 542 776 bytes on `71099545` (`v0.59.0`, run 43821923369): +598 048 bytes, and 263 third-party crates against 222. The delta is the network labs of `pod-lab` (podcrates `v0.60.0`): `rcgen` for the certificates of the stand-in proxies, `pod-tls` with its features `pure` and `rsa` (`rsa`, `num-bigint-dig`, `p384`), and the TLS server side of rustls. podvm keeps them: `podvm lab` runs the profiles of `pod-lab`, and T-1924 takes the way out of a network class.
 
 # T-0911: The syscall table and the kernel structs come from a crate, per architecture
@@ -2978,3 +2980,56 @@ podcrates by a COORD issue for what the crate does not have.
 The table tests of each tool give the pins of `pod-services`; a run of
 each profile and of the unkernel tier with a fresh store fetches once and
 a second run fetches nothing; `sh scripts/dev/checks.sh` passes.
+
+# T-2203: Link only the services of `pod-services` that podvm reads
+
+**Source:** the red gate of `d5939f93` (run 47179728441, job "static build, no PT_INTERP"); call C33
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+`pod_services::get(id)` searches the table `BUILTIN`, and that table
+refers to each of the 96 built-in services. Thus the release `podvm`
+links each service, with its strings, its tables and one dynamic
+relocation for each pointer, and reads 7 of them. On 2026-12-03 the 89
+other services cost 569 344 bytes (5.9% of the binary) on the cloud host,
+and the take of podcrates `v0.88.0` added about 150 000 bytes of them (an
+estimate from the sections, T-0910). Call C33 raised the ceiling for it.
+
+## Premise
+
+A local copy of `pod-services` `v0.88.0` that keeps only `alpine-netboot`,
+`alpine-netboot-aarch64`, `docker-hub-registry`, `cloudflare-workerd-npm`,
+`wasmtime-release`, `letsencrypt-acme` and `podos-kernels` gave a release
+`podvm` of 9 124 376 bytes, against 9 693 720 with the whole set. A copy
+of the crate in podvm is a second copy (AGENTS.md 2a), so the cut belongs
+to podcrates.
+
+## Approach
+
+Ask podcrates (COORD, `(to podcrates)`) for a way to link only the
+services that a consumer reads: a typed handle for each service
+(`pod_services::id::ALPINE_NETBOOT`) that LTO can drop when no code refers
+to it, or features by group. When the release has it, move the calls of
+`pod_services::get` in `crates/podvm` (`images.rs`,
+`machine/guest/kernel.rs`, `machine/guest/kernel_arm64.rs`,
+`profile/tools.rs`, `unkernel/bundle.rs`) to it, measure the release
+`podvm`, and lower `CEILING_BYTES` by a call with the measured delta.
+
+## Decision
+
+The cut belongs to podcrates; podvm keeps its calls of `pod_services::get` until a tag gives the handles.
+
+## Prove
+
+`./experiments/110-bloat-delta.sh ci` exits 0 with a total at least
+400 000 bytes under 9 693 720 on the cloud host, and the tests of the
+callers of `pod_services` pass.
+
+## Blocker
+
+`pod-services` links each built-in service where a consumer calls `get`, and the crate is podcrates' code. COORD-298 (PodUtils/podvm#745, `(to podcrates)`) asks for a link of only the services that a consumer reads. Clears when a podcrates tag carries it.

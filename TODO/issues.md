@@ -641,6 +641,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120 |
 | #743 | COORD-296: pod-guest: a qcow2 writer of a disk made of parts (bytes or a file range at a cluster offset), after the take of the format (to podcrates) | open | T-1998 |
 | #744 | COORD-297: pod-oci: Manifest::stored_bytes counts each layer blob once, by its digest (to podcrates) | open | T-2100 |
+| #745 | COORD-298: pod-services: let a consumer link only the services that it reads (to podcrates) | open | T-2203 |
 
 ## Messages whose title does not start with COORD-NNN
 

@@ -792,11 +792,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
+| [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 
 ## Counts
 
-727 entries: 36 open, 50 partial, 7 blocked, 634 done.
+728 entries: 36 open, 50 partial, 8 blocked, 634 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -807,9 +808,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 28 | 20 | 4 | 225 | 277 |
+| P2 | 28 | 20 | 5 | 225 | 278 |
 | P3 | 8 | 5 | 3 | 48 | 64 |
-| **All** | 36 | 50 | 7 | 634 | 727 |
+| **All** | 36 | 50 | 8 | 634 | 728 |
 
 ## Work order
 
