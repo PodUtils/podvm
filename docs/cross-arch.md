@@ -39,7 +39,7 @@ The owner's rulings of 2026-12-02 (`docs/decisions.md`):
 | userns binfmt | podvm mounts binfmt_misc in its own user namespace, or pod-enter in the user namespace of the run (`Plan::qemu`), and registers a static qemu-user with flags `POF` | Linux 6.7 or later, a user namespace | the namespace rung | foreground `run`, `run -d`, `create` and `start`, as root and as a user that is not root; arm64, arm/v7, riscv64, ppc64le, s390x, loong64 and ppc64 (big-endian) measured 2026-12-04 ([T-2118](../TODO/enter.md)); two steps wait on podcrates (T-2219) |
 | emulate | a static qemu-user under podvm's syscall user dispatch | Linux 5.11 or later; no namespace | the emulator's process | done (T-1651, T-1652) |
 | unkernel | Linux 7.3 compiled to wasm64; user code on kwemu, an AArch64 CPU with a JIT to wasm | Node.js 24 or later with JSPI | a wasm sandbox under V8 | `--podvm-tier=unkernel` for arm64 images; the kernel bundle of podos `podos-20261203-ac8389b` with `kw.cache=build` (experiment 503: an xz build 5.2% faster on an Alpine root); Node.js of a release and the speed open ([T-2119](../TODO/enter.md), [T-2120](../TODO/machine.md)) |
-| machine, TCG | qemu-system of the guest's architecture | the emulator and a guest kernel | hardware model, emulated | amd64, arm64, riscv64, ppc64le and s390x guests run; loong64 open ([T-2121](../TODO/machine.md)) |
+| machine, TCG | qemu-system of the guest's architecture | the emulator and a guest kernel | hardware model, emulated | amd64, arm64, riscv64, loong64, ppc64le and s390x guests run ([T-2121](../TODO/machine.md)) |
 
 KVM and PVM run only the architecture of the host. For a foreign image they
 help only through a rung that emulates user code inside a guest.
