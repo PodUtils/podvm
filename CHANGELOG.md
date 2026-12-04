@@ -64,6 +64,26 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   A payload that loads the interposer keeps them: the interposer reads
   them.
 
+### Changed: the pinned programs of the profiles and the unkernel bundle take `pod_release::tool`, 2026-12-04
+
+Record: T-2210.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --profile workerd-test` and `run --profile wasmtime-wasi` fetch
+  their program through `pod_release::tool`, as the runsc tier does: a
+  lock of the tool, a resume of a break, the SHA-256 of the archive
+  before a byte is unpacked, and the SHA-256 of the program before mode
+  0755. The program is in `<store>/tools/NAME/VERSION-DIGEST/`, and the
+  run sees it under `/opt/podvm-NAME/tool/`. The config of workerd is in
+  `<store>/tools/workerd-files-DIGEST/`, and the run sees it at
+  `/opt/podvm-workerd/files/config.capnp`. podvm removes the directory of
+  the earlier layout (`<store>/tools/NAME-DIGEST/`).
+- On a host that is not x86_64, the two profiles stop with one line that
+  names the architecture of the pin before a fetch.
+- `--podvm-tier=unkernel` fetches its kernel bundle into
+  `<store>/tools/podos-unkernel/` through `pod_release::tool`, and removes
+  the directory of the earlier layout (`<store>/tools/podos-unkernel-*/`).
+
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.
@@ -82,6 +102,12 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   for arm64 and 11.1 for loong64), podvm fetches the static QEMU 11.1.3 of
   PodUtils/static-pkgs and the firmware of the guest into the store. An
   arm64 guest with an emulator before 7.1 has no `sme=off` in its CPU line.
+- A download of a Windows image or tool, a guest kernel or a QEMU
+  file whose partial file holds the whole object (the run stopped before
+  the rename) ends at the next run with no transfer when its bytes are
+  the pin; other bytes stop the run by the digest. A status of the origin
+  (`404`, `416`) is no break now: a `404` stops the download at once
+  (T-2217).
 - On a `/dev/kvm` of PVM, `machine ssh` boots qboot, as `run` does, and
   names the backend of KVM. Its TCG line has a translation cache of 512 MiB
   and its RAM is `memory-backend-ram` with `share=off`.

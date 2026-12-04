@@ -140,7 +140,11 @@ mod tests {
         let (n, _) = prefix("wasmtime", &v(&["/workspace"]), &v(&["/workspace"])).unwrap();
         assert_eq!(
             n,
-            v(&["/opt/podvm-wasmtime/wasmtime", "run", "--dir=/workspace"])
+            v(&[
+                "/opt/podvm-wasmtime/tool/wasmtime-v50.0.1-x86_64-linux/wasmtime",
+                "run",
+                "--dir=/workspace"
+            ])
         );
         assert!(prefix("python", &[], &[]).unwrap_err().contains("python"));
     }

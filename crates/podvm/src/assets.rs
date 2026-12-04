@@ -122,6 +122,38 @@ pub fn space_floor(dir: &Path, what: &str, need: u64) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// True where `bin` is a regular executable file of the pinned length.
+/// `pod_release::tool` gives a member mode 0755 only after its SHA-256
+/// matched, so the length finds a file that something else cut or
+/// replaced, with no hash of 150 MB at each run.
+pub fn pinned_present(bin: &Path, bytes: u64) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::symlink_metadata(bin)
+        .is_ok_and(|m| m.is_file() && m.len() == bytes && m.permissions().mode() & 0o111 != 0)
+}
+
+/// The members of the pinned `tool` in `tools` (the directory
+/// `<store>/tools`), fetched by `pod_release::tool` where they are not
+/// there or fail their check (TODO/deps.md T-2210): the proxy and the trust
+/// of podvm (`podvm_image::net::client_async`), a lock of the tool, a
+/// resume of a break, and the SHA-256 of the asset and of each member
+/// before mode 0755. An error is one line that names the tool.
+pub fn pinned_tool(
+    tool: &pod_release::tool::Tool,
+    tools: &Path,
+    limits: &pod_release::tool::Limits,
+) -> Result<pod_release::tool::Installed, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("the runtime of the fetch: {e}"))?;
+    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
+    let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env));
+    runtime
+        .block_on(pod_release::tool::fetch(&fetcher, tool, tools, limits))
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

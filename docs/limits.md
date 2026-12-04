@@ -291,8 +291,9 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   only; `PODVM_UNKERNEL_ASLR=1` keeps it on, in a second daemon. The
   kernel is the bundle of the podos release `podos-20261203-ac8389b`
   (ABI 5): at the first run, podvm fetches `unkernel.wasm`, `alpine.erofs`
-  and `distros.json` (16 MiB) into `<store>/tools/podos-unkernel-*/`, each
-  file pinned by its SHA-256 and its length. A file of another hash or
+  and `distros.json` (16 MiB) into `<store>/tools/podos-unkernel/`
+  through `pod_release::tool` (T-2210), each file pinned by its SHA-256
+  and its length. A file of another hash or
   length, a break after the tries, or a refusal of the host stops the run
   with one line and exit 125; a break keeps the partial file, so that the
   next run resumes it. `UNKERNEL_KERNEL_WASM` names another kernel, and

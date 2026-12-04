@@ -4,10 +4,10 @@
 //! node on the host.
 //!
 //! The fetch is `pod_release::tool` (podcrates, the pinned fetch of a
-//! static tool): the archive streams through `pod-proxy` (the proxy of the
-//! environment) into a partial file bounded by its pinned length, its
-//! SHA-256 is checked before a byte is unpacked, a break keeps the partial
-//! file for a resume, `bin/node` gets mode 0755 only after its own SHA-256
+//! static tool) through `crate::assets::pinned_tool`: the archive streams
+//! through `pod-proxy` (the proxy and the trust of podvm) into a partial
+//! file bounded by its pinned length, its SHA-256 is checked before a byte
+//! is unpacked, a break keeps the partial file for a resume, `bin/node` gets mode 0755 only after its own SHA-256
 //! matched, and one lock of the tool in the store serves two runs that
 //! fetch at the same time. The directory is
 //! `<store>/tools/node/<version>-<digest>/`.
@@ -17,6 +17,8 @@
 use std::path::{Path, PathBuf};
 
 use pod_release::tool::{Asset, Limits, Pack, Tool};
+
+use crate::assets::pinned_present as present;
 
 /// The service of `pod-services` that pins the archives.
 pub const SERVICE: &str = "static-pkgs-node";
@@ -117,16 +119,6 @@ fn path_in(tools: &Path, version: &str, p: &Pin) -> PathBuf {
         .join(&p.member)
 }
 
-/// True where `bin` is a regular executable file of the pinned length.
-/// `pod_release::tool` gives the file mode 0755 only after its SHA-256
-/// matched, so the length finds a file that something else cut or
-/// replaced, with no hash of 120 MB at each run.
-fn present(bin: &Path, bytes: u64) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::symlink_metadata(bin)
-        .is_ok_and(|m| m.is_file() && m.len() == bytes && m.permissions().mode() & 0o111 != 0)
-}
-
 /// The static node in `store_root`, fetched where it is not there yet.
 /// `verb` names the command in the one line before a fetch.
 pub fn ensure(store_root: &Path, verb: &str) -> Result<PathBuf, String> {
@@ -149,18 +141,11 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<PathBuf, String> {
         p.bytes >> 20,
         tools.join(NAME).display()
     );
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("the runtime of the HTTP client: {e}"))?;
-    let fetcher = pod_release::fetch::Fetcher::new(client()?);
     let limits = Limits {
         unpacked: UNPACKED,
         ..Limits::default()
     };
-    let got = rt
-        .block_on(pod_release::tool::fetch(&fetcher, &t, &tools, &limits))
-        .map_err(|e| e.why().to_string())?;
+    let got = crate::assets::pinned_tool(&t, &tools, &limits)?;
     let path = got.path(&p.member);
     if !present(&path, p.bin_bytes) {
         return Err(format!(
@@ -170,29 +155,6 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<PathBuf, String> {
         ));
     }
     Ok(path)
-}
-
-/// The HTTP client: the proxy of the environment (both spellings of
-/// `NO_PROXY`, as each request of podvm), and the CA file of
-/// `SSL_CERT_FILE` where it is set, else the system bundle and the
-/// compiled-in roots.
-fn client() -> Result<pod_proxy::Client, String> {
-    use std::sync::Arc;
-    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
-    let dialer = pod_proxy::Dialer::new(
-        pod_proxy::Settings::new("podvm", pod_proxy::ProxyChoice::FromEnvironment(env)),
-        Arc::new(pod_proxy::resolve::System::new()),
-    );
-    let mut settings = pod_tls::Settings::new(pod_tls::Words::new("podvm"));
-    if let Some(f) = std::env::var_os("SSL_CERT_FILE").filter(|f| !f.is_empty()) {
-        settings.ca_file = Some(pod_tls::CaFile::new("SSL_CERT_FILE", f));
-    }
-    let context = Arc::new(pod_tls::Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
-        settings,
-    ));
-    Ok(pod_proxy::Client::new(context, Arc::new(dialer))
-        .with_user_agent(podvm_image::net::USER_AGENT))
 }
 
 #[cfg(test)]

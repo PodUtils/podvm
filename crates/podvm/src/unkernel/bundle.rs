@@ -3,9 +3,9 @@
 //! the kernels and the images of PodUtils belong to podos).
 //!
 //! podvm pins each file by its URL, its SHA-256 and its length, fetches it
-//! once into `<store>/tools/podos-unkernel-<digest>/`, and gives the runner
-//! the kernel (`UNKERNEL_KERNEL_WASM`) and the Alpine image of the VM
-//! (`UNKERNEL_OCI_DISTRO`). The release `podos-20261203-ac8389b` has the
+//! once into `<store>/tools/podos-unkernel/<release>-<digest>/`, and gives
+//! the runner the kernel (`UNKERNEL_KERNEL_WASM`) and the Alpine image of
+//! the VM (`UNKERNEL_OCI_DISTRO`). The release `podos-20261203-ac8389b` has the
 //! kernel of ABI 5, which takes `kw.cache=` (T-2120).
 //!
 //! ⛔ The pins are a local fact table, not `pod-services`: podcrates
@@ -14,14 +14,25 @@
 //! new tag; the test [`tests::pod_services_does_not_pin_this_release_yet`]
 //! fails when it comes, so that this table goes.
 //!
-//! The fetch is `pod_guest::fetch::store` (podcrates T-590): the bytes go to
-//! `NAME.part` under its lock, a break resumes by `Range`, more bytes than
-//! the pinned length are a refusal, and the file gets its name only after
-//! its SHA-256 is the pin. One lock of the directory serves two runs that
-//! fetch at the same time: the second waits, then finds the files.
+//! The fetch is `pod_release::tool` (TODO/deps.md T-2210), as for runsc
+//! and node: each file is a tool asset of the form `Pack::File`, the bytes
+//! stream into a partial file bounded by the pinned length, a break
+//! resumes by `Range`, and the file gets its name only after its SHA-256
+//! is the pin. One lock of the tool `podos-unkernel` in the store serves
+//! two runs that fetch at the same time: the second waits, then finds the
+//! files. Each file has its own directory (the crate keeps one member for
+//! each file asset); the runner gets each path.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+
+use pod_release::tool::{Asset, Limits, Tool};
+
+/// The name of the tool in the store.
+const NAME: &str = "podos-unkernel";
+
+/// The architectures of the hosts of the tier: the files are WebAssembly
+/// and an image of the guest, the same for each host.
+const ARCHES: [&str; 2] = ["x86_64", "aarch64"];
 
 /// The release of podos.
 pub const RELEASE: &str = "podos-20261203-ac8389b";
@@ -63,9 +74,6 @@ pub const DISTROS: Pin = Pin {
 /// Each file that podvm fetches.
 pub const FILES: [&Pin; 3] = [&KERNEL, &ALPINE, &DISTROS];
 
-/// The longest wait for the fetch of another run.
-const LOCK_WAIT: Duration = Duration::from_secs(600);
-
 impl Pin {
     pub fn url(&self) -> String {
         format!(
@@ -75,96 +83,84 @@ impl Pin {
     }
 }
 
-/// The directory of the bundle in `store_root`.
-pub fn dir(store_root: &Path) -> PathBuf {
-    store_root
-        .join("tools")
-        .join(format!("podos-unkernel-{}", &KERNEL.sha256[..16]))
+/// The files of the bundle that the runner reads.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Bundle {
+    pub kernel: PathBuf,
+    pub alpine: PathBuf,
 }
 
-/// True where `dir` has the file of `p` at its pinned length. A file gets
-/// its name only after its SHA-256 matched (`store`), so the length finds a
-/// file that something else cut or replaced.
-fn present(dir: &Path, p: &Pin) -> bool {
-    std::fs::metadata(dir.join(p.name)).is_ok_and(|m| m.is_file() && m.len() == p.bytes)
-}
-
-fn complete(dir: &Path) -> bool {
-    FILES.iter().all(|p| present(dir, p))
-}
-
-/// The directory of the bundle, fetched where a file is not there yet.
-/// `verb` names the command in the one line before a fetch.
-pub fn ensure(store_root: &Path, verb: &str) -> Result<PathBuf, String> {
-    let dir = dir(store_root);
-    if complete(&dir) {
-        return Ok(dir);
+impl Pin {
+    /// The pin as a tool of `pod_release`: one asset of the form
+    /// `Pack::File` for each architecture.
+    pub fn tool(&self) -> Result<Tool, String> {
+        let url = self.url();
+        let t = ARCHES.iter().fold(Tool::new(NAME, RELEASE), |t, arch| {
+            t.asset(Asset::file(arch, &url, self.sha256, self.bytes))
+        });
+        t.check().map_err(|e| e.to_string())?;
+        Ok(t)
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let lock_path = dir.join(".lock");
-    let _lock = pod_core::lock::FileLock::lock_within(
-        &lock_path,
-        pod_core::lock::Mode::Exclusive,
-        LOCK_WAIT,
-    )
-    .map_err(|e| format!("the lock of the kernel bundle {}: {e}", lock_path.display()))?;
-    // Another run can have fetched the files while this one waited.
-    if complete(&dir) {
-        return Ok(dir);
+
+    /// The file in `tools` (`<store>/tools`): the directory of
+    /// `pod_release::tool`, the release and the first 16 digits of the
+    /// SHA-256.
+    fn path_in(&self, tools: &Path) -> PathBuf {
+        tools
+            .join(NAME)
+            .join(format!("{RELEASE}-{}", &self.sha256[..16]))
+            .join(self.name)
     }
-    let total: u64 = FILES.iter().map(|p| p.bytes).sum();
-    crate::assets::space_floor(&dir, "the kernel bundle of the unkernel tier", 4 * total)?;
-    let fsize = match podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE) {
-        Ok((cur, _)) => cur,
-        Err(e) => {
-            return Err(format!(
-                "prlimit(RLIMIT_FSIZE) could not be read: {}",
-                e.name()
-            ))
-        }
+}
+
+/// True where `file` is a regular file of the pinned length. A file gets
+/// its name only after its SHA-256 matched (`pod_release::tool`), so the
+/// length finds a file that something else cut or replaced.
+fn present(file: &Path, p: &Pin) -> bool {
+    std::fs::symlink_metadata(file).is_ok_and(|m| m.is_file() && m.len() == p.bytes)
+}
+
+/// The files of the bundle, fetched where a file is not there yet. `verb`
+/// names the command in the one line before a fetch.
+pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
+    let tools = store_root.join("tools");
+    let bundle = Bundle {
+        kernel: KERNEL.path_in(&tools),
+        alpine: ALPINE.path_in(&tools),
     };
+    // The layout before T-2210: `tools/podos-unkernel-DIGEST/`. No run
+    // reads it.
+    let _ = std::fs::remove_dir_all(tools.join(format!("podos-unkernel-{}", &KERNEL.sha256[..16])));
+    let missing: Vec<&Pin> = FILES
+        .iter()
+        .copied()
+        .filter(|p| !present(&p.path_in(&tools), p))
+        .collect();
+    if missing.is_empty() {
+        return Ok(bundle);
+    }
+    std::fs::create_dir_all(&tools).map_err(|e| format!("{}: {e}", tools.display()))?;
+    let total: u64 = missing.iter().map(|p| p.bytes).sum();
+    crate::assets::space_floor(&tools, "the kernel bundle of the unkernel tier", 2 * total)?;
     eprintln!(
         "podvm {verb}: podvm fetches the unkernel kernel bundle of the podos release {RELEASE} \
          ({} MiB, each file pinned by SHA-256 and length) into {}",
         total >> 20,
-        dir.display()
+        tools.join(NAME).display()
     );
-    for p in FILES.iter().filter(|p| !present(&dir, p)) {
-        fetch(&dir, p, fsize)?;
+    for p in missing {
+        let got = crate::assets::pinned_tool(&p.tool()?, &tools, &Limits::default())
+            .map_err(|e| format!("{}: {e}", p.url()))?;
+        let file = got.path(p.name);
+        if !present(&file, p) {
+            return Err(format!(
+                "{}: not a file of the pinned {} bytes after the fetch",
+                file.display(),
+                p.bytes
+            ));
+        }
     }
-    Ok(dir)
-}
-
-/// One file of the release into `dir`.
-fn fetch(dir: &Path, p: &Pin, fsize: u64) -> Result<(), String> {
-    let url = p.url();
-    let dest = dir.join(p.name);
-    let mut origin = crate::windows::origin::Http { url: url.clone() };
-    let ceiling = podvm_windows::Ceiling {
-        max_bytes: p.bytes,
-        fsize,
-    };
-    podvm_windows::fetch::store(
-        &mut origin,
-        &dest,
-        Some(p.sha256),
-        ceiling,
-        crate::windows::origin::TRIES,
-    )
-    .map_err(|e| format!("{url}: {e}"))?;
-    // The digest covers the length; the check stays for a pin of a wrong
-    // length, so that the next run does not fetch the file again forever.
-    let len = std::fs::metadata(&dest)
-        .map_err(|e| format!("{}: {e}", dest.display()))?
-        .len();
-    if len != p.bytes {
-        let _ = std::fs::remove_file(&dest);
-        return Err(format!(
-            "{url}: the file has {len} bytes, not the pinned {}",
-            p.bytes
-        ));
-    }
-    Ok(())
+    Ok(bundle)
 }
 
 #[cfg(test)]
@@ -213,11 +209,27 @@ mod tests {
             assert_eq!((p.sha256, p.bytes), (sha, bytes), "{}", p.name);
         }
         assert_eq!(ABI, 5);
-        assert!(dir(Path::new("/s")).ends_with("tools/podos-unkernel-fd5d8756e24d4cef"));
+        assert!(KERNEL.path_in(Path::new("/s/tools")).ends_with(
+            "tools/podos-unkernel/podos-20261203-ac8389b-fd5d8756e24d4cef/unkernel.wasm"
+        ));
+        // Each pin is a tool of `pod_release`: one plain file with the
+        // pinned URL, SHA-256 and length for each architecture of the tier.
+        for p in FILES {
+            let t = p.tool().unwrap();
+            assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, RELEASE));
+            for arch in ARCHES {
+                let a = t.for_arch(arch).unwrap();
+                assert_eq!(a.urls, vec![p.url()]);
+                assert_eq!((a.sha256.as_str(), a.bytes), (p.sha256, p.bytes));
+                assert_eq!(a.pack, pod_release::tool::Pack::File);
+                assert_eq!(a.members.len(), 1);
+                assert_eq!(a.members[0].path, p.name);
+            }
+        }
     }
 
     /// A file of another length is not present: a cut file is fetched
-    /// again, and a complete directory needs each file.
+    /// again.
     #[test]
     fn a_file_of_another_length_is_not_present() {
         let d = std::env::temp_dir().join(format!("podvm-uk-bundle-{}", crate::unkernel::run_id()));
@@ -227,12 +239,15 @@ mod tests {
             sha256: KERNEL.sha256,
             bytes: 3,
         };
-        assert!(!present(&d, &small));
+        let f = d.join("f");
+        assert!(!present(&f, &small));
         for (bytes, want) in [(&b"ab"[..], false), (b"abc", true), (b"abcd", false)] {
-            std::fs::write(d.join("f"), bytes).unwrap();
-            assert_eq!(present(&d, &small), want, "{bytes:?}");
+            std::fs::write(&f, bytes).unwrap();
+            assert_eq!(present(&f, &small), want, "{bytes:?}");
         }
-        assert!(!complete(&d));
+        std::fs::remove_file(&f).unwrap();
+        std::fs::create_dir(&f).unwrap();
+        assert!(!present(&f, &small), "a directory is no file");
         let _ = std::fs::remove_dir_all(&d);
     }
 
