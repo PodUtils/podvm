@@ -658,8 +658,9 @@ step sane-exec-rm 0 "$PB" rm -f ul356e
 # `--name` refuses; `--rm` removes the record again.
 step sane-named 0 "$PB" run --name ul356fg "$ALPINE" echo fg-hi
 grep -q "fg-hi" "$WORK/out-sane-named.txt" || { echo "named run stdout missing" >>"$REPORT"; fail=1; }
-# A name in use is the caller's refusal, cli-error (TODO/cli.md T-2100, OR-B41-10).
-step sane-dup "$PODVM_EXIT_CLI_ERROR" "$PB" run --name ul356fg "$ALPINE" echo dup-hi
+# A name in use refuses before the start: `run` exits 125 as docker's
+# `run` does (TODO/cli.md T-2202; `create` keeps cli-error, T-2100).
+step sane-dup "$FLAG" "$PB" run --name ul356fg "$ALPINE" echo dup-hi
 grep -q "ul356fg" "$WORK/out-sane-dup.txt" || { echo "duplicate --name refusal did not name the container" >>"$REPORT"; fail=1; }
 step sane-ps 0 "$PB" ps -a
 grep -q "ul356fg" "$WORK/out-sane-ps.txt" || { echo "ps -a did not list the foreground record" >>"$REPORT"; fail=1; }

@@ -790,7 +790,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2197](machine.md) | P2 | M | none | machine | partial | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
-| [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
+| [T-2201](supervise.md) | P2 | S | none | supervise | done | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
@@ -800,7 +800,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-731 entries: 35 open, 48 partial, 9 blocked, 639 done.
+731 entries: 35 open, 47 partial, 9 blocked, 640 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -811,9 +811,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 24 | 0 | 288 | 312 |
-| P2 | 26 | 19 | 5 | 228 | 278 |
+| P2 | 26 | 18 | 5 | 229 | 278 |
 | P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 35 | 48 | 9 | 639 | 731 |
+| **All** | 35 | 47 | 9 | 640 | 731 |
 
 ## Work order
 
