@@ -286,9 +286,12 @@ fn every_flag_the_table_admits_is_handled_by_this_parser() {
             );
             continue;
         }
+        // TODO/cli.md T-2070 (C34): the help is the row that names
+        // `--help`; `-h` is a spelling of `--hostname` here.
+        let help = crate::parity::help_spellings("run");
         for spelling in r.flag.unwrap().split(',') {
             let f = spelling.trim();
-            if f == "-h" || f == "--help" {
+            if help.contains(&f) {
                 assert_eq!(
                     parse("run", &v(&[f])).unwrap_err(),
                     0,

@@ -205,7 +205,10 @@ fn parse_flags_with(
                 .push(a.split('=').next().unwrap_or(a).to_string());
         }
         match a.as_str() {
-            "-h" | "--help" => {
+            // TODO/cli.md T-2070 (decision C34): `-h` is `--hostname`, as
+            // in docker's `run` and `create`; `--help` is the help
+            // (`parity::help_spellings`).
+            "--help" => {
                 print!("{}", usage(verb));
                 return Err(0);
             }
@@ -244,7 +247,7 @@ fn parse_flags_with(
             "-v" | "--volume" => expecting = Some("-v"),
             other if other.starts_with("--volume=") => volume(verb, &other[9..], &mut o)?,
             "-u" | "--user" => expecting = Some("--user"),
-            "--hostname" => expecting = Some("--hostname"),
+            "-h" | "--hostname" => expecting = Some("--hostname"),
             "--entrypoint" => expecting = Some("--entrypoint"),
             "--platform" => expecting = Some("--platform"),
             "--pull" => expecting = Some("--pull"),
@@ -467,6 +470,7 @@ pub(crate) mod envfile;
 pub(super) mod values; // TODO/cli.md T-2070
 pub(crate) use envfile::{read_env_file, read_env_file0};
 pub(crate) use values::env_arg;
+pub(crate) use values::stdin_of; // TODO/cli.md T-2070
 pub use values::usage;
 use values::*;
 

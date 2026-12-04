@@ -59,8 +59,8 @@ status with `podvm-count` in the same commit as the work.
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
 3. The open findings of the outside passes: [T-2070](cli.md) (three
-   items of OR-B38-18 wait for podcrates; OR-B38-09 and OR-B38-13 wait
-   for a call of the lead) and [T-2108](cli.md) (the item `doctor` waits
+   items of OR-B38-18 wait for podcrates; OR-B38-15 keeps documented
+   gaps) and [T-2108](cli.md) (the item `doctor` waits
    for a ruling of the owner).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of

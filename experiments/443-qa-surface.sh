@@ -409,7 +409,8 @@ for r in ns ul; do
 	t life.ps-multibyte.$r $r "ps with a multibyte command exits 0 (T-1800)" '[ $rc -eq 0 ]' "\$PB rm -f qa-$r-u >/dev/null 2>&1; \$X \$PB run --name qa-$r-u \$A echo AAAAAAAAAAA\$(printf '\303\251')BCDEF >/dev/null 2>&1; \$X \$PB ps -a >/dev/null; r=\$?; \$PB rm -f qa-$r-u >/dev/null; exit \$r"
 	t life.full-stdout.$r $r "a full stdout exits 125 and names the error (T-1816)" '[ $rc -eq 125 ] && has "$err" "No space left"' "\$X \$PB version >/dev/full"
 	t life.detach-tty.$r $r "-d -t is refused by name (T-1815)" '[ $rc -eq 125 ] && has "$err" -e "-t is refused"' "\$X \$PB run -d -t \$A true"
-	TO=30 t life.tty-eof.$r $r "-it ends the input of the payload (T-1817; with no -i the pty takes no input, T-2180)" '[ $rc -eq 0 ]' "\$X \$PB run --rm -it \$A cat </dev/null"
+	TO=30 t life.tty-eof.$r $r "-i ends the input of the payload at the end of stdin (T-1817; with no -i the pty takes no input, T-2180)" '[ $rc -eq 0 ]' "\$X \$PB run --rm -i \$A cat </dev/null"
+	t life.it-no-tty.$r $r "-it with no terminal on stdin refuses as docker, rc 1 (T-2070, C35)" '[ $rc -eq 1 ] && has "$err" "the input device is not a TTY"' "\$X \$PB run --rm -it \$A cat </dev/null"
 	t life.probe-cached.$r $r "probe --cached gives the rung of probe (T-1812)" '[ "$out" = same ]' "a=\$(\$X \$PB probe 2>/dev/null); b=\$(\$X \$PB probe --cached 2>/dev/null); [ \"\$a\" = \"\$b\" ] && echo same || echo \"diff \$a \$b\""
 	t life.exec-rc.$r $r "rc 4" '[ $rc -eq 4 ]' "\$X \$PB exec $n sh -c 'exit 4'"
 	t life.exec-e-w.$r $r "1 /tmp" '[ "$out" = "1 /tmp" ]' "\$X \$PB exec -e QX=1 -w /tmp $n sh -c 'echo \$QX \$(pwd)'"
@@ -481,7 +482,8 @@ for v in run exec probe doctor man profile notebook lab probe-inside compare pul
 	t sys.help-$v ns "rc 0, usage on stdout" '[ $rc -eq 0 ] && [ -n "$out" ]' "\$PB $v --help"
 done
 t sys.help-sub ns "rc 0" '[ $rc -eq 0 ] && [ -n "$out" ]' '$PB system df --help'
-t sys.help-h ns "-h as --help" '[ $rc -eq 0 ] && [ -n "$out" ]' '$PB run -h'
+t sys.help-h ns "-h as --help" '[ $rc -eq 0 ] && [ -n "$out" ]' '$PB ps -h'
+t sys.run-h ns "run -h is --hostname, as docker: it needs a value, rc 125 (T-2070, C34)" '[ $rc -eq 125 ] && has "$err" "needs a value"' '$PB run -h'
 for v in "run --foo \$A true" "exec --foo x true" "ps --foo" "images --foo" "logs --foo x" "stop --foo x" "rm --foo x" "pull --foo \$A" "inspect --foo \$A" "cp --foo a b" "create --foo \$A" "start --foo x" "kill --foo x" "wait --foo x" "probe --foo" "system info --foo" "rmi --foo x" "tag --foo a b" "save --foo \$A" "load --foo" "version --foo" "man --foo" "lab plan --foo"; do
 	vid=$(echo "$v" | cut -d' ' -f1-2 | tr ' ' '_' | tr -d '$')
 	t sys.unknown.$vid ns "rc 125, names --foo, short message" '[ $rc -eq 125 ] && has "$err" -- "--foo"' "\$PB $v"

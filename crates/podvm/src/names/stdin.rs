@@ -22,6 +22,30 @@ pub fn detaches(interactive: bool, tty: bool, stdin_is_terminal: bool) -> bool {
     !interactive && !(tty && stdin_is_terminal)
 }
 
+/// TODO/cli.md T-2070 (OR-B38-13, decision C35): `-i` with `-t` needs a
+/// terminal on stdin, as docker's. A pipe or a file there is refused
+/// before any pull or start; `-t` with no `-i` and `-i` with no `-t` run.
+pub fn refuses(interactive: bool, tty: bool, stdin_is_terminal: bool) -> bool {
+    interactive && tty && !stdin_is_terminal
+}
+
+/// The line of [`refuses`]: docker's words after podvm's prefix.
+pub fn not_a_tty_line(verb: &str) -> String {
+    format!(
+        "podvm {verb}: the input device is not a TTY: -i with -t needs a terminal on \
+         stdin; give -i with no -t to pipe input (TODO/cli.md T-2070)"
+    )
+}
+
+/// Apply [`refuses`] to this process: one line and docker's exit 1.
+pub fn need_terminal(verb: &str, interactive: bool, tty: bool) -> Result<(), i32> {
+    if refuses(interactive, tty, std::io::stdin().is_terminal()) {
+        eprintln!("{}", not_a_tty_line(verb));
+        return Err(podvm_image::error::EXIT_CLI_ERROR);
+    }
+    Ok(())
+}
+
 /// Apply [`detaches`] to this process, unless the caller must `keep`
 /// stdin. A failure prints one line and gives 125.
 pub fn detach(verb: &str, keep: bool, interactive: bool, tty: bool) -> Result<(), i32> {
@@ -73,6 +97,34 @@ fn end_of_input(verb: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    /// TODO/cli.md T-2070 (C35): one rule over (`-i`, `-t`, a terminal on
+    /// stdin): only `-i` with `-t` and no terminal refuses.
+    #[test]
+    fn only_i_with_t_and_no_terminal_refuses() {
+        for (i, t, term, refuses) in [
+            (false, false, false, false),
+            (false, false, true, false),
+            (false, true, false, false),
+            (false, true, true, false),
+            (true, false, false, false),
+            (true, false, true, false),
+            (true, true, false, true),
+            (true, true, true, false),
+        ] {
+            assert_eq!(
+                super::refuses(i, t, term),
+                refuses,
+                "-i {i} -t {t} terminal {term}"
+            );
+        }
+        let line = super::not_a_tty_line("exec");
+        assert!(
+            line.starts_with("podvm exec: the input device is not a TTY"),
+            "{line}"
+        );
+        assert_eq!(line.lines().count(), 1, "{line}");
+    }
+
     /// One rule over (`-i`, `-t`, a terminal on stdin): only `-i` keeps a
     /// stdin that is no terminal, and `-t` keeps a terminal.
     #[test]

@@ -89,7 +89,10 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   process: an interactive shell turns job control off, and Ctrl-C of the
   caller's terminal reaches the process group of podvm and the payload.
   A run with the init of the image gives its command a pty of its own
-  (below).
+  (below). `-i` with `-t` needs a terminal on stdin, as in docker: with a
+  pipe or a file there, `run` and `exec` print "the input device is not a
+  TTY" and exit 1 before any pull or start (T-2070, decision C35). Give
+  `-i` with no `-t` to pipe input, or put a pty in front (`script -qec`).
 - On the namespace rung a volume (`-v HOST:GUEST`) is a bind mount:
   `/proc/mounts` lists it, and `/proc/self/mountinfo` names the host path
   (T-1920). On the userland rung a volume, `--tmpfs` and `--read-only` are
@@ -342,7 +345,8 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   never writes the image's own tree after the extraction, so a spare
   stays its copy; a tool that edits that tree in place sets
   `PODVM_SPARE_TREE=0`, or a run takes a spare filled before the edit.
-- The host name (T-1908): `--hostname NAME` names a UTS namespace of the
+- The host name (T-1908): `--hostname NAME` (`-h NAME` in `run` and
+  `create`, as in docker; T-2070) names a UTS namespace of the
   run where podvm can open one (uid 0, or the user namespace of a
   foreground run, T-1909). Elsewhere the handler of the native-static
   rung and the interposer of the loader family answer `uname` and

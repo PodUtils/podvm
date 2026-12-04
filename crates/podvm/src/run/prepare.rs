@@ -13,9 +13,9 @@ pub(crate) fn prepare(
     store: &podvm_image::Store,
     verb: &str,
 ) -> std::result::Result<crate::lifecycle::Prepared, i32> {
-    let mut o = crate::initns::route(verb, parse(verb, args)?, store.root()); // T-2002
-    let keep = verb != "run" || o.detach || o.sealed; // T-2180 (`names::stdin`)
-    crate::names::stdin::detach(verb, keep, o.interactive, o.tty)?;
+    let o = parse(verb, args)?;
+    stdin_of(verb, &o)?; // T-2070 (C35), T-2180: before the route (it can fetch runsc)
+    let mut o = crate::initns::route(verb, o, store.root()); // T-2002
     crate::initns::stays::check(verb, &o)?; // T-2002: an init that stays
                                             // ⭐ TODO/machine.md T-1302. The tier is decided before anything is
                                             // fetched: a machine-tier refusal names the legs, and there is nothing

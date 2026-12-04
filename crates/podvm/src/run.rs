@@ -22,6 +22,8 @@ use podvm_image::transport::Policy;
 /// the verb the caller actually typed. One block, so a flag documented here
 /// cannot be missing from the other verb's help. TODO/cli.md T-0801.
 pub const RUN_OPTIONS: &str = "\
+  --help           print this usage and exit 0. -h is --hostname here,
+                   as in docker's run and create
   -d, --detach     start the container and print its id, and do not wait
   --name NAME      a name for the container.
                    note: Refused if one already has it.
@@ -147,7 +149,11 @@ pub const RUN_OPTIONS: &str = "\
                    a foreground run gives the payload the end of input
                    (/dev/null) on each tier, and podvm reads nothing of its
                    own stdin: `... | podvm run IMAGE cat` needs -i. With -t
-                   and no -i the pty takes no input (TODO/cli.md T-2180)
+                   and no -i the pty takes no input (TODO/cli.md T-2180).
+                   -i with -t needs a terminal on stdin: with a pipe or a
+                   file there podvm prints \"the input device is not a TTY\"
+                   and exits 1 before any pull, as docker (TODO/cli.md
+                   T-2070)
   -t, --tty        refused: REFUSED BY NAME where /dev/ptmx is unusable, rather
                    than silently degraded (TODO/enter.md T-0503)
   --podvm-tier T  podvm's own: machine selects the machine tier, which needs
@@ -171,9 +177,11 @@ pub const RUN_OPTIONS: &str = "\
   --ulimit N=S[:H] a resource limit of the payload (nofile, nproc, fsize,
                    cpu, as, core, ...), -1 for none; repeatable
                    (TODO/cli.md T-1655)
-  --hostname NAME  the host name of the payload (uname, gethostname,
+  -h, --hostname NAME
+                   the host name of the payload (uname, gethostname,
                    /etc/hostname); a UTS namespace where the rung has one
-                   (TODO/enter.md T-1908)
+                   (TODO/enter.md T-1908). -h is this flag, as in docker's
+                   run and create (TODO/cli.md T-2070)
   --profile NAME   a TOML recipe of run flags (`podvm profile list`). A
                    profile that names an image takes each positional as the
                    command (TODO/cli.md T-1654)
@@ -483,6 +491,8 @@ mod profile_tests;
 // TODO/enter.md T-2017: the flags of the init route.
 #[cfg(test)]
 mod init_route_tests;
+#[cfg(test)]
+mod short_h_tests; // TODO/cli.md T-2070
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -101,7 +101,7 @@ fn every_flag_the_table_admits_is_handled_by_this_parser() {
         }
         for spelling in r.flag.unwrap().split(',') {
             let f = spelling.trim();
-            if f == "-h" || f == "--help" {
+            if crate::parity::help_spellings("exec").contains(&f) {
                 assert_eq!(parse(&v(&[f])).unwrap_err(), 0, "{f} did not print usage");
                 continue;
             }
