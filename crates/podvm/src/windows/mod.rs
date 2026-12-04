@@ -35,7 +35,7 @@
 
 pub(crate) mod args;
 mod doctor;
-mod doctor_more; // TODO/machine.md T-1871
+pub(crate) mod doctor_more; // TODO/machine.md T-1871
 mod dos;
 mod install; // TODO/machine.md T-1867
 mod install_dir; // TODO/machine.md T-1867: the work directory in the store

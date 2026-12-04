@@ -131,7 +131,7 @@ fn version(emulator: &str) -> Option<(String, (u32, u32))> {
 
 /// The major and the minor version of `QEMU emulator version X.Y.Z ...`;
 /// a minor that is absent is 0. None where the line names no version.
-fn release_of(line: &str) -> Option<(u32, u32)> {
+pub(crate) fn release_of(line: &str) -> Option<(u32, u32)> {
     let text = line.split("version ").nth(1)?;
     let mut part = text
         .split(|c: char| !c.is_ascii_digit())

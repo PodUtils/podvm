@@ -83,7 +83,7 @@ pub fn qemu_argv(
 /// the machine tier needs shared memory (that is vhost-user, for example
 /// virtiofs, which podvm does not use); a device that needs it must change
 /// this line.
-pub(super) fn ram(mem: u64) -> [String; 4] {
+pub(crate) fn ram(mem: u64) -> [String; 4] {
     [
         "-object".to_string(),
         format!(

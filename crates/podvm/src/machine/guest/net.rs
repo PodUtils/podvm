@@ -201,12 +201,18 @@ fn load_named(names: &[String]) -> i32 {
 
 /// The modules of the pin that a step of the guest loads: none where
 /// `guest-root` loaded each module of the kernel of the image
-/// (TODO/machine.md T-1994, [`super::kernel_image::MARK`]), and none in a
-/// guest of the pvm tier.
+/// (TODO/machine.md T-1994, [`super::kernel_image::MARK`]), none in a
+/// guest of the pvm tier, and none where the kernel builds each driver in
+/// (T-2197, [`super::kernel_podos::MARK`]).
 pub(crate) fn pinned<'a>(names: &'a [&'a str]) -> &'a [&'a str] {
     // TODO/machine.md T-2112: a guest of the pvm tier boots no pinned kernel.
-    if std::path::Path::new(super::kernel_image::MARK).exists()
-        || std::path::Path::new(super::pvm_host::MARK).exists()
+    if [
+        super::kernel_image::MARK,
+        super::pvm_host::MARK,
+        super::kernel_podos::MARK,
+    ]
+    .iter()
+    .any(|m| std::path::Path::new(m).exists())
     {
         &[]
     } else {

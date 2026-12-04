@@ -94,8 +94,15 @@ fn the_init_of_a_disk_execs_guest_disk_after_its_mounts() {
     for want in ["PODVM-READY-N1", "PODVM-EXIT-N1 125", ERR, "T-1968"] {
         assert!(fail.contains(want), "{want} is not in {fail}");
     }
-    let (same, none) = init(script.clone(), &[], "N1").unwrap();
+    let (same, none) = init(script.clone(), None, "N1").unwrap();
     assert_eq!((same.as_str(), none.len()), (script.as_str(), 0));
+    // TODO/machine.md T-2197: a disk with no module (each driver built in)
+    // still runs guest-disk, with one comma for the empty list.
+    let (first, more) = init(script.clone(), Some(&[]), "N1").unwrap();
+    assert!(
+        first.ends_with(&format!("guest-disk --load , {NEXT} {FAIL}\n")) && !more.is_empty(),
+        "{first}"
+    );
     let a = argv(Path::new("/s,t/disk.raw"));
     assert!(a[1].contains("file=/s,,t/disk.raw,"), "{}", a[1]);
     assert!(a[3].ends_with(&format!("serial={SERIAL}")), "{}", a[3]);

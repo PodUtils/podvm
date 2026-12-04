@@ -787,7 +787,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
 | [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
 | [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
-| [T-2197](machine.md) | P2 | M | none | machine | open | The machine tier takes its guest kernels from podos releases |
+| [T-2197](machine.md) | P2 | M | none | machine | partial | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
@@ -795,10 +795,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
+| [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
+| [T-2218](machine.md) | P1 | S | none | machine | open | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 
 ## Counts
 
-729 entries: 35 open, 50 partial, 9 blocked, 635 done.
+731 entries: 36 open, 51 partial, 9 blocked, 635 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -808,10 +810,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 27 | 20 | 5 | 226 | 278 |
-| P3 | 8 | 5 | 4 | 48 | 65 |
-| **All** | 35 | 50 | 9 | 635 | 729 |
+| P1 | 1 | 25 | 0 | 286 | 312 |
+| P2 | 26 | 21 | 5 | 226 | 278 |
+| P3 | 9 | 5 | 4 | 48 | 66 |
+| **All** | 36 | 51 | 9 | 635 | 731 |
 
 ## Work order
 

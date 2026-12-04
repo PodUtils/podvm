@@ -1,0 +1,64 @@
+# Experiment 506, run 2026-12-04 on the cloud host (no /dev/kvm: TCG), podvm of work/podos-kernels.
+# The first run (00:25Z) fetched each static emulator and kernel into a fresh store; its lines are below the final run.
+# Command: PODVM_STORE=STORE sh experiments/506-machine-podos-kernels.sh PODVM alpine:3.22
+
+experiment 506: podos guest kernels on the machine tier (T-2197, T-2121)
+time: 2026-12-04T00:41:54Z host: Linux 6.18.44-fc-v1252 x86_64 accel: default store: STORE
+== linux/amd64: exit 3 in 4 s; stdout: x86_64 7.3.6 
+PASS amd64
+== linux/arm64: exit 3 in 1 s; stdout: aarch64 7.3.7 
+PASS arm64
+== linux/riscv64: exit 3 in 1 s; stdout: riscv64 7.3.7 
+PASS riscv64
+== linux/loong64: exit 3 in 1 s; stdout: loongarch64 7.3.7 
+PASS loong64
+== linux/ppc64le: exit 3 in 6 s; stdout: ppc64le 7.3.7 
+PASS ppc64le
+== linux/s390x: exit 3 in 2 s; stdout: s390x 7.3.7 
+PASS s390x
+== planted bad hash: exit 125; podvm run: machine tier: the guest kernel: https://github.com/PodUtils/podos/releases/download/kernels-20261202-656c3b3/pvm-guest-bzImage: sha256 mismatch: pinned 5bbdb70d161b8702ccff99e8a689bc52d441b651b7e2258d64f3868ee810c07e, downloaded 50ca1df14951647f0248aa61b0869fa429c22095435acc9c80c82f645f10e36d
+PASS a planted bad hash refuses with one line
+rc=0
+
+# The first run, a fresh store (the fetch lines; loong64 then had no image and the plant then was a whole partial file):
+== linux/amd64: exit 3 in 3 s; stdout: x86_64 7.3.6 
+== linux/arm64: exit 3 in 5 s; stdout: aarch64 7.3.7 
+   stderr: podvm run: machine tier: no qemu-system-aarch64 of QEMU 7.1 or later on PATH; podvm fetches the static qemu-system-aarch64 of PodUtils/static-pkgs and its firmware (26 MiB, pinned by SHA-256) into STORE/machine/qemu/qemu-system-aarch64-39dc93ab318bdbbd (TODO/machine.md T-2121)
+   stderr: podvm run: machine tier: podvm fetches the guest kernel tcg-arm64-image of the podos release kernels-20261202-656c3b3 (10 MiB, pinned by SHA-256 and length) into STORE/machine/podos
+== linux/riscv64: exit 3 in 4 s; stdout: riscv64 7.3.7 
+   stderr: podvm run: machine tier: no qemu-system-riscv64 of QEMU 0.0 or later on PATH; podvm fetches the static qemu-system-riscv64 of PodUtils/static-pkgs and its firmware (24 MiB, pinned by SHA-256) into STORE/machine/qemu/qemu-system-riscv64-amd64-2eab9a546470adb7 (TODO/machine.md T-2121)
+   stderr: podvm run: machine tier: podvm fetches the guest kernel tcg-riscv64-image of the podos release kernels-20261202-656c3b3 (8 MiB, pinned by SHA-256 and length) into STORE/machine/podos
+== linux/loong64: exit 125 in 2 s; stdout:  
+== linux/ppc64le: exit 3 in 13 s; stdout: ppc64le 7.3.7 
+   stderr: podvm run: machine tier: no qemu-system-ppc64 of QEMU 0.0 or later on PATH; podvm fetches the static qemu-system-ppc64 of PodUtils/static-pkgs and its firmware (24 MiB, pinned by SHA-256) into STORE/machine/qemu/qemu-system-ppc64-amd64-1de62533d31f6d05 (TODO/machine.md T-2121)
+   stderr: podvm run: machine tier: podvm fetches the guest kernel tcg-ppc64le-vmlinux of the podos release kernels-20261202-656c3b3 (14 MiB, pinned by SHA-256 and length) into STORE/machine/podos
+== linux/s390x: exit 3 in 6 s; stdout: s390x 7.3.7 
+   stderr: podvm run: machine tier: no qemu-system-s390x of QEMU 0.0 or later on PATH; podvm fetches the static qemu-system-s390x of PodUtils/static-pkgs and its firmware (23 MiB, pinned by SHA-256) into STORE/machine/qemu/qemu-system-s390x-amd64-42397d673589ae13 (TODO/machine.md T-2121)
+   stderr: podvm run: machine tier: podvm fetches the guest kernel tcg-s390x-bzimage of the podos release kernels-20261202-656c3b3 (5 MiB, pinned by SHA-256 and length) into STORE/machine/podos
+== planted bad hash: exit 0; 
+
+# Findings of the first runs, each fixed before the final run:
+# - "of QEMU 0.0 or later": a row with no minimum now says "no qemu-system-X on PATH".
+# - A whole partial file of other bytes: the resume got HTTP 416, the HTTP client of podvm gave it as a
+#   break, and the run took the second path (the Alpine kernel, exit 0) at each run. kernel_podos now starts
+#   such a file again from zero; a half partial file of other bytes (the plant above) refuses with exit 125.
+# - x86_64 with pvm-guest: stderr began with the byte 0xff (CONFIG_SERIAL_8250_DETECT_IRQ=y: the 8250
+#   probe writes 0xff to each legacy UART at boot). Its stderr is now a virtio port named podvm.err.
+# - loong64 with tcg-loongarch64: no PCI device in the guest (the kernel boots on the device tree, and
+#   CONFIG_PCI_HOST_GENERIC is not set), so stderr went to a port with no host side. Its stderr is now the
+#   second UART of -M virt. The guest has no NIC, no 9p volume and no balloon until podos sets that option.
+
+# T-2123: the balloon on a guest from a saved state (TCG, pvm-guest kernel 7.3.6), 2026-12-04.
+# PODVM_MACHINE_STATE=1 podvm run --rm --verbose --podvm-tier=machine --podvm-init=image --podvm-net none ARCHLINUX@sha256:b2507f19... sh -c 'echo pid1=$(cat /proc/1/comm); ls /sys/bus/virtio/drivers/virtio_balloon/ | grep virtio; uname -r'
+== run 1 (1: boot and save; 2: load)
+pid1=systemd
+virtio6
+7.3.6
+podvm run: machine tier: the guest boots, and podvm saves its state for the next run of this image (TODO/machine.md T-2008)
+podvm run: machine tier: the state of the guest is saved: 248 MiB in 0.6 s through file, STORE/machine/state-9bef8f23f6fb578d4c8e309d14fe1714ffdea2e967a5e4652dad65abf69d75d9-9b922321ae8737864f7195cf.vm (TODO/machine.md T-2008)
+== run 2 (1: boot and save; 2: load)
+pid1=systemd
+virtio6
+7.3.6
+podvm run: machine tier: the guest starts from the saved state of this image and guest shape; its clock and its random pool are the ones of this run, and its machine-id, its boot id and its service processes are the ones of the save (TODO/machine.md T-2008)
+run 1: exit 0 in 25 s; run 2: exit 0 in 1 s; no emulator after the runs.

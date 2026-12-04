@@ -8,6 +8,36 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
+
+Record: T-2197, T-2121, T-2122, T-2123, T-2217.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --podvm-tier=machine` boots the kernel of a podos release, pinned
+  by SHA-256 and length in `pod-services` (`kernels-20261202-656c3b3`):
+  `pvm-guest` for an x86_64 guest under KVM, PVM and TCG, and `tcg-ARCH`
+  for an arm64, riscv64, loong64, ppc64le or s390x guest. Each driver of a
+  guest is built in, so the guest loads no module.
+- Where the podos release cannot be read, an x86_64 or arm64 guest boots
+  the Alpine kernel with one line. Bytes that are not the pin exit 125
+  with one line. `--podvm-engine` keeps the Alpine kernel.
+- A riscv64, loong64, ppc64le or s390x guest needs no kernel variable
+  now. Where the host has no emulator of the guest (or one older than 7.1
+  for arm64 and 11.1 for loong64), podvm fetches the static QEMU 11.1.3 of
+  PodUtils/static-pkgs and the firmware of the guest into the store. An
+  arm64 guest with an emulator before 7.1 has no `sme=off` in its CPU line.
+- On a `/dev/kvm` of PVM, `machine ssh` boots qboot, as `run` does, and
+  names the backend of KVM. Its TCG line has a translation cache of 512 MiB
+  and its RAM is `memory-backend-ram` with `share=off`.
+- The stderr of an x86_64 guest of the podos kernel is a virtio port: the
+  8250 driver of `pvm-guest` wrote the byte 0xff before the stderr of each
+  command. The stderr of a loong64 guest is the second UART: its podos
+  kernel finds no PCI device, so that guest has no NIC, 9p volume or
+  balloon yet.
+- A partial kernel file of the whole length starts again; its resume got
+  416 and each later run took the Alpine kernel.
+- A guest from a saved state has the virtio balloon too.
+
 ### Fixed: `login` checks the password, and four more answers of podcrates, 2026-12-03
 
 Record: T-2070, T-2087, T-2100, T-2108.
