@@ -113,9 +113,16 @@ pub fn available() -> bool {
 }
 
 /// The plan where the host has the tools and the ranges of the caller.
+/// None for a host root, which holds each id already (its own range of
+/// `/etc/subuid` would hide the ids of the host: a `cp` of root lost the
+/// right to a directory of uid 1234), and for a process in a user
+/// namespace, where `newuidmap` cannot map ids of the initial one.
 fn host_plan() -> Option<Plan> {
     // SAFETY: getuid cannot fail.
     let uid = unsafe { super::getuid() };
+    if uid == 0 || !in_initial_namespace() {
+        return None;
+    }
     let name = user_name(uid);
     let read = |p: &str| std::fs::read_to_string(p).ok();
     Some(Plan {
@@ -279,9 +286,6 @@ fn in_initial_namespace() -> bool {
 pub fn launcher_entry(rootfs: &Path) -> Option<u64> {
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
-    if uid == 0 || !in_initial_namespace() {
-        return None;
-    }
     let p = own_plan()?;
     if !super::with_range(&p, uid, gid, super::CLONE_NEWUSER) {
         return None;
@@ -299,13 +303,12 @@ pub fn launcher_entry(rootfs: &Path) -> Option<u64> {
 /// the launcher's ([`podvm_supervise::launcher::range_route`]), and a range
 /// of this host for a caller that is not uid 0. `run` asks it before the
 /// record, to say the line of a run that keeps the caller's access only
-/// where it does.
-/// The highest id that the maps would hold, or `None`.
+/// where it does. The highest id that the maps would hold, or `None`.
 pub fn launcher_takes(ask: podvm_supervise::launcher::RangeAsk) -> Option<u64> {
-    // SAFETY: getuid cannot fail.
-    let uid = unsafe { super::getuid() };
-    let route = uid != 0 && podvm_supervise::launcher::range_route(ask) && in_initial_namespace();
-    route.then(own_plan).flatten().map(|p| p.top())
+    podvm_supervise::launcher::range_route(ask)
+        .then(own_plan)
+        .flatten()
+        .map(|p| p.top())
 }
 
 /// [`AGAIN_ARG`], first in `main` with one thread: the namespace with the
