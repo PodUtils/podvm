@@ -60,8 +60,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    KVM clauses of T-1869, T-1870, T-1872 and T-1877), and `gh workflow
    run arm.yml -R PodUtils/podvm --ref main` (the arm64 root-disk step
    of T-1994 and experiment 356). Run 47349689582 (`only=init`, on
-   `234685d6`) was still running at the end of the session: read it.
-1. T-2221 (P2): the boot-bound line of a guest on stderr.
+   `234685d6`) failed: see step 1.
+1. T-2222 (P1): `exec` into a detached `--podvm-init=image` container
+   gets EPERM at the join of the init's PID namespace (experiment 468,
+   run 47349689582; T-1911 is the first suspect). Then T-2221 (P2): the
+   boot-bound line of a guest on stderr.
 2. Post the podrunner replies of the hosted snapshot
    (PodUtils/podrunner#277, #189, #296, #313, #316) when T-1994 is done
    (T-1996 and T-1999 are done).
