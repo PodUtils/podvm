@@ -367,7 +367,7 @@ accel=$(sed -n 's/^podvm machine ssh: accelerator //p' "$work/ssh.err" | head -1
 say "  accelerator: ${accel:-NOT NAMED}"
 if [ "${PODVM_390_WANT_KVM:-0}" = 1 ]; then
   case "$accel" in
-    kvm) ok "the guest ran under KVM" ;;
+    kvm|"kvm ("*")") ok "the guest ran under KVM ($accel)" ;; # T-2122: the line names the backend
     *) miss "the guest did not run under KVM (accelerator: ${accel:-not named})" ;;
   esac
 fi
