@@ -28,6 +28,17 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   cache of the probe, as `run` does, and do not run the probe again where
   the cache holds (QA-B43-02).
 
+### Fixed: `--verbose` names the root disk and the kernel on the route of a saved state, 2026-12-04
+
+Record: T-1994.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A machine run of `--podvm-init=image` that saves or loads the state of
+  its guest gives the notice of the tier once, as a boot does: the source
+  of the root (a root disk built now or from the cache), systemd of the
+  image as PID 1 and the kernel of the image. Before, this route gave
+  only the notices of the state, and a run report had no `vm` facts.
+
 ### Fixed: no descriptor of the caller reaches a payload, 2026-12-04
 
 Record: T-2246.

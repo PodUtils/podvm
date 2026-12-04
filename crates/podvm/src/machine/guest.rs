@@ -275,7 +275,21 @@ pub fn boot(r: &Request) -> i32 {
     {
         return fail(why);
     }
-    // T-2008: the run from a saved state, or with the save of one.
+    let source = line::source_of(
+        disk::root::source(&root, &base),
+        pid1.is_some(),
+        own.as_ref().map(|o| o.release.as_str()),
+        r.pvm.then_some(kernel.as_path()),
+    );
+    let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
+    crate::run::report::note_vm(crate::run::report::Vm {
+        accel: if accel == Accel::Kvm { "kvm" } else { "tcg" },
+        kvm_backend: (accel == Accel::Kvm).then(|| kvm.word()),
+        grade: podvm_probe::kvm::grade(accel == Accel::Kvm, kvm),
+        guest_kvm: None,
+    });
+    let notice = line::Notice::new(line::notice_of(r, accel, kvm, &source)); // T-1994
+                                                                             // T-2008: the run from a saved state, or with the save of one.
     if by_state {
         let all = state::modules(&modules, &assets.volume_modules);
         let ctx = state::Ctx {
@@ -297,6 +311,7 @@ pub fn boot(r: &Request) -> i32 {
             built_in,
             balloon, // T-2123
             engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),
+            notice: &notice,
         };
         if let state::Outcome::Done(code) = state::run(r, &ctx) {
             return code;
@@ -371,26 +386,7 @@ pub fn boot(r: &Request) -> i32 {
             return fail(e);
         }
     };
-    let mut source = disk::root::source(&root, &base);
-    if pid1.is_some() {
-        source.push_str(", systemd of the image as PID 1 of the guest (T-1994)");
-    }
-    if let Some(o) = &own {
-        source.push_str(&format!(", the kernel {} of the image", o.release));
-    }
-    if r.pvm {
-        source.push_str(&format!(", the PVM host kernel {}", kernel.display()));
-    }
-    let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
-    crate::run::report::note_vm(crate::run::report::Vm {
-        accel: if accel == Accel::Kvm { "kvm" } else { "tcg" },
-        kvm_backend: (accel == Accel::Kvm).then(|| kvm.word()),
-        grade: podvm_probe::kvm::grade(accel == Accel::Kvm, kvm),
-        guest_kvm: None,
-    });
-    if let Some(line) = line::notice_of(r, accel, kvm, &source) {
-        eprintln!("{line}");
-    }
+    notice.say(); // once: a state route that fell back said it already
     vol::notices(r.verb, &r.volumes, &r.mapped, &copy, r.disk.is_some());
     let sock = stderr::socket_path(&nonce);
     let _ = std::fs::remove_file(&sock);
