@@ -806,10 +806,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2246](enter.md) | P2 | S | none | enter | done | a descriptor of the caller reaches the payload |
 | [T-2250](cli.md) | P1 | M | none | cli | open | The findings of the thirteenth outside pass (2026-12-04, the candidate `4ff3c018`) |
 | [T-2251](cli.md) | P0 | S | none | cli | open | With `HOME` unset and no entry in `/etc/passwd`, podvm ends in a segmentation fault |
+| [T-2255](cli.md) | P3 | S | none | cli | blocked | `doctor` reads a directory of `PATH` that the user cannot search as a failure of QEMU |
 
 ## Counts
 
-740 entries: 31 open, 43 partial, 10 blocked, 656 done.
+741 entries: 31 open, 43 partial, 11 blocked, 656 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -821,8 +822,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 1 | 0 | 0 | 75 | 76 |
 | P1 | 1 | 20 | 0 | 293 | 314 |
 | P2 | 22 | 19 | 6 | 236 | 283 |
-| P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 31 | 43 | 10 | 656 | 740 |
+| P3 | 7 | 4 | 5 | 52 | 68 |
+| **All** | 31 | 43 | 11 | 656 | 741 |
 
 ## Work order
 

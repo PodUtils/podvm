@@ -64,3 +64,35 @@ fn read_only_variable_of_the_record() {
         assert!(!e.iter().any(|x| x.starts_with("PODVM_RO_ROOT=")), "{e:?}");
     }
 }
+
+/// TODO/cli.md T-2250 (QA-B43-10): each device of pod-enter that the host
+/// has and `/dev` of the tree lacks gets an empty file for its bind; a
+/// name of the image (a file, a link) stays as it is.
+#[test]
+fn read_only_dev_takes_a_point_for_each_missing_device() {
+    let root = std::env::temp_dir().join(format!("podvm-ro-dev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("dev")).unwrap();
+    std::fs::write(root.join("dev/null"), b"image").unwrap();
+    std::os::unix::fs::symlink("/elsewhere", root.join("dev/zero")).unwrap();
+    let dev = point(&root, "/dev").unwrap();
+    device_points(dev.0, |n| n != "random").unwrap();
+    for name in pod_enter::DEVICES {
+        let m = std::fs::symlink_metadata(root.join("dev").join(name));
+        let got = match &m {
+            Ok(m) if m.file_type().is_symlink() => "link",
+            Ok(m) if m.len() > 0 => "image",
+            Ok(_) => "point",
+            Err(_) => "none",
+        };
+        let want = match name {
+            "null" => "image",
+            "zero" => "link",
+            "random" => "none",
+            _ => "point",
+        };
+        assert_eq!(got, want, "/dev/{name}");
+    }
+    drop(dev);
+    let _ = std::fs::remove_dir_all(&root);
+}

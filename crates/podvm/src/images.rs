@@ -221,8 +221,7 @@ pub fn pull(verb: &str, args: &[String]) -> i32 {
         return EXIT_FLAG_ERROR;
     }
     let Some(want) = want else {
-        eprint!("{PULL_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing(verb, PULL_USAGE, "an image"); // T-2250
     };
     // TODO/machine.md T-1861: a Windows name of the catalog is a medium,
     // not an image of a registry.

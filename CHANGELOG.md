@@ -8,6 +8,39 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the docker surface of the thirteenth outside pass, 2026-12-04
+
+Record: T-2250 (QA-B43-04 to QA-B43-14).
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A global flag of docker before the verb (`docker -H unix:///x ps`,
+  `--debug`, `-l info`, `--context`, `--config`, `--tls*`) is taken or
+  refused by name with 125. `-D`, `--debug` and `-l` with a level of
+  docker change nothing. Before, each one gave "podvm has no such
+  command" and 1.
+- `--env-file`, `--env-file0` and the new `--label-file` read each path
+  that is not a directory, a pipe of `<(...)` and `/dev/null` too, up to
+  1048576 bytes. Before, a pipe was "not a file".
+- Each flag of docker's `run` has a row in the parity table. New:
+  `--label-file`, `-l` (`--label`), `-a` (`--attach`), `--no-healthcheck`
+  and `--sig-proxy` (true only); docker's default of a flag that podvm
+  does not have (`--restart no`, `--privileged=false`,
+  `--stop-timeout 10`) is taken and changes nothing. Each other new flag
+  (`-P`, `--ip`, `--memory-swap`, `--health-interval` and others) is
+  refused by name.
+- `images -q` prints each image ID once, as docker does.
+- `cp` with an empty source or destination exits 1 with one line. Before,
+  `cp c:/f ''` wrote the file into the working directory.
+- A TLS failure of a registry that answers in plain HTTP names
+  `--insecure-registry HOST`. The line "did not answer over HTTPS" of an
+  insecure registry prints once for each pull, not once for each worker.
+- `run --read-only` on the namespace rung gives the payload `/dev/full`
+  and `/dev/tty`, with no line on stderr. Before, both were missing and
+  each gave a line.
+- A verb with no operand (`pull`, `rm`, `exec`, `logs` and others) prints
+  its synopsis and one line, and exits 1. Before, `pull` printed its whole
+  usage (47 lines).
+
 ### Fixed: no descriptor of the caller reaches a payload, 2026-12-04
 
 Record: T-2246.

@@ -72,8 +72,8 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
         }
     }
     if wanted.is_empty() {
-        eprint!("{INSPECT_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing(verb, INSPECT_USAGE, "an image or a container");
+        // T-2250
     }
     // ⛔ Before the store is even opened. Every reference may fail to resolve,
     // and a template checked only inside the loop over what DID resolve is

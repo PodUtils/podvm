@@ -87,7 +87,7 @@ admitted=0
 # `--device` is not among them either: it maps since T-0501, clause 5.)
 for f in --blkio-weight --cgroup-parent --cidfile --cpu-period \
     --cpu-quota --cpu-shares --cpuset-cpus --detach-keys \
-    --device-cgroup-rule --disable-content-trust --dns --dns-option \
+    --device-cgroup-rule --disable-content-trust=false --dns --dns-option \
     --dns-search --domainname --gpus --group-add --health-cmd --init \
     --ipc --isolation --link --log-opt --mac-address \
     --mount --oom-kill-disable --pid --pids-limit --runtime \

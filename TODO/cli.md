@@ -7855,7 +7855,15 @@ Fix QA-B43-01 first (T-2251). Then find the cause of each P2 finding and fix it 
 
 ## Decision
 
--
+QA-B43-04: docker's global flags have rows under `docker` in the parity table, and `names::global` reads them before the verb under each name of podvm: a flag with no effect here (`--debug`, `--log-level`) is Stub and changes nothing; a flag that names a daemon, a context, a client configuration or TLS is None and is refused by name with 125, as a flag error of docker is. docker's default context (`default`) and `--tls=false` are taken.
+
+QA-B43-06: docker's default of a flag that podvm does not honour changes nothing, so the flag with that value is taken (`parity::DOCKER_DEFAULTS`); each other value is refused by name with the note of its row. The row keeps the status of the feature (None for `--restart`, Degraded for `--sig-proxy`, which a foreground run does), and its note names docker's default and each value; `parity::docker_tests` holds the two against each other and against the flags of `docker run --help` of docker 28.
+
+QA-B43-11: with `-t` and no `-i`, podvm leaves the mode of the caller's terminal as it is, as docker does: the second `\r` comes from the ONLCR of the caller's terminal. The row `run -t, --tty` says it.
+
+QA-B43-13: a verb with no operand prints its synopsis and one line, and exits 1, as docker's "requires at least 1 argument" (`parity::missing`).
+
+QA-B43-14: podvm keeps `LD_PRELOAD` and the `PODVM_*` variables of the interposer in the environment of a payload that loads it: the interposer reads them in each process, and a child of the payload must keep them. The ENVIRONMENT section of `podvm man` and [Limits](../docs/limits.md) say it.
 
 ## Prove
 
@@ -7889,3 +7897,36 @@ Find the frame or the recursion. With no home, refuse once by name ("no HOME and
 ## Prove
 
 `setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin podvm images` gives one line and 125 on the fixed binary, 139 on `4ff3c018`; the table test passes.
+
+# T-2255: `doctor` reads a directory of `PATH` that the user cannot search as a failure of QEMU
+
+**Source:** QA-B43-12 of the thirteenth outside pass ([T-2250](cli.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+With a directory of `PATH` that the user cannot search and no `qemu-system-x86_64` on `PATH`, `doctor` prints `fail qemu-system-x86_64 --version: qemu-system-x86_64 --version=EACCES` and the same for `-accel help`. The row says that the emulator failed, but there is no emulator.
+
+## Premise
+
+`execvp` gives `EACCES` where one directory of `PATH` refused the search and no directory held the program. The probe of the emulator is in pod-hostprobe of podcrates (`probes/machine.rs`, `Emu::output`): it reads `ENOENT` as an absent emulator and each other errno as an emulator that cannot run (`Outcome::denied`). podvm takes the crate at `v0.89.0` and has no copy of the probe (`AGENTS.md`, section 2a).
+
+## Approach
+
+Ask podcrates, by a COORD issue `(to podcrates)`, that the probe search `PATH` itself before the spawn: no file of the name in a directory that the search reaches is an absent emulator ("no qemu-system-x86_64 on PATH; DIR of PATH refused the search"), and an `EACCES` of a found file is a denial. Take the tag that gives it. The entry is blocked by podcrates until a tag of podcrates gives that search; the lead writes the COORD issue.
+
+## Decision
+
+-
+
+## Prove
+
+As uid 1000, `PATH=DIR doctor` with a directory DIR of mode 0700 of another user gives "no qemu-system-x86_64 on PATH" and the name of DIR; a test of pod-hostprobe pins it.
+
+## Blocker
+
+The probe of the emulator is pod-hostprobe's (podcrates `v0.89.0`, `probes/machine.rs`), and podvm keeps no copy of it (`AGENTS.md`, section 2a). A COORD issue `(to podcrates)` asks that the probe search `PATH` itself and read a directory that refused the search as no emulator. Clears when a podcrates tag carries it.

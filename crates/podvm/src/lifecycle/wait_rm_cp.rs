@@ -60,8 +60,11 @@ pub fn wait(args: &[String]) -> i32 {
         return c;
     }
     const WAIT_USAGE: &str = "usage: podvm wait [--podvm-tier incus] <container> [container...]";
-    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        return super::usage(args.is_empty(), WAIT_USAGE);
+    if args.is_empty() {
+        return crate::parity::missing("wait", WAIT_USAGE, "a container"); // T-2250
+    }
+    if args[0] == "-h" || args[0] == "--help" {
+        return super::usage(false, WAIT_USAGE);
     }
     for want in args {
         if want.starts_with('-') {
@@ -209,8 +212,7 @@ pub fn rm(args: &[String]) -> i32 {
         }
     }
     if names.is_empty() {
-        eprintln!("{RM_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing("rm", RM_USAGE, "a container"); // T-2250
     }
     let s = match store() {
         Ok(s) => s,

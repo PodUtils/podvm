@@ -406,7 +406,12 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,
   `PODVM_MEMO_FD`, `PODVM_MEMO_ID` and `PODVM_GUEST_EXE`, because the
   interposer reads them in each process. A payload that the interposer
-  declines (a static or a Go program) gets none of these.
+  declines (a static or a Go program) gets none of these. On the
+  userland rung a payload that loads the interposer also gets
+  `LD_LIBRARY_PATH`, `PODVM_MAPS` and `PODVM_LIB_PATH` (paths of the
+  store), `PODVM_GUEST_EXE` and `PODVM_DISPATCH_SELF`, for the same
+  reason: a child of the payload keeps them, so podvm does not remove
+  them (T-2250, QA-B43-14).
   `PODVM_ACTIVE_MODE` names the rung in each payload. The descriptors 1
   and 2 of a `run -d` payload are the log of the container, a file of the
   store. `/proc/self/mountinfo` names the path of the root in the store,

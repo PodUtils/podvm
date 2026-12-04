@@ -101,8 +101,7 @@ pub fn stop(args: &[String]) -> i32 {
         }
     }
     if names.is_empty() {
-        eprintln!("{STOP_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing("stop", STOP_USAGE, "a container"); // T-2250
     }
     let s = match store() {
         Ok(s) => s,
@@ -213,8 +212,7 @@ pub fn restart(args: &[String]) -> i32 {
         }
     }
     if names.is_empty() {
-        eprintln!("{RESTART_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing("restart", RESTART_USAGE, "a container"); // T-2250
     }
     let s = match store() {
         Ok(s) => s,
@@ -301,8 +299,8 @@ pub fn kill(args: &[String]) -> i32 {
         }
     }
     if names.is_empty() {
-        eprintln!("usage: podvm kill [-s SIGNAL] [--podvm-tier incus] <container> [container...]");
-        return EXIT_CLI_ERROR;
+        let usage = "usage: podvm kill [-s SIGNAL] [--podvm-tier incus] <container> [container...]";
+        return crate::parity::missing("kill", usage, "a container"); // T-2250
     }
     let s = match store() {
         Ok(s) => s,

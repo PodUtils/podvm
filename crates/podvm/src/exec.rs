@@ -23,7 +23,7 @@
 use std::io::Write;
 
 use podvm_enter::{Fds, Plan, RootDir};
-use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR};
+use podvm_image::error::EXIT_FLAG_ERROR;
 use podvm_image::platform::Platform;
 
 pub const EXEC_USAGE: &str = "\
@@ -346,17 +346,16 @@ fn parse(args: &[String]) -> std::result::Result<Opts, i32> {
         return Err(EXIT_FLAG_ERROR);
     }
     if o.image.is_none() {
-        eprint!("{EXEC_USAGE}");
-        return Err(EXIT_CLI_ERROR);
+        let what = "a container or an image, and a command";
+        return Err(crate::parity::missing("exec", EXEC_USAGE, what)); // T-2250
     }
     // ⛔ docker's rule, and podvm's for the same reason: `exec` has no default
     // command. An image's Cmd is what `run` starts, not what a second entry
     // re-runs, and silently re-running it is a process the caller did not ask
     // for.
     if o.command.is_empty() {
-        eprintln!("podvm exec: a command is required. `exec` never falls back to the image's Cmd");
-        eprint!("{EXEC_USAGE}");
-        return Err(EXIT_CLI_ERROR);
+        let what = "a command (`exec` never falls back to the Cmd of the image)";
+        return Err(crate::parity::missing("exec", EXEC_USAGE, what)); // T-2250
     }
     Ok(o)
 }

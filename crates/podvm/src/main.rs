@@ -74,7 +74,12 @@ fn main() -> std::process::ExitCode {
         return exit(machine::guest::disk::guest_root_main(&args));
     }
     names::start(); // T-1652 (the native-static rung) and SIGPIPE (T-1769)
-    let argv: Vec<String> = names::help_verb(names::store::take(names::argv())); // T-1913, #505, OR-B38-18
+                    // TODO/cli.md T-2250 (QA-B43-04): docker's global flags before the verb.
+    let argv = match names::global::strip(names::argv()) {
+        Ok(a) => a,
+        Err(code) => return exit(code),
+    };
+    let argv: Vec<String> = names::help_verb(names::store::take(argv)); // T-1913, #505, OR-B38-18
     names::store::absolute(); // TODO/cli.md T-2180 (QA-B42-18)
     if let Some(code) = names::bytes::gate(&argv) {
         return exit(code); // TODO/cli.md T-2087

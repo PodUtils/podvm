@@ -365,18 +365,18 @@ fn logs_tail_takes_a_count_in_both_spellings() {
     }
 }
 
-/// TODO/cli.md T-1323. `cp` parses its flag and two positionals.
+/// TODO/cli.md T-1323, T-2250 (QA-B43-08). `cp` parses its flag and two
+/// paths, none of them empty; each refusal is 1, as docker's.
 #[test]
 fn cp_parses_recursive_and_two_paths() {
     let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let o = parse_cp(&v(&["-r", "img:/a", "/b"])).unwrap();
-    assert!(o.recursive);
-    assert_eq!(o.a, "img:/a");
-    assert_eq!(o.b, "/b");
-    let o = parse_cp(&v(&["/b", "c:/a"])).unwrap();
-    assert!(!o.recursive);
-    assert!(parse_cp(&v(&["only"])).is_err());
-    assert!(parse_cp(&v(&["a", "b", "c"])).is_err());
+    assert!(o.recursive && o.a == "img:/a" && o.b == "/b");
+    assert!(!parse_cp(&v(&["/b", "c:/a"])).unwrap().recursive);
+    let bads: [&[&str]; 4] = [&["only"], &["a", "b", "c"], &["c:/f", ""], &["", "c:/f"]];
+    for bad in bads {
+        assert_eq!(parse_cp(&v(bad)).err(), Some(EXIT_CLI_ERROR), "{bad:?}");
+    }
 }
 
 /// TODO/cli.md T-1323. A clean tree round-trips through `copy_tree`

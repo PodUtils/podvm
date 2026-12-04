@@ -61,27 +61,17 @@ use Status::{Degraded, Native, None as NoneStatus, Stub};
 /// unknown `-5`), so adding a value-taking short means adding it here.
 /// `cluster_expands_docker_clusters` pins the rule; the `podvm-gate` check
 /// 26 reads this same list, so the gate expands what the binary expands.
+#[rustfmt::skip]
 pub const CLUSTER_VALUES: &[(&str, char)] = &[
-    ("run", 'e'),
-    ("run", 'w'),
-    ("run", 'u'),
-    ("run", 'v'),
+    ("run", 'e'), ("run", 'w'), ("run", 'u'), ("run", 'v'),
     ("run", 'm'),    // TODO/machine.md T-1897
     ("update", 'm'), // TODO/machine.md T-2093
     ("run", 'p'),    // TODO/machine.md T-1869
     ("run", 'h'),    // TODO/cli.md T-2070 (C34): -h is --hostname
-    ("exec", 'e'),
-    ("exec", 'w'),
-    ("exec", 'u'),
-    ("stop", 't'),
-    ("kill", 's'),
-    ("inspect", 'f'),
-    ("info", 'f'),
-    ("login", 'u'),
-    ("save", 'o'),
-    ("load", 'i'),
-    ("ps", 'f'),
-    ("images", 'f'),
+    ("run", 'a'), ("run", 'l'), ("run", 'c'), // TODO/cli.md T-2250 (QA-B43-06)
+    ("exec", 'e'), ("exec", 'w'), ("exec", 'u'),
+    ("stop", 't'), ("kill", 's'), ("inspect", 'f'), ("info", 'f'), ("login", 'u'),
+    ("save", 'o'), ("load", 'i'), ("ps", 'f'), ("images", 'f'),
 ];
 
 /// Rows-keys whose parsers stop at the image: everything past it is the
@@ -234,7 +224,7 @@ pub const TABLE: &[Row] = &[
     Row { verb: "run", flag: Some("--pull"), status: Native, note: "never, missing (default) or always" },
     Row { verb: "run", flag: Some("--insecure-registry"), status: Native, note: "docker's daemon option of the same name, with its meaning; every use is disclosed on stderr" },
     Row { verb: "run", flag: Some("--tls-verify"), status: Native, note: "podman's flag and podman's meaning; every use is disclosed on stderr" },
-    Row { verb: "run", flag: Some("-t, --tty"), status: Degraded, note: "a foreground run gives the payload a pty of the host's /dev/ptmx as its 0, 1 and 2, and relays it, also where podvm has no terminal (T-1760); with -i it is the controlling terminal of the payload, which leads a session of its own as in docker, so Ctrl-C, Ctrl-\\ and Ctrl-Z reach its foreground group and a shell has job control (T-2171); with -t and no -i it is the controlling terminal of no process, and a key of the caller's terminal reaches the group of podvm and the payload (T-2052). REFUSED BY NAME where /dev/ptmx is unusable (T-0503). On --podvm-tier=machine a terminal of a virtio console with the size of the host terminal (T-1723). TERM is xterm where neither the image nor -e sets it, as in docker (T-2061)" },
+    Row { verb: "run", flag: Some("-t, --tty"), status: Degraded, note: "a foreground run gives the payload a pty of the host's /dev/ptmx as its 0, 1 and 2, and relays it, also where podvm has no terminal (T-1760); with -i it is the controlling terminal of the payload, which leads a session of its own as in docker, so Ctrl-C, Ctrl-\\ and Ctrl-Z reach its foreground group and a shell has job control (T-2171); with -t and no -i it is the controlling terminal of no process, and a key of the caller's terminal reaches the group of podvm and the payload (T-2052). With -t and no -i podvm, as docker, leaves the mode of the caller's terminal as it is, so where podvm's stdout is a terminal that adds a carriage return before each newline (ONLCR), a line ends in \\r\\r\\n; -i makes that terminal raw for the run, and a pipe gets \\r\\n (TODO/cli.md T-2250). REFUSED BY NAME where /dev/ptmx is unusable (T-0503). On --podvm-tier=machine a terminal of a virtio console with the size of the host terminal (T-1723). TERM is xterm where neither the image nor -e sets it, as in docker (T-2061)" },
     Row { verb: "run", flag: Some("-i, --interactive"), status: Native, note: "stdin goes to the payload only with -i, as docker's: with no -i a foreground run gives the payload the end of input (/dev/null) on each tier, and podvm reads nothing of its own stdin; with -t and no -i the pty takes no input (TODO/cli.md T-2180). -i with -t needs a terminal on stdin: a pipe or a file there gets \"the input device is not a TTY\" and exit 1 before any pull, as docker (decision C35, T-2070). With run -d on --podvm-tier=incus the piped stdin goes to the command as a file of root, mode 0600, removed once the command holds it (T-1777)" },
     Row { verb: "run", flag: Some("--help"), status: Native, note: "prints this verb's usage and exits 0. -h is --hostname here, as in docker's run and create (decision C34, TODO/cli.md T-2070)" },
     Row { verb: "run", flag: Some("-d, --detach"), status: Native, note: "starts a detached launcher and prints the container id, returning when the payload is running" },
@@ -245,14 +235,14 @@ pub const TABLE: &[Row] = &[
     Row { verb: "run", flag: Some("--ports"), status: Native, note: "podvm's own, with --network broker: the ports that the broker allows, 443 by default (TODO/net.md T-1665)" },
     Row { verb: "run", flag: Some("--allow"), status: Native, note: "podvm's own, with --network broker: a host (or *.NAME) that the broker allows; repeatable or a comma list (TODO/net.md T-1665)" },
     Row { verb: "run", flag: Some("-u, --user"), status: Degraded, note: "uid[:gid] or a name from the image's own passwd, answered through the interposer identity memo for a reachable payload, which the banner names and --strict refuses (T-0711)" },
-    Row { verb: "run", flag: Some("--privileged"), status: NoneStatus, note: "podvm holds every capability bit already and can still do none of what they name" },
+    Row { verb: "run", flag: Some("--privileged"), status: NoneStatus, note: "podvm holds every capability bit already and can still do none of what they name. docker's default (false) is accepted and changes nothing" },
     Row { verb: "run", flag: Some("--cap-add"), status: NoneStatus, note: "capabilities are not what is denied here; the filter is" },
     Row { verb: "run", flag: Some("--cap-drop"), status: Degraded, note: "ALL only: PR_SET_NO_NEW_PRIVS in the child, as --security-opt no-new-privileges; podvm does not change the capability sets. Each named capability is refused (T-1655)" },
     Row { verb: "run", flag: Some("-m, --memory"), status: Degraded, note: "the incus tier: limits.memory of the instance; a native run (run, run -d) where the host delegates a cgroup2 subtree: memory.max of a leaf of the run, and an OOM kill is named (T-1747); each other case refuses it by name (TODO/machine.md T-1897)" },
     Row { verb: "run", flag: Some("--cpus"), status: Degraded, note: "the incus tier: limits.cpu (a whole number) or limits.cpu.allowance (a part) of the instance; a native run (run, run -d) where the host delegates a cgroup2 subtree: cpu.max of a leaf of the run (T-1747); each other case refuses it by name (TODO/machine.md T-1897)" },
     Row { verb: "run", flag: Some("--pids-limit"), status: Degraded, note: "the incus tier: limits.processes of the instance; a native run (run, run -d) where the host delegates a cgroup2 subtree: pids.max of a leaf of the run (T-1747); the machine tier: pids.max of a cgroup of the payload in the guest, and a guest with no pids controller ends the run with 125 (T-1967); each other case refuses it by name, and --ulimit nproc= holds on each tier (TODO/machine.md T-1897)" },
     Row { verb: "run", flag: Some("--storage-opt"), status: Degraded, note: "size=N only. The incus tier: the root disk of the instance is a copy of the root device of the default profile with size N; after the start podvm reads the state of the disk, and a pool that holds no size (the driver dir) refuses the run and leaves no instance (T-1964). The machine tier: a disposable ext4 disk of N bytes holds the writable layer of the root and the working directory of the guest, and a write past it gets ENOSPC; a -v volume is a 9p mount of the host and the disk does not bound it; a guest that cannot mount its disk ends the run with 125 before the command (T-1968). Each other tier refuses it by name, and docker's other options of the flag are refused (PodUtils/podrunner#296)" },
-    Row { verb: "run", flag: Some("--restart"), status: NoneStatus, note: "not implemented: `stop` then `start` is the same thing and says which half failed (TODO/cli.md T-1331)" },
+    Row { verb: "run", flag: Some("--restart"), status: NoneStatus, note: "not implemented: `stop` then `start` is the same thing and says which half failed (TODO/cli.md T-1331). docker's default (no) is accepted and changes nothing (TODO/cli.md T-2250)" },
     Row { verb: "run", flag: Some("-h, --hostname"), status: Degraded, note: "a UTS namespace on the namespace rung (uid 0, or the user namespace of a foreground run, T-1909); elsewhere the handler of the native-static rung and the interposer of the loader family answer uname and gethostname with the name. /etc/hostname, HOSTNAME and /etc/hosts hold it. An entry with none of these refuses by name (T-1908). Known difference from docker: with no --hostname, the host name in the payload is the host's and HOSTNAME is not set to the short container id (TODO/cli.md T-2061). -h is this flag, as in docker's run and create (decision C34, TODO/cli.md T-2070)" },
     // ⭐ M5 and TODO/cli.md T-0804. Four flags docker does not have, and each
     // is here for the same reason every other row is: a surface with no row is
@@ -289,10 +279,11 @@ pub const TABLE: &[Row] = &[
     // bug in the table, so every docker spelling lands here, honored or
     // refused with its reason. `--env-file` is real behavior; `--label`,
     // `--attach` and `--expose` are Stub; the rest are None.
-    Row { verb: "run", flag: Some("--env-file"), status: Native, note: "repeatable; entries load at the flag's position, so a later -e wins over the file and a later file over an earlier flag. Lines are KEY=VALUE, `#` comments and blank lines ignored, the value kept byte for byte with its quotes as docker keeps it (TODO/cli.md T-1828), a line with a name and no `=` takes the value of the name from the caller's environment (nothing where it has none), as docker does (TODO/cli.md T-2070); a UTF-8 byte order mark on line 1 is dropped" },
+    Row { verb: "run", flag: Some("--env-file"), status: Native, note: "repeatable; entries load at the flag's position, so a later -e wins over the file and a later file over an earlier flag. Lines are KEY=VALUE, `#` comments and blank lines ignored, the value kept byte for byte with its quotes as docker keeps it (TODO/cli.md T-1828), a line with a name and no `=` takes the value of the name from the caller's environment (nothing where it has none), as docker does (TODO/cli.md T-2070); a UTF-8 byte order mark on line 1 is dropped. The path is any readable path that is not a directory (a pipe of `<(...)`, /dev/null), read up to 1048576 bytes (TODO/cli.md T-2250)" },
     Row { verb: "run", flag: Some("--env-file0"), status: Native, note: "podvm's own: as --env-file, with entries KEY=VALUE each ended by a NUL (env -0), so a value can hold a newline; at the flag's position, repeatable; a value is kept byte for byte. run, run -d and create on each tier: the machine tier puts the values in the init of the guest, the incus tier in a file of root of the instance, never in an argv (PodUtils/podrunner#300, T-1971)" },
-    Row { verb: "run", flag: Some("--label"), status: Native, note: "KEY=VALUE, repeatable: the container record keeps each label, `ps --filter label=KEY[=VALUE]` matches it, and `inspect` prints .Labels (TODO/cli.md T-1695)" },
-    Row { verb: "run", flag: Some("--attach"), status: Stub, note: "accepted with its value (STDIN, STDOUT or STDERR) and does nothing: podvm always captures the payload's stdout and stderr together (TODO/supervise.md T-0605), and --strict refuses" },
+    Row { verb: "run", flag: Some("-l, --label"), status: Native, note: "KEY=VALUE, repeatable: the container record keeps each label, `ps --filter label=KEY[=VALUE]` matches it, and `inspect` prints .Labels (TODO/cli.md T-1695)" },
+    Row { verb: "run", flag: Some("--label-file"), status: Native, note: "a file of labels, one KEY=VALUE a line, `#` comments and blank lines ignored, as --label each; any readable path that is not a directory, up to 1048576 bytes (TODO/cli.md T-2250)" },
+    Row { verb: "run", flag: Some("-a, --attach"), status: Stub, note: "accepted with its value (STDIN, STDOUT or STDERR) and does nothing: podvm always captures the payload's stdout and stderr together (TODO/supervise.md T-0605), and --strict refuses" },
     Row { verb: "run", flag: Some("--expose"), status: Stub, note: "accepted with its value (a port) and does nothing: docker's --expose only documents ports and podvm publishes none, so the run is unchanged, and --strict refuses" },
     Row { verb: "run", flag: Some("--read-only"), status: Degraded, note: "on the namespace rung, where podvm owns the mount namespace of the entry (a foreground run, run -d, create and start), a bind of the root remounted read-only: a write fails with EROFS, also a raw system call; /tmp, each --tmpfs, each volume and /dev stay writable, and a payload in the nested user namespace of T-2105 cannot remount it (T-2108). Elsewhere the read-only layer of the interposer of the userland loader family, which is not a boundary: a raw system call passes (T-1655); each other entry refuses by name" },
     Row { verb: "run", flag: Some("--mount"), status: NoneStatus, note: "podvm cannot mount(2) on this runtime, so a mount would be a copy pretending to be a mount" },
@@ -304,26 +295,34 @@ pub const TABLE: &[Row] = &[
     Row { verb: "run", flag: Some("--device-cgroup-rule"), status: NoneStatus, note: "a device rule needs a cgroup this runtime does not grant" },
     Row { verb: "run", flag: Some("--gpus"), status: NoneStatus, note: "no device passthrough: device nodes are shims, not devices (TODO/complete.md T-0401)" },
     Row { verb: "run", flag: Some("--shm-size"), status: NoneStatus, note: "sizing /dev/shm needs a tmpfs mount, and podvm cannot mount(2) on this runtime" },
-    Row { verb: "run", flag: Some("--dns, --dns-option, --dns-search"), status: NoneStatus, note: "podvm always installs the host's own resolv.conf (TODO/complete.md T-0402); there is no per-container resolver to configure" },
+    Row { verb: "run", flag: Some("--dns, --dns-opt, --dns-option, --dns-search"), status: NoneStatus, note: "podvm always installs the host's own resolv.conf (TODO/complete.md T-0402); there is no per-container resolver to configure" },
     Row { verb: "run", flag: Some("--domainname"), status: NoneStatus, note: "podvm sets the hostname of the UTS namespace of a run (--hostname) and no NIS domain name" },
     Row { verb: "run", flag: Some("--mac-address"), status: NoneStatus, note: "the payload shares this machine's network namespace and interface; there is no address to assign" },
+    Row { verb: "run", flag: Some("--ip, --ip6, --link-local-ip, --network-alias, --net-alias"), status: NoneStatus, note: "the payload shares this machine's network namespace; there is no network of a container to give an address or an alias in" },
+    Row { verb: "run", flag: Some("-P, --publish-all"), status: NoneStatus, note: "the payload shares this machine's network, so a port it opens is already on this machine and there is no port of a container to publish (-p is for a detached Windows guest). docker's default (false) is accepted and changes nothing" },
+    Row { verb: "run", flag: Some("--sig-proxy"), status: Degraded, note: "true only, docker's default: a foreground run forwards each signal that podvm gets to the payload (see run). false is refused: podvm has no mode that keeps a signal from the payload" },
+    Row { verb: "run", flag: Some("--annotation"), status: NoneStatus, note: "podvm selects no OCI runtime, so nothing reads an annotation" },
+    Row { verb: "run", flag: Some("--use-api-socket"), status: NoneStatus, note: "podvm has no daemon and no API socket to give the payload. docker's default (false) is accepted and changes nothing" },
     Row { verb: "run", flag: Some("--link"), status: NoneStatus, note: "the payload shares this machine's network namespace, so there is nothing to link to" },
-    Row { verb: "run", flag: Some("--blkio-weight, --cgroup-parent, --cpu-period, --cpu-quota, --cpu-shares, --cpuset-cpus, --oom-kill-disable"), status: NoneStatus, note: "resource limits need a cgroup this runtime does not grant" },
+    Row { verb: "run", flag: Some("--blkio-weight, --blkio-weight-device, --cgroup-parent, --cpu-count, --cpu-percent, --cpu-period, --cpu-quota, --cpu-rt-period, --cpu-rt-runtime, -c, --cpu-shares, --cpuset-cpus, --cpuset-mems, --device-read-bps, --device-read-iops, --device-write-bps, --device-write-iops, --io-maxbandwidth, --io-maxiops, --kernel-memory, --memory-reservation, --memory-swap, --memory-swappiness"), status: NoneStatus, note: "resource limits need a cgroup this runtime does not grant" },
+    Row { verb: "run", flag: Some("--oom-kill-disable"), status: NoneStatus, note: "the OOM killer of a run needs a cgroup this runtime does not grant. docker's default (false) is accepted and changes nothing" },
+    Row { verb: "run", flag: Some("--oom-score-adj"), status: NoneStatus, note: "the payload keeps the OOM score of podvm's caller; podvm sets no other" },
     Row { verb: "run", flag: Some("--ulimit"), status: Native, note: "NAME=SOFT[:HARD], -1 for no limit, repeatable: set in the child before the exec on every rung and kept in the record for a detached run. A hard value over podvm's own is refused by name. fsize below 2 TiB ends a .NET payload with SIGXFSZ (T-1655)" },
-    Row { verb: "run", flag: Some("--pid, --ipc, --uts, --userns"), status: NoneStatus, note: "podvm selects the namespaces of a run by the caller and the verb, not by these flags: on the namespace rung a foreground run of a caller that is not root opens its own user, PID and UTS namespace, and each run shares the network and IPC namespaces of this machine (`podvm man`, ISOLATION); a share with the host or with another container is not offered" },
-    Row { verb: "run", flag: Some("--isolation"), status: NoneStatus, note: "there is no isolation backend to select: the ladder selects the rung, and --podvm-tier selects a tier" },
+    Row { verb: "run", flag: Some("--pid, --ipc, --uts, --userns, --cgroupns"), status: NoneStatus, note: "podvm selects the namespaces of a run by the caller and the verb, not by these flags: on the namespace rung a foreground run of a caller that is not root opens its own user, PID and UTS namespace, and each run shares the network and IPC namespaces of this machine (`podvm man`, ISOLATION); a share with the host or with another container is not offered" },
+    Row { verb: "run", flag: Some("--isolation"), status: NoneStatus, note: "there is no isolation backend to select: the ladder selects the rung, and --podvm-tier selects a tier. docker's default (default) is accepted and changes nothing" },
     Row { verb: "run", flag: Some("--runtime"), status: NoneStatus, note: "one runtime, not a set: podvm enters a chroot and selects no OCI runtime" },
     Row { verb: "run", flag: Some("--security-opt"), status: Degraded, note: "no-new-privileges only: PR_SET_NO_NEW_PRIVS in the child before the exec (T-1655). Each other option (seccomp, apparmor, label) is refused by name: no security backend takes it" },
     Row { verb: "run", flag: Some("--group-add"), status: NoneStatus, note: "the runtime grants no supplementary groups; --user names the identity instead (TODO/interpose.md T-0711)" },
-    Row { verb: "run", flag: Some("--health-cmd"), status: NoneStatus, note: "there is no daemon to run health checks; `ps` reads the container table" },
+    Row { verb: "run", flag: Some("--health-cmd, --health-interval, --health-retries, --health-start-interval, --health-start-period, --health-timeout"), status: NoneStatus, note: "there is no daemon to run health checks; `ps` reads the container table" },
+    Row { verb: "run", flag: Some("--no-healthcheck"), status: Native, note: "podvm runs no health check of an image (no daemon runs one), so a run has none with or without this flag" },
     Row { verb: "run", flag: Some("--cidfile"), status: NoneStatus, note: "a detached run prints its id on stdout and the record keeps it; no cidfile is written" },
     Row { verb: "run", flag: Some("--detach-keys"), status: NoneStatus, note: "there is no attach session to detach keys from" },
     Row { verb: "run", flag: Some("--log-driver"), status: Stub, note: "json-file accepted and changes nothing: the payload's output is captured into one interleaved file per container either way, raw bytes rather than JSON (TODO/supervise.md T-0605). Any other driver is refused naming it, and --strict refuses" },
     Row { verb: "run", flag: Some("--log-opt"), status: NoneStatus, note: "no log driver takes options here: one file per container (TODO/supervise.md T-0605)" },
-    Row { verb: "run", flag: Some("--stop-signal"), status: NoneStatus, note: "stop always sends SIGTERM then SIGKILL after the bounded grace; no per-container stop signal is stored" },
-    Row { verb: "run", flag: Some("--stop-timeout"), status: NoneStatus, note: "the stop grace is `stop -t` (default 10); `run` carries no per-container timeout" },
+    Row { verb: "run", flag: Some("--stop-signal"), status: NoneStatus, note: "stop always sends SIGTERM then SIGKILL after the bounded grace; no per-container stop signal is stored. docker's default (SIGTERM, TERM or 15) is accepted and changes nothing" },
+    Row { verb: "run", flag: Some("--stop-timeout"), status: NoneStatus, note: "the stop grace is `stop -t` (default 10); `run` carries no per-container timeout. docker's default (10) is accepted and changes nothing" },
     Row { verb: "run", flag: Some("--sysctl"), status: NoneStatus, note: "the payload shares the host's namespaces, so a per-container sysctl would be a host sysctl; none is applied" },
-    Row { verb: "run", flag: Some("--disable-content-trust"), status: NoneStatus, note: "podvm always verifies digests (TODO/extract.md T-1315); disabling trust is refused rather than honored" },
+    Row { verb: "run", flag: Some("--disable-content-trust"), status: NoneStatus, note: "podvm reads no signature of docker content trust (Notary), and it always verifies the digest of each blob (TODO/extract.md T-1315). docker's default (true: no signature check) is accepted and changes nothing; false is refused" },
     Row { verb: "run", flag: Some("--init"), status: Degraded, note: "held where the run has a PID namespace (the namespace rung): its PID 1 is podvm's init, which forwards each signal to the payload and reaps each process that the namespace orphans, so podvm adds no second init. It reaps an orphan of the payload at once, in a foreground run and in `run -d` (OR-B40-05). A rung with no PID namespace and each guest tier refuse it by name (TODO/cli.md T-2087)" },
     // ------------------------------------------------------ exec's own flags
     Row { verb: "exec", flag: Some("-e, --env"), status: Native, note: "repeatable; a later one wins over the environment that the container started with; -e NAME takes the caller's value" },
@@ -472,13 +471,23 @@ pub const TABLE: &[Row] = &[
     // same reason every flag is: a surface with no row is a surface nobody
     // documented, and `names.rs` asserts these exist.
     Row { verb: "docker", flag: Option::None, status: Degraded, note: "podvm answers to the `docker` name on PATH through argv[0], and says so in the banner. It REFUSES to install that name where a working docker daemon is reachable, unless --force (T-0803)" },
+    // TODO/cli.md T-2250 (QA-B43-04): docker's global flags, before the verb (`names::global`).
+    Row { verb: "docker", flag: Some("-D, --debug"), status: Stub, note: "a global flag of docker, before the verb: accepted and changes nothing, as podvm has no daemon to debug; `run --verbose` prints the banner" },
+    Row { verb: "docker", flag: Some("-l, --log-level"), status: Stub, note: "a global flag of docker, before the verb: debug, info, warn, error or fatal is accepted and changes nothing, as podvm has no daemon log; each other value is refused" },
+    Row { verb: "docker", flag: Some("-H, --host, -c, --context"), status: NoneStatus, note: "a global flag of docker, before the verb: podvm has no daemon and reaches none, so the verb runs on this machine (`podvm remote ssh` reaches another). docker's default context (default) is accepted and changes nothing" },
+    Row { verb: "docker", flag: Some("--config"), status: NoneStatus, note: "a global flag of docker, before the verb: podvm reads the credentials of $HOME/.docker/config.json and $XDG_RUNTIME_DIR/containers/auth.json; set HOME to read another" },
+    Row { verb: "docker", flag: Some("--tls, --tlsverify, --tlscacert, --tlscert, --tlskey"), status: NoneStatus, note: "a global flag of docker, before the verb: podvm has no daemon to reach over TLS. docker's default (false) of --tls and --tlsverify is accepted and changes nothing" },
     Row { verb: "podman", flag: Option::None, status: Degraded, note: "podvm answers to the `podman` name on PATH through argv[0], and says so in the banner (T-0803)" },
 ];
 
+mod defaults; // TODO/cli.md T-2250 (QA-B43-04, QA-B43-06)
+pub use defaults::*;
 mod lookup;
 pub use lookup::*;
 #[cfg(test)]
 mod api_tests;
+#[cfg(test)]
+mod docker_tests; // TODO/cli.md T-2250 (QA-B43-06)
 #[cfg(test)]
 mod filter_tests;
 #[cfg(test)]

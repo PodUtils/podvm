@@ -138,3 +138,26 @@ fn a_windows_row_takes_the_operand_and_each_filter() {
         );
     }
 }
+
+/// TODO/cli.md T-2250 (QA-B43-07): `images -q` gives each ID once, in the
+/// order of the list; each other shape keeps a row for each tag.
+#[test]
+fn images_quiet_gives_each_id_once() {
+    let row = |id: &str, tag: &str| vec![("ID", id.to_string()), ("Tag", tag.to_string())];
+    let rows = || {
+        vec![
+            row("a1", "1"),
+            row("b2", "x"),
+            row("a1", "latest"),
+            row("b2", "y"),
+        ]
+    };
+    let ids = |once| {
+        super::list::once_per_id(rows().into_iter(), once)
+            .iter()
+            .map(|f| f[0].1.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(true), ["a1", "b2"]);
+    assert_eq!(ids(false), ["a1", "b2", "a1", "b2"]);
+}

@@ -401,3 +401,12 @@ fn without_blocks(text: &str, heads: &[&str]) -> String {
     }
     out
 }
+
+/// TODO/cli.md T-1829: no image: the usage line and the cause on stderr,
+/// not the whole help (11 kB), and docker's exit 1.
+pub(super) fn no_image(verb: &str) -> i32 {
+    let u = usage(verb);
+    eprintln!("{}", u.lines().find(|l| !l.trim().is_empty()).unwrap_or(""));
+    eprintln!("podvm {verb}: an image is needed; `podvm {verb} --help` prints each option");
+    EXIT_CLI_ERROR
+}
