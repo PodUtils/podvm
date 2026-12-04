@@ -803,10 +803,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2222](enter.md) | P1 | S | none | enter | partial | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
 | [T-2235](deps.md) | P2 | S | none | deps | done | Use the shipped v0.87.0 items |
 | [T-2236](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.89.0` |
+| [T-2246](enter.md) | P2 | S | none | enter | done | a descriptor of the caller reaches the payload |
+| [T-2250](cli.md) | P1 | M | none | cli | open | The findings of the thirteenth outside pass (2026-12-04, the candidate `4ff3c018`) |
+| [T-2251](cli.md) | P0 | S | none | cli | open | With `HOME` unset and no entry in `/etc/passwd`, podvm ends in a segmentation fault |
 
 ## Counts
 
-737 entries: 29 open, 43 partial, 10 blocked, 655 done.
+740 entries: 31 open, 43 partial, 10 blocked, 656 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -815,11 +818,11 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 20 | 0 | 293 | 313 |
-| P2 | 22 | 19 | 6 | 235 | 282 |
+| P0 | 1 | 0 | 0 | 75 | 76 |
+| P1 | 1 | 20 | 0 | 293 | 314 |
+| P2 | 22 | 19 | 6 | 236 | 283 |
 | P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 29 | 43 | 10 | 655 | 737 |
+| **All** | 31 | 43 | 10 | 656 | 740 |
 
 ## Work order
 

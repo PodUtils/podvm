@@ -13,6 +13,7 @@
 mod assets;
 mod broker;
 mod complete;
+mod descriptors; // TODO/enter.md T-2246
 mod diagnose;
 mod doctor;
 mod environ; // TODO/cli.md T-2001 OP-01

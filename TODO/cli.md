@@ -7831,3 +7831,61 @@ The table test of the exit codes has a row for a name in use for `run` (125) and
 ## Done
 
 **Done (2026-12-03).** One rule, `podvm_probe::exit::before_start(verb, code)`: for `run` each failure before the start is 125, for each other verb the code of the error. `run/acquire.rs` (`image_code`, T-2180), `lifecycle::record_code` (the record of a foreground `run` and of `run -d`), the check of a name of the machine tier and of a Windows guest, and the check of the incus tier (`incus::run::name_free`, now also before the create of `create` and `run -d`) use it. `podvm-probe/src/exit.rs` moves "a name in use" of `run` from cli-error to runtime-error. docker's `rename` gives 1 too, and podvm has no `rename` (parity table). Measured with the release binary and `public.ecr.aws/docker/library/alpine:3.20`: before, `create`, `run`, `run -d` with a name in use gave 1, 1, 1; after, as root `create` 1, `container create` 1, `run` 125, `run --rm` 125, `run -d` 125, `container run -d` 125, each with the one line "the name "dup" is already used by a container. ...", and as uid 1000 `create` 1, `run` 125, `run -d` 125. Proof: the table test `a_failed_record_of_a_foreground_run_names_its_cause` (`tests/record_failure.rs`, six verbs; it fails on `d5939f93` for the four `run` rows), and the table test `a_name_in_use_on_the_incus_tier_exits_as_the_verb_of_docker` (`incus/verbs_tests.rs`: in use, free, and an incusd that fails the read). Experiment 330 has three new rows (`create`, `run` and `run -d` with a name in use); not run here: this host has no docker or podman engine (the experiment exits 2, "no engine").
+
+# T-2250: The findings of the thirteenth outside pass (2026-12-04, the candidate `4ff3c018`)
+
+**Source:** the thirteenth outside pass, [report](../docs/history/outside-pass-2026-12-04.md): a blind agent with the bundle only, as uid 1000 and in constrained Docker containers on a test machine of the fleet (PodUtils/podvm#761), on the candidate `4ff3c018`
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The pass gives 14 findings, QA-B43-01 to QA-B43-14. One is P0: with `HOME` unset and no entry of the uid in `/etc/passwd`, each verb that needs the store ends in a segmentation fault (QA-B43-01, [T-2251](cli.md)). Two P2 findings leave files: a character device `/tmp/nodprobe-HEX16` for each `run -d`, `start`, `probe` and `doctor` (QA-B43-02), and an empty memo file of the staging directory after a `kill -9` (QA-B43-03). The rest are gaps of the docker surface and of the messages.
+
+## Premise
+
+Each finding has a reproducer in the report. The severity is the tester's. The lead reproduced QA-B43-01 on the host of the checkout: `setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin podvm images` exits 139, and the kernel names a fault at the guard page of the stack.
+
+## Approach
+
+Fix QA-B43-01 first (T-2251). Then find the cause of each P2 finding and fix it with a table-driven test of its class, and give each P3 finding a disposition: a fix, a documented design (with the place of the manual), or open with its level.
+
+## Decision
+
+-
+
+## Prove
+
+Each fixed finding: its reproducer before and after as uid 1000, and a test that fails on the candidate; `sh scripts/dev/checks.sh` passes.
+
+# T-2251: With `HOME` unset and no entry in `/etc/passwd`, podvm ends in a segmentation fault
+
+**Source:** QA-B43-01 of the thirteenth outside pass ([T-2250](cli.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P0
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`env -u HOME podvm images` as a uid with no entry in `/etc/passwd` (each `docker run --user 1000` of an image with a bare `/etc/passwd`) exits 139 with no line. `HOME=` and a relative `HOME` do the same, and so do `run`, `ps`, `probe`, `doctor` and `system info`. `version` and `man` work.
+
+## Premise
+
+The kernel names a write at the guard page of the stack (`segfault at 7ffc2ef02ff8 ... sp 00007ffc2ef03000 error 6`): a recursion or a frame too large for the stack (-). QA-B42-18 (T-2180) changed the store with `HOME` unset to the home of `/etc/passwd`.
+
+## Approach
+
+Find the frame or the recursion. With no home, refuse once by name ("no HOME and no entry for uid N in /etc/passwd; set HOME or PODVM_STORE", 125), and pin each shape of `HOME` (unset, empty, relative, an entry, no entry) in one table test.
+
+## Decision
+
+-
+
+## Prove
+
+`setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin podvm images` gives one line and 125 on the fixed binary, 139 on `4ff3c018`; the table test passes.
