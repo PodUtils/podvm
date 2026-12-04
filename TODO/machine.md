@@ -3236,7 +3236,7 @@ podvm machine_help` exits 0.
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3280,8 +3280,30 @@ T-1867 allows it. Language is a later flag with the default en-US.
 ## Prove
 
 `cargo test -p podvm-windows catalog` exits 0, with new tests: the pin table
+parses, each name resolves, an unknown name is refused with the list, and the
+refusal text names the store path. `cargo test -p podvm --bin podvm
+windows_name` exits 0, with new tests that `run windows:dos` and `run
+windows:11` reach the Windows driver with no tier flag. A new experiment (the
+next free number) pulls `windows:dos` end to end on the cloud host, with
+`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 ## Done
+
+**Done 2026-12-04.** The clause that remained, the run of a setup ISO
+under KVM, passed with T-1867: run 44037861805 (`kvm.yml`, `only=install`,
+on `0da1a9c`) installed `windows:2025`, and `podvm run windows:2025 ver`
+printed "Microsoft Windows [Version 10.0.26100.32230]" with rc 0. A check
+of the Prove against the code found one gap: the refusal of a setup ISO
+with no golden image named `podvm pull` but not the store path. Now
+`podvm_windows::catalog::not_installed` names the golden image file that
+podvm looked for in the store (`catalog::golden_file`, which
+`windows/install.rs` also takes), and the new test
+`catalog_not_installed_names_the_store_path_and_the_pull` checks it for
+each setup ISO. `cargo test -p podvm-windows catalog` exits 0 (three
+tests: the pin table and each name, the unknown name with the list, the
+store path). `cargo test -p podvm --bin podvm windows_name` exits 0
+(`windows_name_takes_the_driver_door_with_no_flag`: `windows:dos` and
+`windows:11`). Experiment 451 passed on the cloud host (2026-11-15, below).
 
 **Partial 2026-11-15.** `podvm run windows:validationos CMD` runs: the
 VHDX comes out of the ISO (T-1863), the first run provisions it one time
@@ -3343,12 +3365,6 @@ exits 0 and `images` lists it no more, and no emulator stays
 (`experiments/results/windows-dos-pull.txt`). `pull`, `images` and `rmi`
 of the Windows names and the disk of `validationos` (T-1863) are done.
 The clause that remains: the disk of a setup ISO (T-1867).
-parses, each name resolves, an unknown name is refused with the list, and the
-refusal text names the store path. `cargo test -p podvm --bin podvm
-windows_name` exits 0, with new tests that `run windows:dos` and `run
-windows:11` reach the Windows driver with no tier flag. A new experiment (the
-next free number) pulls `windows:dos` end to end on the cloud host, with
-`podvm images` listing it, and runs `ver` under TCG with exit 0.
 
 # T-1862: The download has no resume, no free-disk check and no `RLIMIT_FSIZE` check
 

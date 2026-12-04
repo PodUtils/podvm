@@ -523,7 +523,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1858](supervise.md) | P3 | S | none | supervise | done | The `ps` table pads by characters, so a wide character puts its row out of line |
 | [T-1859](gate.md) | P2 | S | none | gate | done | Tests leave their stores under `/tmp`, and an interrupted run leaves 1.3 GB each |
 | [T-1860](gate.md) | P2 | S | none | gate | done | The tests of `podvm-interpose` fail when they run in parallel, and CI does not run them |
-| [T-1861](machine.md) | P1 | M | none | machine | partial | `podvm run windows:NAME` has no image name, no catalog and no `pull`, `images` or `rmi` |
+| [T-1861](machine.md) | P1 | M | none | machine | done | `podvm run windows:NAME` has no image name, no catalog and no `pull`, `images` or `rmi` |
 | [T-1862](machine.md) | P1 | M | none | machine | done | The download has no resume, no free-disk check and no `RLIMIT_FSIZE` check |
 | [T-1863](machine.md) | P1 | M | none | machine | done | `windows:validationos` has no fetch by range, and the extent of the VHDX is a fixed sector |
 | [T-1864](machine.md) | P1 | S | none | machine | done | The agent of a Windows guest runs the command with `call`, so a payload that ends in `exit` times out |
@@ -802,7 +802,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-733 entries: 31 open, 41 partial, 10 blocked, 651 done.
+733 entries: 31 open, 40 partial, 10 blocked, 652 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -812,10 +812,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 20 | 0 | 292 | 312 |
+| P1 | 0 | 19 | 0 | 293 | 312 |
 | P2 | 24 | 17 | 6 | 232 | 279 |
 | P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 31 | 41 | 10 | 651 | 733 |
+| **All** | 31 | 40 | 10 | 652 | 733 |
 
 ## Work order
 
