@@ -116,12 +116,12 @@ fn in_memfd(program: &[u8]) -> Result<Answer, String> {
     answer_of(&format!("/proc/self/fd/{fd}"))
 }
 
+/// The second path: a file in a new directory of `TMPDIR` with a random
+/// name (`create_dir` refuses a directory that another user planted).
 fn in_temp_file(program: &[u8]) -> Result<Answer, String> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let path =
-        std::env::temp_dir().join(format!(".podvm-ia32-probe-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(".podvm-ia32-{}", podvm_supervise::new_id()));
+    std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join("probe");
     let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -132,7 +132,7 @@ fn in_temp_file(program: &[u8]) -> Result<Answer, String> {
         Ok(()) => answer_of(&path.to_string_lossy()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     };
-    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&dir);
     got
 }
 
@@ -169,5 +169,7 @@ mod tests {
     fn the_kernel_answers_the_probe() {
         let a = ask(&I386_EXIT_42);
         assert!(matches!(a, Answer::Yes | Answer::No), "{a:?}");
+        // A file that is no format of the kernel is the answer no.
+        assert_eq!(ask(&[0u8; 96]), Answer::No);
     }
 }

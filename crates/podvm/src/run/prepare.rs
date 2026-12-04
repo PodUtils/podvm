@@ -207,7 +207,7 @@ pub(crate) fn prepare(
     let sized = super::tmpfs::take(verb, syscall, &mut o)?; // TODO/machine.md T-1968
     add_tmpfs(verb, store, &mut o)?; // TODO/cli.md T-1655
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
-    let qemu = foreign.to_env(&mut env, detached); // T-2118: `PODVM_QEMU` for pod-enter
+    let qemu = foreign.to_env(&mut env); // T-2118: `PODVM_QEMU` for pod-enter
     super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
     let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;
     env.extend(crate::sandprobe::host_env(store.root())); // T-1666
@@ -260,7 +260,7 @@ pub(crate) fn prepare(
         )?)
     } else {
         // T-1761, T-1920, T-2108: the loader family where no bind or mount of podvm holds it.
-        let bound = super::binds::bound(verb, o.detach, &o.volumes, &findings);
+        let bound = super::binds::bound(verb, foreign.binds(o.detach), &o.volumes, &findings);
         let layer = super::read_only::layer(&o, detached, ladder.is_some(), &findings);
         crate::lifecycle::decide_entry_prefer(
             (!o.volumes.is_empty() && !bound) || layer,

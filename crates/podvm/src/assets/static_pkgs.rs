@@ -125,7 +125,9 @@ pub fn ensure(
         .enable_all()
         .build()
         .map_err(|e| format!("the runtime of the HTTP client: {e}"))?;
-    let fetcher = pod_release::fetch::Fetcher::new(client());
+    // The client of each request of podvm: its proxy and its trust.
+    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
+    let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env));
     let limits = Limits {
         unpacked: UNPACKED,
         ..Limits::default()
@@ -151,28 +153,6 @@ fn present(bin: &Path, bytes: u64) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::symlink_metadata(bin)
         .is_ok_and(|m| m.is_file() && m.len() == bytes && m.permissions().mode() & 0o111 != 0)
-}
-
-/// The HTTP client: the proxy of the environment (both spellings of
-/// `NO_PROXY`, as each request of podvm), and the CA file of
-/// `SSL_CERT_FILE` where it is set, else the system bundle and the
-/// compiled-in roots.
-pub fn client() -> pod_proxy::Client {
-    use std::sync::Arc;
-    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
-    let dialer = pod_proxy::Dialer::new(
-        pod_proxy::Settings::new("podvm", pod_proxy::ProxyChoice::FromEnvironment(env)),
-        Arc::new(pod_proxy::resolve::System::new()),
-    );
-    let mut settings = pod_tls::Settings::new(pod_tls::Words::new("podvm"));
-    if let Some(f) = std::env::var_os("SSL_CERT_FILE").filter(|f| !f.is_empty()) {
-        settings.ca_file = Some(pod_tls::CaFile::new("SSL_CERT_FILE", f));
-    }
-    let context = Arc::new(pod_tls::Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
-        settings,
-    ));
-    pod_proxy::Client::new(context, Arc::new(dialer)).with_user_agent(podvm_image::net::USER_AGENT)
 }
 
 #[cfg(test)]
@@ -216,10 +196,8 @@ mod tests {
                 assert!(p.url.contains(&t.version), "{p:?}");
                 assert!(p.bin_bytes > p.bytes, "{p:?}");
                 let at = path_in(Path::new("/s/tools"), &t, &p);
-                assert!(
-                    at.starts_with(format!("/s/tools/qemu-user/{}-", t.version)),
-                    "{at:?}"
-                );
+                let want = format!("/s/tools/qemu-user/{}-{}/", t.version, &p.sha256[..16]);
+                assert!(at.to_string_lossy().starts_with(&want), "{at:?}");
             }
         }
         for (svc, ep) in [

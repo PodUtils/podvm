@@ -104,15 +104,19 @@ pub(super) struct Support {
 impl Support {
     /// [`Support::plan`] in `env`, and no `PODVM_QEMU` of the image or of
     /// `-e`: only podvm's step names the interpreter of the run. It gives
-    /// [`Support::qemu`] for the translation cache, which is a volume: a
-    /// foreground run whose qemu pod-enter registers is of root of the
-    /// host, and pod-enter binds no volume of it (TODO/enter.md T-2219).
-    pub fn to_env(&self, env: &mut Vec<String>, detached: bool) -> Option<std::path::PathBuf> {
+    /// [`Support::qemu`].
+    pub fn to_env(&self, env: &mut Vec<String>) -> Option<std::path::PathBuf> {
         podvm_enter::envvar::remove(env, podvm_supervise::launcher::qemu::VAR);
         env.extend(self.plan.clone());
-        self.qemu
-            .clone()
-            .filter(|_| self.plan.is_none() || detached)
+        self.qemu.clone()
+    }
+
+    /// Does pod-enter bind the volumes of the run (`binds::served`)? A
+    /// detached run, and a run whose qemu it registers: such a foreground
+    /// run is of root of the host, and the loader family takes no foreign
+    /// payload.
+    pub fn binds(&self, detach: bool) -> bool {
+        detach || self.plan.is_some()
     }
 }
 
@@ -191,7 +195,13 @@ pub(super) fn support(
         }
         None => false,
     };
-    let qemu = qemu_for(arch);
+    // No fetch of a qemu-user where a step before it serves the run.
+    let first = compat || found.as_ref().is_some_and(|r| r.fix_binary);
+    let qemu = if first {
+        Err("-".to_string())
+    } else {
+        qemu_for(arch)
+    };
     let rung = podvm_probe::select::Selection::choose(findings).rung
         == podvm_probe::select::Rung::Namespace;
     let facts = Facts {
@@ -202,7 +212,7 @@ pub(super) fn support(
         rung,
         detached,
     };
-    if let Err(why) = &qemu {
+    if let (false, Err(why)) = (first, &qemu) {
         tried.push(why.clone());
     } else if !facts.own_userns && !rung {
         tried.push("podvm registers binfmt_misc in a user namespace of the namespace rung, and this machine does not select that rung".into());
@@ -247,13 +257,22 @@ pub(super) fn support(
                 let q = qemu.as_ref().expect("the step reads it");
                 match podvm_supervise::launcher::qemu::entry(row.oci, q) {
                     Some(plan) => {
+                        // TODO/enter.md T-2218: what the rung needs of the run for now.
+                        let root = if crate::userns::host_root() {
+                            ", and as root of the host the namespace maps one id, so a file of \
+                             another owner shows as 65534"
+                        } else {
+                            ""
+                        };
                         eprintln!(
                             "{head}: running it through {}, which the namespace rung registers as \
                              binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the user namespace \
-                             of the run; the host's registrations are not changed",
+                             of the run; the host's registrations are not changed. The tree holds \
+                             a read-only bind of that instance at {}{root} (TODO/enter.md T-2218)",
                             q.display(),
                             row.qemu,
-                            binfmt::register::FLAGS
+                            binfmt::register::FLAGS,
+                            podvm_supervise::launcher::qemu::KEEP,
                         );
                         return Ok(Support {
                             qemu: Some(q.clone()),

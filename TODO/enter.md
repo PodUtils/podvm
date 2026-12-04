@@ -6300,7 +6300,7 @@ The lead's call C31 (2026-12-03, the triage of the breakthrough kit of 2026-12-0
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6324,6 +6324,58 @@ As a user that is not root, on a host with no registration: `podvm run --rm --pl
 
 ## Done
 
+**Done (2026-12-04).** podvm sets `pod_enter::Plan::qemu` (podcrates
+`v0.88.0`) for `run -d`, `create` and `start`, and for a foreground run of
+root of the host: `run/foreign.rs` puts `PODVM_QEMU=OCI:PATH` in the env of
+the run, and the launcher and the foreground run read it into the plan
+(`podvm-supervise` `launcher/qemu.rs`) and drop it from the env of the
+payload. The "foreground run only" refusal of the userns step is gone; a
+refused registration keeps its refusal by name. The order of the steps is
+one pure function (`foreign::steps`): the host's registration with `F`,
+the kernel (386 on amd64), podvm's registration now (pid 2 of a
+foreground run in podvm's own user namespace), pod-enter's registration
+(`Plan::qemu`), the host's registration with no `F`, the emulate tier. A
+run whose qemu pod-enter registers enters on the namespace rung or is
+refused by name (`foreign::check_plan`), and pod-enter binds its volumes
+(also for a foreground run of root).
+386 on amd64: podvm executes a static i386 program of 96 bytes
+(`foreign/compat.rs`); the code 42 is the answer yes, `ENOEXEC` no, each
+other result no answer, and the qemu-user steps follow.
+The qemu-user is the one on `PATH`, else the static qemu-user 11.1.3 of
+PodUtils/static-pkgs that `pod-services` pins (`static-pkgs-qemu-user`):
+`assets/static_pkgs.rs` builds a tool of `pod_release::tool` from the
+facts of a static-pkgs service and fetches it once into
+`<store>/tools/qemu-user/`; the emulate tier takes the same
+(`lifecycle::emulate::qemu_for`).
+Faults found and fixed on the way: `start` and `exec` found the image
+record of a container by its reference, not its manifest digest, so a
+store with several platforms of one tag and none of this machine refused
+`start` ("names 6 images"), and with a record of this machine the
+launcher locked that other image (`lifecycle/image_of.rs`). Two faults of
+pod-enter's rung have podvm steps until podcrates fixes them (T-2218): the
+detach of the old root ended the `binfmt_misc` instance (each exec gave
+`ENOEXEC`), and for a host root a fork of the child closed reused
+descriptors of the shed list (`EBADF`, `EIO`).
+Proof: `cargo test -p podvm --bin podvm foreign` (the table
+`the_steps_of_a_foreign_image_keep_their_order`, 14 rows; the probe tests),
+`cargo test -p podvm-supervise qemu`, `cargo test -p podvm --bin podvm
+static_pkgs`. The Prove on this host (Linux 6.18, x86_64, no host
+registration, no qemu on `PATH`), as uid 0 and as uid 1000 (`setpriv
+--reuid 1000 --regid 1000 --clear-groups`, a private HOME and TMPDIR
+under `/var/tmp`), for arm64, arm/v7, riscv64, ppc64le, s390x
+(`public.ecr.aws/docker/library/alpine:3.20`), loong64
+(`ghcr.io/loong64/alpine:3.21`) and ppc64 big-endian
+(`adelielinux/adelie:latest`): a foreground `run --rm -v` (exit 7, the
+file of the volume read and written), `run -d -v` and `wait` (exit 5, the
+logs), `create -v`, `start` and `wait` (exit 9): 94 of 96 checks passed.
+386 ran natively (`uname -m` gives `x86_64`) for each mode of uid 1000 and
+for `-d` and `create` of root; the foreground `run -v` of root of a 386
+image takes the loader family, as an amd64 image does, and the local
+build had no interposer (the 2 checks that did not pass). After the runs
+the host had no `binfmt_misc` mount, no registration and no qemu process.
+Not measured: a kernel with no IA32 emulation (the probe's answer no is
+tested with a file that is no format of the kernel).
+
 **Partial (2026-12-02).** `f0cb242` (merged in main): for a foreground `run` of a user that is not root, podvm's pid 2 is already in its own user and mount namespace; it mounts binfmt_misc on its `/proc`, registers the static qemu-user of the image's architecture with flags `POF`, and enters the image. One table (`crossarch.rs` of podvm, removed by T-2200 for `binfmt::arch` of `pod-enter`) gives the OCI name, qemu name, ELF machine, class, byte order, magic and mask of 9 architectures. As the user `podtest`, with no host registration: riscv64, arm64, ppc64le, s390x, arm/v7, 386 and loong64 (`ghcr.io/loong64/alpine:3.21`) ran, with nested exec, a `-v` round trip and the exit code (7, 3). Two faults fixed on the way: pid 2 did not see the host's registrations (it reads `HOST_PROC` now), and ppc64 and ppc64le have the same ELF machine (21), so the match uses the magic and mask. Speed equals the emulate tier (riscv64: 200 fork and exec 8.9 s against 7.5 s, 5 gcc runs 6.70 s against 6.49 s, host load 6 to 8): the cost is qemu-user's own. Remaining: a root caller, `run -d` and `create` (a step in pod-enter's child; the patch for podcrates is in COORD-278), 386 natively on amd64, and a big-endian ppc64 image.
 
 
@@ -6341,6 +6393,69 @@ test `each_row_of_the_shared_table_selects_its_own_header_under_podvms_name`
 step. Remaining: a root caller, `run -d` and `create`: `pod_enter::Plan::qemu`
 (T-1732 of podcrates, `v0.88.0`) registers in the user namespace of the
 namespace rung, and podvm does not set it yet.
+
+# T-2218: podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung
+
+**Source:** the work of T-2118 (2026-12-04)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+Two faults of the namespace rung of pod-enter (podcrates `v0.88.0`) stop a
+payload whose qemu the rung registers (`Plan::qemu`, T-1732 of podcrates):
+
+1. The child mounts `binfmt_misc` on the host's `/proc/sys/fs/binfmt_misc`
+   and registers the qemu there, before the pivot. The pivot and the
+   detach of the old root take the last mount of that instance, and the
+   kernel removes each entry of an instance with its last mount
+   (`bm_evict_inode`). Each exec of the payload then gave `ENOEXEC`
+   (measured: `run -d` of uid 1000, riscv64).
+2. For a host root the user namespace of the rung is the identity, and a
+   fork of the child writes the nested maps (`ns_lock::by_fork`). That
+   fork is `pod_hostprobe::sys::clone_fork`, which closes each descriptor
+   of the shed list (`close_in_children`) again. The child closed those
+   numbers at its own fork and reused them (the descriptor of `/proc/self`
+   and the pipe of the writer), so the writer read `EBADF` and the payload
+   did not run: "writing /proc/self/uid_map failed with EIO" (foreground)
+   or `EBADF` (`run -d`), measured with `strace`.
+
+## Premise
+
+podvm's steps (`podvm-supervise` `launcher/qemu.rs`, `fit`): a read-only
+bind of the instance at `/.podvm-binfmt` in the tree holds it, and the ids
+`0:0` give a host root the map of one id with no fork. The cost: the
+payload sees `/.podvm-binfmt` (its registrations, read-only), and a file
+of another owner of the image shows as 65534 for a host root.
+
+## Approach
+
+Ask podcrates by a COORD issue `(to podcrates)`: (1) the rung holds the
+instance after the pivot (for example a mount of it in the new root, or a
+descriptor held to the exec); (2) `shed_registered_fds` clears each slot
+in the child after it closes it, or the writer of `by_fork` forks with no
+shed. Take the tag that has both, then remove `fit` and its line.
+
+## Decision
+
+-
+
+## Prove
+
+With the podcrates fix and no `fit`: the Prove of T-2118 for uid 0 and uid
+1000 (`run -d`, `create` and `start`, a foreground run of root), and a file
+of uid 33 of the image shows as 33 for a host root.
+
+## Blocker
+
+Both faults are in podcrates' code (`pod-enter` `ns_binfmt`, `ns_root`,
+`ns_lock::by_fork`; `pod-hostprobe` `sys::clone_fork`). The lead writes a
+COORD issue `(to podcrates)` with the two asks of the Approach. Clears when
+a podcrates tag carries both and podvm takes it.
+
 # T-2119: `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon
 
 **Source:** the owner's session of 2026-12-02 (the PoC `unkernel-cross` v0.2.0; the ruling "Speed from inside the instance")

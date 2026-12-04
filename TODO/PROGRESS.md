@@ -7,7 +7,7 @@ start.
 
 ## State
 
-729 entries: 35 open, 50 partial, 9 blocked, 635 done.
+730 entries: 35 open, 49 partial, 10 blocked, 636 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -43,7 +43,8 @@ status with `podvm-count` in the same commit as the work.
 1. The cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
-   tier), [T-2118](enter.md) (binfmt_misc in podvm's own user namespace),
+   tier), [T-2218](enter.md) (podvm's two steps for the qemu of pod-enter;
+   waits on podcrates),
    [T-2122](machine.md), [T-2123](machine.md), [T-2121](machine.md),
    [T-2124](machine.md), [T-2125](machine.md), [T-2126](machine.md), then [T-2117](machine.md). podos and static-pkgs
    take COORD-276 (#717) and COORD-277 (#718).

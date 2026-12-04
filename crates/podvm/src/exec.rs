@@ -406,7 +406,7 @@ pub(crate) fn container_platform(
     let Ok(c) = podvm_supervise::get(store, target) else {
         return Ok(());
     };
-    let Ok(r) = store.find_one(&c.image) else {
+    let Ok(r) = crate::lifecycle::image_of::record_of(store, &c) else {
         return Ok(());
     };
     if r.os == want.os && r.architecture == want.arch {

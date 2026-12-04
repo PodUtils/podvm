@@ -236,7 +236,7 @@ fn start_one(s: &podvm_image::Store, verb: &str, want: &str) -> Result<String, i
     // ⚠ The image record is needed so the LAUNCHER can hold the image lock
     // for the container's whole life. A lock this process took would go
     // with this process, which exits as soon as the container is up.
-    let record = match s.find_one(&c.image) {
+    let record = match image_of::record_of(s, &c) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("podvm {verb}: {e}");
@@ -460,6 +460,7 @@ mod native;
 /// The confine layer of `--podvm-confine` (TODO/enter.md T-1658).
 pub mod confine;
 pub mod emulate;
+pub mod image_of; // TODO/enter.md T-2118: by the manifest digest
 pub mod syscall;
 
 pub mod volume;

@@ -754,7 +754,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2115](probe.md) | P2 | S | none | probe | done | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
 | [T-2117](machine.md) | P2 | L | none | machine | open | Throwaway test machines from a podos image on every host, to replace Incus |
-| [T-2118](enter.md) | P1 | M | none | enter | partial | Foreign images through binfmt_misc in podvm's own user namespace |
+| [T-2118](enter.md) | P1 | M | none | enter | done | Foreign images through binfmt_misc in podvm's own user namespace |
 | [T-2119](enter.md) | P1 | M | none | enter | partial | `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon |
 | [T-2120](machine.md) | P1 | L | none | machine | partial | The speed of unkernel from inside the instance |
 | [T-2121](machine.md) | P2 | M | none | machine | partial | riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults |
@@ -795,10 +795,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
+| [T-2218](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 
 ## Counts
 
-729 entries: 35 open, 50 partial, 9 blocked, 635 done.
+730 entries: 35 open, 49 partial, 10 blocked, 636 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -808,10 +809,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 27 | 20 | 5 | 226 | 278 |
+| P1 | 0 | 24 | 0 | 287 | 311 |
+| P2 | 27 | 20 | 6 | 226 | 279 |
 | P3 | 8 | 5 | 4 | 48 | 65 |
-| **All** | 35 | 50 | 9 | 635 | 729 |
+| **All** | 35 | 49 | 10 | 636 | 730 |
 
 ## Work order
 

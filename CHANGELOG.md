@@ -8,6 +8,35 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: foreign images for `run -d`, `create`, `start` and root, 2026-12-04
+
+Record: T-2118, T-2218.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run -d`, `create` and `start` of a foreign image, and each run of root
+  of the host, register the static qemu-user in the user namespace of the
+  run (`Plan::qemu` of pod-enter, podcrates `v0.88.0`). Before, only a
+  foreground `run` of a user that is not root had the registration, and
+  the other runs took the emulate tier or a refusal. Measured as uid 0 and
+  as uid 1000 for arm64, arm/v7, riscv64, ppc64le, s390x, loong64 and
+  ppc64 (big-endian): foreground, `-d` and `create` with `start`, with
+  `-v` and the exact exit code. The host's registrations do not change.
+- A host with no qemu-user on `PATH` takes the static qemu-user 11.1.3 of
+  PodUtils/static-pkgs that `pod-services` pins by SHA-256. podvm fetches
+  it once into `<store>/tools/qemu-user/`, with one line on stderr. The
+  emulate tier takes it too.
+- A 386 image on an amd64 host whose kernel runs 32-bit programs runs
+  with no emulator. podvm asks the kernel with a probe program of 96
+  bytes.
+- `start` and `exec` find the image of a container by its manifest
+  digest. Before, a store with several platforms of one tag refused
+  `start` of a foreign container, or locked the image of another
+  platform.
+- Known limit (T-2218): such a run holds a read-only bind of its
+  `binfmt_misc` instance at `/.podvm-binfmt`, and for root of the host a
+  file of another owner of the image shows as 65534, until podcrates
+  fixes two faults of the namespace rung.
+
 ### Fixed: `login` checks the password, and four more answers of podcrates, 2026-12-03
 
 Record: T-2070, T-2087, T-2100, T-2108.
