@@ -649,6 +649,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #750 | COORD-303: static release builds of r64m and arm64emu-user (to podos) | open | T-2126 |
 | #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070 |
 | #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
+| #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 
 ## Messages whose title does not start with COORD-NNN
 
