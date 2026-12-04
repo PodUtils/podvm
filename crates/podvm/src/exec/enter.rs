@@ -240,7 +240,7 @@ pub(super) fn enter(
     }
     // ⭐ T-1412: the workdir is checked before the fork and any fixup.
     if !super::in_bind(&container_env, &working_dir) // OR-04 (T-1970): a bind holds it
-        && let Err(e) = podvm_enter::check_workdir(&maps, &working_dir, &container.image)
+        && let Err(e) = podvm_enter::check_exec_workdir(&maps, &working_dir, &container.image)
     {
         eprintln!("podvm exec: {e}");
         return e.exit_code();

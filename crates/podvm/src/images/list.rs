@@ -380,10 +380,15 @@ pub fn login(verb: &str, args: &[String]) -> i32 {
         Ok(p) => p,
         Err(c) => return c,
     };
+    // TODO/cli.md T-2070 (OR-B38-08): the registry checks the login before
+    // podvm stores it, as docker's `login` does.
+    let checked = podvm_image::registry::check_login(server, &parsed.username, &password);
+    let (store, code) = login_verdict(server, &checked);
+    if !store {
+        return code;
+    }
     match credentials::store_login(server, &parsed.username, &password) {
         Ok(()) => {
-            // #559: docker's line on stdout; stderr says that no registry checked it.
-            eprintln!("podvm login: stored for {server}; the registry checks it at the next pull");
             println!("Login Succeeded");
             0
         }

@@ -42,7 +42,11 @@ pub(super) fn of(c: &Container) -> Vec<Mount> {
         kind: MountKind::Tmpfs,
         source: String::new(),
         destination: t.guest,
-        options: format!("size={}", t.bytes),
+        // TODO/cli.md T-2070 (OR-B38-16): the options as docker keeps them.
+        options: match t.mode {
+            None => format!("size={}", t.bytes),
+            Some(m) => format!("size={},mode={m:o}", t.bytes),
+        },
         rw: true,
     }));
     out

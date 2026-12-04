@@ -35,6 +35,54 @@ fn tagging_something_a_digest_names_is_refused() {
     let _ = std::fs::remove_dir_all(s.root());
 }
 
+/// TODO/cli.md T-2100 (OR-B41-11): `tag` takes docker's bounds of a
+/// reference (`Reference::parse` of podcrates `v0.87.0`, T-1426,
+/// PodUtils/podvm#678): a name of at most 255 characters, a tag of at most
+/// 128 that starts with a letter, a digit or `_`, and path components of
+/// docker's grammar. One table: each refusal exits 1, names its bound or
+/// its part, and writes no record.
+#[test]
+fn tag_takes_the_bounds_of_a_reference_of_docker() {
+    let _serialised = STORE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let s = scratch("tagbounds");
+    s.put_record(record("docker.io/library/alpine", Some("latest"), 23))
+        .unwrap();
+    // The name counts the domain and the path: `docker.io/library/` is not
+    // written, so `localhost/` + 245 is 255 characters.
+    let name_255 = format!("localhost/{}", "a".repeat(245));
+    let name_256 = format!("localhost/{}", "a".repeat(246));
+    let long = "a".repeat(5000);
+    let tag_128 = format!("x:{}", "t".repeat(128));
+    let tag_129 = format!("x:{}", "t".repeat(129));
+    // (target, the words of the refusal, or None where it is taken)
+    let rows: [(&str, Option<&str>); 9] = [
+        (&name_255, None),
+        (&tag_128, None),
+        (&name_256, Some("256")),
+        (&long, Some("5000")),
+        (&tag_129, Some("129")),
+        ("x:.t", Some("tag")),
+        ("x:-t", Some("tag")),
+        ("-a", Some("-a")),
+        ("a..b", Some("a..b")),
+    ];
+    for (target, refused) in rows {
+        let got = s.tag("alpine:latest", target);
+        match refused {
+            None => {
+                got.unwrap_or_else(|e| panic!("{target}: {e}"));
+            }
+            Some(words) => {
+                let e = got.expect_err(target);
+                assert_eq!(e.exit_code(), crate::error::EXIT_CLI_ERROR, "{target}: {e}");
+                assert!(e.to_string().contains(words), "{target}: {words:?} in {e}");
+            }
+        }
+    }
+    assert_eq!(s.list().unwrap().len(), 3, "the source and the two taken");
+    let _ = std::fs::remove_dir_all(s.root());
+}
+
 #[test]
 fn re_pulling_one_tag_replaces_its_record_rather_than_adding_a_second() {
     let _serialised = STORE_TESTS.lock().unwrap_or_else(|e| e.into_inner());

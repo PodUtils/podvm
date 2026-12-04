@@ -298,6 +298,11 @@ pub fn pull(
     let config_digest = manifest.config.parsed_digest()?;
     let config: oci::Config = serde_json::from_slice(&store.read_blob(&config_digest)?)
         .map_err(|e| Error::Oci(format!("the image config does not parse: {e}")))?;
+    // TODO/cli.md T-2100 (OR-B41-09): the count of `rootfs.diff_ids`
+    // against the layers of the manifest (podcrates `v0.87.0`,
+    // `spec::check_layers`, PodUtils/podvm#677).
+    oci::check_layers(&manifest, &config)
+        .map_err(|e| Error::Oci(format!("the image {reference} is refused: {e}")))?;
     if !config.architecture.is_empty() && !config.os.is_empty() {
         // ⛔ The variant is checked against what was asked for, not assumed
         // from the index entry. `docs/conventions/forbidden-patterns.md`: a

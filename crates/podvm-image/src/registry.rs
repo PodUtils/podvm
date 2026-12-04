@@ -45,3 +45,42 @@ pub fn client(policy: Policy) -> Result<Client> {
         }))
         .with_file_ceiling(crate::space::file_ceiling()))
 }
+
+/// The host of the `/v2/` requests for the SERVER of `podvm login`: the
+/// host of SERVER with no scheme and no path, and the endpoint of Docker
+/// Hub for each of its names (`https://index.docker.io/v1/`, `docker.io`).
+pub fn login_endpoint(server: &str) -> String {
+    use pod_oci::reference::{DEFAULT_DOMAIN, DEFAULT_ENDPOINT, HUB_ALIASES};
+    let host = crate::credentials::server_host(server);
+    if host == DEFAULT_DOMAIN || host == DEFAULT_ENDPOINT || HUB_ALIASES.contains(&host) {
+        DEFAULT_ENDPOINT.to_string()
+    } else {
+        host.to_string()
+    }
+}
+
+/// The login that `podvm login` checks, for each host that the check asks:
+/// the registry and the token realm that its challenge names, as docker
+/// sends it to both.
+struct Checked(crate::credentials::Credential);
+
+impl crate::credentials::Logins for Checked {
+    fn lookup(&self, _host: &str) -> pod_oci::Result<Option<crate::credentials::Credential>> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+/// `podvm login`: `GET /v2/` of the registry of `server` with this login,
+/// before podvm stores it (TODO/cli.md T-2070, OR-B38-08; podcrates
+/// `v0.88.0`, `Client::ping`, T-1580, PodUtils/podvm#692 ask 1). `Err` of
+/// class `Refused` is a login that the registry refused; each other `Err`
+/// is a registry that did not answer.
+pub fn check_login(server: &str, username: &str, password: &str) -> Result<Ping> {
+    let policy = crate::transport::resolve(&[], None)?;
+    let login = crate::credentials::Credential {
+        username: username.to_string(),
+        password: password.to_string(),
+    };
+    let mut client = client(policy)?.with_logins(Arc::new(Checked(login)));
+    Ok(client.ping(&login_endpoint(server))?)
+}

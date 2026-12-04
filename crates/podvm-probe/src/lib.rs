@@ -51,12 +51,39 @@ pub fn settings() -> Settings {
         // podcrates `v0.61.0` (podcrates@T-751): the rows that send a packet
         // out stay off; podvm's probe sends nothing past the host.
         network: None,
-        // podcrates `v0.87.0` (T-2128): the machine legs search PATH for
-        // `qemu-system-x86_64`, as before. The QEMU of the store
-        // (`Settings::with_emulator`) waits for the ruling on `doctor`
-        // (OR-B41-01, COORD-256).
-        emulator: None,
+        // TODO/cli.md T-2100 (OR-B41-01): the machine legs run the QEMU
+        // that the machine tier runs (podcrates `v0.87.0`, T-1424,
+        // PodUtils/podvm#675): the one on PATH, else the store copy.
+        emulator: emulator_of(
+            std::env::var_os("PATH").as_deref(),
+            STORE_QEMU.get().map(|f| f()),
+        ),
     }
+}
+
+/// The emulator of the machine tier and of its legs.
+pub const QEMU: &str = "qemu-system-x86_64";
+
+/// The path of the static QEMU of podvm's store, which the machine tier
+/// runs where no [`QEMU`] is on PATH (TODO/machine.md T-1875). The binary
+/// sets it at its start: this crate cannot name the store of tools, as
+/// `podvm-windows` depends on it.
+pub static STORE_QEMU: std::sync::OnceLock<fn() -> std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The emulator that the machine legs run, in the order of the machine
+/// tier (TODO/cli.md T-2100, OR-B41-01; T-2087, OR-B40-07): `None` where
+/// `path` holds a [`QEMU`] (the legs search PATH, as before); else the
+/// store copy where it is a file; else `None`, and the legs say that PATH
+/// has none.
+fn emulator_of(
+    path: Option<&std::ffi::OsStr>,
+    store: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    let on_path = path.is_some_and(|p| std::env::split_paths(p).any(|d| d.join(QEMU).is_file()));
+    if on_path {
+        return None;
+    }
+    store.filter(|s| s.is_file())
 }
 
 /// The directories of the write probe: the fixed list, then `$PODVM_STORE`
@@ -155,6 +182,47 @@ pub fn run_child(name: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TODO/cli.md T-2100 (OR-B41-01): one table of the hosts of the
+    /// machine legs: QEMU on PATH, only the store copy, both, and neither.
+    /// The legs run the store copy only where PATH has no QEMU, as the
+    /// machine tier does.
+    #[test]
+    fn the_machine_legs_run_the_qemu_that_the_machine_tier_runs() {
+        let mut r = [0u8; 8];
+        std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").unwrap(), &mut r)
+            .unwrap();
+        let tag: String = r.iter().map(|b| format!("{b:02x}")).collect();
+        let d = std::env::temp_dir().join(format!("podvm-t2100-qemu-{tag}"));
+        let (with, without, store) = (d.join("with"), d.join("without"), d.join("store"));
+        for x in [&with, &without, &store] {
+            std::fs::create_dir_all(x).unwrap();
+        }
+        std::fs::write(with.join(QEMU), b"").unwrap();
+        let copy = store.join(QEMU);
+        std::fs::write(&copy, b"").unwrap();
+        let path = |dirs: &[&std::path::Path]| std::env::join_paths(dirs).unwrap();
+        let gone = store.join("nothing");
+        // (PATH, the store copy, the emulator of the legs)
+        let rows: Vec<(
+            Option<std::ffi::OsString>,
+            Option<&std::path::Path>,
+            Option<&std::path::Path>,
+        )> = vec![
+            (Some(path(&[&without, &with])), Some(&copy), None),
+            (Some(path(&[&with])), None, None),
+            (Some(path(&[&without])), Some(&copy), Some(&copy)),
+            (None, Some(&copy), Some(&copy)),
+            (Some(path(&[&without])), Some(&gone), None),
+            (Some(path(&[&without])), Some(&store), None),
+            (Some(path(&[&without])), None, None),
+        ];
+        for (p, s, want) in rows {
+            let got = emulator_of(p.as_deref(), s.map(|s| s.to_path_buf()));
+            assert_eq!(got.as_deref(), want, "PATH {p:?}, store {s:?}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// TODO/enter.md T-1953 (PodUtils/podvm#558): the key of a run in a
     /// mount namespace of its own names the namespace that it came from,

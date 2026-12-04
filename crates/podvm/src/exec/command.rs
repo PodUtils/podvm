@@ -310,7 +310,7 @@ pub fn exec(args: &[String]) -> i32 {
     // ⭐ TODO/enter.md T-1412, as in `run`'s `prepare` and the container
     // path above: refused naming the path and the image before any fixup
     // mutates the rootfs.
-    if let Err(e) = podvm_enter::check_workdir(&rootfs, &working_dir, &image) {
+    if let Err(e) = podvm_enter::check_exec_workdir(&rootfs, &working_dir, &image) {
         eprintln!("podvm exec: {e}");
         return e.exit_code();
     }

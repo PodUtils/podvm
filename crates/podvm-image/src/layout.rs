@@ -254,6 +254,11 @@ fn load_inner(
             src.display()
         ))
     })?;
+    // TODO/cli.md T-2100 (OR-B41-09): the count of `rootfs.diff_ids`
+    // against the layers of the manifest, as docker refuses a mismatch
+    // (podcrates `v0.87.0`, `spec::check_layers`, PodUtils/podvm#677).
+    oci::check_layers(&manifest, &config)
+        .map_err(|e| Error::Oci(format!("{} is refused: {e}", src.display())))?;
     for layer in &manifest.layers {
         take_loaded(&mut loaded, &layer.parsed_digest()?, src)?;
     }

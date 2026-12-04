@@ -38,13 +38,14 @@ pub(super) fn sized(path: &str, value: &str, o: &mut Opts) -> Result<(), String>
 }
 
 /// The mode that a tmpfs mount has when the options give none: the kernel's
-/// own default, and the one that docker's `--tmpfs P:mode=1777` spells.
+/// own default, the one that docker's `--tmpfs P:mode=1777` spells, and the
+/// only one of the cap of `/tmp` on the syscall tier.
 const MOUNT_MODE: u32 = 0o1777;
 
 /// The `mode=VALUE` of `--tmpfs PATH`: octal, up to 7777 (TODO/cli.md T-2070,
 /// OR-B38-16). `Err` is why VALUE is not a mode. The directory form of PATH
-/// takes the mode ([`super::add_tmpfs`]); the mount with a limit takes only
-/// [`MOUNT_MODE`] ([`take`]).
+/// takes the mode ([`super::add_tmpfs`]); the mount with a limit gives it to
+/// the root of the mount ([`take`]).
 pub(super) fn mode(path: &str, value: &str, o: &mut Opts) -> Result<(), String> {
     let digits = value.trim_start_matches('0');
     let octal = !value.is_empty() && value.bytes().all(|b| (b'0'..=b'7').contains(&b));
@@ -100,23 +101,26 @@ pub(super) fn take(verb: &str, syscall: bool, o: &mut Opts) -> Result<Vec<TmpfsM
     };
     let mut out = Vec::new();
     for (guest, n) in &o.tmpfs_sizes {
-        // pod-enter gives a mount `size=N` and no `mode=` (podcrates
-        // `TmpfsMount`), so the mode of the mount is the kernel's 1777; a
-        // mode that the run cannot give is refused, not dropped (T-2070).
-        if let Some((_, m)) = o
+        // TODO/cli.md T-2070 (OR-B38-16): pod-enter gives `mode=M` to the
+        // root of the mount (podcrates `v0.87.0`, `TmpfsMount::mode`,
+        // PodUtils/podvm#692 ask 2); no `mode=` is the kernel's 1777.
+        let mode = o
             .tmpfs_modes
             .iter()
-            .find(|(p, m)| p == guest && *m != MOUNT_MODE)
-        {
-            let why = format!(
-                "mode={m:o} cannot be given to a mount with a limit, which has the mode 1777"
-            );
-            return Err(refuse(guest, *n, &why));
-        }
+            .find(|(p, _)| p == guest)
+            .map(|(_, m)| *m);
         if syscall {
             if guest != "/tmp" {
                 let why = "the syscall tier has no mount namespace, and it caps /tmp alone";
                 return Err(refuse(guest, *n, why));
+            }
+            // The cap of the handler has no mode: a mode that it cannot give
+            // is refused, not dropped.
+            if let Some(m) = mode.filter(|m| *m != MOUNT_MODE) {
+                let why = format!(
+                    "mode={m:o} cannot be given on the syscall tier, whose /tmp has the mode 1777"
+                );
+                return Err(refuse(guest, *n, &why));
             }
             continue; // the cap of the handler (T-1657)
         }
@@ -141,12 +145,10 @@ pub(super) fn take(verb: &str, syscall: bool, o: &mut Opts) -> Result<Vec<TmpfsM
         let Some(bytes) = NonZeroU64::new(*n) else {
             continue; // parse_mem gives no 0
         };
-        // podcrates `v0.87.0` (T-2128): no mode, so the mount has the
-        // kernel's 1777; a `mode=` other than 1777 is refused above.
         out.push(TmpfsMount {
             guest: guest.clone(),
             bytes,
-            mode: None,
+            mode,
         });
     }
     o.tmpfs.retain(|t| !out.iter().any(|m| &m.guest == t));
@@ -220,7 +222,7 @@ pub(super) fn push(env: &mut Vec<String>, mounts: &[TmpfsMount], banner: &mut St
 }
 
 /// The words of each mount in `env` for `inspect` and `--report`:
-/// `GUEST:size=BYTES (memory)`.
+/// `GUEST:size=BYTES (memory)`, or `GUEST:mode=M,size=BYTES (memory)`.
 pub(crate) fn words<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Vec<String> {
     podvm_supervise::launcher::tmpfs::of(env)
         .unwrap_or_default()
