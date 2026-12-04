@@ -661,6 +661,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | open | T-2250 |
 | #763 | COORD-311: unkernel levers of T-2120, 2026-12-04: no kwemu patch to take; podvm moves its runtime (to podos) | open | T-2120 |
 | #764 | COORD-312: pod-hostprobe: a directory of PATH that refuses the search reads as an emulator that cannot run (to podcrates) | open | T-2255 |
+| #765 | [gh action] requested | open | the gate and `kvm.yml` (`init`, `hosted`, `disk`) at `91a99fe0` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222 (469), T-1994 (507) and experiment 491 |
 
 ## Messages whose title does not start with COORD-NNN
 
