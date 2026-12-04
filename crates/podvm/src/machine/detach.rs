@@ -36,6 +36,7 @@ pub fn keeper() -> Option<Keeper> {
             exec: machines::exec_socket(&root, &name),
             qmp: machines::socket(&root, &name),
             pidfile: machines::dir_in(&root, &name).join("emulator.pid"),
+            link: super::guest::link::paths(&root, &name), // TODO/net.md T-2198
         }
     })
 }
@@ -188,4 +189,6 @@ pub fn ended(code: i32) {
     ] {
         let _ = std::fs::remove_file(f);
     }
+    // TODO/net.md T-2198: a stopped box has no stream socket.
+    super::guest::link::remove(&super::guest::link::paths(&root, &name));
 }

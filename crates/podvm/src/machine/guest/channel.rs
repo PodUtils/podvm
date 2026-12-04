@@ -106,26 +106,53 @@ pub(super) fn starter(
 ) -> Option<impl FnOnce() + Send + 'static> {
     let host = r.channel.as_ref().map(|(host, _)| host.clone());
     let bundle = r.sealed.clone();
-    (host.is_some() || bundle.is_some()).then(|| {
-        let sock = socket_path(err_sock);
-        move || serve(sock, host, bundle, deadline, gone)
+    let sock = socket_path(err_sock);
+    // TODO/net.md T-2198: the stream sockets of a box of `run -d`, where the
+    // boot gave it the port (its directory, [`make_dir`]): a guest with no
+    // podvm has no agent to answer.
+    let boxed = r
+        .keeper
+        .as_ref()
+        .filter(|_| sock.parent().is_some_and(Path::is_dir))
+        .map(|k| k.link.clone());
+    (host.is_some() || bundle.is_some() || boxed.is_some()).then(|| {
+        let ends = Ends {
+            host,
+            bundle,
+            boxed,
+        };
+        move || serve(sock, ends, deadline, gone)
     })
+}
+
+/// What the host side serves: the socket that each stream of the guest
+/// dials, the bundle of a sealed run, and the sockets of a box.
+struct Ends {
+    host: Option<PathBuf>,
+    bundle: Option<Vec<u8>>,
+    boxed: Option<super::link::Paths>,
 }
 
 /// Connect to the chardev socket, then dial `host` for each stream
 /// that the guest opens, until the emulator ends. With `bundle`
 /// (`--podvm-sealed`), the first stream gets the bundle, and no host file
-/// holds it ([`super::sealed`]).
-fn serve(
-    sock: PathBuf,
-    host: Option<PathBuf>,
-    bundle: Option<Vec<u8>>,
-    deadline: Instant,
-    gone: Arc<AtomicBool>,
-) {
+/// holds it ([`super::sealed`]). With `boxed`, the sockets of the box
+/// open streams into the guest ([`super::link`]).
+fn serve(sock: PathBuf, ends: Ends, deadline: Instant, gone: Arc<AtomicBool>) {
+    let Ends {
+        host,
+        bundle,
+        boxed,
+    } = ends;
     std::thread::spawn(move || {
         let Ok(rt) = runtime() else { return };
         rt.block_on(async move {
+            // The sockets of a box exist from the start: a connection waits
+            // for the agent of the guest (`link::WAITS`).
+            let (shared, rx) = tokio::sync::watch::channel(None);
+            if let Some(p) = &boxed {
+                super::link::serve(p, rx, super::link::WAITS);
+            }
             let carrier = loop {
                 if gone.load(Ordering::Acquire) {
                     return;
@@ -138,11 +165,27 @@ fn serve(
                     Err(_) => return,
                 }
             };
+            // TODO/net.md T-2198: the link starts when the guest speaks.
+            // Until the guest opens its port, QEMU reads nothing of the
+            // socket, and a link that heard nothing for 30 s is dead: a boot
+            // under TCG takes longer.
+            loop {
+                if gone.load(Ordering::Acquire) {
+                    return;
+                }
+                match tokio::time::timeout(Duration::from_millis(500), carrier.readable()).await {
+                    Ok(Ok(())) => break,
+                    Ok(Err(_)) => return,
+                    Err(_) => {}
+                }
+            }
             let Ok(link) =
                 pod_link::Link::new(carrier, pod_link::Role::Listener, Default::default())
             else {
                 return;
             };
+            let link = Arc::new(link);
+            let _ = shared.send(Some(link.clone()));
             let mut bundle = bundle;
             while let Ok(mut stream) = link.accept().await {
                 if let Some(b) = bundle.take() {
@@ -193,9 +236,11 @@ pub fn guest_main(args: &[String]) -> i32 {
     }
     let sealed = args.first().is_some_and(|a| a == "--sealed");
     let rest = &args[usize::from(sealed)..];
+    // TODO/net.md T-2198: with no port, the agent only answers the streams
+    // of the host (a box of `run -d`).
     let port = match rest.first().map(|p| p.parse::<u16>()) {
         Some(Ok(p)) => Some(p),
-        None if sealed => None,
+        None => None,
         _ => {
             eprintln!("podvm guest-channel: name the port");
             return EXIT_FLAG_ERROR;
@@ -232,12 +277,14 @@ pub fn guest_main(args: &[String]) -> i32 {
     rt.block_on(async move {
         let carrier = tokio::io::join(tokio::fs::File::from_std(r), tokio::fs::File::from_std(w));
         let link = match pod_link::Link::new(carrier, pod_link::Role::Dialer, Default::default()) {
-            Ok(l) => l,
+            Ok(l) => Arc::new(l),
             Err(e) => {
                 eprintln!("podvm guest-channel: {e}");
                 return 1;
             }
         };
+        // TODO/net.md T-2198: each stream that the host opens reaches a port.
+        tokio::spawn(super::link::inbound(link.clone(), super::link::WAITS.line));
         // TODO/machine.md T-1751: the bundle is the first stream.
         if sealed && let Err(e) = fetch(&link).await {
             // The init gives the reason once; a line here would cut its line.
@@ -248,6 +295,8 @@ pub fn guest_main(args: &[String]) -> i32 {
         }
         let Some(port) = port else {
             let _ = std::fs::write(READY, b"");
+            // The streams of the host go on until the guest ends.
+            link.closed().await;
             return 0;
         };
         let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {

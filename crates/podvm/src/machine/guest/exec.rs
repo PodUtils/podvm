@@ -35,13 +35,15 @@ pub fn argv(sock: &Path) -> Vec<String> {
 }
 
 /// The host files of a detached guest (`run -d`): the exec port, the QMP
-/// monitor that `stop` uses, and the file where the boot writes the pid
-/// and the start time of the emulator.
+/// monitor that `stop` uses, the file where the boot writes the pid
+/// and the start time of the emulator, and the stream sockets of the box
+/// (TODO/net.md T-2198).
 #[derive(Debug, Clone)]
 pub struct Keeper {
     pub exec: PathBuf,
     pub qmp: PathBuf,
     pub pidfile: PathBuf,
+    pub link: super::link::Paths,
 }
 
 /// The emulator's arguments of a detached guest: the exec port and QMP.

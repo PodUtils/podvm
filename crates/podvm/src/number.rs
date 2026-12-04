@@ -58,6 +58,15 @@ pub(crate) static PORTS: Rule = rule("--ports", "a port", Kind::Whole, 1, 65535)
 pub(crate) static PUBLISH: Rule = rule("-p port", "a port", Kind::Whole, 1, 65535);
 pub(crate) static CHANNEL_PORT: Rule =
     rule("--podvm-channel port", "a port", Kind::Whole, 1, 65535);
+/// TODO/net.md T-2198: the first line of the port socket of a box. A line
+/// of a socket, not a flag: `machine::guest::link`'s table tests it.
+pub(crate) static LINK_PORT: Rule = rule(
+    "the line of .PodLink.PortSocket",
+    "a port",
+    Kind::Whole,
+    1,
+    65535,
+);
 pub(crate) static ALLOW_CONNECT: Rule = rule("--allow-connect", "a port", Kind::Whole, 1, 65535);
 /// The number of a signal (`kill -s 9`); a name is another spelling.
 pub(crate) static SIGNAL: Rule = rule("--signal", "a signal number", Kind::Whole, 1, 64);

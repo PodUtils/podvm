@@ -61,6 +61,9 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "Interpose.Emulated.unshare",
     "Interpose.Emulated.clone",
     "Interpose.Emulated.procfs",
+    "PodLink.Socket",
+    "PodLink.Port",
+    "PodLink.PortSocket",
 ];
 
 /// The fields that are whole numbers, and null where the record has none.
@@ -80,14 +83,18 @@ const NUMBERS: &[&str] = &[
     "Interpose.Emulated.unshare",
     "Interpose.Emulated.clone",
     "Interpose.Emulated.procfs",
+    "PodLink.Port",
 ];
 
-/// The fields that are a time, and null where the record has none.
+/// The fields that are a time or a path, and null where the record has
+/// none.
 const TIMES: &[&str] = &[
     "StartedAt",
     "FinishedAt",
     "State.StartedAt",
     "State.FinishedAt",
+    "PodLink.Socket",
+    "PodLink.PortSocket",
 ];
 
 /// The labels of a run as docker's map: `KEY=VALUE` split at the first `=`.
@@ -166,7 +173,7 @@ pub(super) fn plain(c: &Container) -> Vec<(&'static str, String)> {
 }
 
 /// The document of `inspect`: one object. A name of two parts is a key of an
-/// object of the first (`Exec`, `End`), and `State`, `Config` and
+/// object of the first (`Exec`, `End`, `PodLink`), and `State`, `Config` and
 /// `HostConfig` are whole.
 pub(super) fn document(fields: &[(&'static str, Value)]) -> Value {
     let mut o = serde_json::Map::new();
@@ -178,6 +185,7 @@ pub(super) fn document(fields: &[(&'static str, Value)]) -> Value {
             .strip_prefix("Exec.")
             .map(|r| ("Exec", r))
             .or_else(|| k.strip_prefix("End.").map(|r| ("End", r)))
+            .or_else(|| k.strip_prefix("PodLink.").map(|r| ("PodLink", r)))
         {
             let e = o
                 .entry(group.to_string())
