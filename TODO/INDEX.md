@@ -573,7 +573,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1908](enter.md) | P1 | M | none | enter | done | A payload has the host name of the host: no `--hostname` |
 | [T-1909](probe.md) | P2 | M | none | probe | done | The namespace rung does not enter through a user namespace |
 | [T-1910](enter.md) | P2 | M | none | enter | done | `exec` and `cp` do not join a run that podvm put in a user namespace |
-| [T-1911](probe.md) | P3 | M | none | probe | partial | In the user namespace of a run, `-u UID` is faked: the map holds the caller only |
+| [T-1911](probe.md) | P3 | M | none | probe | done | In the user namespace of a run, `-u UID` is faked: the map holds the caller only |
 | [T-1912](probe.md) | P2 | S | none | probe | done | `run -d` and `create` of an unprivileged caller do not use the user namespace of pod-enter |
 | [T-1913](cli.md) | P3 | S | none | cli | done | The store of a verb has no flag, only `PODVM_STORE` |
 | [T-1914](enter.md) | P1 | S | none | enter | done | `run -d` refuses "a passed descriptor goes onto 17" when the parent holds descriptors 3 to 15 |
@@ -798,10 +798,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2217](machine.md) | P3 | S | none | machine | done | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 | [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
+| [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
 
 ## Counts
 
-732 entries: 31 open, 47 partial, 10 blocked, 644 done.
+733 entries: 32 open, 46 partial, 10 blocked, 645 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -813,8 +814,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 23 | 0 | 289 | 312 |
 | P2 | 24 | 19 | 6 | 230 | 279 |
-| P3 | 7 | 5 | 4 | 50 | 66 |
-| **All** | 31 | 47 | 10 | 644 | 732 |
+| P3 | 8 | 4 | 4 | 51 | 67 |
+| **All** | 32 | 46 | 10 | 645 | 733 |
 
 ## Work order
 

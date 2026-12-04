@@ -89,10 +89,12 @@ pub const USER: &[Group] = &[
             ),
             v(
                 "PODVM_USERNS_RANGE",
-                "1",
-                "1 asks for the subordinate id range of the caller (/etc/subuid and /etc/subgid) \
-                 in the user namespace, so that -u UID drops for real. It needs newuidmap and \
-                 newgidmap, and a range for the caller. Any other value leaves it off.",
+                "0",
+                "0 stops the user namespace of a run of a caller that is not uid 0 from mapping \
+                 the subordinate id range of the caller (/etc/subuid and /etc/subgid); it then \
+                 maps one id, the caller's. By default a run maps the range where newuidmap, \
+                 newgidmap and a range for the caller exist, also for run -d, create and start, \
+                 so that -u UID and the image's USER drop for real. Any other value leaves it on.",
             ),
             v(
                 "PODVM_MODE",

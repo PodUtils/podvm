@@ -134,6 +134,56 @@ fn ensure() {
     READ.store(true, Ordering::Release);
 }
 
+/// TODO/probe.md T-1911: the ids that a process of the real and effective
+/// uids `ruid` and `euid` drops to at load for the identity `wanted`, or
+/// `None`. Only a process that is uid 0 for real: in a user namespace with
+/// the subordinate range of the caller, or for a host root, the kernel
+/// grants the change, and the payload then meets the kernel's checks as
+/// the user (a write of root's file fails, as in docker). A process of
+/// another uid (the userland rung, a namespace of one id that already
+/// maps the user) and a set-user-ID program (a real uid that is not 0)
+/// change nothing; the record still answers the getters. `0:0` changes
+/// nothing either.
+pub fn drop_at_load(wanted: Option<(u32, u32)>, ruid: u32, euid: u32) -> Option<(u32, u32)> {
+    let (u, g) = wanted?;
+    (ruid == 0 && euid == 0 && (u, g) != (0, 0)).then_some((u, g))
+}
+
+/// The drop of [`drop_at_load`], first in each process image that loads
+/// this object. The groups go first, then the gid, then the uid: after the
+/// uid no change is allowed. A refusal of a step leaves the rest as it is,
+/// and the record answers as before (the fakeroot behaviour of T-0711).
+extern "C" fn drop_now() {
+    let (Some(getuid), Some(geteuid)) = (crate::next_getuid(), crate::next_geteuid()) else {
+        return;
+    };
+    // SAFETY: the real getters take no argument and cannot fail.
+    let Some((u, g)) = drop_at_load(wanted(), unsafe { getuid() }, unsafe { geteuid() }) else {
+        return;
+    };
+    let (Some(setgroups), Some(setresgid), Some(setresuid)) = (
+        crate::next_setgroups(),
+        crate::next_setresgid(),
+        crate::next_setresuid(),
+    ) else {
+        return;
+    };
+    let groups = [g];
+    // SAFETY: one group in a local array; the ids are plain numbers. A
+    // namespace whose `setgroups` is `deny` refuses the first call only.
+    unsafe {
+        let _ = setgroups(1, groups.as_ptr());
+        if setresgid(g as c_int, g as c_int, g as c_int) == 0 {
+            let _ = setresuid(u as c_int, u as c_int, u as c_int);
+        }
+    }
+}
+
+#[cfg(not(test))]
+#[used]
+#[unsafe(link_section = ".init_array")]
+static DROP_AT_LOAD: extern "C" fn() = drop_now;
+
 fn store(slot: &AtomicU32, v: u32) {
     slot.store(v, Ordering::Release);
 }
@@ -325,6 +375,25 @@ mod tests {
     fn uid_and_gid_parse() {
         assert_eq!(parse(b"1000:100"), Some((1000, 100)));
         assert_eq!(parse(b"0:0"), Some((0, 0)));
+    }
+
+    /// TODO/probe.md T-1911: one rule for each row: only a process that
+    /// is uid 0 for real (real and effective) drops at load, and only to an
+    /// identity that is not `0:0`.
+    #[test]
+    fn only_a_process_of_uid_0_drops_at_load() {
+        let rows: [(Option<(u32, u32)>, u32, u32, Option<(u32, u32)>); 7] = [
+            (Some((1234, 1234)), 0, 0, Some((1234, 1234))),
+            (Some((0, 42)), 0, 0, Some((0, 42))),
+            (Some((0, 0)), 0, 0, None),
+            (Some((1234, 1234)), 1234, 1234, None),
+            (Some((1234, 1234)), 1000, 0, None),
+            (Some((1234, 1234)), 0, 1000, None),
+            (None, 0, 0, None),
+        ];
+        for (wanted, ruid, euid, want) in rows {
+            assert_eq!(drop_at_load(wanted, ruid, euid), want, "{wanted:?} {ruid} {euid}");
+        }
     }
 
     #[test]

@@ -68,8 +68,9 @@ status with `podvm-count` in the same commit as the work.
    QA of `0.2.0-beta.31` (T-1938, T-1940, T-1941 and T-1952)
    by their class. The harness of the CLI (`tests/cli_contract.rs`) and the
    table of the number flags (`number::tests`) guard the surface.
-5. [T-1911](probe.md): `-u UID` in the user namespace (the range is opt-in
-   until each verb keeps the store rule).
+5. [T-2220](probe.md): the subordinate range for a static payload, an
+   overlay volume and `--read-only`, and pod-enter's own map with the
+   range (a COORD ask to podcrates). T-1911 made the range the default.
 6. The Windows guest plan (`podvm run windows:NAME`; the owner accepts the
    vendor terms, `docs/decisions.md`, "Windows media"). Take the P1 entry
    [T-1861](machine.md) first, then the open P2 entries T-1869, T-1870,

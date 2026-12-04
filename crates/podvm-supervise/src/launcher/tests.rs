@@ -120,6 +120,7 @@ fn a_failed_spawn_keeps_the_exit_code_of_a_foreground_run() {
 /// no read-only root, takes the user namespace with the range.
 #[test]
 fn only_a_plain_payload_of_the_namespace_rung_takes_the_range() {
+    use super::{range_route, RangeAsk};
     let plain = RangeAsk {
         namespace_rung: true,
         loader: false,
@@ -169,6 +170,7 @@ fn only_a_plain_payload_of_the_namespace_rung_takes_the_range() {
 /// case keeps the ids of the record.
 #[test]
 fn the_ids_go_to_the_interposer_only_where_the_range_holds_them() {
+    use super::ids_after_range;
     type Ids = Option<(u32, u32)>;
     let rows: [(Ids, Option<u64>, bool, Ids); 8] = [
         (Some((1234, 1234)), Some(65536), true, None),

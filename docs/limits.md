@@ -370,9 +370,28 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   is a link or a file is refused. No entry of the rung makes a network or an
   IPC namespace.
   `exec` and `cp` join the namespaces of a running payload that differ
-  from the caller's (T-1910). `-u UID` other than 0 is faked by the
-  interposer view unless `PODVM_USERNS_RANGE=1` maps the subordinate
-  range of the caller (T-1911, a foreground run only).
+  from the caller's (T-1910).
+- The subordinate id range (T-1911). For a user with no root, where
+  `newuidmap`, `newgidmap` and a range of the caller in `/etc/subuid` and
+  `/etc/subgid` exist, the user namespace of a foreground `run` and of the
+  launcher of `run -d`, `create` and `start` maps the caller to 0 and the
+  range from 1, as rootless podman does. `PODVM_USERNS_RANGE=0` turns it
+  off. There `-u UID` (and the image's `USER`) drops for real in a payload
+  that loads the interposer: a write of a file of root fails, and a file
+  that the payload makes in a volume belongs to host uid `START+UID-1`
+  (uid 1234 with the range `100000:65536` is host uid 101233). The caller
+  cannot remove such a file of a volume on the host; `podvm` removes such
+  files of its own store (`rm`, `--rm`, the trash), and `exec` and `cp`
+  run in a namespace with the range where they need it. With no range, or
+  with `PODVM_USERNS_RANGE=0`, `-u UID` other than 0 runs in a user
+  namespace that maps one id, the caller's, and the payload keeps the
+  caller's access (one line says so). Not covered: a static payload
+  (`-u` refuses it, T-1757; the image's `USER` gets the map of one id); a
+  run with an overlay volume or `--read-only` (the map of one id);
+  a container that a run with the range left, started again with
+  `PODVM_USERNS_RANGE=0` (a directory of a subordinate id shows as 65534
+  and can refuse the payload). A host root needs no range: `-u UID` drops
+  for real in each verb.
 - What podvm hands to the payload of an entry with a root (T-2054): a
   payload that loads the interposer gets descriptor 17 (the ownership
   memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,

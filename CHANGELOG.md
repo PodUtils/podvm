@@ -8,6 +8,36 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `-u UID` drops for real with the subordinate id range, by default, 2026-12-04
+
+Record: T-1911.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- For a user with no root, where `newuidmap`, `newgidmap` and a range of
+  the caller in `/etc/subuid` and `/etc/subgid` exist, the user namespace
+  of a run maps the caller to 0 and the range from 1, as rootless podman
+  does. Before, this needed `PODVM_USERNS_RANGE=1` and held for a
+  foreground run only. Now it is the default, also for `run -d`, `create`
+  and `start` (the launcher enters the namespace before pod-enter).
+  `PODVM_USERNS_RANGE=0` turns it off.
+- `-u UID` and the image's `USER` drop to the ids for real in a payload
+  that loads the interposer: the interposer changes the groups, the gid
+  and the uid at load where the process is uid 0 for real. `run -u 1234
+  alpine sh -c 'echo x > /root/qa'` fails with "Permission denied", as in
+  docker; before, it worked on most payloads (only busybox dropped). A
+  host root drops for real too.
+- A file that the payload makes in a volume belongs to host uid
+  `START+UID-1`. The caller cannot remove it on the host. Migration: use a
+  volume directory that the payload may write, and remove such files with
+  `podvm run --rm -v DIR:/d IMAGE rm -rf /d/...`, or set
+  `PODVM_USERNS_RANGE=0`.
+- `cp` of a running container takes the namespace with the range where it
+  reads or writes the tree (a directory of mode 700 of uid 1234 refused it
+  before), and the removal of the trash finds `newuidmap` with no `PATH`.
+- A host root and a caller in a user namespace take no range: `cp` of
+  root kept no right to a directory of uid 1234 in a namespace of root's
+  own range.
+
 ### Changed: `run -h` is `--hostname`, and `-it` needs a terminal, as docker, 2026-12-04
 
 Record: T-2070 (OR-B38-09, OR-B38-13), decisions C34 and C35.

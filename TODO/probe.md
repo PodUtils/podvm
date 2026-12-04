@@ -1940,7 +1940,7 @@ As uid 1000 on a host where `unshare -Urm true` exits 0: `podvm system info --fo
 **Milestone:** none
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1965,6 +1965,8 @@ A one-line map stays the default until the store rule holds for each verb.
 As uid 1000 on a host with `newuidmap` and a range of `/etc/subuid`: `run --rm -u 1000 public.ecr.aws/docker/library/alpine:3.20 sh -c 'echo x > /root/qa'` fails with `Permission denied`, `run --rm public.ecr.aws/docker/library/alpine:3.20 stat -c %g /etc/shadow` prints 42, and after `run -d` and `rm -f` of the same image no file of the store is owned by a subordinate id.
 
 ## Done
+
+**Done (2026-12-04).** The range is the default: `PODVM_USERNS_RANGE=0` turns it off (`range::wanted`, the table test `only_0_turns_the_range_off`). Each verb keeps the store rule. (1) `run -d`, `create` and `start`: the launcher enters a user namespace with the range before pod-enter (`podvm_supervise::launcher::RANGE_ENTRY`, set to `userns::range::launcher_entry`, which also gives the owners of the image to the tree); only a payload of pod-enter on the namespace rung with no init of the image, no overlay volume and no `--read-only` (`range_route`, table test `only_a_plain_payload_of_the_namespace_rung_takes_the_range`). pod-enter takes a caller in a user namespace (devices, PID namespace, the lock with the identity of each line, written by the parent). Where the range holds the ids and the interposer loads, the plan names no ids (`ids_after_range`, table test `the_ids_go_to_the_interposer_only_where_the_range_holds_them`); `run/user_ns.rs` decides the same route before the record (`Route`, table test `a_route_drops_for_real_only_where_the_range_holds_the_ids`) and sets `PODVM_IDENTITY` for the image's `USER` too. (2) The drop: the measurement found that only busybox dropped to `-u` for real (its set-user-ID check, under the interposer's `getuid`); a glibc `cat` stayed uid 0 of the namespace. The interposer now drops at load (`identity::drop_at_load`, a constructor: groups, gid, uid, only for a process of real and effective uid 0; table test `only_a_process_of_uid_0_drops_at_load`). (3) `cp` of a running container that goes through its tree runs again in a namespace with the range (`cp_in_range`, `lifecycle::cp_through_tree`); a path on a mount of the run keeps the join of T-2170. (4) The removal of the trash (a detached helper with an empty environment) found no `newuidmap` on `PATH`; `range::tool` falls back to the system directories. (5) A host root and a caller in a user namespace take no range (`host_plan`): as root, `cp` of a directory of uid 1234 failed in a namespace of root's own range of `/etc/subuid`. (6) `qemu::fit` of T-2219 gives `0:0` to a host root of the initial namespace only (`is_host_root`, table test `only_uid_0_of_the_initial_namespace_is_a_host_root`): the launcher with the range is uid 0 too. The test `user_ns_detached` reads the kernel's uid of the payload (`Uid:` of `/proc/self/status`), not the first field of `uid_map`. Measured on the cloud host, Linux 6.18, alpine:3.20, as uid 1000 (`ubuntu:100000:65536` added to `/etc/subuid` and `/etc/subgid` for the run, removed after) with a private store, and as root: `run --rm -u 1234 alpine id` gives `uid=1234 gid=1234` and `echo x > /root/qa` fails with "Permission denied" for a foreground run, `run -d`, `create` and `start`, as uid 1000 and as root; a file that the payload makes in a volume belongs to host uid 101233 (uid 1000, foreground and `run -d`) and to 1234 (root); `run --rm alpine stat -c '%u %g %a' /etc/shadow` and the same with `run -d` print `0 42 640`; after a payload of `-u 1234` left `/var/tmp/d` (mode 700, host uid 101233): `exec` and `exec -u 1234` into the running container read it, `cp` out of it and into a 700 directory of the running container pass, `cp` of the stopped container passes, `start` runs it again as uid 1234, and after `rm -f`, a `--rm` run and the trash, no file of the store has a host uid above 99999; `PODVM_USERNS_RANGE=0` gives the map of one id and its line. The integration tests `container_prune`, `cp_tree`, `detached_rm`, `exec_hosts`, `hostname_detached`, `lifecycle_exit`, `orphan_reap`, `pid_init_hidden`, `podvm_zombies`, `rm_after_sigkill`, `ro_native`, `spare_tree_off`, `tmpfs_exec`, `user_ns_detached` and `volumes_default_rung` pass as uid 1000 and as root. `commit` is not a verb of podvm. Not covered, in T-2220: a static payload with the image's `USER` (the map of one id), a run with an overlay volume or `--read-only` (the map of one id), and pod-enter's own namespace with the range (a COORD ask).
 
 **Partial (2026-11-16).** Measured as uid 1000 on the cloud host with `uidmap` installed (`ubuntu:100000:65536`), `PODVM_USERNS_RANGE=1`, alpine:3.20. (1) T-1927 had undone the drop of `-u`: the foreground run nests a namespace of one line (`1000 0 1`), so the payload owned each file of root again, and `echo x > /root/qa` passed with the range too. Where podvm's own namespace holds the range up to the ids (`userns::owners::holds`), `run/user_ns.rs` now plans no nested namespace; the payload drops for real, and the write fails with "Permission denied" again (with no range it still passes, as before). (2) After a kept run of `-u 1000` that left `/var/tmp/d` (mode 700, host uid 100999), `cp` out of and into the tree failed with EACCES, and `exec` got "Permission denied". `cp` and `exec` of a container that is not running now run again in a user namespace with the range (`--podvm-range-again`, `userns/range.rs`, `again_in_range`), where the caller holds each subordinate id: both `cp` directions pass (the host copy belongs to uid 1000), and `exec k cat FILE` and `exec -u 1000 k cat FILE` read the files. A running container keeps the join of T-1775 and T-1910. `rm -f` leaves no file of a subordinate id (the removal ends some seconds after `rm` returns). Remaining: `start` of such a tree (its detached path has the map of one line: `ls` of the directory gives "Permission denied"), then the default. Tried and not kept: `start` again in the namespace with the range (as `cp` and `exec`) starts the payload, but pod-enter's entry there mounts no `/proc` ("mounting proc on /proc failed with errno 1": the namespace owns no PID namespace) and the payload cannot open `/dev/null`; a detached run needs the PID namespace of a foreground run, or the range in pod-enter's own user namespace (a map that pod-enter writes with `newuidmap`, a COORD issue). Tried again with podcrates `v0.68.0` (2026-11-17), where pod-enter makes a PID namespace for `start`: no `/proc` failure now, but the payload gets "sh: can't create /dev/null: Permission denied": pod-enter binds the host's devices only into a user namespace that it makes itself, so in the namespace with the range `/dev/null` stays the placeholder file of the tree. Not kept either; the range in pod-enter's own user namespace stays the way.
 
@@ -2141,3 +2143,37 @@ A table test of the field for each case of `why`, and `probe --json` on a host t
 **Done (2026-12-03).** Run 47173383728 of `kvm.yml` (`only=cgroup`, on `fc895a9d`), job `cgroup` after a rerun (job 144501714562), on a hosted runner with a delegated subtree: clause 6 of experiment 459 PASS: `probe --json` gave `cgroup` `/sys/fs/cgroup/podvm-ci` with `memory cpu pids` and `why` null, the directory of the leaf of clause 1 (`podvm-ci/podvm-ae3efe5dd0c6`). Clauses 1 to 5 PASS. The first attempt of the same job failed clause 5 (the report of `run -d` had no end); the same job passed on `200988eb` and `ebf1ec4b` (runs 47174244622, 47174250472) and in the rerun, so that clause is flaky, not changed by this entry: [T-2201](supervise.md).
 
 **Partial (2026-12-03).** `crates/podvm-probe/src/leaf.rs` holds the decision; `run/cgroup.rs` takes it, and `probe --json` writes it as the key `cgroup` (`delegated`, `controllers`, `why`, `reason`), measured at each probe, also with `--cached`. The decision found one fault: where the nearest writable cgroup is the root of the hierarchy (root in a container with a cgroup namespace), `run --memory` refused with an empty reason; it now says `root`. The table test `leaf::tests::the_leaf_or_the_why_follows_the_host` has a row for each of the nine words of `why` and two rows of a leaf; `the_probe_names_the_controllers_that_a_leaf_gets`, `the_dry_enable_writes_nothing` and `report::tests::the_cgroup_key_has_the_leaf_or_the_why` hold the subset of the controllers, the read-only check and the shape of the key. Measured on the cloud host (a cgroup v1 hybrid): as root and as uid 1000, `why` `cgroup-v1`; in a mount namespace with cgroup2 at `/sys/fs/cgroup` (it offers only `hugetlb`), `missing-controllers` as root at the root and as uid 1000 in a directory that uid 1000 owns. Remaining clause: a host that delegates gives the path and the controllers. Clause 6 of experiment 459 (job `cgroup` of `kvm.yml`) checks that `delegated` is the directory of the leaf of clause 1 with `memory cpu pids`; it has not run yet.
+
+
+# T-2220: The subordinate range for the rest of the runs, and pod-enter's own map with the range
+
+**Source:** T-1911 (2026-12-04)
+**Category:** probe
+**Milestone:** none
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+T-1911 maps the subordinate range of the caller in podvm's own user namespace of a foreground run and in the launcher of `run -d`, `create` and `start`. Three runs keep the map of one id: (1) a static payload with the image's `USER` (the interposer does not load, so nothing drops; the plan nests a namespace of one id); (2) a run with an overlay volume or `--read-only`, whose launcher opens a user namespace of one id (`podvm_enter::overlay::enter_own_namespace`); (3) a container that a run with the range left, started with `PODVM_USERNS_RANGE=0` (a directory of a subordinate id shows as 65534).
+
+## Premise
+
+pod-enter (podcrates `v0.88.0`) writes no map with `newuidmap`, and has no field that changes the payload's ids in the caller's namespace before `execve` (`Plan::userns_ids` nests a namespace of one id: `<uid> 0 1`).
+
+## Approach
+
+Ask podcrates by a COORD issue `(to podcrates)`: (a) the user namespace of the rung with the subordinate range of the caller, written by the parent with `newuidmap` and `newgidmap` (with the parse of `/etc/subuid` in `pod-hostprobe`, which podvm then takes in place of `userns/range.rs`); (b) where the caller's namespace maps the ids of `Plan::userns_ids`, `setgroups`, `setresgid` and `setresuid` in the child before `execve`, with no nested namespace of one id. Then take the tag, remove the drop at load where pod-enter drops, and give the overlay and read-only launcher the range.
+
+## Decision
+
+-
+
+## Prove
+
+As uid 1000 with a range: a static payload of an image with `USER 1001` gives uid 1001 of the kernel and cannot write a file of root; `run -d -v DIR:/d:overlay -u 1234 alpine sh -c 'echo x > /root/qa'` fails with "Permission denied".
+
+## Done
+
+-

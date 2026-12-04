@@ -1,7 +1,9 @@
 //! TODO/enter.md T-1927 (PodUtils/podrunner#196): on the namespace rung of
 //! a user with no root, `run -d` and a foreground `run` run the payload as
 //! the image's `USER`, or as `--user`, inside the user namespace; `--user 0`
-//! keeps uid 0.
+//! keeps uid 0. The payload's uid is the kernel's: a namespace of one id
+//! nests the ids (T-1927), and a namespace with the subordinate range drops
+//! to them (T-1911).
 //!
 //! The image is an OCI layout with the host's `cat`, its loader and libc,
 //! an `/etc/passwd` with `runner` as 1001, and `USER runner` in its config.
@@ -131,11 +133,24 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// The first field of the payload's `/proc/self/uid_map` in a detached run.
+/// The effective uid of the kernel (the third field of `Uid:` of
+/// `/proc/self/status`) in `status`. TODO/probe.md T-1911: not the first
+/// field of `uid_map`: with the subordinate range the payload's namespace
+/// maps each id of the range, and the payload drops to the uid in it.
+fn status_uid(status: &str) -> String {
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("Uid:"))
+        .and_then(|v| v.split_whitespace().nth(1))
+        .unwrap_or("")
+        .to_string()
+}
+
+/// The effective uid of the payload of a detached run.
 fn inside_uid(store: &Path, name: &str, user: &[&str]) -> String {
     let mut args = vec!["run", "-d", "--name", name];
     args.extend_from_slice(user);
-    args.extend_from_slice(&["localhost/t1927:1", "cat", "/proc/self/uid_map"]);
+    args.extend_from_slice(&["localhost/t1927:1", "cat", "/proc/self/status"]);
     let r = podvm(store, &args);
     assert!(r.status.success(), "run -d {user:?}: {}", text(&r.stderr));
     let end = Instant::now() + Duration::from_secs(30);
@@ -145,7 +160,7 @@ fn inside_uid(store: &Path, name: &str, user: &[&str]) -> String {
         log = text(&podvm(store, &["logs", name]).stdout);
     }
     let _ = podvm(store, &["rm", "-f", name]);
-    log.split_whitespace().next().unwrap_or("").to_string()
+    status_uid(&log)
 }
 
 #[test]
@@ -212,18 +227,14 @@ fn run_detached_runs_as_the_user_of_the_image_in_the_user_namespace() {
         "--user 1001"
     );
     // A foreground run, in podvm's own user namespace: pod-enter nests one
-    // with the ids (podcrates `v0.63.0`).
+    // with the ids (podcrates `v0.63.0`), or the range holds them (T-1911).
     let fg = |user: &[&str]| {
         let mut args = vec!["run", "--rm"];
         args.extend_from_slice(user);
-        args.extend_from_slice(&["localhost/t1927:1", "cat", "/proc/self/uid_map"]);
+        args.extend_from_slice(&["localhost/t1927:1", "cat", "/proc/self/status"]);
         let o = podvm(&store, &args);
         assert!(o.status.success(), "run {user:?}: {}", text(&o.stderr));
-        text(&o.stdout)
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_string()
+        status_uid(&text(&o.stdout))
     };
     assert_eq!(fg(&[]), "1001", "a foreground run as the image's USER");
     assert_eq!(fg(&["--user", "0"]), "0", "a foreground run with --user 0");
