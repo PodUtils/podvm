@@ -6,7 +6,10 @@ are under its terms, not under the 0BSD terms of podvm. They apply with
 `podos` of podos' `kernels/unkernel/build.sh source` at
 `podos-20261204-36fdae2` (0006 and 0007: `f06079e` and podos' series
 0001 to 0010). podos builds and publishes the bundle
-(COORD-276); this branch keeps them until podos carries them.
+(COORD-276). podos carries 0002 and 0004 as its 0007 and 0008 (release
+`podos-20261203-ac8389b`). The other patches are records of
+measurements, and no podos patch takes them (COORD-311, PodUtils/podvm#763;
+PodUtils/podos#18).
 
 | Patch | Entry | What it does | Measured (2026-12-02) |
 | --- | --- | --- | --- |
