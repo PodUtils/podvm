@@ -660,6 +660,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #761 | [test machine] requested: Blind QA of the podvm candidate 4ff3c018 as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12041802-0792) | |
 | #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | open | T-2250 |
 | #763 | COORD-311: unkernel levers of T-2120, 2026-12-04: no kwemu patch to take; podvm moves its runtime (to podos) | open | T-2120 |
+| #764 | COORD-312: pod-hostprobe: a directory of PATH that refuses the search reads as an emulator that cannot run (to podcrates) | open | T-2255 |
 
 ## Messages whose title does not start with COORD-NNN
 

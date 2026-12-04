@@ -1,4 +1,5 @@
 use super::*;
+use podvm_image::error::EXIT_CLI_ERROR;
 
 fn v(xs: &[&str]) -> Vec<String> {
     xs.iter().map(|s| (*s).to_string()).collect()

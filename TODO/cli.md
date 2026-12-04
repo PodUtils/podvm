@@ -7855,7 +7855,15 @@ Fix QA-B43-01 first (T-2251). Then find the cause of each P2 finding and fix it 
 
 ## Decision
 
--
+QA-B43-04: docker's global flags have rows under `docker` in the parity table, and `names::global` reads them before the verb under each name of podvm: a flag with no effect here (`--debug`, `--log-level`) is Stub and changes nothing; a flag that names a daemon, a context, a client configuration or TLS is None and is refused by name with 125, as a flag error of docker is. docker's default context (`default`) and `--tls=false` are taken.
+
+QA-B43-06: docker's default of a flag that podvm does not honour changes nothing, so the flag with that value is taken (`parity::DOCKER_DEFAULTS`); each other value is refused by name with the note of its row. The row keeps the status of the feature (None for `--restart`, Degraded for `--sig-proxy`, which a foreground run does), and its note names docker's default and each value; `parity::docker_tests` holds the two against each other and against the flags of `docker run --help` of docker 28.
+
+QA-B43-11: with `-t` and no `-i`, podvm leaves the mode of the caller's terminal as it is, as docker does: the second `\r` comes from the ONLCR of the caller's terminal. The row `run -t, --tty` says it.
+
+QA-B43-13: a verb with no operand prints its synopsis and one line, and exits 1, as docker's "requires at least 1 argument" (`parity::missing`).
+
+QA-B43-14: podvm keeps `LD_PRELOAD` and the `PODVM_*` variables of the interposer in the environment of a payload that loads it: the interposer reads them in each process, and a child of the payload must keep them. The ENVIRONMENT section of `podvm man` and [Limits](../docs/limits.md) say it.
 
 ## Prove
 
@@ -7871,7 +7879,23 @@ Each fixed finding: its reproducer before and after as uid 1000, and a test that
 | QA-B43-02, `/tmp/nodprobe-HEX16` stays after `run -d`, `start`, `probe`, `doctor` | P2 | fix | done in part: the census of `pod-hostprobe` (podcrates `v0.89.0`, `probes/census.rs`) makes the node in `/tmp` and drops the error of its unlink. podvm removes each census node of its own uid (`nodprobe-HEX16` 1:3, `wprobe-HEX16` 0:0, a character device) after each run of the probe, also a node of an earlier run (`podvm_probe::scratch`), and reports a node whose unlink fails, not tried again. `start` and the launcher of `run -d` take the cache of the probe (`probe_cache::findings_of`), as `run` does, so they make no node where the cache holds. Proof: the tables `only_a_census_node_of_the_caller_is_a_scratch_node`, `each_node_takes_one_unlink_and_a_failure_is_reported` and `the_listing_finds_only_device_nodes` (`podvm-probe/src/scratch.rs`). Not reproduced on the host of the checkout: its kernel refuses the `mknod` (EPERM), so no node is made. Open, in podcrates: a scratch directory of the caller in place of the shared `/tmp`, and no new node where an old one could not be removed |
 | QA-B43-03, `staging/memo-2-N.tmp` stays after `kill -9` of `run --rm` | P3 | - | not reproduced: as uid 1000 (user namespace) and as root, after `kill -9` of `run --rm busybox sleep 30`, the memo stays until the next command 10 s or more after it, which removes it (`Store::sweep_staging`, T-2063; the lock of the memo is the proof of an owner). Open (P3) for a reproducer of the tester's host |
 
-Remaining: QA-B43-02 in podcrates, QA-B43-03, and QA-B43-04 to QA-B43-14.
+**Partial (2026-12-04), QA-B43-04 to 14.** The work of branch `work/qa-b43-b` (commit `019c746e`), on the host of the checkout as root and as uid 1000 (`ubuntu`), with `busybox` and `alpine`, and a stand-in registry of plain HTTP in Python. The state of each finding:
+
+| Finding | Sev | Disposition | Entry | State |
+| --- | --- | --- | --- | --- |
+| QA-B43-04, a global flag of docker before the verb gives "no such command", 1 | P2 | fix | T-2250 | done: rows of `docker` in the parity table (`-D, --debug` and `-l, --log-level` Stub; `-H, --host, -c, --context`, `--config` and `--tls*` None), which `names::global::strip` reads before the dispatch, under each name of podvm. Before: `docker -H unix:///x ps` and `docker --debug ps` give "podvm has no such command", 1. After: `--debug`, `-D`, `-l debug` and `--context default` are taken and `ps` runs (0); `-H`, `--host=`, `--context foo`, `--config`, `--tls` and `-l loud` each give one line with the name of the flag, and 125. Proof: the table tests `a_global_flag_of_docker_is_taken_or_refused_by_name` (`names/global.rs`) and `a_missing_operand_and_a_global_flag_get_one_short_answer` (`tests/short_refusals.rs`) |
+| QA-B43-05, `--env-file <(...)` and `--env-file /dev/null`: "is not a file", 125 | P2 | fix | T-2250 | done: one reader for `--env-file`, `--env-file0` and `--label-file` (`run/parse/envfile.rs`, `read_bounded`): each path that opens and is not a directory, read up to one byte past 1048576 bytes, so a pipe or a device with no end is refused and never kept whole. Before: `run --env-file <(echo X=1) busybox true` gives "is not a file", 125. After: 0; `/dev/zero` gives "gives more than the 1048576-byte ceiling", 125. Proof: the table test `a_flag_file_is_each_readable_path_that_is_not_a_directory` (`run/flag_file_tests.rs`: a file, the ceiling, `/dev/null`, a pipe, a pipe and a device with no end, a directory, a missing path, an empty path) |
+| QA-B43-06, `run -P`, `--sig-proxy=false` and `--label-file` give "no row in the parity table"; `--restart no` is refused | P2 | fix | T-2250 | done: each flag of `docker run --help` of docker 28 has a row under `run`, and so for `create`. New rows: `--label-file` and `--no-healthcheck` (Native), `--sig-proxy` (Degraded, true only), `-l` and `-a` as spellings of `--label` and `--attach`, and None rows with their reason for `-P, --publish-all`, `--ip`, `--ip6`, `--link-local-ip`, `--network-alias`, `--annotation`, `--oom-score-adj`, `--use-api-socket`, `--cgroupns`, `--dns-opt`, the `--health-*` flags and the flags of a cgroup (`-c`, `--memory-swap` and the others). The table `DOCKER_DEFAULTS` (`parity/defaults.rs`) holds docker's default of a flag that podvm does not honour (`--restart no`, `--stop-signal SIGTERM`, `--stop-timeout 10`, `--isolation default`, `--sig-proxy`, `--disable-content-trust`, `--privileged=false`, `--publish-all=false`, `--oom-kill-disable=false`, `--use-api-socket=false`): the parser of `run` takes it before `admit`, and it changes nothing; each other value is refused by name with the note of its row. Before: `run -P`, `--sig-proxy=false` and `--label-file F` give "unknown option", and `--restart no` is refused, 125. After: `--restart no` and `--sig-proxy=true` run (0), `--label-file F` gives its labels to `inspect`, and `-P` and `--sig-proxy=false` are refused with their reason, 125. Proof: the table tests `each_flag_of_docker_run_and_each_global_flag_has_a_row`, `docker_defaults_are_taken_and_named_by_their_rows` and `expand_keeps_the_value_of_a_boolean_default` (`parity/docker_tests.rs`); `tests/cli_contract.rs` and `tests/flag_equals.rs` walk the new rows |
+| QA-B43-07, `images -q` prints an ID for each tag | P3 | fix | T-2250 | done: `-q` with no `--format` prints each ID once, in the order of the list (`images/list.rs`, `once_per_id`); `--format '{{.ID}}'` keeps a row for each tag. Before: two lines `aaef90e06523` after `tag busybox bb:1`; after: one. Proof: `images_quiet_gives_each_id_once` (`images/table_tests.rs`) |
+| QA-B43-08, `cp cc:/tmp/f.txt ''` writes into the working directory | P3 | fix | T-2250 | done: an empty source or destination is refused with "the destination can not be empty" (docker's words) and 1, before the store opens (`lifecycle/cp_args.rs`). Proof: the rows of `cp_parses_recursive_and_two_paths` |
+| QA-B43-09, a registry of plain HTTP gives "tls failed: received corrupt message of type InvalidContentType"; with `--insecure-registry` the line "did not answer over HTTPS" prints more than once | P3 | fix | T-2250 | done: the TLS failure of a plain HTTP answer adds "HOST seems to answer in plain HTTP: name it insecure (`--insecure-registry HOST`, $PODVM_INSECURE_REGISTRIES) to reach it over http://" (`podvm-image/src/error.rs`, `plain_http_hint`), and a line of the registry clients of one process prints once (`podvm-image/src/registry.rs`, `first_time`). Before, against the stand-in registry: the line printed three times (one client for each fetch worker); after: once. Proof: `a_plain_http_answer_gives_the_insecure_registry_hint` and `a_line_of_the_clients_prints_once`. Not changed: each client of a worker still tries HTTPS once before it goes to http://, as pod-oci keeps the choice in one client |
+| QA-B43-10, `run --read-only` prints "the namespace rung keeps the image's /dev/full" and "/dev/tty" | P3 | fix | T-2250 | done: the lines were true. With `--read-only`, the bind of `/dev` onto itself (`podvm-enter/src/read_only.rs`) made `/dev` a mount of the caller, where pod-enter makes no mount point, so the payload of an image with no `/dev/full` and `/dev/tty` had neither. The seal now makes an empty file for each device of `pod_enter::DEVICES` that the host has and the tree does not have, before that bind; a name of the image stays as it is. Before, as uid 1000: two lines, and `ls /dev` shows no `full` and no `tty`; after: no line and both nodes. Proof: `read_only_dev_takes_a_point_for_each_missing_device` (`podvm-enter/src/read_only/tests.rs`) |
+| QA-B43-11, `script -qc "podvm run --rm -t busybox tty"` gives `\r\r\n` | P3 | documented | T-2250 | by design, as docker: with `-t` and no `-i`, neither docker nor podvm changes the mode of the caller's terminal (docker makes it raw only for an attached stdin, `setupInput` of its CLI), so the ONLCR of the terminal of `script` adds a second `\r` to the `\r\n` of the pty of the payload. With `-it` the terminal is raw and the line ends in `\r\n` once (measured), and a pipe gets `\r\n`. The row `run -t, --tty` of the parity table, and so `podvm man`, says it |
+| QA-B43-12, `doctor` with a directory of `PATH` that the user cannot read gives "fail qemu-system-x86_64 --version=EACCES" | P3 | open | [T-2255](cli.md) | open (P3), blocked by podcrates: the probe is pod-hostprobe's (`Emu::output`), which reads each errno of the search of `execvp` but `ENOENT` as an emulator that cannot run. Reproduced as uid 1000 with `PATH=DIR doctor`, DIR of mode 0700 of root. podvm keeps no copy of the probe (`AGENTS.md`, section 2a); T-2255 asks podcrates |
+| QA-B43-13, `pull` or `rm` with no argument prints the whole usage, 1 | P3 | fix | T-2250 | done: `parity::missing` prints the synopsis and one line ("podvm pull: needs an image; `podvm pull --help` prints each option") with docker's 1, for `pull`, `rm`, `rmi`, `tag`, `save`, `import`, `exec` (no container, no command), `inspect`, `extract`, `logs`, `stop`, `start`, `restart`, `kill` and `wait`, and their group spellings (`image pull`, `container rm`). Before: `pull` 47 lines, `exec` 70, `inspect` 52; after: 2 lines each. Proof: the rows of `a_missing_operand_and_a_global_flag_get_one_short_answer` (`tests/short_refusals.rs`) |
+| QA-B43-14, `LD_PRELOAD=/.podvm/interpose.so` and `PODVM_*` in the environment of the payload | P3 | documented | T-2250 | by design: the interposer reads them in each process of the payload, and a child that the payload starts must keep them. On the userland rung there are also `LD_LIBRARY_PATH`, `PODVM_MAPS`, `PODVM_LIB_PATH`, `PODVM_GUEST_EXE` and `PODVM_DISPATCH_SELF` (measured with `lab run userns-off`); a payload that the interposer declines gets none (T-2054). The ENVIRONMENT section of `podvm man` (`environ.rs`) and [Limits](../docs/limits.md) say it. A later step can hide them from `environ` in the interposer and give them back at each `execve`; no entry asks for it now |
+
+Remaining: QA-B43-02 in podcrates (COORD-310, #762), QA-B43-03 (not reproduced), and QA-B43-12 ([T-2255](cli.md), blocked on podcrates).
 
 # T-2251: With `HOME` unset and no entry in `/etc/passwd`, podvm ends in a segmentation fault
 
@@ -7909,3 +7933,36 @@ Find the frame or the recursion. With no home, refuse once by name ("no HOME and
 Before and after, as root with `setpriv --reuid 4242 --regid 4242 --clear-groups env -i PATH=/usr/bin:/bin`: `images` 139 with no line on `5385b19e`, 125 with the line; `ps`, `run --rm busybox true`, `probe --cached`, and `HOME=` or `HOME=rel` with `ps`: 125 with the line; `probe`, `doctor` (a note and two lines `MISSING scope.*` that name the cause), `system info` (`store unavailable: ...`), `version` and `man --no-pager`: 0. As uid 1000 with `HOME` unset, `run --rm busybox echo hi`: 125 before, 0 after (the store of `/home/ubuntu`).
 
 Proof: the table tests `the_store_root_is_a_variable_a_home_or_one_error_that_names_the_uid` (36 rows: `HOME` unset, empty, relative, absolute, by an entry with an absolute home, with a relative home, none, by no variable, `PODVM_STORE`, `XDG_DATA_HOME`) and `the_home_is_the_one_of_the_uid_outside_the_user_namespace` (`podvm-image/src/store/tests/refs.rs`), and the integration test `a_uid_with_no_home_gets_one_line_and_125_never_a_crash` (`crates/podvm/tests/no_home.rs`, as root through `setpriv`: 12 rows of verbs, shapes of `HOME` and variables). The manual (`podvm man`, ENVIRONMENT, `PODVM_STORE`) says that a command that needs the store exits 125 with one line where neither gives one.
+
+# T-2255: `doctor` reads a directory of `PATH` that the user cannot search as a failure of QEMU
+
+**Source:** QA-B43-12 of the thirteenth outside pass ([T-2250](cli.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+With a directory of `PATH` that the user cannot search and no `qemu-system-x86_64` on `PATH`, `doctor` prints `fail qemu-system-x86_64 --version: qemu-system-x86_64 --version=EACCES` and the same for `-accel help`. The row says that the emulator failed, but there is no emulator.
+
+## Premise
+
+`execvp` gives `EACCES` where one directory of `PATH` refused the search and no directory held the program. The probe of the emulator is in pod-hostprobe of podcrates (`probes/machine.rs`, `Emu::output`): it reads `ENOENT` as an absent emulator and each other errno as an emulator that cannot run (`Outcome::denied`). podvm takes the crate at `v0.89.0` and has no copy of the probe (`AGENTS.md`, section 2a).
+
+## Approach
+
+Ask podcrates, by a COORD issue `(to podcrates)`, that the probe search `PATH` itself before the spawn: no file of the name in a directory that the search reaches is an absent emulator ("no qemu-system-x86_64 on PATH; DIR of PATH refused the search"), and an `EACCES` of a found file is a denial. Take the tag that gives it. The entry is blocked by podcrates until a tag of podcrates gives that search; the lead writes the COORD issue.
+
+## Decision
+
+-
+
+## Prove
+
+As uid 1000, `PATH=DIR doctor` with a directory DIR of mode 0700 of another user gives "no qemu-system-x86_64 on PATH" and the name of DIR; a test of pod-hostprobe pins it.
+
+## Blocker
+
+The probe of the emulator is pod-hostprobe's (podcrates `v0.89.0`, `probes/machine.rs`), and podvm keeps no copy of it (`AGENTS.md`, section 2a). COORD-312 (#764, to podcrates) asks that the probe search `PATH` itself and read a directory that refused the search as no emulator. Clears when a podcrates tag carries it.

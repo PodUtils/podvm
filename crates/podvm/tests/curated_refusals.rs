@@ -90,6 +90,8 @@ fn run(args: &[&str], store: &Path) -> Output {
 /// flag-error code and names status None, before any image work happens.
 /// `--log-driver` is not among them (it takes `json-file`) and `--device`
 /// is not either (it maps; clause 5 covers its malformed shapes).
+/// `--disable-content-trust` bare is docker's default and changes nothing,
+/// so its value `false` is the refusal (TODO/cli.md T-2250).
 #[test]
 fn refused_run_flags_exit_125_naming_status_none() {
     let _lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -98,7 +100,7 @@ fn refused_run_flags_exit_125_naming_status_none() {
     let flags = [
         "--blkio-weight", "--cgroup-parent", "--cidfile", "--cpu-period",
         "--cpu-quota", "--cpu-shares", "--cpuset-cpus", "--detach-keys",
-        "--device-cgroup-rule", "--disable-content-trust", "--dns", "--dns-option",
+        "--device-cgroup-rule", "--disable-content-trust=false", "--dns", "--dns-option",
         "--dns-search", "--domainname", "--gpus", "--group-add", "--health-cmd",
         "--ipc", "--isolation", "--link", "--log-opt", "--mac-address",
         "--mount", "--oom-kill-disable", "--pid", "--runtime",

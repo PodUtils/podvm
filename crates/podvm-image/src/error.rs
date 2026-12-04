@@ -153,7 +153,10 @@ impl fmt::Display for Error {
             // TODO/image.md T-1836: the message of the refusal explains
             // T-0201 once; the Display adds nothing to it.
             Error::PlainHttpRefused(m) => write!(f, "{m}"),
-            Error::Http { what, detail } => write!(f, "{what}: {detail}"),
+            Error::Http { what, detail } => {
+                write!(f, "{what}: {detail}")?;
+                write!(f, "{}", plain_http_hint(detail).unwrap_or_default())
+            }
             Error::DigestMismatch { what, want, got } => write!(
                 f,
                 "{what}: digest mismatch, expected {want} and computed {got}. \
@@ -175,7 +178,10 @@ impl fmt::Display for Error {
                 "{failure}: the repository does not exist, or it is private \
                  (`podvm login` for a private one)"
             ),
-            Error::Image(failure) => write!(f, "{failure}"),
+            Error::Image(failure) => {
+                let text = failure.to_string();
+                write!(f, "{text}{}", plain_http_hint(&text).unwrap_or_default())
+            }
         }
     }
 }
@@ -232,6 +238,20 @@ impl std::error::Error for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// TODO/cli.md T-2250 (QA-B43-09): the TLS failure of a registry that
+/// answered in plain HTTP (rustls reads the bytes of `HTTP/1.1` as a
+/// record of a wrong type) gives the way to reach it. The host is the
+/// text before `: tls failed`. `None` for each other text.
+pub(crate) fn plain_http_hint(text: &str) -> Option<String> {
+    let at = text.find(": tls failed: received corrupt message")?;
+    let host = text[..at].rsplit(": ").next().unwrap_or("HOST");
+    Some(format!(
+        ". {host} seems to answer in plain HTTP: name it insecure \
+         (`--insecure-registry {host}`, $PODVM_INSECURE_REGISTRIES) to reach it \
+         over http://"
+    ))
+}
+
 /// TODO/image.md T-1836: the platforms of an index as a caller reads them:
 /// the attestation manifests (`unknown/unknown`) out, and each platform
 /// once, in the order of the index.
@@ -263,5 +283,33 @@ mod messages_tests {
         );
         let e = Error::PlainHttpRefused("x names http:// (T-0201)".into()).to_string();
         assert_eq!(e.matches("T-0201").count(), 1, "{e}");
+    }
+
+    /// TODO/cli.md T-2250 (QA-B43-09): only the TLS failure of a plain
+    /// HTTP answer gets the hint, with the host of the failure.
+    #[test]
+    fn a_plain_http_answer_gives_the_insecure_registry_hint() {
+        let rows = [
+            (
+                "GET /v2/bb/manifests/1: localhost:5000: tls failed: received corrupt message of type InvalidContentType",
+                Some("--insecure-registry localhost:5000"),
+            ),
+            ("GET /v2/: r.io: tls failed: invalid peer certificate: UnknownIssuer", None),
+            ("GET /v2/: r.io: connection failed: refused", None),
+            ("HTTP 404", None),
+        ];
+        for (text, want) in rows {
+            let got = plain_http_hint(text);
+            assert_eq!(got.is_some(), want.is_some(), "{text}");
+            if let (Some(g), Some(w)) = (got, want) {
+                assert!(g.contains(w), "{g}");
+            }
+            let e = Error::Http {
+                what: "GET".into(),
+                detail: text.into(),
+            }
+            .to_string();
+            assert_eq!(e.contains("--insecure-registry"), want.is_some(), "{e}");
+        }
     }
 }

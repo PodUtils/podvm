@@ -45,7 +45,8 @@ pub const RUN_OPTIONS: &str = "\
                    later -e wins over the file; a value keeps its quotes
                    and its trailing space; a name with white space (`export
                    I=9`, `FOO BAR=2`) or a digit first is refused with the
-                   line number (TODO/cli.md T-0801, T-1828, T-2108)
+                   line number (TODO/cli.md T-0801, T-1828, T-2108). F is
+                   any readable path but a directory: `<(...)` too (T-2250)
   --env-file0 F    read KEY=VALUE entries from F, each ended by a NUL (as
                    `env -0` writes them), so a value can hold a newline;
                    the same order rule as --env-file (TODO/cli.md T-1971)
@@ -209,9 +210,12 @@ pub const RUN_OPTIONS: &str = "\
                    an egress broker that allows HOST on the ports P (443 by
                    default); it needs --podvm-tier=syscall or machine
                    (TODO/net.md T-1665)
-  --attach S, --expose P, --log-driver json-file
+  -a, --attach S, --expose P, --log-driver json-file
                    accepted and change nothing (docker parity); --strict
-                   refuses them (TODO/supervise.md T-0605)
+                   refuses them (TODO/supervise.md T-0605). --no-healthcheck,
+                   --sig-proxy and docker's default of a flag podvm lacks
+                   (--restart no) change nothing; each other value is
+                   refused by name (TODO/cli.md T-2250)
   --security-opt no-new-privileges
                    PR_SET_NO_NEW_PRIVS in the payload; each other option is
                    refused by name (TODO/cli.md T-1655)
@@ -309,9 +313,11 @@ pub const RUN_OPTIONS: &str = "\
                    guest through the channel only: no NIC, no host file of
                    the run. An empty, missing or null argv runs the command
                    of the image (TODO/machine.md T-1751)
-  --label K[=V]    a label of the container, repeatable; a repeated key
-                   keeps its last value. `ps --filter label=K[=V]` matches
-                   it and `inspect` prints .Labels (TODO/cli.md T-1695)
+  -l, --label K[=V], --label-file F
+                   a label of the container, repeatable (F: a line each);
+                   a repeated key keeps its last value. `ps --filter
+                   label=K[=V]` matches it and `inspect` prints .Labels
+                   (TODO/cli.md T-1695, T-2250)
   --report PATH    podvm's own: one JSON document of the run at PATH,
                    written with a rename at its end, also when podvm refuses
                    before the start: the image and its digest, the rung,
@@ -468,6 +474,8 @@ pub(crate) use runsc::unserved as runsc_unserved; // T-2007
 // TODO/cli.md T-1706: the reason of a SIGXFSZ death.
 mod exit_note;
 
+#[cfg(test)]
+mod flag_file_tests; // TODO/cli.md T-2250 (QA-B43-05)
 #[cfg(test)]
 mod messages_tests;
 #[cfg(test)]

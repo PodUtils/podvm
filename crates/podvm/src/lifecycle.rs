@@ -210,8 +210,8 @@ pub fn start(args: &[String]) -> i32 {
         }
     }
     if !any {
-        eprintln!("usage: podvm start [--podvm-tier incus] <container> [container...]");
-        return EXIT_CLI_ERROR;
+        let usage = "usage: podvm start [--podvm-tier incus] <container> [container...]";
+        return crate::parity::missing("start", usage, "a container"); // T-2250
     }
     code
 }

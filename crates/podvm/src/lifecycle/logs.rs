@@ -101,8 +101,7 @@ pub fn parse_logs(args: &[String]) -> std::result::Result<LogsArgs, i32> {
         return Err(EXIT_FLAG_ERROR);
     }
     let Some(want) = want else {
-        eprintln!("{LOGS_USAGE}");
-        return Err(EXIT_CLI_ERROR);
+        return Err(crate::parity::missing("logs", LOGS_USAGE, "a container")); // T-2250
     };
     o.want = want;
     Ok(o)

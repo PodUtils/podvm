@@ -267,6 +267,10 @@ fn every_flag_the_table_admits_is_handled_by_this_parser() {
         .iter()
         .filter(|r| r.verb == "run" && r.flag.is_some())
     {
+        let first = r.flag.unwrap().split(',').next().unwrap().trim();
+        if crate::parity::default_of("run", first).is_some() {
+            continue; // TODO/cli.md T-2250: `parity::docker_tests` holds these
+        }
         if r.status == crate::parity::Status::None {
             // ⚠ A `None` row is refused BY `admit`, so reaching an arm is
             // exactly what it must not do. Asserted the other way round.

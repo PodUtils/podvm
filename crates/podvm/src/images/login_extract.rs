@@ -352,8 +352,7 @@ pub fn extract(verb: &str, args: &[String]) -> i32 {
         return EXIT_FLAG_ERROR;
     }
     let Some(want) = want else {
-        eprint!("{EXTRACT_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing(verb, EXTRACT_USAGE, "an image"); // T-2250
     };
     // ⚠ `None` where no flag was given, so `find_one_for` prefers the host's
     // platform and refuses only where that leaves more than one.

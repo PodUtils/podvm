@@ -425,7 +425,14 @@ pub fn section() -> String {
     let mut out = String::from(
         "ENVIRONMENT\n\
          A variable changes a run only when it is in the environment of podvm. \
-         podvm sets other PODVM_* variables for its own processes; do not set them.\n\n",
+         podvm sets other PODVM_* variables for its own processes; do not set them.\n\n\
+         A payload that loads the interposer of podvm (a dynamic program of the userland \
+         rung, or of a rung with a root) has LD_PRELOAD and PODVM_* variables in its \
+         environment, and on the userland rung LD_LIBRARY_PATH and the paths of the \
+         store as well (PODVM_MAPS): the interposer reads them in each process of the \
+         payload, and a child that the payload starts keeps them, so podvm does not \
+         remove them. A payload that the interposer declines (a static or a Go \
+         program) gets none of them (TODO/cli.md T-2250).\n\n",
     );
     for g in USER {
         out.push_str(&format!("  {}\n", g.name));

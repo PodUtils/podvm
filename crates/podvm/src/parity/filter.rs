@@ -131,7 +131,11 @@ pub fn expand(verb: &str, args: &[String]) -> Result<Vec<String>, String> {
             // PodUtils/podvm#492: the parsers of `pull`, `run` and `create`
             // read `--tls-verify=VALUE` themselves; split, `false` became
             // the image and TLS verification stayed on.
-            if name == "--tls-verify" {
+            // TODO/cli.md T-2250: a boolean of `DOCKER_DEFAULTS` keeps its
+            // value, so `--sig-proxy=false` is refused and not dropped.
+            if name == "--tls-verify"
+                || default_of(under, name).is_some_and(|d| d.takes == Takes::Bool)
+            {
                 out.push(a.clone());
                 prev_dash = true;
             } else if BOOLEAN_LONGS.contains(&name) {
@@ -191,29 +195,40 @@ pub const BOOLEAN_LONGS: &[&str] = &[
     "--all",
     "--all-tags",
     "--cached",
+    "--debug",
     "--detach",
     "--digests",
+    "--disable-content-trust",
     "--follow",
     "--force",
+    "--init",
     "--interactive",
     "--json",
+    "--no-healthcheck",
     "--no-host-cas",
     "--no-pager",
     "--no-source-fixup",
     "--no-steps",
     "--no-trunc",
+    "--oom-kill-disable",
     "--password-stdin",
     "--podvm-engine",
     "--podvm-sealed",
     "--podvm-vm",
+    "--privileged",
+    "--publish-all",
     "--quiet",
     "--read-only",
     "--recursive",
     "--rm",
     "--rows",
+    "--sig-proxy",
     "--strict",
+    "--tls",
+    "--tlsverify",
     "--tty",
     "--unsafe-host-paths",
+    "--use-api-socket",
     "--verbose",
     "--volumes",
 ];

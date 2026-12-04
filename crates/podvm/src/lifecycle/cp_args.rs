@@ -83,6 +83,14 @@ pub(super) fn parse_cp(args: &[String]) -> std::result::Result<CpArgs, i32> {
         eprintln!("podvm cp: takes exactly two paths, one of them <name>:<path>");
         return Err(EXIT_CLI_ERROR);
     }
+    // TODO/cli.md T-2250 (QA-B43-08): an empty path is no path; docker
+    // refuses it with these words and 1. It landed in the cwd.
+    for (side, p) in ["source", "destination"].iter().zip(&positionals) {
+        if p.is_empty() {
+            eprintln!("podvm cp: the {side} can not be empty");
+            return Err(EXIT_CLI_ERROR);
+        }
+    }
     let mut it = positionals.into_iter();
     Ok(CpArgs {
         recursive,

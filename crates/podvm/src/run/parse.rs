@@ -104,6 +104,7 @@ fn parse_flags_with(
                 },
                 // TODO/cli.md T-1695: the record keeps each label.
                 "--label" => push_label(&mut o.hardening.labels, label(verb, a)?),
+                "--label-file" => envfile::label_file(verb, a, &mut o.hardening.labels)?,
                 "-w" => o.workdir = opts::workdir_arg(verb, a)?, // OR-B40-24
                 "--entrypoint" => o.entrypoint = Some(a.clone()),
                 "--platform" => o.platform = Some(a.clone()),
@@ -197,6 +198,12 @@ fn parse_flags_with(
         // than a second, quieter surface; and a `None` row is refused here with
         // its own reason instead of reading as an unknown option.
         if a.starts_with('-') {
+            // TODO/cli.md T-2250 (QA-B43-06): docker's default of a flag
+            // that podvm does not honour (`--restart no`) changes nothing.
+            if let Some(n) = crate::parity::docker_default(verb, &args[i..]) {
+                i += n?;
+                continue;
+            }
             crate::parity::admit(verb, a, &usage(verb))?;
             // ⭐ T-0804 reads this. Recorded HERE, at the one place every flag
             // passes through, so a flag added to a match arm and forgotten in a
@@ -232,7 +239,9 @@ fn parse_flags_with(
             "-e" | "--env" => expecting = Some("-e"),
             "--env-file" => expecting = Some("--env-file"),
             "--env-file0" => expecting = Some("--env-file0"),
-            "--label" => expecting = Some("--label"),
+            "-l" | "--label" => expecting = Some("--label"),
+            "--label-file" => expecting = Some("--label-file"), // T-2250
+            "--no-healthcheck" => {} // T-2250: podvm runs no health check
             "-m" | "--memory" => expecting = Some("--memory"),
             "--cpus" => expecting = Some("--cpus"),
             "--pids-limit" => expecting = Some("--pids-limit"),
@@ -242,7 +251,7 @@ fn parse_flags_with(
             // ⚠ Stub by the table, and each takes its value as docker's
             // does (TODO/gate.md T-1853): podvm captures stdout and stderr
             // together, and docker's --expose only documents ports.
-            "--attach" | "--expose" => expecting = Some("--stub"),
+            "-a" | "--attach" | "--expose" => expecting = Some("--stub"),
             "-w" | "--workdir" => expecting = Some("-w"),
             "--device" => expecting = Some("--device"),
             "-v" | "--volume" => expecting = Some("-v"),
@@ -487,12 +496,3 @@ mod volume_base;
 use access::report_path;
 pub(crate) mod publish; // TODO/machine.md T-1869
 pub(crate) use opts::Opts;
-
-/// TODO/cli.md T-1829: no image: the usage line and the cause on stderr,
-/// not the whole help (11 kB), and docker's exit 1.
-fn no_image(verb: &str) -> i32 {
-    let u = usage(verb);
-    eprintln!("{}", u.lines().find(|l| !l.trim().is_empty()).unwrap_or(""));
-    eprintln!("podvm {verb}: an image is needed; `podvm {verb} --help` prints each option");
-    EXIT_CLI_ERROR
-}

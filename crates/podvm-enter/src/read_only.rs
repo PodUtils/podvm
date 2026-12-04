@@ -149,10 +149,33 @@ fn keep_dev_writable(rootfs: &Path) -> Result<(), String> {
         return Ok(());
     }
     let dev = point(rootfs, "/dev")?;
+    device_points(dev.0, |name| {
+        std::fs::metadata(Path::new("/dev").join(name))
+            .is_ok_and(|m| std::os::unix::fs::FileTypeExt::is_char_device(&m.file_type()))
+    })?;
     let at = cbuf(&format!("/proc/self/fd/{}", dev.0))?;
     sys::mount(&at, &at, &sys::cempty(), sys::MS_BIND | sys::MS_REC)
         .map(drop)
         .map_err(|e| errno("the bind of /dev onto itself", e))
+}
+
+/// TODO/cli.md T-2250 (QA-B43-10): the mount point of each device of
+/// pod-enter (`pod_enter::DEVICES`) that `/dev` of the tree lacks and the
+/// host has (`host_char`), an empty file, before the bind of `/dev` onto
+/// itself. Past that bind `/dev` is a mount of the caller, where pod-enter
+/// makes no file: `/dev/full` and `/dev/tty` of a `--read-only` run were
+/// missing, each with a line on stderr. A name of the image (a node, a
+/// file, a link) stays as it is, and pod-enter judges it.
+pub(crate) fn device_points(dev: i64, host_char: impl Fn(&str) -> bool) -> Result<(), String> {
+    let create = sys::O_CREAT | sys::O_EXCL | sys::O_NOFOLLOW | sys::O_WRONLY | sys::O_CLOEXEC;
+    for name in pod_enter::DEVICES.into_iter().filter(|n| host_char(n)) {
+        match sys::openat(dev, &cbuf(name)?, create, 0o644) {
+            Ok(fd) => drop(Fd(fd)),
+            Err(e) if e == sys::EEXIST => {}
+            Err(e) => return Err(errno(&format!("making the mount point /dev/{name}"), e)),
+        }
+    }
+    Ok(())
 }
 
 /// The mount point of a volume of a file: its directory as [`point`] makes

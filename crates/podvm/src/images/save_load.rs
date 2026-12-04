@@ -98,8 +98,7 @@ pub(super) fn parse_save(args: &[String]) -> std::result::Result<SaveArgs, i32> 
         return Err(EXIT_FLAG_ERROR);
     }
     let Some(want) = want else {
-        eprint!("{SAVE_USAGE}");
-        return Err(EXIT_CLI_ERROR);
+        return Err(crate::parity::missing("save", SAVE_USAGE, "an image")); // T-2250
     };
     Ok(SaveArgs {
         output,
@@ -175,8 +174,8 @@ pub(super) fn parse_import(args: &[String]) -> std::result::Result<ImportArgs, i
     }
     let mut it = positionals.into_iter();
     let Some(tar) = it.next() else {
-        eprint!("{IMPORT_USAGE}");
-        return Err(EXIT_CLI_ERROR);
+        let what = "a tar archive"; // T-2250
+        return Err(crate::parity::missing("import", IMPORT_USAGE, what));
     };
     let reference = it.next();
     Ok(ImportArgs { tar, reference })

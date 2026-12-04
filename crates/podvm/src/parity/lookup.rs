@@ -68,6 +68,18 @@ pub fn short_usage(verb: &str, usage: &str) {
     eprintln!("podvm {verb} --help prints each option");
 }
 
+/// TODO/cli.md T-2250 (QA-B43-13): an operand is missing: the synopsis of
+/// `usage` and one line of the cause, as `run` with no image (T-1829), and
+/// docker's 1 for each verb ("requires at least 1 argument"). Not the whole
+/// usage: that is `--help`'s.
+pub fn missing(verb: &str, usage: &str, what: &str) -> i32 {
+    if let Some(first) = usage.lines().find(|l| !l.trim().is_empty()) {
+        eprintln!("{first}");
+    }
+    eprintln!("podvm {verb}: needs {what}; `podvm {verb} --help` prints each option");
+    podvm_image::error::EXIT_CLI_ERROR
+}
+
 pub fn admit(verb: &str, arg: &str, usage: &str) -> Result<(), i32> {
     match flag(verb, arg) {
         Option::None => {

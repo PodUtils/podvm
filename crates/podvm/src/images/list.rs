@@ -84,7 +84,10 @@ pub fn images(verb: &str, args: &[String]) -> i32 {
             }
         }
     }
-    if o.quiet && o.format.is_none() {
+    // TODO/cli.md T-2250 (QA-B43-07): `-q` prints each ID once, as
+    // docker's; `--format '{{.ID}}'` keeps a line for each tag.
+    let once = o.quiet && o.format.is_none();
+    if once {
         o.format = Some("{{.ID}}".to_string());
     }
     // ⛔ Validated BEFORE the store is opened, and therefore before the loop
@@ -160,11 +163,13 @@ pub fn images(verb: &str, args: &[String]) -> i32 {
     // and `-q` alike.
     let windows = super::table_more::windows_rows(o.no_trunc, o.filter.as_deref(), &o.filters);
     if let Some(t) = &template {
-        let rows: Vec<_> = records
+        let fields = records
             .iter()
             .map(|r| image_fields(r, &store, o.no_trunc))
-            .chain(windows)
-            .map(|f| format::Data::text(&f))
+            .chain(windows);
+        let rows: Vec<_> = once_per_id(fields, once)
+            .iter()
+            .map(|f| format::Data::text(f))
             .collect();
         // docker's column names where they are not the words of the field.
         let headers = [("ID", "IMAGE ID"), ("CreatedSince", "CREATED")];
@@ -243,8 +248,7 @@ pub fn rmi(verb: &str, args: &[String]) -> i32 {
         }
     }
     if wanted.is_empty() {
-        eprint!("{RMI_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing(verb, RMI_USAGE, "an image"); // T-2250
     }
     let store = match podvm_image::open_store() {
         Ok(s) => s,
@@ -332,8 +336,8 @@ pub fn tag(verb: &str, args: &[String]) -> i32 {
         }
     }
     if positional.len() != 2 {
-        eprint!("{TAG_USAGE}");
-        return EXIT_CLI_ERROR;
+        return crate::parity::missing(verb, TAG_USAGE, "a source and a target, and no more");
+        // T-2250
     }
     let store = match podvm_image::open_store() {
         Ok(s) => s,
@@ -461,6 +465,16 @@ pub(super) fn label_matches(labels: &[String], want: &str) -> bool {
         Some(_) => l == want,
         None => l.split('=').next() == Some(want),
     })
+}
+
+/// The rows of a list, with each ID once where `once` (`images -q`).
+pub(super) fn once_per_id<'a>(
+    rows: impl Iterator<Item = Vec<(&'a str, String)>>,
+    once: bool,
+) -> Vec<Vec<(&'a str, String)>> {
+    let mut seen = std::collections::HashSet::new();
+    rows.filter(|f| !once || seen.insert(pick(f, "ID")))
+        .collect()
 }
 
 #[cfg(test)]

@@ -41,9 +41,40 @@ pub fn client(policy: Policy) -> Result<Client> {
         .with_logins(Arc::new(crate::credentials::files()))
         .with_events(Arc::new(|e: pod_core::Event| {
             use std::io::Write;
-            let _ = writeln!(std::io::stderr(), "podvm: {e}");
+            let line = format!("podvm: {e}");
+            if first_time(&line) {
+                let _ = writeln!(std::io::stderr(), "{line}");
+            }
         }))
         .with_file_ceiling(crate::space::file_ceiling()))
+}
+
+/// TODO/cli.md T-2250 (QA-B43-09): a line of the clients of a process
+/// prints once. A pull makes one client for each fetch worker, and each
+/// finds the plain HTTP of an insecure registry for itself: the same line
+/// printed three times. Past 256 lines each line prints (a bound, not a
+/// cache of a long process).
+fn first_time(line: &str) -> bool {
+    static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut seen) = SEEN.lock() else {
+        return true;
+    };
+    if seen.iter().any(|l| l == line) {
+        return false;
+    }
+    if seen.len() < 256 {
+        seen.push(line.to_string());
+    }
+    true
+}
+
+#[cfg(test)]
+#[test]
+fn a_line_of_the_clients_prints_once() {
+    let line = format!("podvm: t2250 {}", std::process::id());
+    assert!(first_time(&line));
+    assert!(!first_time(&line));
+    assert!(first_time(&format!("{line} other")));
 }
 
 /// The host of the `/v2/` requests for the SERVER of `podvm login`: the
