@@ -282,13 +282,13 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         tmpfs,
         read_only_root: false, // T-2128: podvm's own seal (`read_only::seal_foreground`)
         qemu,                  // podcrates `v0.88.0`: pod-enter registers it (TODO/enter.md T-2118)
-        // TODO/cli.md T-2181 (QA-B42-01, COORD-289): with `-t` the tree
-        // gets the caller's `/dev/pts`, the instance of the slave, so its
-        // name resolves in the payload; a volume there wins (T-2196).
+        // TODO/cli.md T-2181 (COORD-289): with `-t` the caller's `/dev/pts`, so
+        // the name of the slave resolves; a volume there wins (T-2196).
         pts: match pty {
             Some(_) => podvm_enter::PtsSource::Caller,
             None => podvm_enter::PtsSource::New,
         },
+        umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
     };
     podvm_supervise::launcher::qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
                                                      // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately

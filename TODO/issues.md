@@ -581,8 +581,8 @@ lands on `main` as its own commit, and its pull request then closes.
 | #680 | COORD-260: pod-guest: take podvm's ext4 writer (an empty disk and a whole tree) beside fat16 and squashfs (to podcrates) | closed (2026-12-03: podvm takes `pod_guest::ext4` of `v0.88.0`, `58a21c2c`) | T-1968, T-1994 |
 | #681 | [gh action] requested | closed (on `930bc0e`: kvm `guest` 45812353746 and `mem` 45812389330 passed; `init` cancelled by the concurrency group, run by #682; gate 45812348716 failed on a unit test as a user with no root, fixed in `c287ca7`, #685) | the gate and the KVM jobs `guest`, `init` and `mem` after the disk root of T-1994 and the sized disk of T-1968 |
 | #682 | [gh action] requested | closed (kvm `init` 45815838261 passed on `2db078e`) | the `init` job of `kvm.yml` that the concurrency group cancelled in #681 |
-| #683 | COORD-261: a shared reader of the extended attributes of a path, with no silent loss (to podcrates) | open | T-1999 |
-| #684 | COORD-262: pod-enter: a walk in a root that keeps `..` at the root, as the kernel and docker do (to podcrates) | open | T-2087 |
+| #683 | COORD-261: a shared reader of the extended attributes of a path, with no silent loss (to podcrates) | open | T-1999, T-2235 |
+| #684 | COORD-262: pod-enter: a walk in a root that keeps `..` at the root, as the kernel and docker do (to podcrates) | open | T-2087, T-2235 |
 | #685 | [gh action] requested | closed (gate 45824118327 passed on `4afcb38`) | the gate again after the fix of the root-disk test as a user with no root (`c287ca7`) |
 | #686 | [gh action] requested | closed (gate 45843797814 passed on `f9ffcaa`) | the gate after the fix of the syscall tier's `brk` (T-1991) and the native-tier fixes |
 | #687 | COORD-263: the answer to PodUtils/podcrates#273: podvm's copy of ext.rs records 65535 past group 65535 (846e733); podvm takes pod_guest::ext4 at the next tag (to podcrates) | closed (PodUtils/podcrates#273 is closed; the take of pod_guest::ext4 stays with COORD-260, #680) | T-1968, T-1994 |
@@ -616,7 +616,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
 | #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | open | T-2118, T-2119, T-2121 |
 | #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | closed (2026-12-03: `podvm_enter::binfmt` of podcrates `v0.88.0` in `b505c5cd`; COORD-295) | T-2118 |
-| #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122 |
+| #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122, T-2236 |
 | #721 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against nested KVM, the machine tier on KVM, and a QEMU TCG PCID patch (T-2112, T-2122, T-2121) | closed (withdrawn: a VM is at most `m`; #724 asks again) | |
 | #722 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on CPUs that no other work shares, with binfmt_misc as root and runner parity as uid 1000 | closed (withdrawn: a VM is at most `m`; #725 asks again) | |
 | #723 | COORD-280: podvm took the test machines of COORD-161 (to podcrates) | closed (2026-12-03: PodUtils/podcrates#287 lists the take) | T-2128 |
@@ -633,12 +633,12 @@ lands on `main` as its own commit, and its pull request then closes.
 | #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass; Destroyed: eph-12030237-c2d3) | |
 | #735 | [test machine] requested: T-1998: an incus VM of an OCI image with a kernel boots to the initramfs and does not find its root disk (LABEL=podvm-root); debug it with incusd 6.0 and nested KVM, faster than kvm.yml | closed (released; Destroyed: eph-12030400-ad74) | |
 | #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | closed (2026-12-03: `PtsSource::Caller` of podcrates `v0.88.0` in `489e1476`; COORD-295) | T-2181 |
-| #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196 |
+| #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196, T-2236 |
 | #738 | COORD-291: podvm 0.2.0-beta.42: an incus VM of an OCI image with a kernel (podrunner#316), locked mounts (podrunner#378), overlay and owned volumes, stdin without -i (to podrunner) | open | T-1968, T-1991, T-1994, T-1998, T-2101, T-2103, T-2104, T-2105, T-2106 |
 | #739 | COORD-292: the answer to podos#5 (ownership of the distribution): podvm builds no kernel, image or hypervisor; podos builds qemu-pcache and qemu-pcid from podvm's patches (to podos) | open | T-2120, T-2127, T-2129, T-2197 |
 | #740 | COORD-293: the answer to podssh#382: a Unix socket per box that opens a pod-link stream to a guest port, its path in inspect, for podssh -J HOST podvm://BOX (to podssh) | closed (podssh read it: PodUtils/podssh#382, state of 2026-12-04 05:05 UTC; T-2198 at `81612d8b`) | T-2198 |
 | #741 | COORD-294: the answers to podrunner#363 and #364: the cgroup leg of probe --json, and the root disk of an incus instance in inspect (to podrunner) | open | T-2114, T-2115 |
-| #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120 |
+| #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120, T-2236 |
 | #743 | COORD-296: pod-guest: a qcow2 writer of a disk made of parts (bytes or a file range at a cluster offset), after the take of the format (to podcrates) | open | T-1998 |
 | #744 | COORD-297: pod-oci: Manifest::stored_bytes counts each layer blob once, by its digest (to podcrates) | open | T-2100 |
 | #745 | COORD-298: pod-services: let a consumer link only the services that it reads (to podcrates) | open | T-2203 |
@@ -647,7 +647,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #748 | COORD-301: pod-guest plan of Windows under TCG, a public QEMU version parse, and a SHA-256 for each firmware file of the static QEMU (to podcrates) | open | T-2121 |
 | #749 | COORD-302: two faults of the namespace rung with `Plan::qemu` (pod-enter, pod-hostprobe) (to podcrates) | open | T-2219 |
 | #750 | COORD-303: static release builds of r64m and arm64emu-user (to podos) | open | T-2126 |
-| #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070 |
+| #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070, T-2236 |
 | #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |

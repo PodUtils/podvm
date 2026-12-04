@@ -2,17 +2,15 @@
 //! (TODO/enter.md T-2119; the owner's ruling of 2026-12-03, PodUtils/podos#5:
 //! the kernels and the images of PodUtils belong to podos).
 //!
-//! podvm pins each file by its URL, its SHA-256 and its length, fetches it
-//! once into `<store>/tools/podos-unkernel/<release>-<digest>/`, and gives
-//! the runner the kernel (`UNKERNEL_KERNEL_WASM`) and the Alpine image of
-//! the VM (`UNKERNEL_OCI_DISTRO`). The release `podos-20261203-ac8389b` has the
-//! kernel of ABI 5, which takes `kw.cache=` (T-2120).
-//!
-//! ⛔ The pins are a local fact table, not `pod-services`: podcrates
-//! `v0.87.0` has no `podos-kernels`, and `v0.88.0` pins only
-//! `kernels-20261202-656c3b3` (ABI 4, no `kw.cache=`) in it. A COORD issue to podcrates asks for the
-//! new tag; the test [`tests::pod_services_does_not_pin_this_release_yet`]
-//! fails when it comes, so that this table goes.
+//! The pins are the service `podos-kernels` of `pod-services` (podcrates
+//! `v0.89.0`, the release `podos-20261203-ac8389b`, PodUtils/podvm#742;
+//! TODO/deps.md T-2236): for each file the URL, its SHA-256 and its
+//! length ([`crate::machine::guest::kernel_podos::pin`]), and the fact `abi`
+//! (5: the kernel takes `kw.cache=`, T-2120). podvm keeps no second table.
+//! podvm fetches each file once into
+//! `<store>/tools/podos-unkernel/<release>-<digest>/`, and gives the runner
+//! the kernel (`UNKERNEL_KERNEL_WASM`) and the Alpine image of the VM
+//! (`UNKERNEL_OCI_DISTRO`).
 //!
 //! The fetch is `pod_release::tool` (TODO/deps.md T-2210), as for runsc
 //! and node: each file is a tool asset of the form `Pack::File`, the bytes
@@ -27,6 +25,8 @@ use std::path::{Path, PathBuf};
 
 use pod_release::tool::{Asset, Limits, Tool};
 
+use crate::machine::guest::kernel_podos;
+
 /// The name of the tool in the store.
 const NAME: &str = "podos-unkernel";
 
@@ -34,53 +34,66 @@ const NAME: &str = "podos-unkernel";
 /// and an image of the guest, the same for each host.
 const ARCHES: [&str; 2] = ["x86_64", "aarch64"];
 
-/// The release of podos.
-pub const RELEASE: &str = "podos-20261203-ac8389b";
+/// The endpoint of the Linux kernel compiled to WebAssembly, with its
+/// initramfs.
+pub const KERNEL: &str = "unkernel-wasm";
 
-/// The ABI of kwemu in the kernel of [`RELEASE`] (its `distros.json`).
-pub const ABI: u32 = 5;
+/// The endpoint of the Alpine image of the VM: the runner boots Alpine
+/// only, so podvm does not fetch `debian-erofs`.
+pub const ALPINE: &str = "alpine-erofs";
 
-/// One file of the release.
-#[derive(Debug, PartialEq, Eq)]
+/// The endpoint of the list of the images with the ABI, kept beside them.
+pub const DISTROS: &str = "distros-json";
+
+/// Each endpoint that podvm fetches.
+pub const FILES: [&str; 3] = [KERNEL, ALPINE, DISTROS];
+
+/// The release of podos that `pod-services` pins, or `-`.
+pub fn release() -> &'static str {
+    kernel_podos::release()
+}
+
+/// The ABI of kwemu in the pinned kernel (the fact `abi`, the member `abi`
+/// of `distros.json`), or `None` where the service does not give it.
+pub fn abi() -> Option<i64> {
+    pod_services::get(kernel_podos::SERVICE).and_then(|s| s.int("abi"))
+}
+
+/// One file of the release, as `pod-services` pins it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pin {
-    pub name: &'static str,
-    /// Lower-case hex, the line of the file in `SHA256SUMS` of the release.
+    /// The file name of the release asset (the last part of the URL).
+    pub name: String,
+    pub url: String,
+    /// Lower-case hex.
     pub sha256: &'static str,
     pub bytes: u64,
 }
 
-/// The Linux kernel compiled to WebAssembly, with its initramfs.
-pub const KERNEL: Pin = Pin {
-    name: "unkernel.wasm",
-    sha256: "fd5d8756e24d4cefb052221e18088bb0837e98b0b85929e56ada6c9e2647ce75",
-    bytes: 12_731_661,
-};
-
-/// The Alpine image of the VM (alpine-3.24.4-bdb141120bd29586): the runner
-/// boots Alpine only, so podvm does not fetch `debian.erofs`.
-pub const ALPINE: Pin = Pin {
-    name: "alpine.erofs",
-    sha256: "fe5516e83204405bf87678927429c4dfc59160fc7433bbe3ad23c7addcccc5a1",
-    bytes: 4_046_848,
-};
-
-/// The list of the images with the ABI, kept beside them.
-pub const DISTROS: Pin = Pin {
-    name: "distros.json",
-    sha256: "db8afda8b82848f88a0f09478d88d7eda35cbc38bc6814a454fa3bf176af92e8",
-    bytes: 470,
-};
-
-/// Each file that podvm fetches.
-pub const FILES: [&Pin; 3] = [&KERNEL, &ALPINE, &DISTROS];
-
-impl Pin {
-    pub fn url(&self) -> String {
-        format!(
-            "https://github.com/PodUtils/podos/releases/download/{RELEASE}/{}",
-            self.name
-        )
-    }
+/// The pin of `endpoint`, or the line that tells which part is absent.
+/// A URL whose last part is not a plain file name is refused: the name
+/// becomes a path in the store.
+pub fn pin(endpoint: &'static str) -> Result<Pin, String> {
+    let p = kernel_podos::pin(endpoint)?;
+    let name = p
+        .url
+        .rsplit('/')
+        .next()
+        .filter(|n| {
+            !n.is_empty()
+                && *n != "."
+                && *n != ".."
+                && n.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+        .ok_or_else(|| format!("the URL {} of {endpoint} names no plain file", p.url))?
+        .to_string();
+    Ok(Pin {
+        name,
+        url: p.url,
+        sha256: p.sha256,
+        bytes: p.bytes,
+    })
 }
 
 /// The files of the bundle that the runner reads.
@@ -94,9 +107,8 @@ impl Pin {
     /// The pin as a tool of `pod_release`: one asset of the form
     /// `Pack::File` for each architecture.
     pub fn tool(&self) -> Result<Tool, String> {
-        let url = self.url();
-        let t = ARCHES.iter().fold(Tool::new(NAME, RELEASE), |t, arch| {
-            t.asset(Asset::file(arch, &url, self.sha256, self.bytes))
+        let t = ARCHES.iter().fold(Tool::new(NAME, release()), |t, arch| {
+            t.asset(Asset::file(arch, &self.url, self.sha256, self.bytes))
         });
         t.check().map_err(|e| e.to_string())?;
         Ok(t)
@@ -108,8 +120,8 @@ impl Pin {
     fn path_in(&self, tools: &Path) -> PathBuf {
         tools
             .join(NAME)
-            .join(format!("{RELEASE}-{}", &self.sha256[..16]))
-            .join(self.name)
+            .join(format!("{}-{}", release(), &self.sha256[..16]))
+            .join(&self.name)
     }
 }
 
@@ -123,17 +135,18 @@ fn present(file: &Path, p: &Pin) -> bool {
 /// The files of the bundle, fetched where a file is not there yet. `verb`
 /// names the command in the one line before a fetch.
 pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
+    let pins: Vec<Pin> = FILES.iter().map(|e| pin(e)).collect::<Result<_, _>>()?;
     let tools = store_root.join("tools");
     let bundle = Bundle {
-        kernel: KERNEL.path_in(&tools),
-        alpine: ALPINE.path_in(&tools),
+        kernel: pins[0].path_in(&tools),
+        alpine: pins[1].path_in(&tools),
     };
     // The layout before T-2210: `tools/podos-unkernel-DIGEST/`. No run
     // reads it.
-    let _ = std::fs::remove_dir_all(tools.join(format!("podos-unkernel-{}", &KERNEL.sha256[..16])));
-    let missing: Vec<&Pin> = FILES
+    let _ =
+        std::fs::remove_dir_all(tools.join(format!("podos-unkernel-{}", &pins[0].sha256[..16])));
+    let missing: Vec<&Pin> = pins
         .iter()
-        .copied()
         .filter(|p| !present(&p.path_in(&tools), p))
         .collect();
     if missing.is_empty() {
@@ -143,15 +156,16 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
     let total: u64 = missing.iter().map(|p| p.bytes).sum();
     crate::assets::space_floor(&tools, "the kernel bundle of the unkernel tier", 2 * total)?;
     eprintln!(
-        "podvm {verb}: podvm fetches the unkernel kernel bundle of the podos release {RELEASE} \
+        "podvm {verb}: podvm fetches the unkernel kernel bundle of the podos release {} \
          ({} MiB, each file pinned by SHA-256 and length) into {}",
+        release(),
         total >> 20,
         tools.join(NAME).display()
     );
     for p in missing {
         let got = crate::assets::pinned_tool(&p.tool()?, &tools, &Limits::default())
-            .map_err(|e| format!("{}: {e}", p.url()))?;
-        let file = got.path(p.name);
+            .map_err(|e| format!("{}: {e}", p.url))?;
+        let file = got.path(&p.name);
         if !present(&file, p) {
             return Err(format!(
                 "{}: not a file of the pinned {} bytes after the fetch",
@@ -167,65 +181,74 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
 mod tests {
     use super::*;
 
-    /// One rule for each pin: a name of the release, a SHA-256 of 64
-    /// lower-case hex digits, a length above zero, a URL of the release, and
-    /// no name twice.
+    /// One rule for each pin of the service: a plain file name of the
+    /// release, a SHA-256 of 64 lower-case hex digits, a length above zero,
+    /// a URL of the pinned release of podos, and no name twice. The facts
+    /// of `podos-20261203-ac8389b` (its `SHA256SUMS` and `distros.json`,
+    /// read 2026-12-03) are the ones of the local table that the take of
+    /// podcrates `v0.89.0` removed (TODO/deps.md T-2236).
     #[test]
     fn each_pin_is_a_file_of_the_release() {
-        let hex =
-            |s: &str| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        assert_eq!(release(), "podos-20261203-ac8389b");
+        assert_eq!(abi(), Some(5));
         let mut names = std::collections::BTreeSet::new();
-        for p in FILES {
-            assert!(hex(p.sha256), "{p:?}");
-            assert!(p.bytes > 0, "{p:?}");
-            assert!(names.insert(p.name), "{} twice", p.name);
-            assert_eq!(
-                p.url(),
-                format!(
-                    "https://github.com/PodUtils/podos/releases/download/podos-20261203-ac8389b/{}",
-                    p.name
-                )
-            );
-        }
-        // The facts of the release (its SHA256SUMS and distros.json, read
-        // 2026-12-03).
-        for (p, sha, bytes) in [
+        for (endpoint, name, sha, bytes) in [
             (
-                &KERNEL,
+                KERNEL,
+                "unkernel.wasm",
                 "fd5d8756e24d4cefb052221e18088bb0837e98b0b85929e56ada6c9e2647ce75",
                 12_731_661,
             ),
             (
-                &ALPINE,
+                ALPINE,
+                "alpine.erofs",
                 "fe5516e83204405bf87678927429c4dfc59160fc7433bbe3ad23c7addcccc5a1",
                 4_046_848,
             ),
             (
-                &DISTROS,
+                DISTROS,
+                "distros.json",
                 "db8afda8b82848f88a0f09478d88d7eda35cbc38bc6814a454fa3bf176af92e8",
                 470,
             ),
         ] {
-            assert_eq!((p.sha256, p.bytes), (sha, bytes), "{}", p.name);
-        }
-        assert_eq!(ABI, 5);
-        assert!(KERNEL.path_in(Path::new("/s/tools")).ends_with(
-            "tools/podos-unkernel/podos-20261203-ac8389b-fd5d8756e24d4cef/unkernel.wasm"
-        ));
-        // Each pin is a tool of `pod_release`: one plain file with the
-        // pinned URL, SHA-256 and length for each architecture of the tier.
-        for p in FILES {
+            let p = pin(endpoint).unwrap();
+            assert_eq!(
+                (p.name.as_str(), p.sha256, p.bytes),
+                (name, sha, bytes),
+                "{endpoint}"
+            );
+            assert!(names.insert(p.name.clone()), "{} twice", p.name);
+            assert_eq!(
+                p.url,
+                format!(
+                    "https://github.com/PodUtils/podos/releases/download/{}/{name}",
+                    release()
+                )
+            );
+            // Each pin is a tool of `pod_release`: one plain file with the
+            // pinned URL, SHA-256 and length for each architecture.
             let t = p.tool().unwrap();
-            assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, RELEASE));
+            assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, release()));
             for arch in ARCHES {
                 let a = t.for_arch(arch).unwrap();
-                assert_eq!(a.urls, vec![p.url()]);
+                assert_eq!(a.urls, vec![p.url.clone()]);
                 assert_eq!((a.sha256.as_str(), a.bytes), (p.sha256, p.bytes));
                 assert_eq!(a.pack, pod_release::tool::Pack::File);
                 assert_eq!(a.members.len(), 1);
                 assert_eq!(a.members[0].path, p.name);
             }
         }
+        assert!(pin(KERNEL)
+            .unwrap()
+            .path_in(Path::new("/s/tools"))
+            .ends_with(
+                "tools/podos-unkernel/podos-20261203-ac8389b-fd5d8756e24d4cef/unkernel.wasm"
+            ));
+        // An endpoint that the service does not have is one line, not a
+        // panic.
+        let e = pin("no-such-endpoint").unwrap_err();
+        assert!(e.contains("no endpoint no-such-endpoint"), "{e}");
     }
 
     /// A file of another length is not present: a cut file is fetched
@@ -235,8 +258,9 @@ mod tests {
         let d = std::env::temp_dir().join(format!("podvm-uk-bundle-{}", crate::unkernel::run_id()));
         std::fs::create_dir_all(&d).unwrap();
         let small = Pin {
-            name: "f",
-            sha256: KERNEL.sha256,
+            name: "f".to_string(),
+            url: String::new(),
+            sha256: "fd5d8756e24d4cefb052221e18088bb0837e98b0b85929e56ada6c9e2647ce75",
             bytes: 3,
         };
         let f = d.join("f");
@@ -249,22 +273,5 @@ mod tests {
         std::fs::create_dir(&f).unwrap();
         assert!(!present(&f, &small), "a directory is no file");
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    /// The tripwire of the local table: when `pod-services` pins this
-    /// release, the pins move there and this table goes (TODO/enter.md
-    /// T-2119).
-    #[test]
-    fn pod_services_does_not_pin_this_release_yet() {
-        // podcrates v0.87.0 has no podos-kernels; v0.88.0 pins
-        // kernels-20261202-656c3b3.
-        let wasm = pod_services::get("podos-kernels")
-            .and_then(|s| s.endpoint("unkernel-wasm"))
-            .map(|e| e.url());
-        assert!(
-            !wasm.as_deref().is_some_and(|u| u.contains(RELEASE)),
-            "pod-services pins {RELEASE} now ({wasm:?}): take the pins of the unkernel bundle \
-             from it and remove the table of unkernel/bundle.rs"
-        );
     }
 }

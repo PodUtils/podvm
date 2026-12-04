@@ -422,10 +422,11 @@ pub(super) fn enter(
         pid_namespace: false, // podcrates `v0.65.0`; T-1930 sets it for `run -d`
         // T-2054: the relay of a join of the run (PodUtils/podvm#646).
         relay_title: Some(podvm_enter::TITLE_EXEC.into()),
-        tmpfs: Vec::new(),                // podcrates `v0.86.0` (T-2102)
-        read_only_root: false,            // podcrates `v0.87.0` (T-2128)
-        qemu: None,                       // podcrates `v0.88.0` (T-2200)
-        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
+        tmpfs: Vec::new(),                        // podcrates `v0.86.0` (T-2102)
+        read_only_root: false,                    // podcrates `v0.87.0` (T-2128)
+        qemu: None,                               // podcrates `v0.88.0` (T-2200)
+        pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
+        umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
     };
     let sealed = |p: &Plan| super::ns::seal_for_join(p, &container_env, rootfs); // T-2108
     if let Err(c) = serve_devices(&mut plan).and_then(|()| sealed(&plan)) {

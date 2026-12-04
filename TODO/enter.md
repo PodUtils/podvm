@@ -789,7 +789,7 @@ podvm-probe 97 passed, 0 failed).
 # T-1339: Enter the namespace rung where the probe permits it
 
 **Source:** issue 59, beta.7 drive 2026-09-25 (`README.md:60-69`
-  promised it, `run` never did); `crates/podvm-enter/src/lib.rs:47-61`
+  promised it, `run` never did); `crates/podvm-enter/src/lib.rs:48-62`
   (`ENTERED_RUNG` is `Chroot` on every machine),
   `pod_hostprobe::select` (returns
   `Rung::Namespace`), `crates/podvm/src/system/df_info.rs:213-216`
@@ -2807,9 +2807,9 @@ Experiment 428 runs `-w /opt/runner ./bin/Runner.Listener --version`.
   podcrates podcrates@T-155 (commit d8b77b5, no tag on 2026-11-10);
   PodUtils/podcrates#53 (COORD-028: `v0.15.0` carries it);
   `crates/podvm-enter/src/lib.rs:26`,
-  `crates/podvm-enter/src/lib.rs:172`,
-  `crates/podvm-enter/src/lib.rs:177`,
-  `crates/podvm-enter/src/lib.rs:188`
+  `crates/podvm-enter/src/lib.rs:173`,
+  `crates/podvm-enter/src/lib.rs:178`,
+  `crates/podvm-enter/src/lib.rs:189`
 **Category:** enter
 **Milestone:** none
 **Priority:** P2
@@ -6555,6 +6555,8 @@ A tier of its own: the runner named by `PODVM_UNKERNEL` or `unkernel-oci` on PAT
 **Partial (2026-12-03), the kernel bundle of a release.** `crates/podvm/src/unkernel/bundle.rs` pins `unkernel.wasm`, `alpine.erofs` and `distros.json` of the podos release `podos-20261203-ac8389b` (ABI 5, `kw.cache=`; the owner's ruling of 2026-12-03, PodUtils/podos#5) by URL, SHA-256 and length. It is a local fact table: podcrates `v0.87.0` has no `podos-kernels` and `v0.88.0` pins only `kernels-20261202-656c3b3` (ABI 4); a test fails when `pod-services` pins the new tag, so that the table goes. At the first run podvm fetches the three files (16 MiB) into `<store>/tools/podos-unkernel-fd5d8756e24d4cef/` through `pod_guest::fetch::store` (more bytes than the pin, another digest or a break after five tries is a refusal; a break keeps the partial file for a resume) under a lock of the directory, and gives the runner `UNKERNEL_KERNEL_WASM` and `UNKERNEL_OCI_DISTRO` (new: the image of the VM). The caller's `UNKERNEL_KERNEL_WASM` wins, and podvm then fetches nothing; `PODVM_UNKERNEL` still names only the runner, as the usual way to reach `tools/unkernel-oci`. The runner keys its warm daemon by the shape, guest ASLR, `kw.cache`, the kernel and the image. On the session's host (x86_64, 4 vCPUs, no KVM; static Node 26.14.0 of static-pkgs `node-26.14.0`, SHA-256 `ebfdae11...f611d` as in `pod-services`): `run --rm --podvm-tier=unkernel alpine:3.21 sh -c 'uname -m; cat /proc/cmdline'` fetched the bundle, printed `aarch64` and `console=hvc0 rdinit=/init kw.cache=build`, 4.8 s with the fetch; an `alpine.erofs` cut to 100 bytes was fetched again; a proxy that refuses gave one line and 125 with no file left; `PODVM_UNKERNEL_KWCACHE=yes` gave 125. The kernel of podos (Linux 7.3.4-podos, unkernel `f06079e`) boots under the npm host of `unkernel@0.3.0-261130-3ef745b`. Remaining: Node.js of a release fetched by podvm (`static-pkgs-node` of `pod-services` `v0.88.0`), an image with no `/bin/sh`, and SIGTERM to the runner.
 
 **Partial (2026-12-03), Node.js of a release, an image with no shell, signals.** `crates/podvm/src/unkernel/node.rs`: podvm fetches the static Node.js 26.14.0 of static-pkgs through `pod_release::tool` (podcrates `v0.88.0`, rule 2a: the pinned fetch of a static tool, with its lock, resume and member check), pinned by the facts of `pod-services` `static-pkgs-node` (archive and `bin/node`, each by SHA-256), into `<store>/tools/node/26.14.0-ebfdae118502340f/`, and gives the runner `UNKERNEL_NODE`; the caller's `UNKERNEL_NODE` wins. A later run takes the file by its pinned length and mode, with no hash of 124 MB. `tools/unkernel-oci`: the shell of the VM enters the working directory (resolved in the image with no symbolic link) and busybox `nsenter -F --root` of the VM starts the payload with `env -i` and the environment of the image and `-e` (`PATH` and `HOME` added where they give none); the runner writes no launcher into the image. podvm waits for the runner with `userns::sigrelay::wait_relaying` (the set of `pod_enter::WAIT_FORWARDED`), the runner sends each of those signals to the payload, the daemon keeps a signal that comes before the payload process exists, and a signal before the run starts ends the runner with 128 and its number. On the session's host (x86_64, 4 vCPUs, no KVM), with `PATH` with no node: the first run printed the fetch line and `aarch64`; `hello-world` (no `/bin/sh`) printed its text, exit 0, also with `--read-only`; `-w /var/run` gave `/run`, `-w /new/dir` made it; `-e FOO=b'ar` reached the payload; a missing command gave 127. A `bin/node` cut to 1000 bytes was fetched again (SHA-256 `20b3a25f...98ab`); `HTTPS_PROXY=http://127.0.0.1:9` gave one line (`could not reach the proxy 127.0.0.1:9`) and 125 with only the lock file left. SIGTERM to podvm: a payload that traps it exited 7 and one that does not gave 143; SIGHUP, SIGUSR1, SIGUSR2, SIGQUIT and SIGINT reached the trap of the payload (exit 3, 4, 4, 4, 5); a SIGTERM 0.8 s into a cold boot gave 143, no output, no runner and no bundle left. Remaining: `bundle.rs` goes when `pod-services` pins `podos-20261203-ac8389b` (COORD-295, #742; the test `pod_services_does_not_pin_this_release_yet` fails then).
+
+Amended (2026-12-04, [T-2236](deps.md)): podcrates `v0.89.0` pins `podos-20261203-ac8389b` in `podos-kernels`. `unkernel/bundle.rs` reads the pins of `unkernel-wasm`, `alpine-erofs` and `distros-json` and the facts `release` and `abi` from `pod-services`; the local table and the test `pod_services_does_not_pin_this_release_yet` are gone. That clause of the Remaining is done.
 
 # T-2160: A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths
 

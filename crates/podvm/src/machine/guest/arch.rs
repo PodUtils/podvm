@@ -435,12 +435,14 @@ pub fn adapt(argv: &mut Vec<String>, arch: Arch) {
 /// of the kernel that it boots (the pin of `pod-services`, checked at each
 /// run), so a repin to a kernel with the PCI host takes the virtio port
 /// with no change here.
-pub const NO_PCI_HOST: &[(&str, &str)] = &[(
-    // kernels-20261202-656c3b3: `CONFIG_PCI_HOST_GENERIC` is not set
-    // (experiment 506). podos-20261204-36fdae2 sets it (PodUtils/podos#13).
-    "tcg-loongarch64-vmlinux",
-    "8f390a0e83063ca367f1a5fd524bf1d890d4b25161ce3de14f7c1962a2b3a5d2",
-)];
+#[rustfmt::skip]
+pub const NO_PCI_HOST: &[(&str, &str)] = &[
+    // No `CONFIG_PCI_HOST_GENERIC` in kernels-20261202-656c3b3 (experiment
+    // 506) and podos-20261203-ac8389b (TODO/deps.md T-2236); podos#13 adds it.
+    (LOONG, "8f390a0e83063ca367f1a5fd524bf1d890d4b25161ce3de14f7c1962a2b3a5d2"),
+    (LOONG, "a657b65f6094b022541bb00f91d63a6f6018347b567e7ecc16be0dd3586202bd"),
+];
+const LOONG: &str = "tcg-loongarch64-vmlinux";
 
 /// Whether the port of stderr of a guest of `arch` is a virtio port: the
 /// kernel builds each driver in (`built_in`, a podos kernel) and is not of

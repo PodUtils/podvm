@@ -8,6 +8,30 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.89.0`; `cp` keeps a `..` at the root of the container, 2026-12-04
+
+Record: T-2236, T-2235.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `cp` resolves a container path as the kernel and docker do: a `..` at
+  the root of the container and a relative link that climbs above the
+  root stay at the root. `podvm cp c:/etc/../../etc/hostname .` copies the
+  `/etc/hostname` of the container. Before, podvm refused the copy with
+  "goes above the root of the container" (exit 1).
+- `pull http://HOST/REPO` names HOST as the registry, also where HOST has
+  no `.` or `:`. Before, podvm read `HOST/REPO` as a repository of
+  Docker Hub. `pull http://HOST` (no repository) is refused by name
+  (exit 1).
+- A tag that a registry serves as a schema 1 manifest is refused as schema
+  1 (exit 125). Before, the pull said "digest mismatch".
+- The unkernel tier reads the pins of its kernel bundle (the release
+  `podos-20261203-ac8389b`) from `pod-services`. The machine tier boots the
+  guest kernels of that release (it booted those of
+  `kernels-20261202-656c3b3`); a loong64 guest of the pin keeps its stderr
+  on the UART, as its kernel has no PCI host.
+- A payload on the namespace rung gets the umask 0022 from pod-enter, set
+  after the setup of the tree.
+
 ### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
 
 Record: T-2123.

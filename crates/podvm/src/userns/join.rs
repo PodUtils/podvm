@@ -49,24 +49,6 @@ pub fn joined_mount_ns() -> Option<std::os::fd::OwnedFd> {
     b.try_clone_to_owned().ok()
 }
 
-/// A descriptor of the mount namespace of `pid`, the process of `pidfd`,
-/// or `None` (T-2170). The pid of the descriptor is read again after the
-/// open (`/proc/self/fdinfo`: `Pid:` is -1 after the end of the process),
-/// so the open did not name another process that took a free pid.
-fn mount_ns(pid: i64, pidfd: i64) -> Option<std::os::fd::OwnedFd> {
-    let pid_of = || {
-        let text = std::fs::read_to_string(format!("/proc/self/fdinfo/{pidfd}")).ok()?;
-        text.lines()
-            .find_map(|l| l.strip_prefix("Pid:"))
-            .and_then(|v| v.trim().parse::<i64>().ok())
-    };
-    if pidfd < 0 || pid_of() != Some(pid) {
-        return None;
-    }
-    let mnt = std::fs::File::open(format!("/proc/{pid}/ns/mnt")).ok()?;
-    (pid_of() == Some(pid)).then(|| mnt.into())
-}
-
 /// `/proc/PID/root` of the payload (a host pid) of the run whose PID
 /// namespace this process joined, or `None`: the `/proc` of the run is in
 /// its mount namespace only, which this process did not join (T-2052).
@@ -104,8 +86,14 @@ pub(super) fn join_if() {
         None => (init, -1),
     };
     // TODO/cli.md T-2170: before any join, while this process can still
-    // trace the init of a run of root (`joined_mount_ns`).
-    let mnt = mount_ns(pid, fd);
+    // trace the init of a run of root (`joined_mount_ns`). podcrates
+    // `v0.89.0` (T-2270, TODO/deps.md T-2236): `pod_enter::mount_ns` reads
+    // the pid of the pidfd before and after the open.
+    let mnt = if fd < 0 {
+        None
+    } else {
+        podvm_enter::mount_ns(fd)
+    };
     // TODO/probe.md T-1912: only the namespaces that differ. The entry of
     // pod-enter through a user namespace (`run -d`) opens no PID and no UTS
     // namespace, and a join of the host's own PID namespace needs a right

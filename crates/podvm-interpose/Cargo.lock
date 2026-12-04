@@ -10,8 +10,8 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "pod-beneath"
-version = "0.88.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.88.0#ccfca29070521af2dfc9c9be78b740c8642e022d"
+version = "0.89.0"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.89.0#8d47a4cec6dc98db8fe13110025427caad09e035"
 dependencies = [
  "linux-raw-sys",
 ]

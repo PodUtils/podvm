@@ -253,8 +253,9 @@ fn enter_in_launcher(
         // read-only (`podvm_enter::read_only::seal`, T-2108); the take of
         // `Plan::read_only_root` in its place is T-2105.
         read_only_root: false,
-        qemu,                             // podcrates `v0.88.0` (T-2118)
-        pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
+        qemu,                                     // podcrates `v0.88.0` (T-2118)
+        pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
+        umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
     };
     // TODO/probe.md T-1911: the user namespace with the range, before the
     // fit of a qemu (which reads whether this process is a host root).

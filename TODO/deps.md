@@ -3081,3 +3081,196 @@ callers of `pod_services` pass.
 ## Blocker
 
 `pod-services` links each built-in service where a consumer calls `get`, and the crate is podcrates' code. COORD-298 (PodUtils/podvm#745, `(to podcrates)`) asks for a link of only the services that a consumer reads. Clears when a podcrates tag carries it.
+
+# T-2235: Use the shipped v0.87.0 items
+
+**Source:** PodUtils/podcrates `v0.87.0`, answers to COORD-261 (PodUtils/podvm#683) and COORD-262 (PodUtils/podvm#684); AGENTS.md, section 2a
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+podcrates `v0.87.0` ships two items that podvm asked for, and podvm did
+not use them:
+
+* `pod_extract::xattr::of_path` (podcrates#286): a reader of the
+  extended attributes of a path. `crates/podvm/src/incus/xattrs.rs` kept
+  its own reader (`list_names`, `read_attrs`, and the calls `llistxattr`
+  and `lgetxattr`), a second copy (#683).
+* `pod_enter::abi::resolve_dir_in_clamped`: a walk in which a `..` at
+  the root and a relative link above the root stay at the root, as the
+  kernel (`openat2` with `RESOLVE_IN_ROOT`) and docker resolve them.
+  `crates/podvm/src/lifecycle/cp_root.rs` used `resolve_dir_in`, and
+  `cp` refused `c:/etc/../../etc/hostname` with "goes above the root of
+  the container" (#684). docker copies the file of the container.
+
+## Premise
+
+`of_path` gives each attribute of a path with no follow of a link: a list
+of the size that the kernel gives, a new read where the list grew, a
+bound of 64 KiB, an empty list for `ENOTSUP`, no attribute for
+`ENODATA`, and an error that names the path. A name that is not UTF-8 is
+`InvalidData`. `resolve_dir_in_clamped` gives no result outside the root
+(the table test of podcrates).
+
+## Approach
+
+`xattrs::on_disk_readable` calls `of_path`, keeps the names that `keep`
+takes, and gives a v3 `security.capability` as v2 (`v2_of`). The retry
+with the owner's read bit stays in podvm (`with_owner_bits`).
+`cp_root::in_root` and `missing` call `resolve_dir_in_clamped`.
+
+## Decision
+
+* A name that is not UTF-8 is an error also where `keep` would not take
+  it (before, podvm passed over such a name of the host). The error names
+  the path; the import of the incus tier stops with that line.
+* The `ResolveKind::Escapes` arm of `in_root` stays, with a true line:
+  the clamp mode does not give it.
+* `podvm_extract` re-exports `pod_extract::xattr`.
+
+## Prove
+
+`cargo test --release -p podvm --bin podvm -- cp_root xattrs`: the
+table `a_container_path_resolves_in_the_root_of_the_container` (14 rows:
+a `..` at the root and a link above the root in both directions land in
+the root, and no file is written beside the root) and
+`a_list_of_names_of_any_size_is_read_in_full_or_refused_by_name`.
+
+## Done
+
+**Done (2026-12-04).** `incus/xattrs.rs` takes `pod_extract::xattr::of_path`
+(through `podvm_extract::xattr`): `list_names`, `read_attrs`, the
+`extern` block of `llistxattr` and `lgetxattr` and their constants go
+(about 120 lines). `on_disk_readable` keeps the filter of the names, the
+v2 form of a capability and the retry with the owner's read bit.
+`lifecycle/cp_root.rs` calls `resolve_dir_in_clamped` in its three
+walks, and `cp` no longer refuses a `..` at the root. Proof:
+`cargo test --release -p podvm --bin podvm -- cp_root xattrs bundle
+machine_arch umask` 0 (15 passed), with the table
+`a_container_path_resolves_in_the_root_of_the_container` (14 rows, three
+new; the two rows that expected "above the root" now land in the root)
+and `a_list_of_names_of_any_size_is_read_in_full_or_refused_by_name`
+(the error of a missing path names the path and `llistxattr`). No run of
+`cp` on a constrained host.
+
+# T-2236: Take podcrates `v0.89.0`
+
+**Source:** PodUtils/podcrates `v0.89.0` (`8d47a4c`), docs/releases/v0.89.0.md of the tag
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+podvm depends on podcrates `v0.88.0`. `v0.89.0` answers asks of podvm:
+no file in a mount of the caller in `pod-enter` (PodUtils/podvm#737); `mount_ns` and `spawn_joined_mount_ns` and
+`Plan::umask` (#742 asks 1 and 4); the host after a
+scheme and the refusal of a schema 1 manifest in `pod-oci` (#751 asks 1
+and 2); `podos-kernels` of `pod-services` at
+`podos-20261203-ac8389b` (#720, #742); the check of a podos
+release and the reader of its target manifest in `pod-release` (#729
+ask 2); the hybrid key exchange of `pod-tls` (PodUtils/podcrates#294). `Plan` has the new field `umask`, a breaking change.
+
+## Premise
+
+The section "Breaking changes" of the release notes gives the fix of
+each change. There is no `adoption/podvm/*.patch` for this tag. Of the
+breaking changes, only `Plan::umask` touches the code of podvm: podvm
+calls no API of `pod-link`, `pod-proxy`, `pod-relay`, `pod-session`,
+`pod-cover`, `pod-unit` or `pod-warp` that changed, and `cargo check
+--workspace --all-targets` passes with the one field added.
+
+## Approach
+
+Move each `pod-*` dependency, `Cargo.lock`, the lock of
+`podvm-interpose`, `issue-sync.yml`, `docs/code-map.md`,
+`docs/runtime-state.md` and the link of the session protocol in
+`docs/hosted-sessions.md` to `v0.89.0`. Then use each item that podcrates
+shipped for podvm, and remove podvm's own copy where one exists.
+
+## Decision
+
+* `Plan::umask`: `Some(podvm_enter::umask::PAYLOAD)` (0022) in each `Plan`
+  of podvm. `names::umask` keeps the umask of podvm's own process: the
+  chroot, userland, syscall, supervise, runsc, unkernel and machine tiers
+  do not enter through a `Plan`, and their payloads inherit it.
+* `userns/join.rs`: podvm's `mount_ns` goes; `join_if` calls
+  `pod_enter::mount_ns(pidfd)` before the join of the user namespace of
+  the run. `exec::ns::spawn_joined` calls `spawn_joined_mount_ns` with
+  that descriptor (`userns::joined_mount_ns`), so a joined `exec` joins
+  the mounts of the run by the descriptor and not by the pidfd.
+* `unkernel/bundle.rs`: the local table of the three files and its test
+  `pod_services_does_not_pin_this_release_yet` go. The pins come from the
+  endpoints `unkernel-wasm`, `alpine-erofs` and `distros-json` of
+  `podos-kernels` (`kernel_podos::pin`), the release from its fact
+  `release` and the ABI from its fact `abi`. The values are the same
+  (the table test reads them). A URL whose last part is not a plain file
+  name is refused with one line.
+* The machine tier reads the same service, so its guest kernels move
+  from `kernels-20261202-656c3b3` to `podos-20261203-ac8389b`. The
+  `tcg-loongarch64-config` of that release has
+  `# CONFIG_PCI_HOST_GENERIC is not set` (read 2026-12-04), so its
+  SHA-256 joins `NO_PCI_HOST`: a loong64 guest keeps stderr on the UART.
+  Each other kernel of the release builds each driver in and has
+  `CONFIG_VIRTIO_CONSOLE=y` (`pvm-guest`, `tcg-arm64`, `tcg-riscv64`,
+  `tcg-ppc64le`, `tcg-s390x` configs, read 2026-12-04).
+* `pod-enter` makes no file in a mount of the caller (#737). podvm keeps
+  the route of [T-2196](enter.md) (a volume at or under `/dev` and `/tmp`
+  goes to pod-enter as a volume of the plan): it gives docker's order,
+  the volume over the devices, with no line on the standard error of the
+  payload. The rule of pod-enter is a second guard. COORD-290 said "podvm
+  keeps its side either way".
+* `pod-oci` (#751 asks 1 and 2): podvm had no copy; the tag fixes
+  `pull http://x/y` and the schema 1 refusal (OR-B38-18 of [T-2070](cli.md)).
+
+## Prove
+
+`cargo check --workspace --all-targets`; `sh scripts/dev/checks.sh`;
+`cargo test --release -p podvm --bin podvm -- bundle machine_arch umask`.
+
+## Done
+
+**Partial (2026-12-04).** Done: the move of each pin to `v0.89.0`
+(`8d47a4c`); `Plan::umask`; `pod_enter::mount_ns` and
+`spawn_joined_mount_ns` (podvm's `mount_ns` of `userns/join.rs`, 18
+lines, goes); the pins of the unkernel bundle from `pod-services` (the
+table of `unkernel/bundle.rs`, its tripwire test and the constants
+`RELEASE` and `ABI` go); the second row of `NO_PCI_HOST`. The release
+build of the take refuses `pull http://x` and `pull http:///y` by name
+(exit 1), names `x` for `pull http://x/y`, and gives the schema 1 line
+for `pull docker.io/library/busybox:ubuntu-14.04` (exit 125). Release
+size on the cloud host (`cargo build --release -p podvm`, `stat -c %s`,
+with no interposer embedded in either build): 9 308 760 bytes at
+`1eb818b2`, 9 362 008 bytes with the take (+53 248). An estimate of the
+gate's figure: 9 722 392 + 53 248 = 9 775 640, under the ceiling of
+9 800 000 (call C33). Proof: `cargo check --workspace --all-targets` 0;
+`cargo test --release -p podvm --bin podvm -- cp_root xattrs bundle
+machine_arch umask` 0 (15 passed); `sh scripts/dev/checks.sh`: fmt,
+clippy, the unit tests of podvm, `cli_contract` and the gate pass.
+
+Remaining:
+
+* `pod-tls` `hybrid_first`: podvm builds its TLS context on the ring
+  provider (`podvm-image/src/net.rs`, `registry.rs`,
+  `podvm-ssh/src/mux.rs`). `hybrid_first` needs the feature `hybrid`
+  (`ml-kem`, `x25519-dalek`), which adds code to a release that has an
+  estimated 24 000 bytes of headroom, and it makes each ClientHello to a
+  registry about 1.2 KB longer. Not taken in this change: it needs a
+  measurement of the size and a pull through the proxies of the
+  constrained hosts first.
+* `pod_release::manifest` and `Identity::github_branch`: podvm reads no
+  podos manifest and verifies no podos release itself yet. The readers of
+  `artifact.json` of [T-2134](machine.md) and [T-2135](machine.md) take
+  them.
+* The boot of the new guest kernels: experiment 506 for each
+  architecture and the `guest` job of `kvm.yml` (no guest ran in this
+  change).
+* The tests of the other crates of the workspace that the take touches
+  (`podvm-enter`, `podvm-supervise`, `podvm-extract`) run in the lead's
+  merge (`cargo test --workspace`).
