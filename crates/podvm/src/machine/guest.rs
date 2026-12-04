@@ -59,8 +59,8 @@ use archive::tools;
 pub use archive::{base_archive, run_archive};
 use drive::drive;
 pub use input::{read_stdin, MAX_STDIN};
-pub use line::{accel, qemu_argv};
 pub(crate) use line::ram as ram_line; // TODO/machine.md T-2121: machine ssh
+pub use line::{accel, qemu_argv};
 use line::{no_nic, with_balloon, with_broker, with_cpus};
 
 /// The version of the base archive format; a change of [`cpio`] bumps it,
@@ -205,45 +205,12 @@ pub fn boot(r: &Request) -> i32 {
         copies.extend(r.volumes.iter().map(|(h, g, _)| (h.clone(), g.clone())));
         Vec::new()
     };
-    let mut modules: Vec<(String, PathBuf)> = assets
-        .modules
-        .iter()
-        .map(|(n, p)| (n.to_string(), p.clone()))
-        .collect();
-    if nine {
-        modules.extend(
-            assets
-                .volume_modules
-                .iter()
-                .map(|(n, p)| (n.to_string(), p.clone())),
-        );
-    }
-    // TODO/machine.md T-1780: the modules of a container engine.
-    let mut engine_names = Vec::new();
-    if r.engine {
-        match engine::ensure(r.store_root) {
-            Ok(m) => {
-                engine_names = m.iter().map(|(n, _)| n.clone()).collect();
-                modules.extend(m);
-            }
+    // TODO/machine.md T-1780, T-2110: the module set of the run.
+    let (mut modules, engine_names) =
+        match kernel::modules_of_run(r, &assets, nine, balloon && pinned_kernel) {
+            Ok(m) => m,
             Err(e) => return fail(e),
-        }
-    }
-    // TODO/machine.md T-2110: the balloon driver of the pinned kernel is a
-    // module of its modloop; without it the device stays idle.
-    if balloon && pinned_kernel && r.arch == arch::Arch::Amd64 {
-        match engine::set(r.store_root, "balloon", &["virtio_balloon"], "") {
-            Ok(m) => {
-                engine_names.extend(m.iter().map(|(n, _)| n.clone()));
-                modules.extend(m);
-            }
-            Err(e) => eprintln!(
-                "podvm {}: machine tier: the guest has no balloon driver: {e} \
-                 (TODO/machine.md T-2110)",
-                r.verb
-            ),
-        }
-    }
+        };
     // TODO/machine.md T-1994: the root on the disk of the image.
     let set = assets.drivers() || own.is_some();
     let on_disk = match disk::root_wanted(r, set) {

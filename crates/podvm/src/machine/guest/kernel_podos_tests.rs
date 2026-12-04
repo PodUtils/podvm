@@ -17,12 +17,16 @@ fn tmp(tag: &str) -> PathBuf {
 #[test]
 fn each_guest_kernel_is_a_pin_of_pod_services() {
     let rel = release();
-    assert!(rel.starts_with("kernels-") || rel.starts_with("podos-"), "{rel}");
+    assert!(
+        rel.starts_with("kernels-") || rel.starts_with("podos-"),
+        "{rel}"
+    );
     let mut seen = std::collections::BTreeSet::new();
     for s in TABLE {
         let p = pin(s.podos).unwrap_or_else(|e| panic!("{}: {e}", s.oci));
         assert!(
-            p.url.starts_with("https://github.com/PodUtils/podos/releases/download/")
+            p.url
+                .starts_with("https://github.com/PodUtils/podos/releases/download/")
                 && p.url.contains(rel),
             "{}: {}",
             s.oci,
@@ -36,7 +40,9 @@ fn each_guest_kernel_is_a_pin_of_pod_services() {
             .to_string()
             .ends_with(&format!("{}-{}", p.endpoint, &p.sha256[..16])));
     }
-    assert!(pin("no-such-kernel").unwrap_err().contains("no-such-kernel"));
+    assert!(pin("no-such-kernel")
+        .unwrap_err()
+        .contains("no-such-kernel"));
 }
 
 /// An origin that answers with one status and no body.
@@ -112,7 +118,8 @@ fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path()
         let len = b.len() as u64;
         pod_guest::fetch::Stream::new(std::io::Cursor::new(b.to_vec()), Some(len))
     };
-    let cases: Vec<(&str, Box<dyn Fn(&Path) -> Result<PathBuf, Fetch>>, Want)> = vec![
+    type Run<'a> = Box<dyn Fn(&Path) -> Result<PathBuf, Fetch> + 'a>;
+    let cases: Vec<(&str, Run, Want)> = vec![
         (
             "pinned bytes",
             Box::new(|d| fetch_from(&mut stream(&good), d, &p, u64::MAX)),
@@ -139,8 +146,11 @@ fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path()
         (
             "whole partial file",
             Box::new(|d| {
-                std::fs::write(pod_guest::fetch::partial(&path(d, &p)), vec![0u8; good.len()])
-                    .unwrap();
+                std::fs::write(
+                    pod_guest::fetch::partial(&path(d, &p)),
+                    vec![0u8; good.len()],
+                )
+                .unwrap();
                 fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
             }),
             Ok(()),

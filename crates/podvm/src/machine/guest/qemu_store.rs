@@ -49,15 +49,20 @@ pub fn source(arch: Arch, host: Arch) -> Option<(&'static str, String)> {
     }
 }
 
+/// The own pin of a member: its SHA-256 and its length.
+pub type MemberPin = Option<(String, u64)>;
+
+/// A member of an archive: its path in the archive, its place under the
+/// root of the copy, and its own pin where the service has one.
+pub type Member = (String, String, MemberPin);
+
 /// One archive and the members that the copy takes from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Archive {
     pub url: String,
     pub sha256: String,
     pub bytes: u64,
-    /// (the member, its place under the root of the copy, its own pin of
-    /// SHA-256 and length where the service has one)
-    pub members: Vec<(String, String, Option<(String, u64)>)>,
+    pub members: Vec<Member>,
 }
 
 fn svc(id: &str) -> Result<&'static pod_services::Service, String> {
@@ -172,7 +177,11 @@ pub fn ensure(store_root: &Path, verb: &str, spec: &Spec) -> Result<PathBuf, Str
     let wanted = if spec.min_qemu == (0, 0) {
         spec.emulator.to_string()
     } else {
-        format!("{} of QEMU {} or later", spec.emulator, version_text(spec.min_qemu))
+        format!(
+            "{} of QEMU {} or later",
+            spec.emulator,
+            version_text(spec.min_qemu)
+        )
     };
     eprintln!(
         "podvm {verb}: machine tier: no {wanted} on PATH; podvm fetches the static {} of \
@@ -215,8 +224,8 @@ fn fetch_all(part: &Path, archives: &[Archive], fsize: u64) -> Result<(), String
             crate::windows::origin::TRIES,
         )
         .map_err(|e| format!("{}: {e}", a.url))?;
-        let f = std::fs::File::open(&download)
-            .map_err(|e| format!("{}: {e}", download.display()))?;
+        let f =
+            std::fs::File::open(&download).map_err(|e| format!("{}: {e}", download.display()))?;
         unpack(a, f, part)?;
         std::fs::remove_file(&download).map_err(|e| format!("{}: {e}", download.display()))?;
     }

@@ -9,29 +9,43 @@ use crate::machine::guest::arch::TABLE;
 fn machine_arch_each_foreign_row_has_a_pinned_store_copy() {
     let mut roots = std::collections::BTreeSet::new();
     for s in TABLE.iter().filter(|s| s.arch != Arch::Amd64) {
-        let (service, endpoint) = source(s.arch, Arch::Amd64)
-            .unwrap_or_else(|| panic!("{}: no source", s.oci));
+        let (service, endpoint) =
+            source(s.arch, Arch::Amd64).unwrap_or_else(|| panic!("{}: no source", s.oci));
         let v = plan(s, service, &endpoint).unwrap_or_else(|e| panic!("{}: {e}", s.oci));
-        assert_eq!(v.len(), if s.firmware.is_empty() { 1 } else { 2 }, "{}", s.oci);
+        assert_eq!(
+            v.len(),
+            if s.firmware.is_empty() { 1 } else { 2 },
+            "{}",
+            s.oci
+        );
         let bin = &v[0];
-        assert!(bin.url.contains("/PodUtils/static-pkgs/releases/download/qemu-11.1.3"), "{}", bin.url);
+        assert!(
+            bin.url
+                .contains("/PodUtils/static-pkgs/releases/download/qemu-11.1.3"),
+            "{}",
+            bin.url
+        );
         assert_eq!(bin.sha256.len(), 64);
         let (member, at, pin) = &bin.members[0];
         assert!(member.ends_with(s.emulator), "{member}");
         assert_eq!(at, &format!("bin/{}", s.emulator));
-        assert!(pin.as_ref().is_some_and(|(sha, n)| sha.len() == 64 && *n > 1 << 20));
+        assert!(pin
+            .as_ref()
+            .is_some_and(|(sha, n)| sha.len() == 64 && *n > 1 << 20));
         if let Some(data) = v.get(1) {
             assert_eq!(data.members.len(), s.firmware.len());
-            assert!(data.members.iter().all(|(m, at, pin)| m.starts_with("./share/qemu/")
-                && at.starts_with("share/qemu/")
-                && pin.is_none()));
+            assert!(data
+                .members
+                .iter()
+                .all(|(m, at, pin)| m.starts_with("./share/qemu/")
+                    && at.starts_with("share/qemu/")
+                    && pin.is_none()));
         }
         assert!(roots.insert(root(Path::new("/s"), &endpoint, &bin.sha256)));
     }
     assert_eq!(source(Arch::Arm64, Arch::Arm64), None);
     assert_eq!(source(Arch::Amd64, Arch::Amd64), None);
-    assert!(source(Arch::S390x, Arch::Arm64)
-        .is_some_and(|(_, e)| e == "qemu-system-s390x-arm64"));
+    assert!(source(Arch::S390x, Arch::Arm64).is_some_and(|(_, e)| e == "qemu-system-s390x-arm64"));
 }
 
 fn tgz(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -67,15 +81,39 @@ fn a_member_lands_only_with_its_pin() {
                 "bin/qemu-system-riscv64".into(),
                 Some((sha, prog.len() as u64)),
             ),
-            ("./share/qemu/fw.bin".into(), "share/qemu/fw.bin".into(), None),
+            (
+                "./share/qemu/fw.bin".into(),
+                "share/qemu/fw.bin".into(),
+                None,
+            ),
         ],
     };
-    let cases: Vec<(Vec<(&str, &[u8])>, Option<&str>)> = vec![
-        (vec![("./bin/qemu-system-riscv64", prog), ("./share/qemu/fw.bin", rom)], None),
-        (vec![("bin/qemu-system-riscv64", prog), ("share/qemu/fw.bin", rom)], None),
-        (vec![("./bin/qemu-system-riscv64", prog)], Some("holds no ./share/qemu/fw.bin")),
+    // (the entries of the archive, a word of the refusal or none)
+    type Case<'a> = (Vec<(&'a str, &'a [u8])>, Option<&'a str>);
+    let cases: Vec<Case> = vec![
         (
-            vec![("./bin/qemu-system-riscv64", &b"\x7fELF the emulatoR"[..]), ("./share/qemu/fw.bin", rom)],
+            vec![
+                ("./bin/qemu-system-riscv64", prog),
+                ("./share/qemu/fw.bin", rom),
+            ],
+            None,
+        ),
+        (
+            vec![
+                ("bin/qemu-system-riscv64", prog),
+                ("share/qemu/fw.bin", rom),
+            ],
+            None,
+        ),
+        (
+            vec![("./bin/qemu-system-riscv64", prog)],
+            Some("holds no ./share/qemu/fw.bin"),
+        ),
+        (
+            vec![
+                ("./bin/qemu-system-riscv64", &b"\x7fELF the emulatoR"[..]),
+                ("./share/qemu/fw.bin", rom),
+            ],
             Some("not the pin"),
         ),
         (
@@ -96,7 +134,10 @@ fn a_member_lands_only_with_its_pin() {
         match want {
             None => {
                 got.unwrap_or_else(|e| panic!("case {n}: {e}"));
-                assert_eq!(std::fs::read(d.join("bin/qemu-system-riscv64")).unwrap(), prog);
+                assert_eq!(
+                    std::fs::read(d.join("bin/qemu-system-riscv64")).unwrap(),
+                    prog
+                );
                 assert_eq!(std::fs::read(d.join("share/qemu/fw.bin")).unwrap(), rom);
             }
             Some(w) => {

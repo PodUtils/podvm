@@ -794,10 +794,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 | [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
+| [T-2218](machine.md) | P1 | S | none | machine | open | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 
 ## Counts
 
-727 entries: 36 open, 50 partial, 7 blocked, 634 done.
+729 entries: 37 open, 51 partial, 7 blocked, 634 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -807,10 +808,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 25 | 0 | 286 | 311 |
-| P2 | 28 | 20 | 4 | 225 | 277 |
-| P3 | 8 | 5 | 3 | 48 | 64 |
-| **All** | 36 | 50 | 7 | 634 | 727 |
+| P1 | 1 | 25 | 0 | 286 | 312 |
+| P2 | 27 | 21 | 4 | 225 | 277 |
+| P3 | 9 | 5 | 3 | 48 | 65 |
+| **All** | 37 | 51 | 7 | 634 | 729 |
 
 ## Work order
 

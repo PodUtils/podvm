@@ -161,7 +161,10 @@ fn the_balloon_and_the_port_of_stderr_change_the_state_shape() {
     let plain = of(false, false);
     assert!(!plain.contains("balloon") && plain.contains("-serial chardev:podvmerr"));
     let balloon = of(true, false);
-    assert!(balloon.contains("virtio-balloon-pci,free-page-reporting=on"), "{balloon}");
+    assert!(
+        balloon.contains("virtio-balloon-pci,free-page-reporting=on"),
+        "{balloon}"
+    );
     let virtio = of(false, true);
     assert!(
         virtio.contains("virtserialport,chardev=podvmerr,name=podvm.err")

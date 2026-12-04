@@ -8229,7 +8229,7 @@ One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the
 
 **Partial (2026-12-02).** `9e842f09` and `fb1095eb` (merged in main): one table in `machine/guest/arch.rs` for amd64, arm64, riscv64, loong64, ppc64le and s390x, with a refusal by name when the emulator or the kernel is absent. Experiment 499 (`alpine:3.22`, Alpine 6.12.120 kernels): arm64 2 s, riscv64 2 s, ppc64le 8 s, s390x 3 s, each `uname -m` right and exit 3 back, no emulator left. Experiment 498: the arm64 default CPU `max,pauth=off,sve=off,sme=off` took a compile, 500 spawns and a benchmark from 93.7 s to 19.8 s and the boot to `/init` from 19.5 s to 2.3 s (medians of 3, `nice -n 10`, host load 3 to 11); `tb-size` 256 to 2048 MiB and `mitigations=off` gave no clear gain. Fixes: riscv64 needs `-cpu rv64`, s390x's NIC is `virtio`, stderr falls back to the console without a second UART. Remaining: loong64 end to end (QEMU 8.2 does not load Alpine's EFI kernel), a QEMU version check for the arm64 CPU line (7.1 or later), the same lines for `machine ssh` and `windows`, and kernels of podos with the virtio drivers built in (COORD-276).
 
-**Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): each foreign guest boots its podos kernel `tcg-ARCH` (T-2197) with no kernel variable. The emulator on PATH serves where its version is at least the minimum of the row (7.1 for arm64, 11.1 for loong64); else `machine/guest/qemu_store.rs` fetches the static QEMU 11.1.3 of PodUtils/static-pkgs (`static-pkgs-qemu-system`, `qemu-system-aarch64` of `static-pkgs-qemu`) and the firmware of the guest into `store/machine/qemu/`, each archive pinned by SHA-256. An arm64 line with an emulator before 7.1 drops `,sme=off`. `machine ssh` takes the TCG line (`tb-size=512`) and the RAM line (`memory-backend-ram,share=off`) of `run`. loong64 end to end (experiment 506): `loongarch64`, stderr apart and exit 3 with `ghcr.io/loong64/alpine:3.22` (library/alpine has no loong64 image). The loong64 kernel finds no PCI host on the device tree (`CONFIG_PCI_HOST_GENERIC` is not set): its stderr is the second UART of `-M virt`, and the guest has no NIC, 9p volume or balloon until podos sets that option. Remaining: the TCG and RAM lines of a `windows` guest come from `pod_guest::plan` (podcrates), and the PCI host of the loong64 kernel (podos).
+**Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): each foreign guest boots its podos kernel `tcg-ARCH` (T-2197) with no kernel variable. The emulator on PATH serves where its version is at least the minimum of the row (7.1 for arm64, 11.1 for loong64); else `machine/guest/qemu_store.rs` fetches the static QEMU 11.1.3 of PodUtils/static-pkgs (`static-pkgs-qemu-system`, `qemu-system-aarch64` of `static-pkgs-qemu`) and the firmware of the guest into `store/machine/qemu/`, each archive pinned by SHA-256. An arm64 line with an emulator before 7.1 drops `,sme=off`. `machine ssh` takes the TCG line (`tb-size=512`) and the RAM line (`memory-backend-ram,share=off`) of `run`. loong64 end to end (experiment 506): `loongarch64`, stderr apart and exit 3 with `ghcr.io/loong64/alpine:3.22` (library/alpine has no loong64 image). The loong64 kernel finds no PCI host on the device tree (`CONFIG_PCI_HOST_GENERIC` is not set): its stderr is the second UART of `-M virt`, and the guest has no NIC, 9p volume or balloon until podos sets that option. Remaining: the TCG and RAM lines of a `windows` guest come from `pod_guest::plan` (podcrates), the PCI host of the loong64 kernel (podos), and `qemu_store.rs` takes `pod_release::tool` (T-2210) when `pod-services` pins the SHA-256 of each firmware file of `static-pkgs-qemu` `data` (the crate checks each member; a COORD to podcrates).
 
 # T-2122: PVM: the probe, the grade and the firmware rule
 
@@ -8821,3 +8821,32 @@ Give `store` the 416 reply with its `Content-Range` (a reply of the status, not 
 ## Prove
 
 A table test of `Http` against a local server: a partial file of the whole length with the pinned bytes ends with no transfer, one with other bytes refuses by the digest, and a 416 with no `Content-Range` starts again from zero.
+
+# T-2218: The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails
+
+**Source:** the worker of T-2197 (2026-12-04): the disk of the cloud host was full
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`the_disk_of_a_vm_holds_the_image_the_agent_and_room` (`crates/podvm/src/incus/vm/tests.rs`) reads the whole disk of the qcow2 file into memory (`read_qcow2`; `SPARE` of `incus/vm.rs` is 8 GiB) and writes its file system to `disk.raw` in a directory `podvm-t1998-disk-*` of the temporary directory, with no hole. The directory goes only at the end of a test that passes. On 2026-12-04 four such directories (0.9 to 7.8 GiB, 18 GiB in all) filled the disk of the cloud host, and each later build and test failed with no space. Each run of the unit tests also takes up to 8 GiB of RAM on a host of 15 GB.
+
+## Premise
+
+The test checks the GPT, the label, the files through `debugfs` and the file system through `e2fsck`; none needs the spare of 8 GiB as written bytes.
+
+## Approach
+
+Read the qcow2 file by its tables into a sparse file (a seek over each cluster that has no L2 entry), or check the parts with a small spare through a parameter of `write_disk`. Remove the directory in a guard that also runs when the test fails.
+
+## Decision
+
+-
+
+## Prove
+
+The unit test runs with at most 64 MiB of new bytes in the temporary directory and of resident memory (measured with `du` and `/usr/bin/time -v`), and a failed assertion leaves no directory.
