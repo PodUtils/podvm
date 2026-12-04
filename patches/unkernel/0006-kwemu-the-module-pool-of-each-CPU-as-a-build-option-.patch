@@ -1,0 +1,69 @@
+From fa827626e5fe16c48814ff73e126c49b6f12fbdb Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Fri, 4 Dec 2026 17:06:56 +0000
+Subject: [PATCH 6/7] kwemu: the module pool of each CPU as a build option
+ (-Dkwemu-jit-pool)
+
+npool, the compiled modules (function-table slots) of each CPU, comes
+from the build option kwemu-jit-pool; the default stays 1024. A larger
+pool makes struct kw_cpu larger: the comptime size check says when
+KW_CPU_SIZE must grow (0007).
+
+Measured (podvm T-2120, 2026-12-04, with 0007: a pool of 4096; AMD EPYC
+7663 container, 8 vCPUs, no KVM; podvm --podvm-tier=unkernel, a warm VM
+of 4 vCPUs, kw.cache=build, guest ASLR off; Alpine 3.21 arm64, gcc 14.2;
+3 interleaved rounds, medians):
+  make -j4 of 17 C files   1024: 63.83 s (63.2..64.45)
+                           4096: 64.95 s (64.26..65.64), +1.8 %
+  200 x sh -c              1.83 s against 1.85 s
+  with a threshold of 2^16 (both): +1.8 % (ranges overlap)
+No gain: a record, not for merge.
+---
+ build.zig           | 4 +++-
+ src/emu/jitcore.zig | 2 +-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/build.zig b/build.zig
+index 6a56962..b7d35b6 100644
+--- a/build.zig
++++ b/build.zig
+@@ -64,6 +64,7 @@ pub fn build(b: *std.Build) void {
+         .nsets_log2 = b.option(u32, "kwemu-nsets-log2", "kwemu: log2 of the block table's sets (2 ways each; default: 14)") orelse 14,
+         .nops_k = b.option(u32, "kwemu-nops-k", "kwemu: op arena in K ops, nursery plus tenured ring (default: 448)") orelse 448,
+         .ten_k = b.option(u32, "kwemu-ten-k", "kwemu: tenured ring in K ops (default: 128)") orelse 128,
++        .jit_pool = b.option(u32, "kwemu-jit-pool", "kwemu: compiled modules (function table slots) of each CPU (default: 1024; 256 to 4096)") orelse 1024,
+     };
+     const kw_opts_mod = kwOptions(b, stats, jit, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+     const kw_opts_jit_mod = if (jit) kw_opts_mod else kwOptions(b, stats, true, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+@@ -259,13 +260,14 @@ pub fn build(b: *std.Build) void {
+     test_step.dependOn(&a64_e2e.step);
+ }
+ 
+-const Cache = struct { nsets_log2: u32, nops_k: u32, ten_k: u32 };
++const Cache = struct { nsets_log2: u32, nops_k: u32, ten_k: u32, jit_pool: u32 };
+ 
+ fn kwOptions(b: *std.Build, stats: bool, jit: bool, jit_threshold: u32, jit_grow: u32, jit_chain_grow_shift: u32, a64_ref: bool, a64_fuzz: u32, a64_fuzz_seed: u64, cache: Cache) *std.Build.Module {
+     const o = b.addOptions();
+     o.addOption(u32, "nsets_log2", cache.nsets_log2);
+     o.addOption(u32, "nops_k", cache.nops_k);
+     o.addOption(u32, "ten_k", cache.ten_k);
++    o.addOption(u32, "jit_pool", cache.jit_pool);
+     o.addOption(bool, "a64_ref", a64_ref);
+     o.addOption(u32, "a64_fuzz", a64_fuzz);
+     o.addOption(u64, "a64_fuzz_seed", a64_fuzz_seed);
+diff --git a/src/emu/jitcore.zig b/src/emu/jitcore.zig
+index 2b173a7..95e0b99 100644
+--- a/src/emu/jitcore.zig
++++ b/src/emu/jitcore.zig
+@@ -70,7 +70,7 @@ const Block = kwemu.Block;
+ pub const enabled = options.jit and builtin.cpu.arch == .wasm64;
+ 
+ /// Table slots (stub functions) owned by kwemu.
+-pub const npool = 1024;
++pub const npool = options.jit_pool;
+ /// Module emit buffer.
+ pub const buf_size = 32 * 1024;
+ /// Largest `jl` passed in (keeps `jl << 8` in 63 bits).
+-- 
+2.43.0
+

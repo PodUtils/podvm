@@ -1,0 +1,60 @@
+From 866b0820996d5948323576421c7a5f0b2bc6b504 Mon Sep 17 00:00:00 2001
+From: Azathothas <ajamx101@gmail.com>
+Date: Fri, 4 Dec 2026 19:18:58 +0000
+Subject: [PATCH 7/7] kwemu: a module pool of 4096 for each CPU (an A/B
+ variant)
+
+The default of kwemu-jit-pool becomes 4096, and KW_CPU_SIZE grows by
+448 KiB, so that the default caches and the larger JIT bookkeeping
+(owner, members and member ops of each pool entry) fit. kernel/build.sh
+copies include/kw_emu.h into the kernel tree (prepare_kernel_tree); a
+patch to keep would also change arch/wasm/include/asm/kw_emu.h in the
+Linux series. Measured with 0006: no gain (+1.8 %). Not for merge.
+---
+ build.zig         | 2 +-
+ include/kw_emu.h  | 2 +-
+ src/emu/kwemu.zig | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/build.zig b/build.zig
+index b7d35b6..d09cae9 100644
+--- a/build.zig
++++ b/build.zig
+@@ -64,7 +64,7 @@ pub fn build(b: *std.Build) void {
+         .nsets_log2 = b.option(u32, "kwemu-nsets-log2", "kwemu: log2 of the block table's sets (2 ways each; default: 14)") orelse 14,
+         .nops_k = b.option(u32, "kwemu-nops-k", "kwemu: op arena in K ops, nursery plus tenured ring (default: 448)") orelse 448,
+         .ten_k = b.option(u32, "kwemu-ten-k", "kwemu: tenured ring in K ops (default: 128)") orelse 128,
+-        .jit_pool = b.option(u32, "kwemu-jit-pool", "kwemu: compiled modules (function table slots) of each CPU (default: 1024; 256 to 4096)") orelse 1024,
++        .jit_pool = b.option(u32, "kwemu-jit-pool", "kwemu: compiled modules (function table slots) of each CPU (default: 1024; 256 to 4096)") orelse 4096,
+     };
+     const kw_opts_mod = kwOptions(b, stats, jit, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+     const kw_opts_jit_mod = if (jit) kw_opts_mod else kwOptions(b, stats, true, jit_threshold, jit_grow, jit_chain_grow_shift, a64_ref, a64_fuzz, a64_fuzz_seed, cache);
+diff --git a/include/kw_emu.h b/include/kw_emu.h
+index b24dab8..469583e 100644
+--- a/include/kw_emu.h
++++ b/include/kw_emu.h
+@@ -141,7 +141,7 @@ struct kw_event {
+  * the default sizes, JIT bookkeeping. kw_cpu_bytes gives the size for
+  * other cache sizes (kw_cpu_init_cache).
+  */
+-#define KW_CPU_SIZE (9 * 1024 * 1024 + 64 * 1024)
++#define KW_CPU_SIZE (9 * 1024 * 1024 + 512 * 1024)
+ 
+ /*
+  * Only the leading fields are public. The rest of the KW_CPU_SIZE bytes
+diff --git a/src/emu/kwemu.zig b/src/emu/kwemu.zig
+index 83a8929..0586ddb 100644
+--- a/src/emu/kwemu.zig
++++ b/src/emu/kwemu.zig
+@@ -25,7 +25,7 @@ const c = @import("kw_h"); // include/kw_emu.h via translate-c
+ pub const abi_version: u32 = 5;
+ /// The default caches (kw_cpu_init) and 64 KiB for u32 region members
+ /// (a table sized at boot can pass 65535 blocks).
+-pub const cpu_size: usize = (9 << 20) + (64 << 10);
++pub const cpu_size: usize = (9 << 20) + (512 << 10);
+ 
+ pub const Event = extern struct {
+     kind: u32 = 0,
+-- 
+2.43.0
+
