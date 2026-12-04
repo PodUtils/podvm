@@ -355,7 +355,8 @@ fn enter_in_launcher(
         }
         podvm_enter::spawn_namespace(&root, &plan, log).map_err(spawn_failure)?
     } else if container.userland_exec.is_empty() {
-        let findings = podvm_probe::run();
+        // TODO/cli.md T-2250 (QA-B43-02): the cache of the probe, as `run`.
+        let (findings, _) = podvm_image::probe_cache::findings_of(store);
         let selection = podvm_probe::select::Selection::choose(&findings);
         // TODO/enter.md T-2054: the init of the PID namespace takes its
         // title (`Plan::relay_title`) in pod-enter, with one thread.

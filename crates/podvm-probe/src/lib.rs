@@ -27,6 +27,7 @@ pub mod leaf; // TODO/probe.md T-2115
 pub mod nongoals;
 pub mod pvm_host; // TODO/machine.md T-2112
 pub mod report;
+pub mod scratch; // TODO/cli.md T-2250 (QA-B43-02)
 pub mod select;
 
 pub use pod_hostprobe::{
@@ -161,8 +162,14 @@ pub fn entry_variant() -> &'static str {
 
 /// Run the whole set with podvm's settings. One disposable child per probe,
 /// in a fixed order.
+///
+/// TODO/cli.md T-2250 (QA-B43-02): after the set, the device nodes of the
+/// census that stayed in `/tmp` go ([`scratch`]), also where a child ended
+/// between its `mknod` and its unlink.
 pub fn run() -> Findings {
-    pod_hostprobe::run(&settings(), &candidates())
+    let findings = pod_hostprobe::run(&settings(), &candidates());
+    scratch::sweep();
+    findings
 }
 
 /// What a probe child does: run exactly one probe, in this process, and report

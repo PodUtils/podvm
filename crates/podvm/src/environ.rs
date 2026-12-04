@@ -41,7 +41,8 @@ pub const USER: &[Group] = &[
                 "Names the store of images and containers. A relative path is made absolute \
                  against the working directory when podvm starts. With no value, podvm uses the \
                  XDG data directory, then $HOME/.local/share/podvm (with $HOME unset, the home \
-                 of the user's entry in /etc/passwd). The flag --store sets it too.",
+                 of the user's entry in /etc/passwd). With neither, each command that needs \
+                 the store exits 125 with one line. The flag --store sets it too.",
             ),
             v(
                 "PODVM_CONFIG",

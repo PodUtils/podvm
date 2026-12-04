@@ -1,6 +1,6 @@
 //! Where the store lives (TODO/cli.md T-2180, QA-B42-18): the variables,
-//! then the home of the user database, then the probe's choice with one
-//! line that names it.
+//! then the home of the user database. With neither, one error names the
+//! cause (TODO/cli.md T-2251, QA-B43-01).
 
 use std::path::PathBuf;
 
@@ -10,6 +10,35 @@ use crate::error::{Error, Result};
 /// The most bytes of `/etc/passwd` that podvm reads, as pod-core's reader
 /// of the home.
 const PASSWD_MOST: u64 = 16 << 20;
+
+/// The words of the refusal where no variable and no entry of the user
+/// database gives a store (TODO/cli.md T-2251).
+pub fn no_home_line(uid: u32) -> String {
+    format!(
+        "HOME is unset, empty or relative, and uid {uid} has no home in \
+         /etc/passwd; set HOME to an absolute path, or PODVM_STORE (or --store) to the \
+         directory of the store"
+    )
+}
+
+/// The uid of the caller of podvm for `euid` in the user namespace whose
+/// `/proc/self/uid_map` is `map`: the uid outside that `euid` maps to.
+/// `run` and `probe` enter a user namespace of podvm, where the caller is
+/// uid 0, and the home of uid 0 is not the home of the caller (TODO/cli.md
+/// T-2251). A map that does not hold `euid`, or that does not read, keeps
+/// `euid`.
+pub fn outer_uid(euid: u32, map: &str) -> u32 {
+    map.lines()
+        .find_map(|line| {
+            let mut f = line.split_whitespace().map(|w| w.parse::<u64>().ok());
+            let (inside, outside, count) = (f.next()??, f.next()??, f.next()??);
+            let at = u64::from(euid).checked_sub(inside)?;
+            (at < count)
+                .then(|| u32::try_from(outside + at).ok())
+                .flatten()
+        })
+        .unwrap_or(euid)
+}
 
 /// The home of `uid`'s entry in `/etc/passwd`, when it is absolute: a file
 /// that is missing or unreadable, or that has no such entry, gives none.
@@ -25,77 +54,46 @@ fn passwd_home(uid: u32) -> Option<PathBuf> {
     pod_core::files::passwd_home(&String::from_utf8_lossy(&bytes), uid)
 }
 
-/// Print the line of a store that the probe chose once in a process.
-fn fallback_note(line: &str) {
-    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        eprintln!("{line}");
-    }
-}
-
 impl Store {
-    /// Where the store lives, and why.
+    /// Where the store lives.
     ///
     /// ⚠ `$PODVM_STORE` first, then the XDG data directory, then `$HOME`.
     /// Deliberately **not** `$TMPDIR`: on the runtime podvm targets `/tmp` is
     /// 64 MiB, which almost no image fits in, and `env::temp_dir()` with no
     /// space check is the shipped default this project read in the corpus at
     /// `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`.
-    /// Where none of the three is set, `fallback` is consulted; the caller
-    /// supplies the probe's write allowlist, ranked by free space (T-0203).
     ///
     /// TODO/cli.md T-2180 (QA-B42-18): where `$HOME` is unset (or empty or
     /// relative), the home of the effective uid's entry in `/etc/passwd`
     /// gives the store of a login, `HOME/.local/share/podvm`, as Rust's
-    /// `home_dir` and the C library give the home. Only a uid with no such
-    /// home goes to `fallback`, and then one line names the store.
-    pub fn default_root(fallback: impl FnOnce() -> Option<String>) -> Result<PathBuf> {
-        let (root, note) = Self::root_from(
-            &|k| std::env::var_os(k),
-            &passwd_home,
-            pod_core::files::euid(),
-            fallback,
-        )?;
-        if let Some(line) = note {
-            fallback_note(&line);
-        }
-        Ok(root)
+    /// `home_dir` and the C library give the home.
+    ///
+    /// ⛔ TODO/cli.md T-2251 (QA-B43-01): a uid with no such home gets one
+    /// error that names the cause, and no probe. Before, the probe chose a
+    /// root, and the probe asked for the store copy of QEMU, which asked
+    /// for this root again: the recursion ended at the guard page of the
+    /// stack (exit 139, no line).
+    pub fn default_root() -> Result<PathBuf> {
+        let map = std::fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
+        let uid = outer_uid(pod_core::files::euid(), &map);
+        Self::root_from(&|k| std::env::var_os(k), &passwd_home, uid)
     }
 
     /// [`Store::default_root`] with its inputs as arguments: the variables
-    /// (`env`), the home of a uid in the user database (`home_of`), the
-    /// effective uid and the probe's choice. It gives the root, and the
-    /// line that names it where the probe chose it.
+    /// (`env`), the home of a uid in the user database (`home_of`) and the
+    /// effective uid. A pure function: it reads no file and runs no probe.
     pub fn root_from(
         env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
         home_of: &dyn Fn(u32) -> Option<PathBuf>,
         uid: u32,
-        fallback: impl FnOnce() -> Option<String>,
-    ) -> Result<(PathBuf, Option<String>)> {
+    ) -> Result<PathBuf> {
         if let Some(p) = Self::configured_root(env) {
-            return Ok((p, None));
+            return Ok(p);
         }
         if let Some(home) = home_of(uid).filter(|h| h.is_absolute()) {
-            return Ok((home.join(".local/share/podvm"), None));
+            return Ok(home.join(".local/share/podvm"));
         }
-        match fallback() {
-            Some(p) => {
-                let root = PathBuf::from(p).join("podvm");
-                let line = format!(
-                    "podvm: $PODVM_STORE, $XDG_DATA_HOME and $HOME are unset or relative, \
-                     and uid {uid} has no home in /etc/passwd: the store is {} \
-                     (set PODVM_STORE to choose it)",
-                    root.display()
-                );
-                Ok((root, Some(line)))
-            }
-            None => Err(Error::Store(format!(
-                "no store directory: $PODVM_STORE, $XDG_DATA_HOME and $HOME are \
-                 all unset or relative, uid {uid} has no home in /etc/passwd, and \
-                 no probed writable path could hold one. Set $PODVM_STORE to a \
-                 directory podvm may write"
-            ))),
-        }
+        Err(Error::Store(no_home_line(uid)))
     }
 
     /// The root that the variables of `env` give: `PODVM_STORE`, then

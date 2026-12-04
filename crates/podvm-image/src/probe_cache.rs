@@ -118,6 +118,24 @@ pub fn measure(why: impl Into<String>) -> (String, Source) {
     )
 }
 
+/// The findings of the probe for a run, a `start` and a launcher
+/// (TODO/probe.md T-1746; TODO/cli.md T-2250, QA-B43-02): from the cache
+/// where its key holds, else from a probe now. The second value is `None`
+/// for the cache, else why the probe ran. Before T-2250, `start` and the
+/// launcher of `run -d` ran the whole set each time, and each run of the set
+/// can leave a scratch node of the census on a host that refuses its unlink.
+pub fn findings_of(store: &Store) -> (podvm_probe::Findings, Option<String>) {
+    let probe = resolve(store);
+    match (probe.findings(), probe.source) {
+        (Some((f, _)), Source::Cache) => (f, None),
+        (Some((f, _)), Source::Measured(why)) => (f, Some(why)),
+        (None, _) => (
+            podvm_probe::run(),
+            Some("the cache holds no findings to read".into()),
+        ),
+    }
+}
+
 /// The hot path: serve the cache when its key matches, and measure and rewrite
 /// when it does not.
 pub fn resolve(store: &Store) -> Probe {

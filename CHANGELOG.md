@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a user with no home, and the scratch nodes of the probe, 2026-12-04
+
+Record: T-2251, T-2250.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A uid with no `HOME` (unset, empty or relative) and no entry in
+  `/etc/passwd` gets one line that names the uid and the cure, and exit
+  125, from each command that needs the store. `version`, `man`, `--help`,
+  `probe` and `doctor` work. In 0.2.0-beta.42 each such command ended in a
+  segmentation fault, exit 139, with no line (QA-B43-01).
+- With `HOME` unset, `run` and `probe --cached` take the store of the
+  caller's home in `/etc/passwd`, also in the user namespace of the run.
+  Before, they took the home of uid 0 and exited 125 ("Permission
+  denied").
+- podvm removes each device node `/tmp/nodprobe-HEX16` and
+  `/tmp/wprobe-HEX16` of the probe of its user after each run of the
+  probe, also a node of an earlier run. `start` and `run -d` take the
+  cache of the probe, as `run` does, and do not run the probe again where
+  the cache holds (QA-B43-02).
+
 ### Fixed: no descriptor of the caller reaches a payload, 2026-12-04
 
 Record: T-2246.
@@ -555,8 +575,8 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 - With `HOME` unset, the store is `.local/share/podvm` under the home of
   the user's entry in `/etc/passwd`, the same store as with `HOME` set.
   Before, the store moved to a directory that the probe chose, with no
-  word. A user with no home in `/etc/passwd` gets that directory and one
-  line that names it.
+  word. A user with no home in `/etc/passwd` gets one line and exit 125
+  (T-2251).
 
 ### Fixed: `run` of an invalid image reference exits 125, as docker's, 2026-12-03
 
