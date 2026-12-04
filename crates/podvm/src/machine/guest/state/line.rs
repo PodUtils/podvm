@@ -30,6 +30,13 @@ pub(super) struct Paths<'a> {
     /// The root disk of a guest with systemd as PID 1 (TODO/machine.md
     /// T-1994), or none for the root in the initramfs.
     pub root: Option<RootLine<'a>>,
+    /// The port of stderr is a virtio port on x86_64 too: the kernel builds
+    /// each driver in (TODO/machine.md T-2197, [`arch::err_port`]).
+    pub virtio_err: bool,
+    /// The virtio balloon with free-page reporting (TODO/machine.md T-2123):
+    /// the device is the same at the save and the load, so it is part of
+    /// the shape.
+    pub balloon: bool,
 }
 
 impl<'a> Paths<'a> {
@@ -51,6 +58,8 @@ impl<'a> Paths<'a> {
                 bound: r.bound,
                 nonce: "NONCE",
             }),
+            virtio_err: false,
+            balloon: false,
         }
     }
 }
@@ -99,10 +108,11 @@ pub(super) fn line(r: &Request, accel: Accel, mem: u64, kernel: &Path, p: &Paths
             root.nonce,
         );
     }
-    arch::err_port(&mut argv, r.arch);
+    arch::err_port(&mut argv, r.arch, p.virtio_err);
     if r.net_none {
         super::super::no_nic(&mut argv);
     }
     super::super::with_cpus(&mut argv, r.cpus);
+    super::super::with_balloon(&mut argv, r.arch, p.balloon);
     argv
 }

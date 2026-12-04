@@ -8229,6 +8229,8 @@ One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the
 
 **Partial (2026-12-02).** `9e842f09` and `fb1095eb` (merged in main): one table in `machine/guest/arch.rs` for amd64, arm64, riscv64, loong64, ppc64le and s390x, with a refusal by name when the emulator or the kernel is absent. Experiment 499 (`alpine:3.22`, Alpine 6.12.120 kernels): arm64 2 s, riscv64 2 s, ppc64le 8 s, s390x 3 s, each `uname -m` right and exit 3 back, no emulator left. Experiment 498: the arm64 default CPU `max,pauth=off,sve=off,sme=off` took a compile, 500 spawns and a benchmark from 93.7 s to 19.8 s and the boot to `/init` from 19.5 s to 2.3 s (medians of 3, `nice -n 10`, host load 3 to 11); `tb-size` 256 to 2048 MiB and `mitigations=off` gave no clear gain. Fixes: riscv64 needs `-cpu rv64`, s390x's NIC is `virtio`, stderr falls back to the console without a second UART. Remaining: loong64 end to end (QEMU 8.2 does not load Alpine's EFI kernel), a QEMU version check for the arm64 CPU line (7.1 or later), the same lines for `machine ssh` and `windows`, and kernels of podos with the virtio drivers built in (COORD-276).
 
+**Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): each foreign guest boots its podos kernel `tcg-ARCH` (T-2197) with no kernel variable. The emulator on PATH serves where its version is at least the minimum of the row (7.1 for arm64, 11.1 for loong64); else `machine/guest/qemu_store.rs` fetches the static QEMU 11.1.3 of PodUtils/static-pkgs (`static-pkgs-qemu-system`, `qemu-system-aarch64` of `static-pkgs-qemu`) and the firmware of the guest into `store/machine/qemu/`, each archive pinned by SHA-256. An arm64 line with an emulator before 7.1 drops `,sme=off`. `machine ssh` takes the TCG line (`tb-size=512`) and the RAM line (`memory-backend-ram,share=off`) of `run`. loong64 end to end (experiment 506): `loongarch64`, stderr apart and exit 3 with `ghcr.io/loong64/alpine:3.22` (library/alpine has no loong64 image). The loong64 kernel finds no PCI host on the device tree (`CONFIG_PCI_HOST_GENERIC` is not set): its stderr is the second UART of `-M virt`, and the guest has no NIC, 9p volume or balloon until podos sets that option. Remaining: the TCG and RAM lines of a `windows` guest come from `pod_guest::plan` (podcrates), the PCI host of the loong64 kernel (podos), and `qemu_store.rs` takes `pod_release::tool` (T-2210) when `pod-services` pins the SHA-256 of each firmware file of `static-pkgs-qemu` `data` (the crate checks each member; a COORD to podcrates).
+
 # T-2122: PVM: the probe, the grade and the firmware rule
 
 **Source:** PodUtils/podvm#715, its three comments (the owner, 2026-12-01)
@@ -8262,6 +8264,8 @@ Tests over fake sysfs roots give the grade of each module set; on a PVM host, `p
 
 **Partial (2026-12-02).** `9e842f09` (merged in main): `crates/podvm-probe/src/kvm.rs` reads `/sys/module` (`kvm_pvm` against `kvm_intel` and `kvm_amd`); `probe --json` gives `tiers.machine.kvm_backend`, `kvm_module` and `grade` (`pvm_vm`, `hardware_vm`, `unknown_vm`), as do the `--verbose` notice and the run report. On PVM the guest boots `-bios qboot.rom` (`machine/guest/pvm.rs`: `PODVM_MACHINE_QBOOT`, `PODVM_QEMU_SHARE`, beside the emulator, `/usr/share/qemu`), and with no qboot or with the pinned Alpine kernel the run exits 125 by name. Tests over fake sysfs roots only. Remaining: experiment 497 on a PVM host, `machine ssh` and a Windows guest on PVM, and the grade words (T-2113 owns `isolation_grade`).
 
+**Partial (2026-12-04).** `38311d04` (branch `work/podos-kernels`): on a `/dev/kvm` of `kvm_pvm`, `machine ssh` boots qboot by the rule of `machine/guest/pvm.rs` (`-bios QBOOT` before the arguments of the caller, or the refusal by name), and its line names the KVM backend (`accelerator kvm (pvm)`). A test pins the place of `-bios` in the line. The x86_64 guest of `run` now boots the podos kernel `pvm-guest`, a PVM guest kernel (T-2197), so a run on PVM needs no `PODVM_MACHINE_KERNEL`. Remaining: experiment 497 on a PVM host (the fleet), a Windows guest on PVM, and the grade words (T-2113).
+
 # T-2123: Guest RAM that THP backs, and a balloon with free-page reporting
 
 **Source:** PodUtils/podvm#716, its first comment; PodUtils/podvm#712, requirement 3 (the owner, 2026-12-01)
@@ -8294,6 +8298,8 @@ Back guest RAM with `memory-backend-ram,share=off` unless a device needs shared 
 ## Done
 
 **Partial (2026-12-02).** `9e842f09` and `c892f002` (merged in main): guest RAM is `memory-backend-ram,share=off` by name, and each guest has `virtio-balloon-pci,free-page-reporting=on` (`-ccw` on s390x); `PODVM_MACHINE_BALLOON=off` removes it. Experiment 500 (TCG): after the guest freed 1000 MiB, QEMU's memory fell from 1,259 MiB to 291 MiB within 8 s with the balloon and stayed at 1,257 MiB without it; 1,192 MiB of the guest RAM was transparent huge pages. Remaining: the first-touch page fault on a KVM host, a flag in place of the variable, and the balloon on a guest from a saved state.
+
+**Partial (2026-12-04).** `dc4767ef` (branch `work/podos-kernels`): a guest from a saved state has the balloon too. The device is part of the line of the state and of its fingerprint (a test pins that the balloon and the port of stderr change the shape), and the Alpine kernel takes its `virtio_balloon` module through the module list of the state archive. Proof on TCG (experiment 506 results): with `PODVM_MACHINE_STATE=1` and `--podvm-init=image`, the run that saves and the run from the state each list a device under `/sys/bus/virtio/drivers/virtio_balloon/` (exit 0 in 25 s and in 1 s). Remaining: the first-touch page fault on a KVM host (`kvm.yml`), and the flag in place of `PODVM_MACHINE_BALLOON` (the refusal lists of the other tiers are in `run/prepare.rs`, `run/runsc.rs` and `run/unkernel.rs`, which other lanes change now).
 
 # T-2124: Front ends for riscv64 and the other CI targets in kwemu
 
@@ -8765,7 +8771,7 @@ When podos releases the bundle, read it with the reader of T-2134; take the L1 k
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8786,3 +8792,69 @@ Read the manifest of each podos target. Choose the target for KVM and the target
 ## Prove
 
 `kvm.yml` and `arm.yml` boot `podvm run --podvm-tier=machine` with the podos kernel, pinned by SHA-256, and the tests of the machine tier pass; a planted bad hash refuses with one line.
+
+## Done
+
+**Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): `machine/guest/kernel_podos.rs` boots the kernel of the row of `machine/guest/arch.rs` from the `podos-kernels` pins of podcrates `v0.88.0` (`kernels-20261202-656c3b3`): `pvm-guest-bzImage` for x86_64 under KVM, PVM and TCG, `tcg-ARCH` for arm64, riscv64, loong64, ppc64le and s390x (arm64 under KVM also boots `tcg-arm64`: the pin has no `native-arm64`). The fetch is `pod_guest::fetch::store` under a lock, SHA-256 and length checked, and a file of the store is hashed again at each run. The Alpine kernel is the second path where the release cannot be read (x86_64 and arm64), and the kernel of `--podvm-engine`. Each podos kernel builds each driver in (`# CONFIG_MODULES is not set`): the mark `/podvm/built-in` makes each module step of the guest skip, and the archive carries no module. Experiment 506 (TCG, 2026-12-04): each of the six architectures gives its `uname -m`, its stderr apart and exit 3, no emulator left; a planted bad hash (a partial file of other bytes) exits 125 with one line. Fixes found by the experiment: a whole partial file starts again (its resume got 416 and took the second path at each run); the stderr of an x86_64 guest of `pvm-guest` is a virtio port (the 8250 probe wrote 0xff before it). Remaining: the Prove on `kvm.yml` (pvm-guest under KVM) and `arm.yml` (`tcg-arm64` under arm64 KVM, a first boot of a podos kernel there), and the repin to `podos-20261203-ac8389b` with `native-arm64` (COORD-295, #742).
+
+# T-2217: The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends
+
+**Source:** the worker of T-2197 (2026-12-04), experiment 506
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`windows::origin::Http::get` sends `Range: bytes=N-` and turns each status of 400 or more into an I/O error. A partial file of the whole length (the run stopped after the last byte and before the rename, or the bytes were not the pin and stayed) gets 416 at its resume. `pod_guest::fetch::store` then sees a break, not the 416, and cannot finish or start again: each later download of the same object fails after its tries, and the partial file stays. Experiment 506 measured it for a podos kernel: the run took the second path at each run.
+
+## Premise
+
+`pod_guest::fetch::store` handles a 416 reply: with a `Content-Range` total equal to the partial file, the object is whole and its digest decides; else it starts again from zero. `machine/guest/kernel_podos.rs` removes a whole partial file before its fetch (T-2197); a Windows download and each other user of `Http` do not.
+
+## Approach
+
+Give `store` the 416 reply with its `Content-Range` (a reply of the status, not an error) in `Http::get`, from the status of `podvm_image::net`. Remove the special case of `kernel_podos.rs` after that.
+
+## Decision
+
+-
+
+## Prove
+
+A table test of `Http` against a local server: a partial file of the whole length with the pinned bytes ends with no transfer, one with other bytes refuses by the digest, and a 416 with no `Content-Range` starts again from zero.
+
+# T-2218: The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails
+
+**Source:** the worker of T-2197 (2026-12-04): the disk of the cloud host was full
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`the_disk_of_a_vm_holds_the_image_the_agent_and_room` (`crates/podvm/src/incus/vm/tests.rs`) reads the whole disk of the qcow2 file into memory (`read_qcow2`; `SPARE` of `incus/vm.rs` is 8 GiB) and writes its file system to `disk.raw` in a directory `podvm-t1998-disk-*` of the temporary directory, with no hole. The directory goes only at the end of a test that passes. On 2026-12-04 four such directories (0.9 to 7.8 GiB, 18 GiB in all) filled the disk of the cloud host, and each later build and test failed with no space. Each run of the unit tests also takes up to 8 GiB of RAM on a host of 15 GB.
+
+## Premise
+
+The test checks the GPT, the label, the files through `debugfs` and the file system through `e2fsck`; none needs the spare of 8 GiB as written bytes.
+
+## Approach
+
+Read the qcow2 file by its tables into a sparse file (a seek over each cluster that has no L2 entry), or check the parts with a small spare through a parameter of `write_disk`. Remove the directory in a guard that also runs when the test fails.
+
+## Decision
+
+-
+
+## Prove
+
+The unit test runs with at most 64 MiB of new bytes in the temporary directory and of resident memory (measured with `du` and `/usr/bin/time -v`), and a failed assertion leaves no directory.
+
+## Done
+
+**Done (2026-12-04).** `crates/podvm/src/incus/vm/tests.rs`: the test writes the file system of the disk to `disk.raw` as a sparse file (`write_sparse`: only a chunk of 64 KiB that is not all zero takes blocks), and a guard (`Gone`) removes its directory on drop, also when an assertion fails. The read of the qcow2 file stays in memory, but no write touches its zero pages. Measured on the cloud host (the release test binary, samples each 0.3 s): peak resident memory 16 508 KiB (`VmHWM`), at most 10 224 KiB in `/tmp/podvm-t1998-disk-*`; the test passes in 3.4 s and leaves no directory. With a planted `assert!(false)` after the write, the test fails and leaves no directory (the plant is removed).

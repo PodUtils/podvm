@@ -46,12 +46,19 @@ pub(super) fn sh_quote(word: &str) -> String {
 /// bytes with the session (measured: `Bad packet length` on an
 /// uninitialized-urandom notice). Panics still print at EMERG, which is
 /// the only guest text the arm ever needs to see.
+///
+/// TODO/machine.md T-2121: the line takes the TCG and RAM lines of `run
+/// --podvm-tier=machine`: a translation cache of 512 MiB (T-2010) and
+/// anonymous private RAM that THP backs (`memory-backend-ram,share=off`,
+/// T-2110). `firmware` comes before the caller's arguments: `-bios QBOOT`
+/// on a `/dev/kvm` of PVM (T-2122, [`crate::machine::guest::pvm`]).
 pub(super) fn qemu_argv(
     accel: Accel,
     mem_mib: u64,
     kernel: &Path,
     initramfs: &Path,
     serial_sock: &Path,
+    firmware: &[String],
     emu_args: &[String],
 ) -> Vec<String> {
     let mut argv: Vec<String> = Vec::new();
@@ -68,10 +75,12 @@ pub(super) fn qemu_argv(
     push("-accel");
     push(match accel {
         Accel::Kvm => "kvm",
-        Accel::Tcg => "tcg,thread=multi",
+        Accel::Tcg => "tcg,thread=multi,tb-size=512",
     });
     push("-cpu");
     push(accel.cpu());
+    argv.extend(crate::machine::guest::ram_line(mem_mib << 20));
+    let mut push = |s: &str| argv.push(s.to_string());
     push("-kernel");
     push(&kernel.to_string_lossy());
     push("-initrd");
@@ -83,6 +92,7 @@ pub(super) fn qemu_argv(
         "unix:{},server=on,wait=off",
         serial_sock.display()
     ));
+    argv.extend(firmware.iter().cloned());
     for extra in emu_args {
         argv.push(extra.clone());
     }
@@ -303,13 +313,25 @@ pub fn ssh(args: &[String]) -> i32 {
     } else {
         Accel::Tcg
     };
+    // TODO/machine.md T-2122: qboot on a /dev/kvm of PVM, where SeaBIOS
+    // resets the guest; the kernel is the caller's, so podvm does not judge
+    // whether it is a PVM guest kernel (the boot tells).
+    let firmware = match crate::machine::guest::pvm::of_run(accel, &emulator, false, &args.emu_args)
+    {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("podvm machine ssh: {e}");
+            return EXIT_RUNTIME_ERROR;
+        }
+    };
     // TODO/machine.md T-1682: the run says which accelerator it took, so a
-    // KVM proof cannot read a TCG run as KVM.
+    // KVM proof cannot read a TCG run as KVM; T-2122: and which KVM.
+    let kvm = podvm_probe::kvm::backend();
     eprintln!(
         "podvm machine ssh: accelerator {}",
         match accel {
-            Accel::Kvm => "kvm",
-            Accel::Tcg => "tcg (an emulator, not hardware isolation)",
+            Accel::Kvm => format!("kvm ({})", kvm.word()),
+            Accel::Tcg => "tcg (an emulator, not hardware isolation)".to_string(),
         }
     );
     // MiB, rounded up, without an addition that can overflow: a shift and
@@ -355,6 +377,7 @@ pub fn ssh(args: &[String]) -> i32 {
         &args.kernel,
         &args.initramfs,
         &sock,
+        &firmware,
         &args.emu_args,
     );
     let mut cmd = std::process::Command::new(&emulator);

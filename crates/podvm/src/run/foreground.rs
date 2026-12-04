@@ -290,7 +290,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
             None => podvm_enter::PtsSource::New,
         },
     };
-    podvm_supervise::launcher::qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2218
+    podvm_supervise::launcher::qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
                                                      // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
                                                      // before the fork that leads to its exec, and to nothing else.
                                                      // ⭐ TODO/supervise.md T-1421. The foreground record is created

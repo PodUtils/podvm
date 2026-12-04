@@ -98,6 +98,14 @@ pub(super) fn enter(
     // OQ-05 (T-1970): docker's `exec` starts in the container's directory.
     let working_dir =
         (o.workdir.clone()).unwrap_or_else(|| super::workdir_of(&container.working_dir));
+    // ⭐ T-1412: the workdir is checked before the fork and any fixup;
+    // T-2100: before the entry decision, so each rung gives this refusal.
+    if !super::in_bind(&container_env, &working_dir) // OR-04 (T-1970): a bind holds it
+        && let Err(e) = podvm_enter::check_exec_workdir(&maps, &working_dir, &container.image)
+    {
+        eprintln!("podvm exec: {e}");
+        return e.exit_code();
+    }
     // TODO/cli.md T-1850: the cached probe of `run` (T-1746).
     let findings = crate::run::probe_cache::findings("exec", store);
     // ⭐ TODO/enter.md T-1410. The image record behind the container, read
@@ -237,13 +245,6 @@ pub(super) fn enter(
             }
             Err(code) => return code,
         }
-    }
-    // ⭐ T-1412: the workdir is checked before the fork and any fixup.
-    if !super::in_bind(&container_env, &working_dir) // OR-04 (T-1970): a bind holds it
-        && let Err(e) = podvm_enter::check_exec_workdir(&maps, &working_dir, &container.image)
-    {
-        eprintln!("podvm exec: {e}");
-        return e.exit_code();
     }
     let selection = podvm_probe::select::Selection::choose(&findings);
     // ⭐ T-0804 rule 4, as in `run`'s `prepare`: the banner is built from

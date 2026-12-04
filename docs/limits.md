@@ -224,7 +224,7 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   bind of its `binfmt_misc` instance at `/.podvm-binfmt` in the tree, and
   for root of the host its user namespace maps one id, so a file of
   another owner of the image shows as 65534. Both are steps until
-  podcrates fixes the rung (T-2218).
+  podcrates fixes the rung (T-2219).
 - A pidfd addresses a direct child. The launcher, and podvm for a foreground
   run, is the child subreaper of the payload's tree and kills each
   descendant at the end (T-1708); a process that reparents above it stays
@@ -484,12 +484,26 @@ The server configuration controls exec and subsystem requests.
 image and gives the command's exit code (T-1656). The guest
 runs under KVM where `/dev/kvm` opens and under TCG elsewhere;
 `PODVM_MACHINE_ACCEL=kvm` asks for KVM and refuses by name without it.
-The guest kernel is the pinned `vmlinuz-virt` of Alpine 3.22.6, which
-podvm fetches into the store. The guest is x86_64 (linux/amd64), or
-arm64 as the paragraph below says; an image of each other architecture
-is refused by name with exit 125 before the boot (T-1889). The image
-needs `/bin/sh`.
-The root of an x86_64 guest with the pinned kernel is a read-only ext4
+The guest kernel comes from a podos release, pinned by SHA-256 and length
+in `pod-services` (T-2197; podcrates `v0.88.0` pins
+`kernels-20261202-656c3b3`): `pvm-guest` (Linux 7.3.6, a bzImage) for an
+x86_64 guest under KVM, PVM and TCG, and `tcg-ARCH` (Linux 7.3.7) for each
+other architecture. arm64 under KVM also boots `tcg-arm64`, because the
+release has no `native-arm64` pin yet (COORD-295, #742). podvm fetches the
+kernel once into `store/machine/podos/` and hashes it again at each run; a
+damaged file is fetched again with one line. Bytes from the release that
+are not the pin exit 125 with one line. Each podos kernel has each driver
+of a guest built in and no module support, so the guest loads no module.
+Where the release cannot be read (no route, a refusing proxy, a status),
+an x86_64 or arm64 guest boots the pinned `vmlinuz-virt` of Alpine 3.22.6,
+the second path, with one line; another guest exits 125.
+`--podvm-engine` boots the Alpine kernel, whose engine modules podvm
+pins: `pvm-guest` of `kernels-20261202-656c3b3` has no `ip6table_nat`.
+The guest is linux/amd64, linux/arm64, linux/riscv64, linux/loong64,
+linux/ppc64le or linux/s390x; an image of each other architecture is
+refused by name with exit 125 before the boot (T-1889). The image needs
+`/bin/sh`.
+The root of an x86_64 guest with the podos or the Alpine kernel is a read-only ext4
 disk of the image (T-1994). podvm writes the disk once for each image
 digest into `store/machine/root-DIGEST-v1.img`, with no tool of the
 host. The disk keeps the owners and the modes of the image, hard links,
@@ -533,19 +547,25 @@ command SIGTERM through its keeper, as `docker stop`; the exit code of the
 command ends the record (`ps`, `inspect`, `wait`). A command that runs on
 10 s after the SIGTERM is killed with its guest, and the record has the
 exit code 137 (T-1994). `exec -t` of a guest exits 125 (T-2043).
-A `--platform linux/arm64` guest needs `qemu-system-aarch64` on PATH and a
-kernel named by `PODVM_MACHINE_KERNEL_ARM64`, runs under TCG on an x86_64
-host, and has no `-t`, 9p volume or podvm in the guest (T-1890).
+A `--platform linux/arm64` guest runs under TCG on an x86_64 host, and
+has no `-t`, 9p volume or podvm in the guest (T-1890).
 A guest of linux/riscv64 (`qemu-system-riscv64 -M virt`, console
 `ttyS0`), linux/loong64 (`qemu-system-loongarch64 -M virt`, `ttyS0`),
 linux/ppc64le (`qemu-system-ppc64 -M pseries`, `hvc0`) or linux/s390x
 (`qemu-system-s390x -M s390-ccw-virtio`, `ttysclp0`, virtio devices on
 the `ccw` bus) runs under TCG with the same limits as an arm64 guest.
-podvm pins no kernel of these architectures: `PODVM_MACHINE_KERNEL_RISCV64`,
-`_LOONG64`, `_PPC64LE` and `_S390X` name it, and with no value the run
-exits 125 by the name of the variable. An emulator that is not on PATH
-exits 125 with the name of its package (T-2121). Under TCG an arm64 guest
-has `-cpu max,pauth=off,sve=off,sme=off` and a riscv64 guest `-cpu rv64`
+`PODVM_MACHINE_KERNEL_ARM64`, `_RISCV64`, `_LOONG64`, `_PPC64LE` and
+`_S390X` name a kernel file in place of the podos kernel. The emulator of
+a foreign guest is the one on PATH where its version is at least the
+minimum of the architecture (7.1 for arm64, 11.1 for loong64, any for the
+others); else podvm fetches the static emulator of PodUtils/static-pkgs
+(QEMU 11.1.3, `static-pkgs-qemu-system`, and `qemu-system-aarch64` of
+`static-pkgs-qemu`) with the firmware of the guest (OpenSBI, SLOF,
+`s390-ccw.img`, `efi-virtio.rom`) into `store/machine/qemu/`, each archive
+pinned by SHA-256 (T-2121). Where neither serves, the run exits 125 with
+the name of the package. Under TCG an arm64 guest
+has `-cpu max,pauth=off,sve=off,sme=off` (QEMU before 7.1 has no SME and
+refuses `sme`: the line drops `,sme=off`) and a riscv64 guest `-cpu rv64`
 (the `max` of QEMU 8.2 has Zkr, and the Alpine 6.12 kernel then stops
 with an illegal instruction). Measured with QEMU 8.2.2 on the cloud host
 (experiment 498, medians of 3 runs): an arm64 run of a small C compile,
@@ -555,8 +575,16 @@ PAC outside the hint space, SVE or SME gets SIGILL in such a guest. A
 kernel with `virtio_console` as a module (the riscv64 kernel of Alpine)
 has no second port: stderr of the command goes to stdout. QEMU before 9.1
 boots only an ELF `vmlinux` of loong64; the `vmlinuz` of Alpine is an EFI
-image, so no loong64 guest was measured. Experiment 499 ran arm64,
-riscv64, ppc64le and s390x with the Alpine 6.12.120 kernels.
+image. Experiment 499 ran arm64, riscv64, ppc64le and s390x with the
+Alpine 6.12.120 kernels. Experiment 506 (2026-12-04, TCG) ran each of the
+six architectures with its podos kernel and the static QEMU 11.1.3 of the
+store: `uname -m` of the guest, its stderr apart and exit 3 back, no
+emulator left. A loong64 guest boots `tcg-loongarch64-vmlinux` on the
+device tree, and that kernel has no driver of the PCI host of `-M virt`
+(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p volume
+and no balloon, and its stderr is the second UART of the machine. The
+stderr of an x86_64 guest of `pvm-guest` is a virtio port: the 8250 driver
+of that kernel writes the byte 0xff to each legacy UART at boot.
 `/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware
 KVM. podvm reads `/sys/module`: under PVM the `--verbose` notice says PVM,
 the report of `--report` has `machine.grade` `pvm_vm`, and `probe --json`
@@ -626,11 +654,13 @@ The RAM of a guest is anonymous private memory (`memory-backend-ram`,
 `share=off`), which QEMU advises for transparent huge pages (T-2110;
 measured by the operator under nested KVM: a first touch of 4.5 to 5.0 us
 against 37 to 55 us with a shared memfd). Each guest has a virtio balloon
-with free-page reporting (`PODVM_MACHINE_BALLOON=off` removes it). With
-the pinned kernel podvm loads its module `virtio_balloon` from the
-modloop, which it fetches once into the store; with another kernel the
-balloon works only where the kernel has the driver. A guest from a saved
-state has no balloon. Measured under TCG (experiment 500): a guest of 2G
+with free-page reporting (`PODVM_MACHINE_BALLOON=off` removes it). A
+podos kernel has the driver built in. With the Alpine kernel podvm loads
+its module `virtio_balloon` from the modloop, which it fetches once into
+the store; with another kernel the balloon works only where the kernel has
+the driver. A guest from a saved
+state has the balloon too (T-2123): the device is part of the shape of
+the state, so the save and the load have the same line. Measured under TCG (experiment 500): a guest of 2G
 filled and freed 1000 MiB of a tmpfs; the resident set of QEMU went from
 1,259 MiB to 291 MiB within 8 s with the balloon, and stayed at 1,257 MiB
 without it; 1,192 MiB of the 1,257 MiB were transparent huge pages.

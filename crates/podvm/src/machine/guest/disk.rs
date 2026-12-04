@@ -221,13 +221,18 @@ pub fn add_modules(
 }
 
 /// The init of a run and the archive that its initrd adds: `script` as it
-/// is and none where `load` (the modules of the disk, in their order) is
-/// empty; else the split of [`split`], with [`NEXT`] and [`FAIL`] in the
-/// archive.
-pub fn init(script: String, load: &[String], nonce: &str) -> std::io::Result<(String, Vec<u8>)> {
-    if load.is_empty() {
+/// is and none where the run has no disk (`load` is `None`); else the
+/// split of [`split`] with the modules of the disk in their order (none
+/// where the kernel builds them in, TODO/machine.md T-2197), with [`NEXT`]
+/// and [`FAIL`] in the archive.
+pub fn init(
+    script: String,
+    load: Option<&[String]>,
+    nonce: &str,
+) -> std::io::Result<(String, Vec<u8>)> {
+    let Some(load) = load else {
         return Ok((script, Vec::new()));
-    }
+    };
     let head = super::init::head();
     let (init, rest) = split(&script, &head, load).map_err(std::io::Error::other)?;
     let more = archive(&rest, &super::init::disk_fail(nonce))?;
@@ -305,9 +310,21 @@ pub fn split(script: &str, head: &str, load: &[String]) -> Result<(String, Strin
     {
         return Err(format!("{bad:?} is not the name of a module"));
     }
-    let load = load.join(",");
+    let load = load_word(load);
     let init = format!("{head}exec /podvm/podvm guest-disk --load {load} {NEXT} {FAIL}\n");
     Ok((init, format!("#!/bin/sh\n{rest}")))
+}
+
+/// The word of `--load`: the names joined by commas, or one comma for no
+/// name (TODO/machine.md T-2197: a kernel with each driver built in). The
+/// guest drops each empty name, and an empty word would fall out of the
+/// line of the shell or of the kernel.
+pub fn load_word(load: &[String]) -> String {
+    if load.is_empty() {
+        ",".to_string()
+    } else {
+        load.join(",")
+    }
 }
 
 /// The archive that the initrd of a run with a disk adds: [`NEXT`] and

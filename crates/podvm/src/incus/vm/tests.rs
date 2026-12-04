@@ -138,6 +138,30 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
+/// Removes its directory on drop, also when an assertion of the test
+/// fails: a disk of the test holds gigabytes (TODO/machine.md T-2218).
+struct Gone(PathBuf);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Writes `bytes` to a new sparse file at `path`: only the chunks that
+/// are not all zero take blocks, so the spare of a disk costs no space
+/// (TODO/machine.md T-2218).
+fn write_sparse(path: &Path, bytes: &[u8]) {
+    const CHUNK: usize = 64 << 10;
+    let f = std::fs::File::create(path).unwrap();
+    f.set_len(bytes.len() as u64).unwrap();
+    for (k, c) in bytes.chunks(CHUNK).enumerate() {
+        if c.iter().any(|&b| b != 0) {
+            f.write_all_at(c, (k * CHUNK) as u64).unwrap();
+        }
+    }
+}
+
 /// The bytes of the disk in the qcow2 file `q`, read through its L1 and
 /// L2 tables; and a check of each reference count.
 fn read_qcow2(q: &[u8]) -> Vec<u8> {
@@ -196,6 +220,7 @@ fn read_qcow2(q: &[u8]) -> Vec<u8> {
 fn the_disk_of_a_vm_holds_the_image_the_agent_and_room() {
     // The disk of a small image.
     let d = scratch("disk");
+    let _gone = Gone(d.clone());
     let rootfs = d.join("rootfs");
     std::fs::create_dir_all(rootfs.join("etc")).unwrap();
     std::fs::write(rootfs.join("etc/machine-id"), "0123456789abcdef\n").unwrap();
@@ -231,7 +256,7 @@ fn the_disk_of_a_vm_holds_the_image_the_agent_and_room() {
     assert!(fs.len() as u64 >= SPARE, "{}", fs.len());
     assert_eq!(&fs[1024 + 120..1024 + 135], b"cloudimg-rootfs");
     let img = d.join("disk.raw");
-    std::fs::write(&img, fs).unwrap();
+    write_sparse(&img, fs);
     drop(disk);
     if let Some(dbg) = ["/usr/sbin/debugfs", "/sbin/debugfs"]
         .iter()

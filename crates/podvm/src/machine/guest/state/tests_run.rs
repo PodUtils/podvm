@@ -143,3 +143,35 @@ fn the_state_of_systemd_as_pid1_has_the_root_disk_and_its_job_runs_in_the_unit()
     }
     assert!(!t.contains("guest-init"), "{t}");
 }
+
+/// TODO/machine.md T-2123 and T-2197: the balloon and the virtio port of
+/// stderr are parts of the line of a state, so each changes its shape; the
+/// line of the save is the line of the load.
+#[test]
+fn the_balloon_and_the_port_of_stderr_change_the_state_shape() {
+    let r = request();
+    let of = |balloon: bool, virtio_err: bool| {
+        let p = Paths {
+            balloon,
+            virtio_err,
+            ..Paths::fixed(None)
+        };
+        line(&r, Accel::Tcg, 0, Path::new("KERNEL"), &p).join(" ")
+    };
+    let plain = of(false, false);
+    assert!(!plain.contains("balloon") && plain.contains("-serial chardev:podvmerr"));
+    let balloon = of(true, false);
+    assert!(
+        balloon.contains("virtio-balloon-pci,free-page-reporting=on"),
+        "{balloon}"
+    );
+    let virtio = of(false, true);
+    assert!(
+        virtio.contains("virtserialport,chardev=podvmerr,name=podvm.err")
+            && !virtio.contains("-serial chardev:podvmerr"),
+        "{virtio}"
+    );
+    let all = [plain, balloon, virtio, of(true, true)];
+    let distinct: std::collections::BTreeSet<_> = all.iter().collect();
+    assert_eq!(distinct.len(), all.len());
+}

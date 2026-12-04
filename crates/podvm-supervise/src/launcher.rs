@@ -256,7 +256,7 @@ fn enter_in_launcher(
         qemu,                             // podcrates `v0.88.0` (T-2118)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
-    qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2218
+    qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its

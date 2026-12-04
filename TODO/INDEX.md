@@ -787,19 +787,21 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
 | [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
 | [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
-| [T-2197](machine.md) | P2 | M | none | machine | open | The machine tier takes its guest kernels from podos releases |
+| [T-2197](machine.md) | P2 | M | none | machine | partial | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | open | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
-| [T-2201](supervise.md) | P2 | S | none | supervise | partial | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
+| [T-2201](supervise.md) | P2 | S | none | supervise | done | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
-| [T-2218](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
+| [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
+| [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
+| [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 
 ## Counts
 
-730 entries: 34 open, 50 partial, 10 blocked, 636 done.
+732 entries: 34 open, 50 partial, 10 blocked, 638 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -809,10 +811,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 24 | 0 | 287 | 311 |
-| P2 | 26 | 21 | 6 | 226 | 279 |
-| P3 | 8 | 5 | 4 | 48 | 65 |
-| **All** | 34 | 50 | 10 | 636 | 730 |
+| P1 | 0 | 24 | 0 | 288 | 312 |
+| P2 | 25 | 21 | 6 | 227 | 279 |
+| P3 | 9 | 5 | 4 | 48 | 66 |
+| **All** | 34 | 50 | 10 | 638 | 732 |
 
 ## Work order
 

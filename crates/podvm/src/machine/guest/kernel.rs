@@ -1,6 +1,8 @@
-//! The guest kernel of the machine tier, pinned, TODO/machine.md T-1656.
+//! The Alpine guest kernel of the machine tier, pinned, TODO/machine.md T-1656.
 //!
-//! podvm boots each guest of `run --podvm-tier=machine` with one kernel:
+//! TODO/machine.md T-2197: a guest boots the kernel of podos
+//! ([`super::kernel_podos`]) first. This kernel is the second path where
+//! the podos release cannot be read, and the kernel of `--podvm-engine`:
 //! `vmlinuz-virt` of the Alpine netboot archive 3.22.6, the pin of
 //! experiments 146, 147 and 390 (T-1687). The archive is fetched once,
 //! checked against its SHA-256, and the kernel is kept in the store under
@@ -77,6 +79,62 @@ pub struct Assets {
     pub kernel: PathBuf,
     pub modules: Vec<(&'static str, PathBuf)>,
     pub volume_modules: Vec<(&'static str, PathBuf)>,
+    /// TODO/machine.md T-2197: the kernel has each driver of a guest built
+    /// in and no module support (a podos kernel, [`super::kernel_podos`]):
+    /// the guest loads no module, and each step that loads one skips it.
+    pub built_in: bool,
+}
+
+/// The module files of a run and the names of the module list of its
+/// archive.
+pub type RunModules = (Vec<(String, PathBuf)>, Vec<String>);
+
+/// The modules of the run `r` (TODO/machine.md T-1780, T-2110): the set
+/// of the kernel, the 9p modules where a volume is a 9p mount (`nine`), the
+/// modules of `--podvm-engine`, and, with `balloon` (the Alpine kernel of
+/// an x86_64 guest), the balloon driver of its modloop; without that
+/// driver the device stays idle, with one line.
+pub fn modules_of_run(
+    r: &super::Request,
+    assets: &Assets,
+    nine: bool,
+    balloon: bool,
+) -> Result<RunModules, String> {
+    let own = |v: &[(&'static str, PathBuf)]| -> Vec<(String, PathBuf)> {
+        v.iter().map(|(n, p)| (n.to_string(), p.clone())).collect()
+    };
+    let mut modules = own(&assets.modules);
+    if nine {
+        modules.extend(own(&assets.volume_modules));
+    }
+    let mut names = Vec::new();
+    if r.engine {
+        let m = super::engine::ensure(r.store_root)?;
+        names = m.iter().map(|(n, _)| n.clone()).collect();
+        modules.extend(m);
+    }
+    if balloon && r.arch == super::arch::Arch::Amd64 {
+        match super::engine::set(r.store_root, "balloon", &["virtio_balloon"], "") {
+            Ok(m) => {
+                names.extend(m.iter().map(|(n, _)| n.clone()));
+                modules.extend(m);
+            }
+            Err(e) => eprintln!(
+                "podvm {}: machine tier: the guest has no balloon driver: {e} \
+                 (TODO/machine.md T-2110)",
+                r.verb
+            ),
+        }
+    }
+    Ok((modules, names))
+}
+
+impl Assets {
+    /// The kernel brings the drivers of the steps of a guest: the module
+    /// set of the Alpine pin, or each driver built in.
+    pub fn drivers(&self) -> bool {
+        self.built_in || !self.modules.is_empty()
+    }
 }
 
 fn cached(dir: &Path) -> Option<Assets> {
@@ -98,6 +156,7 @@ fn cached(dir: &Path) -> Option<Assets> {
         kernel,
         modules,
         volume_modules,
+        built_in: false,
     })
 }
 
@@ -115,6 +174,7 @@ pub fn ensure(store_root: &Path) -> Result<Assets, String> {
                 kernel: p,
                 modules: Vec::new(),
                 volume_modules: Vec::new(),
+                built_in: false,
             })
         } else {
             Err(format!(

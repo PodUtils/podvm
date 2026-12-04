@@ -257,7 +257,7 @@ pub(super) fn support(
                 let q = qemu.as_ref().expect("the step reads it");
                 match podvm_supervise::launcher::qemu::entry(row.oci, q) {
                     Some(plan) => {
-                        // TODO/enter.md T-2218: what the rung needs of the run for now.
+                        // TODO/enter.md T-2219: what the rung needs of the run for now.
                         let root = if crate::userns::host_root() {
                             ", and as root of the host the namespace maps one id, so a file of \
                              another owner shows as 65534"
@@ -268,7 +268,7 @@ pub(super) fn support(
                             "{head}: running it through {}, which the namespace rung registers as \
                              binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the user namespace \
                              of the run; the host's registrations are not changed. The tree holds \
-                             a read-only bind of that instance at {}{root} (TODO/enter.md T-2218)",
+                             a read-only bind of that instance at {}{root} (TODO/enter.md T-2219)",
                             q.display(),
                             row.qemu,
                             binfmt::register::FLAGS,

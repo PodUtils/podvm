@@ -29,12 +29,14 @@ pub(crate) mod job; // TODO/machine.md T-2008
 pub(crate) mod kernel;
 pub(crate) mod kernel_arm64; // TODO/machine.md T-1890
 pub(crate) mod kernel_image; // TODO/machine.md T-1994, part 2
+pub(crate) mod kernel_podos; // TODO/machine.md T-2197
 mod line;
 mod mem; // TODO/machine.md T-1922
 pub(crate) mod net;
 pub(crate) mod pid1; // TODO/machine.md T-1994, steps 2 and 3
 pub(crate) mod pvm; // TODO/machine.md T-2112
 pub(crate) mod pvm_host; // TODO/machine.md T-2112, --podvm-tier=pvm
+mod qemu_store; // TODO/machine.md T-2121
 mod rundir; // TODO/machine.md T-1906
 pub(crate) mod sealed;
 pub(crate) mod signals; // TODO/machine.md T-2041
@@ -57,6 +59,7 @@ use archive::tools;
 pub use archive::{base_archive, run_archive};
 use drive::drive;
 pub use input::{read_stdin, MAX_STDIN};
+pub(crate) use line::ram as ram_line; // TODO/machine.md T-2121: machine ssh
 pub use line::{accel, qemu_argv};
 use line::{no_nic, with_balloon, with_broker, with_cpus};
 
@@ -148,7 +151,7 @@ pub fn boot(r: &Request) -> i32 {
         Err(e) => return fail(e),
     };
     // TODO/machine.md T-1875: the store copy where the host has no QEMU.
-    let qemu = match arch::emulator(r.verb, r.arch) {
+    let (qemu, qemu_version) = match arch::emulator(r.verb, r.arch, r.store_root) {
         Ok(q) => q,
         Err(e) => return fail(e),
     };
@@ -164,7 +167,20 @@ pub fn boot(r: &Request) -> i32 {
         Ok(k) => k,
         Err(e) => return fail(format!("the guest kernel: {e}")),
     };
-    // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal.
+    // TODO/machine.md T-2197: a podos kernel builds each driver in; podvm
+    // runs in a guest of the architecture of the host only.
+    let built_in = assets.built_in;
+    let podvm_in_guest = r.arch == arch::Arch::host();
+    if r.engine && built_in {
+        return fail(format!(
+            "--podvm-engine needs the Alpine kernel with its engine modules, and a linux/{} \
+             guest has only the podos kernel {} (TODO/machine.md T-1780, T-2197)",
+            r.arch.oci(),
+            r.arch.spec().podos
+        ));
+    }
+    // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal of
+    // the Alpine kernel, which is no PVM guest kernel.
     let pinned_kernel = !r.pvm && own.is_none() && !assets.modules.is_empty();
     let firmware = match pvm::of_run(accel, &qemu, pinned_kernel, &r.qemu_args) {
         Ok(v) => v,
@@ -177,7 +193,8 @@ pub fn boot(r: &Request) -> i32 {
     // TODO/machine.md T-1723: a volume is a 9p mount where the kernel has
     // the modules (the pin, or the kernel of the image); a kernel of
     // PODVM_MACHINE_KERNEL has none, and a volume is then a copy.
-    let nine = !r.volumes.is_empty() && (own.is_some() || !assets.volume_modules.is_empty());
+    let nine = !r.volumes.is_empty()
+        && (own.is_some() || !assets.volume_modules.is_empty() || (built_in && podvm_in_guest));
     if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, nine) {
         return fail(e); // T-2103
     }
@@ -188,52 +205,23 @@ pub fn boot(r: &Request) -> i32 {
         copies.extend(r.volumes.iter().map(|(h, g, _)| (h.clone(), g.clone())));
         Vec::new()
     };
-    let mut modules: Vec<(String, PathBuf)> = assets
-        .modules
-        .iter()
-        .map(|(n, p)| (n.to_string(), p.clone()))
-        .collect();
-    if nine {
-        modules.extend(
-            assets
-                .volume_modules
-                .iter()
-                .map(|(n, p)| (n.to_string(), p.clone())),
-        );
-    }
-    // TODO/machine.md T-1780: the modules of a container engine.
-    let mut engine_names = Vec::new();
-    if r.engine {
-        match engine::ensure(r.store_root) {
-            Ok(m) => {
-                engine_names = m.iter().map(|(n, _)| n.clone()).collect();
-                modules.extend(m);
-            }
+    // TODO/machine.md T-1780, T-2110: the module set of the run.
+    let (mut modules, engine_names) =
+        match kernel::modules_of_run(r, &assets, nine, balloon && pinned_kernel) {
+            Ok(m) => m,
             Err(e) => return fail(e),
-        }
-    }
-    // TODO/machine.md T-2110: the balloon driver of the pinned kernel is a
-    // module of its modloop; without it the device stays idle.
-    if balloon && pinned_kernel && r.arch == arch::Arch::Amd64 {
-        match engine::set(r.store_root, "balloon", &["virtio_balloon"], "") {
-            Ok(m) => {
-                engine_names.extend(m.iter().map(|(n, _)| n.clone()));
-                modules.extend(m);
-            }
-            Err(e) => eprintln!(
-                "podvm {}: machine tier: the guest has no balloon driver: {e} \
-                 (TODO/machine.md T-2110)",
-                r.verb
-            ),
-        }
-    }
+        };
     // TODO/machine.md T-1994: the root on the disk of the image.
-    let set = !assets.modules.is_empty() || own.is_some();
+    let set = assets.drivers() || own.is_some();
     let on_disk = match disk::root_wanted(r, set) {
         Ok(b) => b && !r.pvm, // T-2112: the pvm guest keeps its root in the initramfs
         Err(e) => return fail(e),
     };
-    let own_load = own.as_ref().map(|o| o.load.as_slice());
+    // T-2197: the drivers of the disk are built in, so the disk loads none.
+    let own_load = own
+        .as_ref()
+        .map(|o| o.load.as_slice())
+        .or(built_in.then_some(&[][..]));
     let disk_load = match disk::add_modules(r, on_disk, set, own_load, &mut modules) {
         Ok(names) => names, // TODO/machine.md T-1968
         Err(e) => return fail(e),
@@ -242,6 +230,7 @@ pub fn boot(r: &Request) -> i32 {
         &modules,
         engine_names,
         own.as_ref().map(|o| o.release.clone()),
+        built_in && podvm_in_guest,
     ) {
         Ok(t) => t.map(|t| archive::Tools { pvm: r.pvm, ..t }),
         Err(e) => return fail(e),
@@ -249,7 +238,8 @@ pub fn boot(r: &Request) -> i32 {
     let pvm_names: Vec<&str> = assets.modules.iter().map(|(n, _)| *n).collect();
     let kernel = assets.kernel;
     let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
-    let pinned = !assets.volume_modules.is_empty() && !assets.modules.is_empty();
+    let pinned = (!assets.volume_modules.is_empty() && !assets.modules.is_empty())
+        || (built_in && podvm_in_guest);
     // The saved state first where it serves the run (call C27, T-2008);
     // on the root disk its guest has systemd as PID 1, as each other run of
     // such an image (T-1994).
@@ -302,6 +292,9 @@ pub fn boot(r: &Request) -> i32 {
                 }),
             modules: &all,
             pinned_kernel: pinned,
+            built_in,
+            balloon, // T-2123
+            engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),
         };
         if let state::Outcome::Done(code) = state::run(r, &ctx) {
             return code;
@@ -353,7 +346,8 @@ pub fn boot(r: &Request) -> i32 {
             let script = exec::with_server_if(script, r.keeper.is_some());
             let (script, more) = match &root {
                 Some(_) => (script, Vec::new()), // `guest-root` mounts the disk
-                None => disk::init(script, &disk_load, &nonce)?, // T-1968
+                // T-1968: the disk of `--storage-opt size=`.
+                None => disk::init(script, r.disk.map(|_| disk_load.as_slice()), &nonce)?,
             };
             let mut a = run_archive(&script, tools.as_ref(), &copies, r.stdin.as_deref())?;
             a.extend(more);
@@ -435,6 +429,7 @@ pub fn boot(r: &Request) -> i32 {
         &extra,
     );
     arch::adapt(&mut argv, r.arch);
+    arch::cpu_for_version(&mut argv, r.arch, qemu_version); // T-2121
     if root.is_some() {
         disk::root::with_init(
             &mut argv,
@@ -445,7 +440,7 @@ pub fn boot(r: &Request) -> i32 {
         );
     }
     argv.extend(r.keeper.iter().flat_map(exec::keeper_args));
-    arch::err_port(&mut argv, r.arch);
+    arch::err_port(&mut argv, r.arch, built_in); // T-2197: no 0xff of the 8250 probe
     if r.net_none {
         no_nic(&mut argv);
     }

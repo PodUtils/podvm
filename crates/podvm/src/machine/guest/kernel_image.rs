@@ -365,7 +365,10 @@ pub fn of_run(r: &super::Request) -> Result<(Assets, Option<Own>), String> {
     };
     let other = std::env::var_os("PODVM_MACHINE_KERNEL").is_some();
     let Some(want) = wanted(var.as_deref(), other)? else {
-        return Ok((super::arch::kernel(r.store_root, r.arch)?, None));
+        return Ok((
+            super::arch::kernel(r.store_root, r.arch, r.verb, r.engine)?,
+            None,
+        ));
     };
     let root_var = std::env::var(super::disk::ROOT_VAR).ok();
     if let Some(why) = refusal(r, root_var.as_deref()) {
@@ -377,6 +380,7 @@ pub fn of_run(r: &super::Request) -> Result<(Assets, Option<Own>), String> {
         kernel,
         modules: Vec::new(),
         volume_modules: Vec::new(),
+        built_in: false,
     };
     Ok((assets, Some(own)))
 }

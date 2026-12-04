@@ -45,6 +45,7 @@ fn the_run_archive_carries_init_and_the_console_nodes() {
             engine: vec!["veth".to_string()],
             image_kernel: Some("6.12.1-test".to_string()),
             pvm: false,
+            built_in: true,
         }),
         &[],
         None,
@@ -59,6 +60,8 @@ fn the_run_archive_carries_init_and_the_console_nodes() {
         cpio::member(&a, "podvm/modules/image-kernel"),
         Some(&b"6.12.1-test\n"[..])
     );
+    // TODO/machine.md T-2197: the mark of a kernel with each driver built in.
+    assert_eq!(cpio::member(&a, "podvm/built-in"), Some(&b"built-in\n"[..]));
     let text = String::from_utf8_lossy(&a);
     assert!(text.contains("dev/console\0") && text.contains("dev/ttyS0\0"));
     assert!(text.contains("podvm-init\0") && text.contains("echo hi"));

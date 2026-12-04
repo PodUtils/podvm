@@ -332,7 +332,7 @@ pub fn with_init(
     let init = format!(
         "rdinit=/podvm/podvm -- {} --load {}{}{} {nonce}",
         super::ROOT_VERB,
-        load.join(","),
+        super::load_word(load),
         if disk { " --disk" } else { "" },
         init.map(|(s, held)| format!(" --init={s}{}", if held { " --held" } else { "" }))
             .unwrap_or_default()

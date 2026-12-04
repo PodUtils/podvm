@@ -6352,7 +6352,7 @@ record of a container by its reference, not its manifest digest, so a
 store with several platforms of one tag and none of this machine refused
 `start` ("names 6 images"), and with a record of this machine the
 launcher locked that other image (`lifecycle/image_of.rs`). Two faults of
-pod-enter's rung have podvm steps until podcrates fixes them (T-2218): the
+pod-enter's rung have podvm steps until podcrates fixes them (T-2219): the
 detach of the old root ended the `binfmt_misc` instance (each exec gave
 `ENOEXEC`), and for a host root a fork of the child closed reused
 descriptors of the shed list (`EBADF`, `EIO`).
@@ -6394,7 +6394,7 @@ step. Remaining: a root caller, `run -d` and `create`: `pod_enter::Plan::qemu`
 (T-1732 of podcrates, `v0.88.0`) registers in the user namespace of the
 namespace rung, and podvm does not set it yet.
 
-# T-2218: podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung
+# T-2219: podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung
 
 **Source:** the work of T-2118 (2026-12-04)
 **Category:** enter

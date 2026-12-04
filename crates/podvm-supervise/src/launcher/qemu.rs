@@ -11,7 +11,7 @@
 //! of the run holds the registration.
 //!
 //! Two steps of [`fit`] keep the registration until podcrates fixes the
-//! rung (TODO/enter.md T-2218):
+//! rung (TODO/enter.md T-2219):
 //!
 //! * The kernel removes each entry of a `binfmt_misc` instance when its
 //!   last mount goes. pod-enter mounts the instance on the host's

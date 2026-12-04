@@ -103,6 +103,27 @@ jobs:
           fi
           exit "$rc"
 
+      # TODO/machine.md T-2197: the machine tier boots the podos kernel
+      # (pvm-guest) under KVM: the arch and the release of the guest, the
+      # exit code, stderr with no 0xff byte of a legacy UART.
+      - name: the podos kernel under KVM (T-2197)
+        if: always()
+        run: |
+          B="$GITHUB_WORKSPACE/target/x86_64-unknown-linux-musl/debug/podvm"
+          [ -x "$B" ] || cargo build --target x86_64-unknown-linux-musl -p podvm
+          rc=0
+          timeout 15m "$B" run --rm --podvm-tier=machine mirror.gcr.io/library/alpine:3.22 \
+            sh -c 'uname -m; uname -r; echo to-stderr >&2; exit 3' >out.txt 2>err.txt || rc=$?
+          cat out.txt; cat err.txt; od -An -tx1 err.txt | head -3
+          ok=1
+          [ "$rc" = 3 ] || { echo "exit $rc, want 3"; ok=0; }
+          grep -qx x86_64 out.txt || { echo "no x86_64"; ok=0; }
+          grep -q '^7\.' out.txt || { echo "no podos 7.x kernel"; ok=0; }
+          grep -q kvm err.txt || echo "note: no line names kvm"
+          if od -An -tx1 err.txt | grep -qw ff; then echo "stderr holds 0xff"; ok=0; fi
+          if pgrep -a qemu-system; then echo "an emulator stayed after the run"; pkill -9 qemu-system || true; ok=0; fi
+          [ "$ok" = 1 ]
+
       # TODO/machine.md T-1723: twenty boots of `-M microvm` and of `-M pc`
       # with the pinned kernel under KVM; the binary is the one of 412.
       - name: experiment 440 under KVM
