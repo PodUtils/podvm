@@ -862,6 +862,18 @@ is unavailable and no accelerator is required.
 
 A ValidationOS or DOS guest has no network (a mailbox run with `-nic none`).
 A desktop guest (`windows:11`, `10`, `2025`) has a user-mode NIC (T-1865).
+It reaches the loopback of the host at 10.0.2.2, as the Linux guest does
+([decisions](decisions.md), C36). `run -d -p [IP:]HOST:GUEST windows:NAME`
+forwards a port of the host, on 127.0.0.1 where no address is written;
+`podvm port NAME` prints the forwards, `podvm windows rdp NAME` waits for
+the X.224 Connection Confirm of RDP on the forward of 3389, and `podvm
+windows creds NAME` prints the user `podvm` and the password (T-1869).
+`--podvm-net none` keeps the NIC for `-p` and sets `restrict=on`: the
+guest reaches no address. The user-mode network of QEMU gives no ICMP
+echo to the internet, so `ping` in the guest fails where `curl` works
+(the behaviour of QEMU; experiment 470 measures it on `kvm.yml`). The
+door of the Windows guest refuses by name each flag of `run` that it does
+not honour (`-e`, `-w`, `-v`, `--user` and the rest; T-1870), exit 125.
 `podvm pull windows:NAME` fetches and verifies the pinned medium
 ([decisions](decisions.md), "Windows media"). The operator can give an own
 disk image with `windows fetch --url`.

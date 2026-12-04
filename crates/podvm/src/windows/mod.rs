@@ -275,6 +275,8 @@ pub fn windows(args: &[String]) -> i32 {
         Some("keeper") => return machine::keeper(&args[1..]),
         Some("screenshot") => return machine::screenshot(&args[1..]), // T-1869
         Some("view") => return machine::view(&args[1..]),             // T-1899
+        Some("rdp") => return machine::rdp(&args[1..]),               // T-1869
+        Some("creds") => return machine::creds(&args[1..]),           // T-1869
         _ => {}
     }
     let a = match args::parse(args) {

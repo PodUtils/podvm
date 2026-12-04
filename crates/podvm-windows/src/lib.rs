@@ -173,6 +173,7 @@ pub mod pelogs; // TODO/machine.md T-1867
 pub mod places; // TODO/cli.md T-2100
 #[cfg(unix)]
 pub mod qga; // TODO/machine.md T-1868
+pub mod rdp; // TODO/machine.md T-1869
 pub mod tools; // TODO/machine.md T-1875
 pub mod udf; // TODO/machine.md T-1863
 

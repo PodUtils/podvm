@@ -8,6 +8,31 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: RDP check, `creds`, `--podvm-net none` and `-v` of a detached Windows guest; the door refuses each flag it drops, 2026-12-04
+
+Record: T-1869, T-1870, T-1872, T-1877.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `podvm windows rdp NAME` waits for the X.224 Connection Confirm of RDP
+  on the forward of `-p 3389` and prints the address. `podvm windows creds
+  NAME` prints the user `podvm` and the password; `run -d` prints the two
+  verbs, never the password.
+- `run -d --podvm-net none windows:NAME` keeps the NIC for `-p` with
+  `restrict=on`: the guest reaches no address. With no flag the guest
+  reaches the host loopback at 10.0.2.2 (call C36).
+- `run -d -v HOST:/GUEST[:ro] windows:NAME` copies HOST into `C:\GUEST`
+  through the guest agent before `run -d` prints the id. It is a copy, and
+  the run says so. A link, a `..` part or a name that cmd.exe cannot take
+  is refused before the boot.
+- The door of the Windows guest refuses by name, with exit 125, each flag
+  of `run` that it does not honour (`-e`, `-w`, `--user`, `--podvm-cpus`,
+  `--timeout` with no `-d` and the rest). Before, it dropped them with no
+  line. Migration: remove such a flag from a script of `run windows:NAME`.
+- The keeper of a desktop machine reads `PODVM_WINDOWS_HYPERV=0`, as the
+  install does, for the A/B of experiment 509.
+- The refusal of a setup ISO with no golden image names the file that
+  podvm looked for in the store (T-1861).
+
 ### Changed: `-u UID` drops for real with the subordinate id range, by default, 2026-12-04
 
 Record: T-1911.

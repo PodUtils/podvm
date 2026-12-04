@@ -48,6 +48,11 @@ pub(crate) fn start_if(verb: &str, want: &str) -> Option<Result<String, i32>> {
     Some(started.map(|()| r.name.clone()))
 }
 
+/// The extensions of the sockets of a machine in the runtime directory
+/// (`machines::socket`, `vnc_socket`, `qga_socket`, `exec_socket`, and the
+/// link sockets of `machine::guest::link` where the box path is long).
+const RUNTIME_FILES: [&str; 6] = ["qmp", "vnc", "qga", "exec", "link", "linkport"];
+
 /// `podvm rm [-f] NAME` of a machine.
 pub(crate) fn rm(name: &str, force: bool) -> i32 {
     let code = remove("rm", name, force);
@@ -83,7 +88,15 @@ pub(super) fn remove(verb: &str, name: &str, force: bool) -> i32 {
         return EXIT_RUNTIME_ERROR;
     }
     match std::fs::remove_dir_all(machines::dir_in(&root, name)) {
-        Ok(()) => 0,
+        Ok(()) => {
+            // TODO/machine.md T-1870: the sockets in the runtime directory.
+            // The keeper removes them at its end; a keeper that was killed
+            // (experiment 454, clause 6) left them.
+            for ext in RUNTIME_FILES {
+                let _ = std::fs::remove_file(machines::runtime_path(&root, name, ext));
+            }
+            0
+        }
         Err(e) => {
             eprintln!("podvm {verb}: {name}: {e}");
             EXIT_RUNTIME_ERROR

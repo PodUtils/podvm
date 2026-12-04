@@ -473,7 +473,8 @@ mod foreign;
 mod incus_tree; // TODO/machine.md T-2085
 mod machine;
 mod pcache;
-// TODO/enter.md T-1729: gVisor's runsc.
+pub(crate) mod windows_door; // TODO/machine.md T-1870
+                             // TODO/enter.md T-1729: gVisor's runsc.
 mod runsc;
 mod unkernel; // --podvm-tier=unkernel: unkernel-oci
 pub(crate) use runsc::unserved as runsc_unserved; // T-2007
@@ -484,10 +485,9 @@ mod exit_note;
 #[cfg(test)]
 mod messages_tests;
 #[cfg(test)]
-mod timeout_tests;
-
-#[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod timeout_tests;
 
 // TODO/enter.md T-2017: the flags of the init route.
 #[cfg(test)]

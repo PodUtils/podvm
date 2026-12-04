@@ -47,6 +47,9 @@ pub struct Record {
     pub forwards: String,
     /// The command of a Linux guest, words separated by a space, for `ps`.
     pub command: String,
+    /// `none` where `--podvm-net none` isolates the NIC of a desktop guest
+    /// (TODO/machine.md T-1869); else empty.
+    pub net: String,
 }
 
 /// The directory of all machines: `PODVM_MACHINES_DIR` where it is set,
@@ -150,7 +153,7 @@ impl Record {
 
     /// The JSON of the record: one object, each value a string.
     pub fn to_json(&self) -> String {
-        let pairs: [(&str, String); 15] = [
+        let pairs: [(&str, String); 16] = [
             ("name", self.name.clone()),
             ("id", self.id.clone()),
             ("image", self.image.clone()),
@@ -166,6 +169,7 @@ impl Record {
             ("ended", self.ended.clone()),
             ("forwards", self.forwards.clone()),
             ("command", self.command.clone()),
+            ("net", self.net.clone()),
         ];
         let body: Vec<String> = pairs
             .iter()
@@ -202,6 +206,7 @@ impl Record {
             ended: s("ended"),
             forwards: s("forwards"),
             command: s("command"),
+            net: s("net"),
         })
     }
 

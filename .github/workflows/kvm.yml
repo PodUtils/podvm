@@ -858,7 +858,7 @@ jobs:
     needs: windows
     if: always() && (inputs.only == '' || inputs.only == 'install')
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -935,6 +935,9 @@ jobs:
         env:
           HOME: /mnt/w/home
           PODVM_452_NAMES: ${{ inputs.windows || '2025' }}
+          # TODO/machine.md T-1869, T-1870, T-1872, T-1877: experiments 508
+          # and 509 take the golden image.
+          PODVM_452_KEEP: "1"
           PODVM_WINDOWS_SHOTS: ${{ runner.temp }}/install-shots
           PODVM_WINDOWS_HYPERV: ${{ matrix.hyperv }}
           PODVM_WINDOWS_KEEP_FAILED: /mnt/w/failed
@@ -963,6 +966,42 @@ jobs:
           timeout 200m sh experiments/452-windows-install.sh || rc=$?
           kill "$SAMPLER" 2>/dev/null || true
           cat "$RUNNER_TEMP/install-shots/qemu-sample.txt" || true
+          if pgrep -a qemu-system; then
+            echo "an emulator stayed after the run"
+            pkill -9 qemu-system || true
+            rc=1
+          fi
+          exit "$rc"
+
+      # TODO/machine.md T-1869, T-1870, T-1872: the lifecycle, the RDP
+      # confirm, `creds`, `--podvm-net none` and `-v` of a machine of the
+      # golden image (experiment 508).
+      - name: experiment 508, a Windows machine under KVM
+        if: success()
+        env:
+          HOME: /mnt/w/home
+          PODVM_508_NAME: ${{ inputs.windows || '2025' }}
+        run: |
+          rc=0
+          timeout 90m sh experiments/508-windows-machine-kvm.sh || rc=$?
+          if pgrep -a qemu-system; then
+            echo "an emulator stayed after the run"
+            pkill -9 qemu-system || true
+            rc=1
+          fi
+          exit "$rc"
+
+      # TODO/machine.md T-1877: the A/B of the Hyper-V flags (experiment
+      # 509), boot to the RDP confirm and to the agent.
+      - name: experiment 509, the Hyper-V flags A/B
+        if: success() || failure()
+        env:
+          HOME: /mnt/w/home
+          PODVM_509_NAME: ${{ inputs.windows || '2025' }}
+        run: |
+          [ -f "/mnt/w/home/.local/share/podvm/windows/catalog/windows-${PODVM_509_NAME}.golden.qcow2" ] || { echo "no golden image: experiment 452 did not install it"; exit 1; }
+          rc=0
+          timeout 120m sh experiments/509-windows-hyperv.sh || rc=$?
           if pgrep -a qemu-system; then
             echo "an emulator stayed after the run"
             pkill -9 qemu-system || true
@@ -1023,5 +1062,7 @@ jobs:
           path: |
             experiments/results/windows-install.txt
             experiments/results/windows-install-*.err
+            experiments/results/windows-machine-kvm*
+            experiments/results/windows-hyperv*
             ${{ runner.temp }}/install-shots/
           if-no-files-found: warn

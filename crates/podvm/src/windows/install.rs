@@ -374,7 +374,7 @@ fn log_tail(plan: &Plan) -> String {
 }
 
 /// [`password_path`] of a golden image path.
-fn password_path_of(golden: &Path) -> PathBuf {
+pub(crate) fn password_path_of(golden: &Path) -> PathBuf {
     golden.with_extension("password")
 }
 
