@@ -658,6 +658,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #759 | [gh action] requested | open | the gate, `kvm.yml` (each job) and `arm.yml` at `bd401725` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222, T-2221, T-1994, T-2123 and the Windows lane |
 | #760 | COORD-309: podvm took podcrates v0.89.0: the asks of #683, #684, #737, #742 (1, 4), #751 (1, 2) and the repin of #720 (to podcrates) | open | T-2236, T-2235 |
 | #761 | [test machine] requested: Blind QA of the podvm candidate 4ff3c018 as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12041802-0792) | |
+| #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | open | T-2250 |
 
 ## Messages whose title does not start with COORD-NNN
 
