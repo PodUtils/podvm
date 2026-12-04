@@ -234,17 +234,25 @@ pub fn make_mount_points(rootfs: &str, volumes: &[Volume]) {
 
 /// One refusal line at 125, naming the first volume: `--device` where its
 /// guest path is in `devices` (TODO/enter.md T-1939), else `-v`.
+/// The flag that gave the volume `v`, with its words: `--tmpfs GUEST` for a
+/// directory of a `--tmpfs` (PodUtils/podvm#529: a line named it as a `-v`
+/// of a directory of the store), else `-v HOST:GUEST`.
+pub fn named(v: &Volume) -> String {
+    if crate::run::tmpfs::dirs::is_run_dir(&v.host) {
+        format!("--tmpfs {}", v.guest)
+    } else {
+        format!("-v {}:{}", v.host, v.guest)
+    }
+}
+
 fn refuse(verb: &str, volumes: &[Volume], devices: &[String], why: &str) -> Result<(), i32> {
     if let Some(v) = volumes.first() {
         let flag = if devices.contains(&v.guest) {
-            "--device"
+            format!("--device {}:{}", v.host, v.guest)
         } else {
-            "-v"
+            named(v)
         };
-        eprintln!(
-            "podvm {verb}: {flag} {}:{}: {why} (TODO/enter.md T-1653)",
-            v.host, v.guest
-        );
+        eprintln!("podvm {verb}: {flag}: {why} (TODO/enter.md T-1653)");
     }
     Err(podvm_image::error::EXIT_RUNTIME_ERROR)
 }
@@ -323,11 +331,13 @@ pub fn banner_with(volumes: &[Volume], noexec: impl Fn(&str) -> Option<bool>) ->
     let mut s = String::new();
     for v in volumes {
         s.push_str(&format!(
-            "podvm: userland: -v {}:{} is a path rewrite through PODVM_MAPS, not a \
+            "podvm: userland: {} is a path rewrite through PODVM_MAPS, not a \
              mount: a write lands in {}, and a call that does not pass the interposer \
              (a static program, a raw syscall instruction) sees the image's {} \
              (TODO/enter.md T-1653)\n",
-            v.host, v.guest, v.host, v.guest
+            named(v),
+            v.host,
+            v.guest
         ));
         match noexec(&v.host) {
             Some(true) => s.push_str(&format!(

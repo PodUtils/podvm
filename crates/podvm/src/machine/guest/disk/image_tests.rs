@@ -295,3 +295,97 @@ fn the_root_of_the_guest_is_the_disk_where_it_can_be() {
         "console=ttyS0 rdinit=/podvm/podvm -- guest-root --load virtio_blk,ext4 --disk abc"
     );
 }
+
+/// TODO/machine.md T-1999: a capability that the extraction set on the tree
+/// in a user namespace is v3 with the host uid of that namespace's root;
+/// the guest's kernel ignores it, so the disk takes it as v2. A value of
+/// the sidecar is the image's own and stays. One rule for each case: the
+/// value on the disk for (the value of the tree, the value of the
+/// sidecar), for a file of one name and for a hard link of two names.
+#[test]
+fn a_capability_of_the_tree_goes_to_the_disk_as_v2_and_one_of_the_image_stays() {
+    use pod_guest::ext4::tree::{Kind, Node, Tree};
+    use std::collections::HashMap;
+    const NAME: &str = "security.capability";
+    // v3, cap_net_raw effective and permitted, root id 1000.
+    let v3 = unhex("0x0100000300200000000000000000000000000000e8030000");
+    let v3_root0 = unhex("0x010000030020000000000000000000000000000000000000");
+    let v2 = unhex(CAP);
+    let short = vec![1u8, 0, 0, 3, 0x20];
+    let file = |xattrs: Vec<(String, Vec<u8>)>| Node {
+        kind: Kind::Reg {
+            src: PathBuf::from("/nonexistent"),
+            size: 0,
+        },
+        perm: 0o755,
+        uid: 0,
+        gid: 0,
+        mtime: (0, 0),
+        xattrs,
+        links: 1,
+    };
+    // (case, value of the tree, value of the sidecar, value on the disk)
+    type Case<'a> = (
+        &'a str,
+        Option<&'a [u8]>,
+        Option<&'a [u8]>,
+        Option<&'a [u8]>,
+    );
+    let cases: [Case; 7] = [
+        ("v3 of the tree", Some(&v3), None, Some(&v2)),
+        ("v3 of root 0 of the tree", Some(&v3_root0), None, Some(&v2)),
+        ("v2 of the tree", Some(&v2), None, Some(&v2)),
+        (
+            "a value of another length",
+            Some(&short),
+            None,
+            Some(&short),
+        ),
+        ("v3 of the sidecar", None, Some(&v3), Some(&v3)),
+        ("v2 of the sidecar", None, Some(&v2), Some(&v2)),
+        ("no capability", None, None, None),
+    ];
+    for hard_link in [false, true] {
+        for (case, tree_value, side_value, want) in cases {
+            // The walk puts the sidecar's value on the node in place of
+            // the tree's; the rule reads the sidecar by each path.
+            let on_node = side_value.or(tree_value);
+            let mut xattrs = vec![("user.k".to_string(), b"v".to_vec())];
+            if let Some(v) = on_node {
+                xattrs.push((NAME.to_string(), v.to_vec()));
+            }
+            let names = vec![(b"bin".to_vec(), 1)];
+            let mut bin = vec![(b"ping".to_vec(), 2)];
+            if hard_link {
+                bin.push((b"ping6".to_vec(), 2));
+            }
+            let dir = |list| Node {
+                kind: Kind::Dir(list),
+                ..file(Vec::new())
+            };
+            let mut t = Tree {
+                nodes: vec![dir(names), dir(bin), file(xattrs)],
+            };
+            t.nodes[2].links = if hard_link { 2 } else { 1 };
+            let mut unset = HashMap::new();
+            if let Some(v) = side_value {
+                // A hard link has a row for one of its names.
+                let path = if hard_link { "bin/ping6" } else { "bin/ping" };
+                unset.insert(path.to_string(), vec![(NAME.to_string(), v.to_vec())]);
+            }
+            super::capabilities_of_the_tree_as_v2(&mut t, &unset);
+            let got = t.nodes[2]
+                .xattrs
+                .iter()
+                .find(|(n, _)| n == NAME)
+                .map(|(_, v)| v.as_slice());
+            assert_eq!(got, want, "{case}, hard link {hard_link}");
+            assert!(
+                t.nodes[2]
+                    .xattrs
+                    .contains(&("user.k".to_string(), b"v".to_vec())),
+                "{case}: another attribute stays"
+            );
+        }
+    }
+}

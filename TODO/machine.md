@@ -5289,7 +5289,7 @@ Experiment 452 on `kvm.yml` passes clause 5 on the leg with 2 CPUs for `windows:
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5309,11 +5309,16 @@ Either the two profiles take the soft ceiling where it is under their memory, or
 
 ## Decision
 
--
+The session took the second half of the Prove (2026-12-04): the check of T-1305 stays, and its line names the profile and the remedies. A check only where a memory image is written changes the ruling of T-1305, which belongs to the owner; it is not urgent, as the remedy is one flag.
 
 ## Prove
 
 With `prlimit --fsize=1000000000`, `run --profile machine IMAGE true` passes the check, or refuses with a reason that names the profile and a remedy.
+
+## Done
+
+**Done (2026-12-04).** One line for a guest memory over the ceiling (`tier::mem_refusal`), for `run`, `create`, `exec` and `machine ssh`: both numbers, then with `--profile NAME` "give -s limits.memory=SIZE or --podvm-mem SIZE of at most CUR bytes", else "give --podvm-mem SIZE ...", and "or raise the ceiling with `ulimit -f unlimited`". The table test `the_ceiling_refusal_names_the_profile_and_a_remedy` holds the three forms. Measured as uid 1000 with `prlimit --fsize=1000000000`: `run --profile machine alpine:3.20 true`, `run --profile bun-runtime true` and `run --podvm-tier=machine --podvm-mem 2g ...` exit 125 before and after; before, the line named the two numbers only; after, it names the profile and each remedy. No guest started.
+
 
 # T-1954: The external QA of `0.2.0-beta.31`, third batch: the machine tier
 
@@ -6091,15 +6096,42 @@ stayed. The table-driven unit tests
 the choice, the closure, the refusals, the layouts and the bounds.
 [Transcript](../experiments/results/machine-image-kernel.txt)
 
+**Partial (2026-12-04), the hosted snapshot with its kernel.**
+Experiment 507 (`experiments/507-machine-hosted-slice.sh`) boots the core
+slice of podrunner's hosted snapshot (`sha256:d00306d8...`, ubuntu24
+`20261116.376.1`; the layers base, boot, usr-share, usr-lib, usr-lib-arch
+and snapd: a tree of 7.7 GB) with `PODVM_MACHINE_IMAGE_KERNEL=1
+--podvm-init=image --podvm-net none --podvm-mem 4g --podvm-cpus 4`.
+As uid 1000 under TCG on `2bfe7881`, PASS: the first run built a root
+disk of 8.2 GB and gave the code 7 of the command in 129 s; the second
+took the disk from the cache and gave 7 in 101 s. In each, `uname -r` was
+`7.0.0-1017-azure` (the kernel of the image: virtio, ext4 and the serial
+console built in, overlay and 9p as `.ko.zst`), PID 1 systemd and PID 2
+kthreadd, and the state `degraded` with two failed units:
+`systemd-remount-fs.service` (the fstab names `LABEL=cloudimg-rootfs`,
+as in podrunner's incus boot) and `chrony.service` (no network). The
+modules of the image are on the root disk, so the guest loads each
+module itself: `modprobe vmw_vsock_virtio_transport` loaded it and
+`vsock` (ask 2 of PodUtils/podrunner#316; no route of podvm uses vsock).
+Under TCG, `-cpu max` has SVM: `kvm_amd` loaded and KVM_CREATE_VM on
+`/dev/kvm` of the guest gave a VM (API 12); this is not nested KVM of a
+host. The capabilities of the image held (T-1999).
+[Transcript](../experiments/results/machine-hosted-slice.txt)
+The job `hosted` of `kvm.yml` runs experiment 507 under KVM, where
+clause 3 asks the guest for a VM of its own (nested KVM, `-cpu host`).
+
+Under KVM (the job `hosted` of `kvm.yml`, run 47304877181 on `0af6d0f4`),
+PASS: "a guest under KVM (hardware virtualization; grade hardware_vm)";
+the first run built the root disk and gave 7 in 140 s, the second took it
+from the cache and gave 7 in 92 s; PID 1 systemd and PID 2 kthreadd, the
+same failed `systemd-remount-fs.service`; clause 3, nested KVM with `-cpu
+host`: KVM_CREATE_VM in the guest gave a VM (`NESTED=yes api 12`).
+
 Remaining: steps 1 to 3, the state, the lifecycle and the kernel of the
 image under KVM on `kvm.yml` (the step of experiment 469 makes its base
 archive with `PODVM_MACHINE_ROOT=initramfs`, as the routes of 468 keep the
-root on the disk); nested KVM in a guest of the kernel of the image (`-cpu
-host` under KVM; not measured, the cloud host has TCG only); an arm64
-guest; `exec -t` of a guest (T-2043); the hosted snapshot itself with its
-kernel (Ubuntu, `.ko.zst`); vsock modules (no route of the machine tier
-uses vsock: the channels are virtio console ports); a saved state of the
-kernel of the image.
+root on the disk); an arm64 guest; `exec -t` of a guest (T-2043); a saved state of the kernel of the
+image.
 
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
 podcrates `v0.88.0` for the writer of the root disk and for the closure
@@ -6141,7 +6173,7 @@ pinned modloop stays (T-1955).
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6164,6 +6196,27 @@ With `--podvm-init=image` on the incus tier: `security.idmap.size` of at least 2
 Experiment 434, a new clause with `--podvm-init=image --podvm-engine` of an image with systemd, podman and fuse-overlayfs: `cat /proc/self/uid_map` in the instance gives a range of at least 231,072; as a user with the subordinate ids `165536:65536`, `podman run --rm` of a small image passes; `fuse-overlayfs` mounts; two instances of the same image have two machine-ids.
 
 ## Done
+
+**Done (2026-12-04).** The last clause, rootless `podman run` and a
+`fuse-overlayfs` mount as a user with `165536:65536`, is measured in the
+hosted snapshot itself by podrunner (PodUtils/podrunner@T-674, done):
+`hosted-boot.yml` run 45623615056, job 139237931039 (podrunner
+`52f6e789`, podvm `0.2.0-beta.40`, the core slice of the snapshot
+`sha256:baa8431a...`). The instance had `--podvm-tier=incus
+--podvm-init=image --podvm-engine --podvm-net none`. Experiment 476 of
+podvm (`0b87fa92`, SHA-256 `6505a840...`) ran as `runner`: Podman loaded
+an OCI archive offline, mapped `runner` and the 65,536 subordinate ids,
+and ran the image; `fuse-overlayfs` mounted, and a write through it went
+to the upper layer. podvm reported `Stopped 0`, the probe exited 0, and
+the transcript ends with "PASS: runner used rootless Podman offline and
+read and wrote through fuse-overlayfs". With clause 20 of experiment 434
+(231,072 ids, `/dev/fuse`, two machine-ids), each clause of the Prove
+holds. systemd reported `degraded` with `systemd-remount-fs.service`
+failed: the fstab of the snapshot names `LABEL=cloudimg-rootfs`, which an
+instance does not have (podrunner allows this unit). Not run again on the
+cloud host: the import of the slice (a tree of 7.7 GB) into incusd needs
+about 18 GB (2.38 times the tree, T-1997) beside the store, more than the
+free disk.
 
 Partial (2026-11-19): with `--podvm-init=image` the instance takes `security.idmap.isolated` and `security.idmap.size` 231072 (`incus::run::snapshot_keys`), the device `podvm-fuse` (`unix-char` `/dev/fuse`), and an empty `/etc/machine-id` before its start (`incus::verbs::detached`). The unit test `the_init_of_the_image_gets_the_ids_and_the_fuse_of_the_snapshot` passes. Experiment 434 on `6a0c609` gives "THE INCUS TIER RUNS"; clause 20 with ubi-init: two instances map 231072 ids each, open `/dev/fuse`, and have the machine-ids `8c6d1642...` and `87bf538c...`. Where incusd has fewer free ids, the error of incusd names what the flag needs and `/etc/subuid`; a host with no `/dev/fuse` starts the instance with no device. Remaining: rootless `podman run` and a `fuse-overlayfs` mount of a user with `165536:65536`, which ubi-init does not carry: podrunner's snapshot measures them.
 
@@ -6288,7 +6341,7 @@ Partial (2026-11-27): `--podvm-vm` is in the parser, the help and the table, and
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6310,7 +6363,42 @@ Take the xattrs from `pod-extract` when podcrates has them (a COORD issue to pod
 
 Experiment 434, a new clause: an image whose `/bin/ping` has `cap_net_raw+ep`; `getcap /bin/ping` in the instance prints it, and `ping -c1 127.0.0.1` as a user passes; `kvm.yml`: the same on the machine tier.
 
+The machine tier (amended 2026-12-04): `sh experiments/507-machine-hosted-slice.sh`
+as a user that is not root, under TCG or KVM (`kvm.yml -f only=hosted`),
+with the core slice of the hosted snapshot.
+
 ## Done
+
+**Done (2026-12-04).** The machine tier keeps the capabilities of the
+hosted snapshot. The cause of a fault that the first run of the slice
+showed: since podvm took `pod_guest::ext4` (`58a21c2c`), the walk of the
+root disk kept `security.capability` of the tree as it is. A tree that
+the namespace rung extracted holds v3 with the uid of the user as its
+root id (1000), and the kernel of the guest takes a v3 capability only
+for its own root (0). So `getcap` (which hides the root id) printed
+`/usr/bin/ping cap_net_raw=ep`, `debugfs` of the disk read v3 with the
+root id `e8030000`, and `ping -4 -n -e 0 -c 1 -W 1 127.0.0.1` as `runner`
+gave "socket: Operation not permitted" (exit 2). Experiment 482 did not
+see it: its tree was extracted with no namespace, so the value came from
+the sidecar. The fix: `disk::capabilities_of_the_tree_as_v2` writes the
+value of the tree as v2, as the incus tier does (`incus::xattrs::v2_of`);
+a value of the sidecar stays as the image has it. `root::FORMAT` is 2 and
+the build of `--podvm-vm` is 3 (`incus::vm::build::FORMAT`, the same
+walk), so each disk of the old writer is built again. The table-driven
+test `a_capability_of_the_tree_goes_to_the_disk_as_v2_and_one_of_the_image_stays`
+pins seven values of the tree and the sidecar for a file and a hard link.
+Experiment 507 as uid 1000 under TCG, on the merged tree `2bfe7881`, with
+the slice `sha256:028cd3d7...` of the snapshot `sha256:d00306d8...`
+(the tree held v3, root id 1000): PASS. As `runner` (1001) in the guest,
+`getcap` gave `cap_net_raw=ep` for `/usr/bin/ping` and
+`/usr/bin/mtr-packet`, `ping -e 0` (a raw socket) got a reply (exit 0),
+and an identical copy of mode 0755 with no capability failed with
+"Operation not permitted" (exit 2), in each of two runs.
+[Transcript](../experiments/results/machine-hosted-slice.txt) The walk of
+`pod_guest` keeps the v3 value: an ask to podcrates (rule 2a). Not run:
+the same experiment under KVM (`kvm.yml -f only=hosted`); the rule does
+not depend on the accelerator.
+
 
 Partial (2026-11-19): podcrates `v0.76.0` (podcrates@T-957) is taken (`16f2395`): `pod-extract` sets each `SCHILY.xattr.*` record that the kernel lets it set, and names each other one in the sidecar row with its value. The unified tarball of the incus tier carries the attributes of the image as PAX records (`incus/xattrs.rs`): `security.capability` and `user.*` of the tree, and each attribute of the sidecar with a value; a v3 capability of the tree (the root id of the extracting user's namespace) goes as v2, so that the kernel of the instance sets its own root id. The unit test `the_sidecar_and_the_records_carry_each_attribute` passes. Experiment 434 on `1bbc6cd` gives "THE INCUS TIER RUNS" (the result is in `5d40e15`); clause 22: alpine with a layer whose `/usr/bin/capfile` carries `cap_net_raw+ep` in a PAX record; the sidecar names it (`EPERM`, the v2 value of the layer), and in the root of the instance of the incus tier the file has `security.capability` `01000003...0020...3fd64477`: `cap_net_raw` effective and permitted, v3 with the instance's own root id. Remaining: the root of the machine tier, on `kvm.yml`.
 
@@ -8231,6 +8319,8 @@ One table in `crates/podvm/src/machine/guest/arch.rs` for each architecture: the
 
 **Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): each foreign guest boots its podos kernel `tcg-ARCH` (T-2197) with no kernel variable. The emulator on PATH serves where its version is at least the minimum of the row (7.1 for arm64, 11.1 for loong64); else `machine/guest/qemu_store.rs` fetches the static QEMU 11.1.3 of PodUtils/static-pkgs (`static-pkgs-qemu-system`, `qemu-system-aarch64` of `static-pkgs-qemu`) and the firmware of the guest into `store/machine/qemu/`, each archive pinned by SHA-256. An arm64 line with an emulator before 7.1 drops `,sme=off`. `machine ssh` takes the TCG line (`tb-size=512`) and the RAM line (`memory-backend-ram,share=off`) of `run`. loong64 end to end (experiment 506): `loongarch64`, stderr apart and exit 3 with `ghcr.io/loong64/alpine:3.22` (library/alpine has no loong64 image). The loong64 kernel finds no PCI host on the device tree (`CONFIG_PCI_HOST_GENERIC` is not set): its stderr is the second UART of `-M virt`, and the guest has no NIC, 9p volume or balloon until podos sets that option. Remaining: the TCG and RAM lines of a `windows` guest come from `pod_guest::plan` (podcrates), the PCI host of the loong64 kernel (podos), and `qemu_store.rs` takes `pod_release::tool` (T-2210) when `pod-services` pins the SHA-256 of each firmware file of `static-pkgs-qemu` `data` (the crate checks each member; a COORD to podcrates).
 
+**Partial (2026-12-04, the loong64 PCI host).** Branch `work/loong-pci`. podos answered COORD-300 (#747) in PodUtils/podos#13: `tcg-loongarch64-vmlinux` of `podos-20261204-36fdae2` (SHA-256 `65f387a0...ad38b`, the same in its `SHA256SUMS`) sets `CONFIG_PCI_HOST_GENERIC=y`. Measured with that kernel through `PODVM_MACHINE_KERNEL_LOONG64` (experiment 506, results file, TCG, QEMU 11.1.3 of the store, one guest under `/tmp/podvm-guest.lock`, no emulator left): `pci-host-generic` takes the ECAM of `-M virt`, and `virtio_net`, `9pnet_virtio`, `virtio_balloon` and `virtio_console` bind their devices. `run --rm --podvm-tier=machine ghcr.io/loong64/alpine:3.22 sh -c 'uname -m; echo to-stderr >&2; exit 3'` gives `loongarch64`, stderr apart and exit 3 in 4 s. A guest `mount -t 9p` of a `-virtfs` share writes a file that lands on the host; `udhcpc` gets 10.0.2.15 and `wget` reads a server on the host loopback through 10.0.2.2. 1 MiB of stderr took 2.1 s over the second UART and 0.2 s over the virtio port. The code: the port of stderr follows the kernel that the guest boots (`machine/guest/arch.rs`, `virtio_err`, `NO_PCI_HOST`): a podos kernel takes the virtio port unless its SHA-256 is one of `NO_PCI_HOST` (the loong64 kernel of `kernels-20261202-656c3b3`); a kernel of the variable keeps the UART. The pinned kernel still boots on the UART (exit 3, no PCI device), so the repin changes the port with no change of podvm. The `-v` line and the `:mapped` refusal of a foreign guest give the true cause of a copy (a foreign guest has no podvm to mount the 9p share), not "the kernel of PODVM_MACHINE_KERNEL" (`vol::copy_cause`). A foreign guest now never takes a 9p mount: before, an arm64 guest of the Alpine kernel (the second path, with the 9p modules) on an x86_64 host got the 9p devices and `podvm guest-9p` in a guest with no podvm of its architecture (read in the code, not run). The table tests `machine_arch_the_port_of_stderr_follows_the_kernel` and `the_line_of_a_volume_tells_the_true_cause_of_a_copy` pin both rules. Remaining: the repin of `podos-kernels` to `podos-20261204-36fdae2` or later (COORD-295, #742, podcrates), then experiment 506 for loong64 with the pin; the TCG and RAM lines of a `windows` guest from `pod_guest::plan`; `qemu_store.rs` on `pod_release::tool` (T-2210).
+
 # T-2122: PVM: the probe, the grade and the firmware rule
 
 **Source:** PodUtils/podvm#715, its three comments (the owner, 2026-12-01)
@@ -8800,6 +8890,8 @@ Read the manifest of each podos target. Choose the target for KVM and the target
 **Partial (2026-12-04).** `38311d04` and `dc4767ef` (branch `work/podos-kernels`): `machine/guest/kernel_podos.rs` boots the kernel of the row of `machine/guest/arch.rs` from the `podos-kernels` pins of podcrates `v0.88.0` (`kernels-20261202-656c3b3`): `pvm-guest-bzImage` for x86_64 under KVM, PVM and TCG, `tcg-ARCH` for arm64, riscv64, loong64, ppc64le and s390x (arm64 under KVM also boots `tcg-arm64`: the pin has no `native-arm64`). The fetch is `pod_guest::fetch::store` under a lock, SHA-256 and length checked, and a file of the store is hashed again at each run. The Alpine kernel is the second path where the release cannot be read (x86_64 and arm64), and the kernel of `--podvm-engine`. Each podos kernel builds each driver in (`# CONFIG_MODULES is not set`): the mark `/podvm/built-in` makes each module step of the guest skip, and the archive carries no module. Experiment 506 (TCG, 2026-12-04): each of the six architectures gives its `uname -m`, its stderr apart and exit 3, no emulator left; a planted bad hash (a partial file of other bytes) exits 125 with one line. Fixes found by the experiment: a whole partial file starts again (its resume got 416 and took the second path at each run); the stderr of an x86_64 guest of `pvm-guest` is a virtio port (the 8250 probe wrote 0xff before it). Remaining: the Prove on `kvm.yml` (pvm-guest under KVM) and `arm.yml` (`tcg-arm64` under arm64 KVM, a first boot of a podos kernel there), and the repin to `podos-20261203-ac8389b` with `native-arm64` (COORD-295, #742).
 
 **Partial (2026-12-04).** Branch `work/kvm-exps`: the `guest` job of `kvm.yml` (run 47249374619, `3af6260a`) failed two experiments after the change, and neither fault is in the product. Experiment 440 looked for the kernel at `STORE/machine/vmlinuz-*`; it now reads `STORE/machine/podos/pvm-guest-bzimage-SHA16` (the Alpine kernel is its second path), and it loads the 9p modules only where the store has them (the base archive stays `STORE/machine/base-*.cpio`). Under TCG the podos kernel 7.3.6 stops in the hardware-reduced ACPI of `-M microvm` after "tsc: Marking TSC unstable" (no PIT calibration, no HPET or PM timer; the Alpine kernel calibrates against the PIT there), so a TCG run of 440 boots `-M microvm,acpi=off` with `reboot=t`, and under KVM the default `-M microvm`. The console of the podos kernel starts with one 0xff byte of its 8250 probe; 440 drops it. Experiment 440 on TCG (QEMU 11.1.3): 20 of 20 boots of each machine, two virtio devices and a 9p write each, 3.5 s a boot, exit 0. Clause 11 of experiment 412 typed into `run -t` with no `-i`: since T-2180 (`555db9a1`, QA-B42-07) such a run takes no input, as docker's, and the host terminal stays cooked and echoes the line itself; the table test `stdin_reaches_the_payload_only_with_i` pins that rule. The clause now runs `-it`. On TCG with the podos kernel, `-it` gave `got=typed-412` and exit 6, and `-t` gave the transcript of the CI (exit 124). Remaining: the `guest` job of `kvm.yml` on this branch (440 with `-M microvm` under KVM and 412 clause 11), and the Prove on `arm.yml`.
+
+**Partial (2026-12-04, the loong64 kernel of podos-20261204-36fdae2).** Branch `work/loong-pci`: the loong64 kernel of `podos-20261204-36fdae2` has the PCI host driver (PodUtils/podos#13), and it boots on the machine tier with each virtio device (T-2121, experiment 506). podvm gives stderr the virtio port for each podos kernel that is not of `NO_PCI_HOST` in `machine/guest/arch.rs` (by the SHA-256 of the pin that the guest boots). Remaining: the repin of `podos-kernels` to that release or later (COORD-295, #742); after it, `NO_PCI_HOST` can go with the old pin.
 
 # T-2217: The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends
 

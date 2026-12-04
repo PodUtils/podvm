@@ -600,10 +600,10 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1935](enter.md) | P1 | M | none | enter | partial | `run -d` on the userland rung: a raw path call of a dynamic program reaches the host |
 | [T-1936](gate.md) | P1 | S | none | gate | done | A gate of the tools of a CI job: a raw syscall, a spawn, a pty, `uv` and `ruff` in a unit |
 | [T-1937](cli.md) | P2 | M | none | cli | done | The external QA of `0.2.0-beta.31`: the argument checks of the CLI |
-| [T-1938](supervise.md) | P1 | S | none | supervise | partial | The external QA of `0.2.0-beta.31`: two runs at once lose the table of containers or the exec probe |
+| [T-1938](supervise.md) | P1 | S | none | supervise | done | The external QA of `0.2.0-beta.31`: two runs at once lose the table of containers or the exec probe |
 | [T-1939](enter.md) | P2 | M | none | enter | done | The external QA of `0.2.0-beta.31`: `--device` and `run -d --rm` |
-| [T-1940](image.md) | P2 | S | none | image | partial | The external QA of `0.2.0-beta.31`: `images --filter`, `load`, `verify` and `--add-host` |
-| [T-1941](machine.md) | P3 | S | none | machine | open | The built-in `machine` profile asks for 1 GiB, which a file-size ceiling under 1 GiB refuses |
+| [T-1940](image.md) | P2 | S | none | image | done | The external QA of `0.2.0-beta.31`: `images --filter`, `load`, `verify` and `--add-host` |
+| [T-1941](machine.md) | P3 | S | none | machine | done | The built-in `machine` profile asks for 1 GiB, which a file-size ceiling under 1 GiB refuses |
 | [T-1942](gate.md) | P1 | M | none | gate | done | The external QA of `0.2.0-beta.31`: verify the second batch of reports |
 | [T-1943](cli.md) | P1 | M | none | cli | done | The external QA of `0.2.0-beta.31`, second batch: panics, flags and messages |
 | [T-1944](cli.md) | P2 | M | none | cli | done | The external QA of `0.2.0-beta.31`, second batch: `cp`, `import` and the helpers of credentials |
@@ -614,7 +614,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1949](gate.md) | P1 | S | none | gate | done | The gate of a beta: workloads, the harness, an outside pass, and the known gaps |
 | [T-1950](gate.md) | P1 | M | none | gate | done | The external QA of `0.2.0-beta.31`: verify the third batch of reports |
 | [T-1951](cli.md) | P1 | M | none | cli | done | The external QA of `0.2.0-beta.31`, third batch: the output contract |
-| [T-1952](image.md) | P2 | M | none | image | partial | The external QA of `0.2.0-beta.31`, third batch: images, `import`, `cp` and the store |
+| [T-1952](image.md) | P2 | M | none | image | done | The external QA of `0.2.0-beta.31`, third batch: images, `import`, `cp` and the store |
 | [T-1953](enter.md) | P1 | M | none | enter | done | The external QA of `0.2.0-beta.31`, third batch: signals, rungs and runs |
 | [T-1954](machine.md) | P2 | M | none | machine | done | The external QA of `0.2.0-beta.31`, third batch: the machine tier |
 | [T-1955](deps.md) | P2 | M | none | deps | partial | Remove the copies of shared code that podcrates names (COORD-131 of podcrates) |
@@ -658,10 +658,10 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1993](machine.md) | P1 | M | none | machine | done | On the incus tier, the init of the image (systemd) runs as PID 1 |
 | [T-1994](machine.md) | P1 | L | none | machine | partial | On the machine tier, a root on a disk for each image and the init of the image |
 | [T-1995](enter.md) | P1 | S | none | enter | done | A Go program hangs on the userland rung at its first signal of preemption |
-| [T-1996](machine.md) | P1 | M | none | machine | partial | On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own |
+| [T-1996](machine.md) | P1 | M | none | machine | done | On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own |
 | [T-1997](machine.md) | P1 | M | none | machine | done | On the incus tier, the import of a large image keeps no third copy |
 | [T-1998](machine.md) | P1 | L | none | machine | done | On the incus tier, an OCI image with a kernel runs as a virtual machine |
-| [T-1999](machine.md) | P1 | M | none | machine | partial | The `security.capability` xattrs of an image stay on the incus tier and the machine tier |
+| [T-1999](machine.md) | P1 | M | none | machine | done | The `security.capability` xattrs of an image stay on the incus tier and the machine tier |
 | [T-2000](interpose.md) | P1 | S | none | interpose | done | `apt-get install` fails on the userland rung: dpkg's `tar` has no ownership memo |
 | [T-2001](cli.md) | P2 | M | none | cli | done | The faults of the fifth outside pass (2026-11-19, the gate of beta.36) |
 | [T-2002](enter.md) | P1 | L | none | enter | partial | `--podvm-init=image` holds only on the incus tier: the namespace rung maps one uid, and the userland rung has no PID 1 |
@@ -802,7 +802,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-733 entries: 32 open, 46 partial, 10 blocked, 645 done.
+733 entries: 31 open, 41 partial, 10 blocked, 651 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -812,10 +812,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 23 | 0 | 289 | 312 |
-| P2 | 24 | 19 | 6 | 230 | 279 |
-| P3 | 8 | 4 | 4 | 51 | 67 |
-| **All** | 32 | 46 | 10 | 645 | 733 |
+| P1 | 0 | 20 | 0 | 292 | 312 |
+| P2 | 24 | 17 | 6 | 232 | 279 |
+| P3 | 7 | 4 | 4 | 52 | 67 |
+| **All** | 31 | 41 | 10 | 651 | 733 |
 
 ## Work order
 

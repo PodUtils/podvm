@@ -168,12 +168,42 @@ unsafe extern "C" {
     ) -> isize;
 }
 
+/// Why the volumes of a run are a copy into the guest and not 9p mounts,
+/// or `None` for 9p mounts (or no volume): the true cause, for the notice
+/// and the refusal of `:mapped`.
+///
+/// TODO/machine.md T-2121: `podvm guest-9p` in the guest mounts each 9p
+/// share, and podvm runs in a guest of the architecture of the host only
+/// (`in_guest`, T-1890). A foreign guest (of the OCI name `oci`) is a copy
+/// also where its kernel has the 9p driver (`has_9p`: each podos kernel
+/// builds it in, and the Alpine kernel has its modules); a guest of the
+/// host architecture is a copy only with a kernel of
+/// `PODVM_MACHINE_KERNEL`, which has no 9p module.
+pub fn copy_cause(
+    volumes: &[(std::path::PathBuf, String, bool)],
+    in_guest: bool,
+    has_9p: bool,
+    oci: &str,
+) -> Option<String> {
+    if volumes.is_empty() || (in_guest && has_9p) {
+        None
+    } else if !in_guest {
+        Some(format!(
+            "podvm mounts a 9p share from inside the guest, and a linux/{oci} guest has no \
+             podvm in it"
+        ))
+    } else {
+        Some("the kernel of PODVM_MACHINE_KERNEL has no 9p module".to_string())
+    }
+}
+
 /// TODO/machine.md T-2103: a `:mapped` volume needs the 9p modules (a copy
-/// keeps no owner) and a file system of HOST with user attributes.
+/// keeps no owner) and a file system of HOST with user attributes. `copy`
+/// is the cause of a copy ([`copy_cause`]), or `None` for a 9p mount.
 pub fn check_mapped(
     volumes: &[(std::path::PathBuf, String, bool)],
     mapped: &[String],
-    nine: bool,
+    copy: Option<&str>,
 ) -> Result<(), String> {
     for (host, guest, ro) in volumes.iter().filter(|v| mapped.contains(&v.1)) {
         let refuse = |why: &str| {
@@ -183,11 +213,10 @@ pub fn check_mapped(
                 host.display()
             )
         };
-        if !nine {
-            return Err(refuse(
-                "the kernel of PODVM_MACHINE_KERNEL has no 9p module, so the volume would be a \
-                 copy that keeps no owner",
-            ));
+        if let Some(why) = copy {
+            return Err(refuse(&format!(
+                "{why}, so the volume would be a copy that keeps no owner"
+            )));
         }
         probe_xattrs(host, *ro).map_err(|e| refuse(&format!("{}: {e}", host.display())))?;
     }
@@ -335,17 +364,31 @@ pub fn main(args: &[String]) -> i32 {
     i32::from(!failed.is_empty())
 }
 
-/// The line of each `-v` of a run on stderr: a 9p mount where `nine`, else
-/// a copy into the guest. TODO/machine.md T-1968: a sized disk (`disk`)
-/// holds the root and not a 9p mount, so the line says that the disk does
-/// not bound the volume.
+/// The line of each `-v` of a run on stderr: a 9p mount where `copy` is
+/// `None`, else a copy into the guest, with its cause ([`copy_cause`]).
+/// TODO/machine.md T-1968: a sized disk (`disk`) holds the root and not a
+/// 9p mount, so the line says that the disk does not bound the volume.
 pub fn notices(
     verb: &str,
     volumes: &[(std::path::PathBuf, String, bool)],
     mapped: &[String],
-    nine: bool,
+    copy: &Option<String>,
     disk: bool,
 ) {
+    for line in notice_lines(verb, volumes, mapped, copy.as_deref(), disk) {
+        eprintln!("{line}");
+    }
+}
+
+/// The lines of [`notices`].
+pub fn notice_lines(
+    verb: &str,
+    volumes: &[(std::path::PathBuf, String, bool)],
+    mapped: &[String],
+    copy: Option<&str>,
+    disk: bool,
+) -> Vec<String> {
+    let mut lines = Vec::new();
     let unbounded = if disk {
         "; --storage-opt size= does not bound it"
     } else {
@@ -353,31 +396,31 @@ pub fn notices(
     };
     for (host, guest, ro) in volumes {
         let host = host.display();
-        if nine && mapped.contains(guest) {
-            eprintln!(
+        if let Some(why) = copy {
+            lines.push(format!(
+                "podvm {verb}: machine tier: -v {host}:{guest} is a copy into the guest: {why}, \
+                 so writes in the guest do not return to the host (TODO/machine.md T-1723)"
+            ));
+        } else if mapped.contains(guest) {
+            lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest}:mapped{} is a 9p mount with \
                  {MAPPED_MODEL}: the owners and modes of the guest live in user.virtfs.* \
                  attributes of the host files, which the host user owns{unbounded} \
                  (TODO/machine.md T-2103)",
                 if *ro { ",ro" } else { "" }
-            );
-        } else if nine && *ro {
-            eprintln!(
+            ));
+        } else if *ro {
+            lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest}:ro is a read-only 9p mount of the \
                  host directory (TODO/machine.md T-1723)"
-            );
-        } else if nine {
-            eprintln!(
+            ));
+        } else {
+            lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest} is a 9p mount of the host \
                  directory: a write in the guest lands there, with the host user's ownership\
                  {unbounded} (TODO/machine.md T-1723)"
-            );
-        } else {
-            eprintln!(
-                "podvm {verb}: machine tier: -v {host}:{guest} is a copy into the guest: the \
-                 kernel of PODVM_MACHINE_KERNEL has no 9p module, so writes in the guest do not \
-                 return to the host (TODO/machine.md T-1723)"
-            );
+            ));
         }
     }
+    lines
 }

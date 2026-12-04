@@ -1,0 +1,59 @@
+Run: PODVM_507_BIN=<release build of 2bfe7881> PODVM_507_WORK=WORK sh experiments/507-machine-hosted-slice.sh as uid 1000 (runuser), TCG, no /dev/kvm. WORK names the owned scratch directory.
+Does the core slice of the hosted snapshot boot on the machine tier with its kernel and systemd, and do its file capabilities hold?
+2026-12-04T08:30:42Z Linux 6.18.44-fc-v1252, uid 1000, accel tcg
+podvm podvm 0.2.0-beta.42 SHA-256 10bc55e7e4c2f485222d028a701f09f5a14a79eda2f333c40acd95b7f312b3ca
+snapshot sha256:d00306d81d0eee8b5fbba72fc353924df84bb074fd0dcadc60baf3b55fe66f0e, kernel 7.0.0-1017-azure
+slice sha256:028cd3d794c213019f7da06b9b1b1a27ae55288dcadb16f79f597e6322836803, layers usr-share usr-lib-arch usr-lib snapd base boot 
+tree capability of /usr/bin/ping: v3, 24 bytes, root id 1000
+
+== first: exit 7 in 129 s
+  | KERNEL=7.0.0-1017-azure
+  | PID1=systemd PID2=kthreadd
+  | STATE=degraded
+  | FAILED chrony.service             loaded failed failed chrony, an NTP client/server
+  | FAILED systemd-remount-fs.service loaded failed failed Remount Root and Kernel File Systems
+  | GETCAP /usr/bin/ping cap_net_raw=ep
+  | GETCAP /usr/bin/mtr-packet cap_net_raw=ep
+  | RUNNER=1001:1001
+  | PING-CAP=0
+  |   | PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.
+  |   | 64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=2.15 ms
+  |   | 
+  |   | --- 127.0.0.1 ping statistics ---
+  |   | 1 packets transmitted, 1 received, 0% packet loss, time 0ms
+  |   | rtt min/avg/max/mdev = 2.146/2.146/2.146/0.000 ms
+  | PING-NOCAP=2
+  |   | /tmp/ping-nocap: socktype: SOCK_RAW
+  |   | /tmp/ping-nocap: socket: Operation not permitted
+  |   | /tmp/ping-nocap: => missing cap_net_raw+p capability or setuid?
+  notice podvm run: machine tier: a guest under TCG (the emulator process is the boundary, not hardware isolation; grade emulated_vm), root disk built now, systemd of the image as PID 1 of the guest (T-1994), the kernel 7.0.0-1017-azure of the image (TODO/machine.md T-1656)
+
+== second: exit 7 in 101 s
+  | KERNEL=7.0.0-1017-azure
+  | PID1=systemd PID2=kthreadd
+  | STATE=degraded
+  | FAILED chrony.service             loaded failed failed chrony, an NTP client/server
+  | FAILED systemd-remount-fs.service loaded failed failed Remount Root and Kernel File Systems
+  | GETCAP /usr/bin/ping cap_net_raw=ep
+  | GETCAP /usr/bin/mtr-packet cap_net_raw=ep
+  | RUNNER=1001:1001
+  | PING-CAP=0
+  |   | PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.
+  |   | 64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=2.93 ms
+  |   | 
+  |   | --- 127.0.0.1 ping statistics ---
+  |   | 1 packets transmitted, 1 received, 0% packet loss, time 2ms
+  |   | rtt min/avg/max/mdev = 2.933/2.933/2.933/0.000 ms
+  | PING-NOCAP=2
+  |   | /tmp/ping-nocap: socktype: SOCK_RAW
+  |   | /tmp/ping-nocap: socket: Operation not permitted
+  |   | /tmp/ping-nocap: => missing cap_net_raw+p capability or setuid?
+  | VSOCK=vmw_vsock_virtio_transport,vsock,
+  | [   99.073020] kvm_intel: VMX not supported by CPU 0
+  | MODPROBE modprobe: ERROR: could not insert 'kvm_intel': Operation not supported
+  | NESTED=yes api 12
+  | KVMMOD=kvm_amd
+  notice podvm run: machine tier: a guest under TCG (the emulator process is the boundary, not hardware isolation; grade emulated_vm), root disk from the cache, systemd of the image as PID 1 of the guest (T-1994), the kernel 7.0.0-1017-azure of the image (TODO/machine.md T-1656)
+  3: not measured (TCG)
+
+PASS: THE HOSTED SLICE BOOTS ON THE MACHINE TIER

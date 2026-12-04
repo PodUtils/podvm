@@ -205,8 +205,10 @@ fn read_attrs(path: &Path, keep: fn(&str) -> bool) -> std::io::Result<Vec<Attr>>
 
 /// A v3 file capability (with the root id of the namespace that set it,
 /// here the extracting user's) as v2: the kernel of incusd's instance sets
-/// v3 with its own root id from it. Any other value stays.
-fn v2_of(v: Vec<u8>) -> Vec<u8> {
+/// v3 with its own root id from it, and the kernel of a guest of the
+/// machine tier reads v2 as the capability of its own root (T-1999). Any
+/// other value stays.
+pub(crate) fn v2_of(v: Vec<u8>) -> Vec<u8> {
     const V3: u32 = 0x0300_0000;
     const V2: u32 = 0x0200_0000;
     if v.len() != 24 {

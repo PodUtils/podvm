@@ -73,7 +73,14 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   userland rung, a rung that `PODVM_MODE` forces, the init of the image
   and the syscall tier (other than its `/tmp`) refuse it by name with
   125. podvm never gives a directory with no limit in its place. A
-  `--tmpfs` with no `size=` stays a directory of a foreground run. The
+  `--tmpfs` with no `size=` (or `size=0`) is a tmpfs mount on the namespace
+  rung too, of half the memory of the machine (the default of the kernel),
+  so `/proc/mounts` and `df` name a tmpfs (T-1952). It stays a directory of
+  a foreground run where the run enters another rung, where `ro` marks it,
+  and where a volume is under or over it; that directory is
+  `STORE/tmpfs/run-RANDOM/N`, one for each run, and `/proc/mounts` names
+  the filesystem of the store there. A `--tmpfs` at the guest path of a
+  `-v`, or at a file of the image, is refused by its flag with 125. The
   option `mode=M` (octal, up to 7777) is the mode of that directory, and
   the mode of the root of a mount with `size=` (OR-B38-16, T-2070). A
   mount with no `mode=` has the mode 1777 of the kernel. The cap of `/tmp`
@@ -539,10 +546,12 @@ refused by name with exit 125 before the boot (T-1889). The image needs
 `/bin/sh`.
 The root of an x86_64 guest with the podos or the Alpine kernel is a read-only ext4
 disk of the image (T-1994). podvm writes the disk once for each image
-digest into `store/machine/root-DIGEST-v1.img`, with no tool of the
+digest into `store/machine/root-DIGEST-v2.img`, with no tool of the
 host. The disk keeps the owners and the modes of the image, hard links,
 symbolic links, FIFOs, `security.capability`, `user.*` attributes and
-POSIX ACLs. A run waits for the build of another run under a lock. A run
+POSIX ACLs. A capability that the extraction set on the tree goes to the
+disk as v2, so that the kernel of the guest takes it for its own root
+(T-1999). A run waits for the build of another run under a lock. A run
 uses a disk only where its trailer, its size and its superblock agree and
 where the file is the one of the last check (its inode, size and times),
 else podvm hashes the disk; a disk whose SHA-256 is not the one of its
@@ -620,9 +629,18 @@ Alpine 6.12.120 kernels. Experiment 506 (2026-12-04, TCG) ran each of the
 six architectures with its podos kernel and the static QEMU 11.1.3 of the
 store: `uname -m` of the guest, its stderr apart and exit 3 back, no
 emulator left. A loong64 guest boots `tcg-loongarch64-vmlinux` on the
-device tree, and that kernel has no driver of the PCI host of `-M virt`
-(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p volume
+device tree. The kernel of `kernels-20261202-656c3b3`, which
+`pod-services` pins today, has no driver of the PCI host of `-M virt`
+(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p device
 and no balloon, and its stderr is the second UART of the machine. The
+kernel of `podos-20261204-36fdae2` has that driver: the guest finds its
+NIC, 9p device, balloon and virtio console, and podvm gives stderr a
+virtio port where the kernel is not the old pin (1 MiB of stderr took
+2.1 s over the UART and 0.2 s over the virtio port, measured
+2026-12-04). A kernel of `PODVM_MACHINE_KERNEL_LOONG64` keeps the UART. A
+`-v` volume of each foreign guest is a copy: podvm mounts a 9p share from
+inside the guest, and podvm runs in a guest of the host architecture
+only. The
 stderr of an x86_64 guest of `pvm-guest` is a virtio port: the 8250 driver
 of that kernel writes the byte 0xff to each legacy UART at boot.
 `/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware

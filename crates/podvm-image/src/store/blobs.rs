@@ -346,7 +346,7 @@ pub fn is_memo(p: &Path) -> bool {
 }
 
 /// True where the file at `p` was last written `limit` or more ago.
-pub(super) fn abandoned_by_age(p: &Path, limit: std::time::Duration) -> bool {
+pub fn abandoned_by_age(p: &Path, limit: std::time::Duration) -> bool {
     std::fs::metadata(p)
         .and_then(|m| m.modified())
         .ok()

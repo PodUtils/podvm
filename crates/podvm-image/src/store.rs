@@ -427,6 +427,7 @@ mod files;
 mod records;
 mod root; // TODO/cli.md T-2180: where the store lives
 mod strays;
+pub use blobs::{abandoned_by_age, STAGING_AGE};
 pub use files::*;
 pub use strays::Strays;
 

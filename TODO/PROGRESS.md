@@ -7,7 +7,7 @@ start.
 
 ## State
 
-733 entries: 32 open, 46 partial, 10 blocked, 645 done.
+733 entries: 31 open, 41 partial, 10 blocked, 651 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -54,8 +54,8 @@ status with `podvm-count` in the same commit as the work.
    on their merit: each is a fault or a gap of podvm that a consumer meets
    now. The open COORD issues `(to podvm)` of podrunner,
    among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
-   snapshot: [T-1996](machine.md), T-1999, which needs the machine-tier
-   xattr proof, and [T-1994](machine.md)), and the
+   snapshot: [T-1994](machine.md) waits for the job `hosted` of
+   `kvm.yml` under KVM), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
 3. The open findings of the outside passes: [T-2070](cli.md) (three
@@ -64,9 +64,8 @@ status with `podvm-count` in the same commit as the work.
    for a ruling of the owner).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of
-   `docs/maintenance.md`, "Releases". Work the open entries of the external
-   QA of `0.2.0-beta.31` (T-1938, T-1940, T-1941 and T-1952)
-   by their class. The harness of the CLI (`tests/cli_contract.rs`) and the
+   `docs/maintenance.md`, "Releases". The entries of the external QA of
+   `0.2.0-beta.31` are done (2026-12-04). The harness of the CLI (`tests/cli_contract.rs`) and the
    table of the number flags (`number::tests`) guard the surface.
 5. [T-2220](probe.md): the subordinate range for a static payload, an
    overlay volume and `--read-only`, and pod-enter's own map with the

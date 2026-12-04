@@ -379,7 +379,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #478 | `man` silently ignores `--json` or `--roff` when `--llms` is also given | closed (3d07d66b, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `man --json --llms` and `--roff --llms` exit 1 with one line) | T-1937 |
 | #479 | `doctor --strict=false` still enables strict, and `--strict=0` reports an internal podvm bug | closed (a3607943 and test `filter_tests` of `expand`, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `--strict=false` is no flag, `--strict=0` is refused by name) | T-1937 |
 | #480 | `--add-host NAME:host-gateway` writes the literal string `host-gateway` as an IP address | closed (T-1940, d4e216cb; checked 2026-11-24 on 0.2.0-beta.40: `/etc/hosts` holds `127.0.0.1 bar` and `::1 six`) | T-2090 |
-| #481 | The built-in `machine` profile always refuses on a host with the default `RLIMIT_FSIZE` | open | T-1941 |
+| #481 | The built-in `machine` profile always refuses on a host with the default `RLIMIT_FSIZE` | closed (T-1941, 2026-12-04: the line of a guest memory over `RLIMIT_FSIZE` names `--profile NAME`, `-s limits.memory=SIZE`, `--podvm-mem SIZE` and `ulimit -f unlimited`; the check of T-1305 stays) | T-1941 |
 | #482 | `run --profile NAME IMAGE CMD` silently treats IMAGE as the command when the profile names an image | closed (a4ef0d72 and test of `profile_operand`, CHANGELOG 0.2.0-beta.32) | T-1937 |
 | #483 | `abi`, `df`, `prune`, and `install-names` are listed as Native top-level verbs but exit 125 | closed (4278d4df, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: `podvm man` lists `system abi`, `system df`, `image prune`, `system install-names`) | T-1937 |
 | #484 | Container names are not validated: empty, slash, space, and 300-character names are accepted | closed (24dbea39 and test of `name_arg`, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: an empty name, `a/b`, `a b` and 300 characters are refused) | T-1937 |
@@ -427,7 +427,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #526 | `system df` counts one extracted rootfs once per record, and its reclaimed figures do not match the disk | closed (T-1952, acbde2b9; checked 2026-11-24 on 0.2.0-beta.40: `system df` counts one extraction once) | T-2090 |
 | #527 | A pull killed with SIGTERM leaves zero-byte `.partial` files and blobs no image names, and no verb reclaims them | closed (T-1952, 0623f987; checked 2026-11-24 on 0.2.0-beta.40: `image prune` removes an old blob that no record names) | T-2090 |
 | #528 | `pull --platform linux/amd64/v3` stores a platform the index does not offer, and the tag then refuses `extract` | closed (T-1952, 97e2737e; checked 2026-11-24 on 0.2.0-beta.40: `linux/arm64` and `linux/arm64/v8` make one record) | T-2090 |
-| #529 | Refusals for `--tmpfs` name `-v` and print an internal store path the caller never passed | open | T-1952 |
+| #529 | Refusals for `--tmpfs` name `-v` and print an internal store path the caller never passed | closed (T-1952, 2026-12-04: a `--tmpfs` refusal names `--tmpfs PATH`; `--tmpfs /etc/passwd` and `--tmpfs /m -v DIR:/m` exit 125 with one line, measured as uid 1000 and root) | T-1952 |
 | #530 | The syscall tier's `uname -v` contains an internal task reference: `podvm syscall tier (TODO/enter.md T-1657)` | closed (c1c6bb67; checked 2026-11-24 on 0.2.0-beta.40: `uname -v` of the syscall tier is `#1 SMP podvm syscall tier`) | T-1951 |
 | #531 | `podvm version --verbose` reports `commit:` as a build error string instead of a commit | closed (fixed on main: build_commit takes only a commit with exit 0, else the build reads git; T-2091, 2026-11-25) | T-2091 |
 | #532 | Five command groups print help and exit 0 for a bare name, three exit 125, and the exit table names only the first behavior | closed (c1c6bb67, CHANGELOG 0.2.0-beta.32; checked 2026-11-24 on 0.2.0-beta.40: bare `profile`, `lab` and `windows` exit 0) | T-1951 |
@@ -449,7 +449,7 @@ lands on `main` as its own commit, and its pull request then closes.
 | #548 | `podvm rmi TAG` refuses to remove the tag whenever any container references the image | closed (T-1952, 86b5e758; checked 2026-11-24 on 0.2.0-beta.40: `rmi TAG` of an image with a container is an untag) | T-2090 |
 | #549 | `system install-names` creates the `podman` link and then exits 125 because it refused the `docker` name | closed (T-1953, be808de7; checked 2026-11-24 on 0.2.0-beta.40 against a daemon stand-in: exit 125 and no link) | T-2090 |
 | #550 | `podvm logs -f` stops following after `restart` and exits 0 while the new run is still writing | closed (checked 2026-11-24 on 0.2.0-beta.40: `logs -f` follows the second run after `restart` and prints both runs) | T-2090 |
-| #551 | `--tmpfs P` is listed in the payload's `/proc/mounts` as the host's ext4 root, and `/tmp` appears twice | open | T-1952 |
+| #551 | `--tmpfs P` is listed in the payload's `/proc/mounts` as the host's ext4 root, and `/tmp` appears twice | closed (T-1952, 2026-12-04: `--tmpfs P` is a tmpfs mount on the namespace rung; `/proc/mounts` gives `tmpfs /m tmpfs`, measured as uid 1000 and root) | T-1952 |
 | #552 | `--env-file` reads a file the caller cannot read, because the run is root of a user namespace | closed (T-1953, 92791551; checked 2026-11-24 on 0.2.0-beta.40: a mode-000 env file is refused before the payload) | T-2090 |
 | #553 | `--unsafe-host-paths` is accepted and does nothing on the namespace rung | closed (T-1953, be808de7; checked 2026-11-24 on 0.2.0-beta.40: the flag is refused by name) | T-2090 |
 | #554 | `create --podvm-tier=emulate` refuses with a chroot-denied message that is false on this host and never names the tier | closed (T-1953, ffd8d060; checked 2026-11-24 on 0.2.0-beta.40: the refusal names the emulate tier) | T-2090 |
@@ -643,12 +643,13 @@ lands on `main` as its own commit, and its pull request then closes.
 | #744 | COORD-297: pod-oci: Manifest::stored_bytes counts each layer blob once, by its digest (to podcrates) | open | T-2100 |
 | #745 | COORD-298: pod-services: let a consumer link only the services that it reads (to podcrates) | open | T-2203 |
 | #746 | COORD-299: podvm took Fds::ctty, envvar bytes, pod-gotmpl, pod_release::tool and pod_guest of v0.88.0; two asks: a terminal signal for -t with no -i, a cached check of pod_release::tool (to podcrates) | open | T-2205, T-2119 |
-| #747 | COORD-300: podos kernels: CONFIG_PCI_HOST_GENERIC in tcg-loongarch64; optional: no CONFIG_SERIAL_8250_DETECT_IRQ in pvm-guest (to podos) | open | T-2121 |
+| #747 | COORD-300: podos kernels: CONFIG_PCI_HOST_GENERIC in tcg-loongarch64; optional: no CONFIG_SERIAL_8250_DETECT_IRQ in pvm-guest (to podos) | closed (podos release `podos-20261204-36fdae2`, PodUtils/podos#13; podvm checked loong64 under TCG at `62ce350d`, merged as `17e86c7f`: experiments/results/506-machine-podos-kernels.txt) | T-2121 |
 | #748 | COORD-301: pod-guest plan of Windows under TCG, a public QEMU version parse, and a SHA-256 for each firmware file of the static QEMU (to podcrates) | open | T-2121 |
 | #749 | COORD-302: two faults of the namespace rung with `Plan::qemu` (pod-enter, pod-hostprobe) (to podcrates) | open | T-2219 |
 | #750 | COORD-303: static release builds of r64m and arm64emu-user (to podos) | open | T-2126 |
 | #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070 |
 | #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
+| #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 
 ## Messages whose title does not start with COORD-NNN
 

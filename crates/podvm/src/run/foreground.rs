@@ -64,7 +64,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     };
     let p = match prepare(args, &store, "run") {
         Ok(p) => p,
-        Err(code) => return code,
+        Err(code) => return super::tmpfs::dirs::removed(&store, code), // T-1952
     };
     r.prepared(&p);
     let mut err = std::io::stderr().lock();

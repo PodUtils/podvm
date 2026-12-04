@@ -23,8 +23,10 @@ use std::time::{Duration, Instant};
 
 use pod_guest::ext4::{image, Names, BLOCK};
 
-/// The version of the root disk format.
-pub const FORMAT: u32 = 1;
+/// The version of the root disk format. 2 (T-1999): a capability of the
+/// tree goes as v2 (`disk::capabilities_of_the_tree_as_v2`); a disk of 1
+/// can hold a v3 capability that the kernel of the guest ignores.
+pub const FORMAT: u32 = 2;
 const MAGIC: &str = "podvm-root-disk";
 /// The bound of a wait for the build of another run.
 const WAIT: Duration = Duration::from_secs(30 * 60);

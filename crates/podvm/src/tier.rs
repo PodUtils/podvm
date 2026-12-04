@@ -69,6 +69,23 @@ pub fn mem_over_ceiling(mem: u64, cur: u64) -> bool {
     cur != u64::MAX && mem > cur
 }
 
+/// The line of a guest memory `mem` over the file-size ceiling `cur`
+/// (T-1305), with its remedies. TODO/machine.md T-1941: where `--profile`
+/// gave the run (the built-in `machine` and `bun-runtime` ask for 1 GiB),
+/// the line names the profile and its key `limits.memory`, as the remedy
+/// that the caller can give.
+pub fn mem_refusal(verb: &str, mem: u64, cur: u64, profile: Option<&str>) -> String {
+    let give = match profile {
+        Some(p) => format!("with --profile {p}, give -s limits.memory=SIZE or --podvm-mem SIZE"),
+        None => "give --podvm-mem SIZE".to_string(),
+    };
+    format!(
+        "podvm {verb}: machine tier refused: guest memory {mem} bytes over the RLIMIT_FSIZE \
+         ceiling {cur} bytes (prlimit(RLIMIT_FSIZE) cur={cur}); {give} of at most {cur} bytes, \
+         or raise the ceiling with `ulimit -f unlimited` (TODO/machine.md T-1305, T-1941)"
+    )
+}
+
 /// The tier an invocation runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
@@ -140,7 +157,7 @@ pub fn resolve(flag: Option<Want>) -> Tier {
 /// T-1656), and this says so rather than running something else. Either way the command cannot run, which is
 /// docker's 125. Under TCG the message states the boundary honestly: the
 /// emulator process, never hardware isolation.
-pub fn enter_machine(verb: &str, mem: Option<u64>) -> i32 {
+pub fn enter_machine(verb: &str, mem: Option<u64>, profile: Option<&str>) -> i32 {
     // ⭐ The name is said here because this path never reaches the banner,
     // which is where the alias note otherwise prints. A refusal that names
     // `podvm` to a caller who typed `docker` is the silent name-taking
@@ -151,11 +168,7 @@ pub fn enter_machine(verb: &str, mem: Option<u64>) -> i32 {
     if let Some(m) = mem {
         match podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE) {
             Ok((cur, _)) if mem_over_ceiling(m, cur) => {
-                eprintln!(
-                    "podvm {verb}: machine tier refused: guest memory {m} bytes \
-                     over the RLIMIT_FSIZE ceiling {cur} bytes \
-                     (prlimit(RLIMIT_FSIZE) cur={cur})"
-                );
+                eprintln!("{}", mem_refusal(verb, m, cur, profile));
                 return EXIT_RUNTIME_ERROR;
             }
             Ok(_) => {}
@@ -273,7 +286,7 @@ mod tests {
         // Both branches refuse with 125: legs missing, or legs holding with
         // no guest driver yet. The number is therefore asserted on whatever
         // machine runs the suite.
-        assert_eq!(enter_machine("t1302", None), EXIT_RUNTIME_ERROR);
+        assert_eq!(enter_machine("t1302", None, None), EXIT_RUNTIME_ERROR);
     }
 
     /// ⭐ TODO/machine.md T-1305. The memory spelling takes bytes and the four
@@ -314,5 +327,34 @@ mod tests {
         assert!(!mem_over_ceiling(1024, 524_288_000));
         assert!(!mem_over_ceiling(524_288_000, 524_288_000));
         assert!(!mem_over_ceiling(1 << 40, u64::MAX));
+    }
+
+    /// TODO/machine.md T-1941: one line for each source of the memory: it
+    /// names both numbers, the remedy of the flag, and with a profile the
+    /// profile and its key.
+    #[test]
+    fn the_ceiling_refusal_names_the_profile_and_a_remedy() {
+        for (profile, want, not) in [
+            (
+                Some("machine"),
+                "with --profile machine, give -s limits.memory=SIZE",
+                "",
+            ),
+            (Some("bun-runtime"), "--profile bun-runtime", ""),
+            (
+                None,
+                "give --podvm-mem SIZE of at most 1000000000 bytes",
+                "--profile",
+            ),
+        ] {
+            let line = mem_refusal("run", 1 << 30, 1_000_000_000, profile);
+            assert!(line.starts_with("podvm run: machine tier refused: guest memory 1073741824 bytes over the RLIMIT_FSIZE ceiling 1000000000 bytes"), "{line}");
+            assert!(
+                line.contains(want) && line.contains("ulimit -f unlimited"),
+                "{line}"
+            );
+            assert!(not.is_empty() || !line.contains(not), "{line}");
+            assert!(!line.contains('\n'), "{line}");
+        }
     }
 }

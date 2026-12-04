@@ -104,7 +104,7 @@ pub(super) fn fg_end(store: &podvm_image::Store, fg: Foreground, code: i32) {
         untee(tee);
     }
     // TODO/cli.md T-1655: the `--tmpfs` directories go with the run.
-    let _ = std::fs::remove_dir_all(crate::run::tmpfs_base(store));
+    crate::run::tmpfs::dirs::remove(store);
     // TODO/supervise.md T-1786: the hold writes `Exited`, the code and the
     // time, and gives the code to each `wait`.
     let held = fg.hold.map(|h| h.finish(code).is_ok()).unwrap_or(false);

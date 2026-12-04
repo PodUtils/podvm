@@ -81,19 +81,24 @@ fn machine_arch_each_row_gives_its_emulator_line() {
             "{line}"
         );
         assert!(line.contains("memory-backend-ram,id=podvm.ram"), "{line}");
-        let mut e = err.clone();
-        err_port(&mut e, *arch, true);
-        let e = e.join(" ");
-        if s.err_uart {
-            // T-2121: the second UART of loong64, also for a podos kernel.
-            assert_eq!(e, err.join(" "), "{}", s.oci);
-        } else {
-            assert!(
-                e.contains(&format!("virtio-serial-{}", s.bus))
-                    && e.contains("virtserialport,chardev=podvmerr")
-                    && !e.contains("-serial chardev"),
-                "{e}"
-            );
+        // T-2121: a kernel with a virtio port takes it; with none, the
+        // second UART of loong64 serves, and each other row keeps the
+        // virtio port (it has no second UART for a kernel).
+        for virtio in [true, false] {
+            let mut e = err.clone();
+            err_port(&mut e, *arch, virtio);
+            let e = e.join(" ");
+            if s.err_uart && !virtio {
+                assert_eq!(e, err.join(" "), "{}", s.oci);
+            } else {
+                assert!(
+                    e.contains(&format!("virtio-serial-{}", s.bus))
+                        && e.contains("virtserialport,chardev=podvmerr")
+                        && !e.contains("-serial chardev"),
+                    "{}: {e}",
+                    s.oci
+                );
+            }
         }
         assert!(s
             .kernel_var
@@ -125,5 +130,52 @@ fn machine_arch_runs_a_foreign_guest_under_tcg() {
             Arch::Arm64 => assert!(s.podos.starts_with("tcg-arm64-"), "{}", s.podos),
             _ => assert!(s.podos.starts_with(&tcg), "{}: {tcg}", s.podos),
         }
+    }
+}
+
+/// TODO/machine.md T-2121: the port of stderr follows the kernel that the
+/// guest boots. One table: the architecture, whether the kernel builds
+/// each driver in, its SHA-256, and the port. The loong64 kernel of
+/// `kernels-20261202-656c3b3` finds no PCI host and keeps the UART; the
+/// kernel of `podos-20261204-36fdae2` (the repin, COORD-295) and each
+/// other podos kernel take the virtio port; a kernel of a variable or of
+/// Alpine (`built_in` false) or of no known SHA-256 keeps the UART of a
+/// row that has one.
+#[test]
+fn machine_arch_the_port_of_stderr_follows_the_kernel() {
+    const OLD: &str = "8f390a0e83063ca367f1a5fd524bf1d890d4b25161ce3de14f7c1962a2b3a5d2";
+    const NEW: &str = "65f387a051134f42be6b479ec9f48a7ebc3fdab95a8d900ecc75e4c4904ad38b";
+    // (arch, built_in, the SHA-256 of the kernel, a virtio port)
+    let rows: &[(Arch, bool, Option<&str>, bool)] = &[
+        (Arch::Loong64, true, Some(OLD), false),
+        (Arch::Loong64, true, Some(NEW), true),
+        (Arch::Loong64, false, Some(NEW), false),
+        (Arch::Loong64, true, None, false),
+        (Arch::Amd64, true, Some(NEW), true),
+        (Arch::Amd64, false, None, false),
+        // The SHA-256 of the loong64 kernel names no kernel of another row.
+        (Arch::Riscv64, true, Some(OLD), true),
+    ];
+    for (arch, built_in, sha, want) in rows {
+        assert_eq!(
+            virtio_err(*arch, *built_in, *sha),
+            *want,
+            "{} built_in={built_in} {sha:?}",
+            arch.oci()
+        );
+    }
+    // Each entry of NO_PCI_HOST names the endpoint of a row and a SHA-256.
+    for (endpoint, sha) in NO_PCI_HOST {
+        assert!(TABLE.iter().any(|s| s.podos == *endpoint), "{endpoint}");
+        assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+    // The pin of pod-services is the kernel that a guest of the row boots:
+    // the loong64 pin of kernels-20261202-656c3b3 keeps the UART until the
+    // repin, and each other pin takes the virtio port.
+    for s in TABLE {
+        let pinned = super::super::kernel_podos::pin(s.podos).expect("each row has a pin");
+        let listed = NO_PCI_HOST.contains(&(s.podos, pinned.sha256));
+        assert_eq!(virtio_err_of_pin(s.arch, true), !listed, "{}", s.oci);
+        assert!(!virtio_err_of_pin(s.arch, false), "{}", s.oci);
     }
 }
