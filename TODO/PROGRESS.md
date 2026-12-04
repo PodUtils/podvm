@@ -7,7 +7,7 @@ start.
 
 ## State
 
-732 entries: 31 open, 47 partial, 10 blocked, 644 done.
+732 entries: 31 open, 45 partial, 10 blocked, 646 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -54,8 +54,8 @@ status with `podvm-count` in the same commit as the work.
    on their merit: each is a fault or a gap of podvm that a consumer meets
    now. The open COORD issues `(to podvm)` of podrunner,
    among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
-   snapshot: [T-1996](machine.md), T-1999, which needs the machine-tier
-   xattr proof, and [T-1994](machine.md)), and the
+   snapshot: [T-1994](machine.md) waits for the job `hosted` of
+   `kvm.yml` under KVM), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
 3. The open findings of the outside passes: [T-2070](cli.md) (three

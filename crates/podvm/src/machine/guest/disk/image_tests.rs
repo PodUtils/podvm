@@ -325,11 +325,22 @@ fn a_capability_of_the_tree_goes_to_the_disk_as_v2_and_one_of_the_image_stays() 
         links: 1,
     };
     // (case, value of the tree, value of the sidecar, value on the disk)
-    let cases: [(&str, Option<&[u8]>, Option<&[u8]>, Option<&[u8]>); 7] = [
+    type Case<'a> = (
+        &'a str,
+        Option<&'a [u8]>,
+        Option<&'a [u8]>,
+        Option<&'a [u8]>,
+    );
+    let cases: [Case; 7] = [
         ("v3 of the tree", Some(&v3), None, Some(&v2)),
         ("v3 of root 0 of the tree", Some(&v3_root0), None, Some(&v2)),
         ("v2 of the tree", Some(&v2), None, Some(&v2)),
-        ("a value of another length", Some(&short), None, Some(&short)),
+        (
+            "a value of another length",
+            Some(&short),
+            None,
+            Some(&short),
+        ),
         ("v3 of the sidecar", None, Some(&v3), Some(&v3)),
         ("v2 of the sidecar", None, Some(&v2), Some(&v2)),
         ("no capability", None, None, None),

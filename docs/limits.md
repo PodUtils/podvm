@@ -520,10 +520,12 @@ refused by name with exit 125 before the boot (T-1889). The image needs
 `/bin/sh`.
 The root of an x86_64 guest with the podos or the Alpine kernel is a read-only ext4
 disk of the image (T-1994). podvm writes the disk once for each image
-digest into `store/machine/root-DIGEST-v1.img`, with no tool of the
+digest into `store/machine/root-DIGEST-v2.img`, with no tool of the
 host. The disk keeps the owners and the modes of the image, hard links,
 symbolic links, FIFOs, `security.capability`, `user.*` attributes and
-POSIX ACLs. A run waits for the build of another run under a lock. A run
+POSIX ACLs. A capability that the extraction set on the tree goes to the
+disk as v2, so that the kernel of the guest takes it for its own root
+(T-1999). A run waits for the build of another run under a lock. A run
 uses a disk only where its trailer, its size and its superblock agree and
 where the file is the one of the last check (its inode, size and times),
 else podvm hashes the disk; a disk whose SHA-256 is not the one of its
