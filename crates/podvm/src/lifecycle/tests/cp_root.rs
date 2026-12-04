@@ -15,9 +15,11 @@ enum Want {
 
 /// One rule for each row: a link of the container (absolute or relative)
 /// and a `..` resolve in the root of the container, as docker resolves
-/// them; a walk that goes above the root, a loop and a link to a path that
-/// the container does not have are refused by name, and the host path of
-/// the same name is never read or written.
+/// them; a `..` at the root and a relative link that climbs above the root
+/// stay at the root (TODO/deps.md T-2235, PodUtils/podvm#684), in both
+/// directions; a loop and a link to a path that the container does not
+/// have are refused by name, and the host path of the same name is never
+/// read or written.
 #[test]
 fn a_container_path_resolves_in_the_root_of_the_container() {
     let base = std::env::temp_dir().join(format!("podvm-cp-root-{}", std::process::id()));
@@ -31,7 +33,13 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
     std::fs::write(root.join("run/in"), "container run").unwrap();
     std::fs::write(root.join("etc/hostname"), "ctr").unwrap();
     std::fs::write(base.join("outside/secret"), "host").unwrap();
-    for (n, text) in [("a", "aa"), ("b", "bb"), ("c", "cc")] {
+    for (n, text) in [
+        ("a", "aa"),
+        ("b", "bb"),
+        ("c", "cc"),
+        ("d", "dd"),
+        ("e", "ee"),
+    ] {
         std::fs::write(base.join(n), text).unwrap();
     }
     let link =
@@ -45,7 +53,7 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
     link(&base.join("outside"), "tmp/host");
 
     // (container path, out of the container, host side, want)
-    let rows: [(&str, bool, &str, Want); 11] = [
+    let rows: [(&str, bool, &str, Want); 14] = [
         (
             "/var/run/in",
             true,
@@ -76,13 +84,31 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
             "/etc/../../../../etc/hostname",
             true,
             "got/5",
-            Want::Refused("above the root", "got/5"),
+            Want::Lands("got/5", "ctr"),
         ),
         (
             "/tmp/up/etc/hostname",
             true,
             "got/6",
-            Want::Refused("above the root", "got/6"),
+            Want::Lands("got/6", "ctr"),
+        ),
+        (
+            "/../../etc/../../etc/hostname",
+            true,
+            "got/9",
+            Want::Lands("got/9", "ctr"),
+        ),
+        (
+            "/../../run/d",
+            false,
+            "d",
+            Want::Lands("rootfs/run/d", "dd"),
+        ),
+        (
+            "/tmp/up/../../run/e",
+            false,
+            "e",
+            Want::Lands("rootfs/run/e", "ee"),
         ),
         (
             "/loop/a/x",
@@ -125,6 +151,16 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
     assert_eq!(
         std::fs::read_to_string(base.join("outside/secret")).unwrap(),
         "host"
+    );
+    // No row wrote a file beside the root of the container.
+    let mut beside: Vec<String> = std::fs::read_dir(&base)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    beside.sort();
+    assert_eq!(
+        beside,
+        ["a", "b", "c", "d", "e", "got", "outside", "rootfs"]
     );
     let _ = std::fs::remove_dir_all(&base);
 }

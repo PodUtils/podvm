@@ -67,140 +67,54 @@ pub fn of_image(name: &str) -> bool {
     name == "security.capability" || name.starts_with("user.")
 }
 
-unsafe extern "C" {
-    fn llistxattr(path: *const std::ffi::c_char, list: *mut u8, size: usize) -> isize;
-    fn lgetxattr(
-        path: *const std::ffi::c_char,
-        name: *const std::ffi::c_char,
-        value: *mut u8,
-        size: usize,
-    ) -> isize;
-}
-
-/// The longest list of names that the kernel gives for one file
-/// (`XATTR_LIST_MAX`), each name with its NUL.
-const LIST_MAX: usize = 64 * 1024;
-/// The longest value of one attribute (`XATTR_SIZE_MAX`).
-const VALUE_MAX: usize = 64 * 1024;
-const ENODATA: i32 = 61;
-const ERANGE: i32 = 34;
-const ENOTSUP: i32 = 95;
-
 /// The attributes of the image on the tree at `path`, with no follow of a
-/// link. A file system with no attributes gives none. A list or a value
-/// that the kernel does not give is an error with the path, not an empty
-/// list (a file with attributes then loses none of them without a word).
-/// The owner of the file may lack the read bit (a file
-/// of mode 0000 is podvm's own, as the extraction made it): the `user.*`
-/// values need it, so a refusal is read again with the owner's bit added
-/// for the read. A link has no mode of its own, so it is read once.
+/// link: `pod_extract::xattr::of_path` (podcrates `v0.87.0`,
+/// PodUtils/podvm#683; TODO/deps.md T-2235), the names that `keep` takes,
+/// and a `security.capability` of v3 as v2 ([`v2_of`]). The reader of
+/// podcrates reads a list of the size that the kernel gives, reads it
+/// again where the list grew, bounds it to 64 KiB, gives an empty list for
+/// a file system with no attributes, and names the path in each error: a
+/// file with attributes never loses them without a word. A name that is
+/// not UTF-8 is an error, also where `keep` does not take it.
+/// The owner of the file may lack the read bit (a file of mode 0000 is
+/// podvm's own, as the extraction made it): the `user.*` values need it,
+/// so a refusal is read again with the owner's bit added for the read. A
+/// link has no mode of its own, so it is read once.
 pub fn on_disk_readable(
     path: &Path,
     md: &std::fs::Metadata,
     keep: fn(&str) -> bool,
 ) -> std::io::Result<Vec<Attr>> {
-    match read_attrs(path, keep) {
+    use podvm_extract::xattr::of_path;
+    let all = match of_path(path) {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && !md.is_symlink() => {
-            podvm_extract::tree::with_owner_bits(path, 0o400, || read_attrs(path, keep))
+            podvm_extract::tree::with_owner_bits(path, 0o400, || of_path(path))
+                .map_err(|e| in_path(path, e))?
         }
-        r => r,
-    }
-    .map_err(|e| in_path(path, e))
-}
-
-fn in_path(path: &Path, e: std::io::Error) -> std::io::Error {
-    std::io::Error::new(e.kind(), format!("{}: {e}", path.display()))
-}
-
-/// The NUL-ended names of `c`: the size from `llistxattr(NULL, 0)`, a
-/// read of that size, and a new try where the list grew between the two
-/// calls (`ERANGE`). A list past [`LIST_MAX`] is not a list of the kernel.
-fn list_names(c: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
-    use std::io::{Error, ErrorKind};
-    for _ in 0..4 {
-        // SAFETY: a NULL list with size 0 asks for the size; the path is NUL-ended.
-        let need = unsafe { llistxattr(c.as_ptr(), std::ptr::null_mut(), 0) };
-        if need < 0 {
-            return Err(Error::last_os_error());
-        }
-        let need = need as usize;
-        if need == 0 {
-            return Ok(Vec::new());
-        }
-        if need > LIST_MAX {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                format!("the attribute names are {need} bytes, past the limit of {LIST_MAX}"),
-            ));
-        }
-        let mut names = vec![0u8; need];
-        // SAFETY: the buffer holds `names.len()` bytes; the path is NUL-ended.
-        let n = unsafe { llistxattr(c.as_ptr(), names.as_mut_ptr(), names.len()) };
-        if n >= 0 {
-            names.truncate(n as usize);
-            return Ok(names);
-        }
-        let e = Error::last_os_error();
-        if e.raw_os_error() != Some(ERANGE) {
-            return Err(e);
-        }
-    }
-    Err(Error::other(
-        "the attribute names changed in each of 4 reads",
-    ))
-}
-
-/// The attributes of `path` with the names that `keep` takes (the root
-/// disk of the machine tier also takes the POSIX ACLs, TODO/machine.md
-/// T-1994), with no change of the mode. The errors have no path.
-fn read_attrs(path: &Path, keep: fn(&str) -> bool) -> std::io::Result<Vec<Attr>> {
-    use std::io::{Error, ErrorKind};
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes())
-        .map_err(|_| Error::new(ErrorKind::InvalidInput, "a NUL in the path"))?;
-    let names = match list_names(&c) {
-        Ok(n) => n,
-        // A file system with no attributes has none to lose.
-        Err(e) if e.raw_os_error() == Some(ENOTSUP) => return Ok(Vec::new()),
-        Err(e) => return Err(Error::new(e.kind(), format!("listxattr: {e}"))),
+        r => r?,
     };
-    let mut out = Vec::new();
-    for raw in names.split(|&b| b == 0).filter(|s| !s.is_empty()) {
-        let name = match std::str::from_utf8(raw) {
-            Ok(n) => n,
-            // The prefix decides: a name of the image that is not UTF-8
-            // cannot go in a record, so it is named, not dropped.
-            Err(_) if keep(&String::from_utf8_lossy(raw)) => {
-                return Err(Error::new(
-                    ErrorKind::InvalidData,
-                    "an attribute name is not UTF-8",
-                ));
-            }
-            Err(_) => continue,
-        };
-        if !keep(name) {
-            continue;
-        }
-        let cn = std::ffi::CString::new(name)
-            .map_err(|_| Error::new(ErrorKind::InvalidData, "a NUL in an attribute name"))?;
-        let mut v = vec![0u8; VALUE_MAX];
-        // SAFETY: as above, with a NUL-ended name.
-        let m = unsafe { lgetxattr(c.as_ptr(), cn.as_ptr(), v.as_mut_ptr(), v.len()) };
-        if m < 0 {
-            let e = Error::last_os_error();
-            // The attribute went between the list and the read.
-            if e.raw_os_error() == Some(ENODATA) {
-                continue;
-            }
-            return Err(Error::new(e.kind(), format!("getxattr {name}: {e}")));
-        }
-        v.truncate(m as usize);
-        if name == "security.capability" {
-            v = v2_of(v);
-        }
-        out.push((name.to_string(), v));
+    Ok(all
+        .into_iter()
+        .filter(|(name, _)| keep(name))
+        .map(|(name, v)| {
+            let v = if name == "security.capability" {
+                v2_of(v)
+            } else {
+                v
+            };
+            (name, v)
+        })
+        .collect())
+}
+
+/// `e` with `path` first, where its text does not name the path yet (a
+/// refused change of the mode; each error of `of_path` names it).
+fn in_path(path: &Path, e: std::io::Error) -> std::io::Error {
+    let shown = path.display().to_string();
+    if e.to_string().contains(&shown) {
+        return e;
     }
-    Ok(out)
+    std::io::Error::new(e.kind(), format!("{shown}: {e}"))
 }
 
 /// A v3 file capability (with the root id of the namespace that set it,
@@ -368,7 +282,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            e.contains("podvm-xattr-gone") && e.contains("listxattr"),
+            e.contains("podvm-xattr-gone") && e.contains("llistxattr"),
             "{e}"
         );
     }

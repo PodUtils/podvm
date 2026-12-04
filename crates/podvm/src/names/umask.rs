@@ -11,7 +11,7 @@
 //! 0700, the table and each log 0600, the tree has the modes of the image).
 
 /// docker's umask of a payload.
-pub const PAYLOAD: u32 = 0o022;
+pub const PAYLOAD: u32 = podvm_enter::umask::PAYLOAD;
 
 /// Whether `argv` (with argv[0]) is a verb that starts a payload: `run`,
 /// `exec`, `start`, `restart`, also after `container`.

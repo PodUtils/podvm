@@ -15,17 +15,18 @@ pub use pod_enter::PtsSource;
 pub use pod_enter::Qemu; // podcrates v0.88.0: `Plan::qemu` (TODO/enter.md T-2118)
 pub use pod_enter::{
     abi, binfmt, block_forwarded, check_exec, check_exec_argv, check_exec_guest, check_workdir,
-    chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, ns_setup_step,
-    ns_tmp_target, plan, run, run_ladder, run_namespace, run_selected, run_userland, spawn,
-    spawn_joined, spawn_ladder, spawn_namespace, spawn_selected, spawn_userland, status, Bounded,
-    Child, Error, Fds, Member, Names, NsMount, Plan, Program, Result, RootDir, VolumeBind,
-    DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
+    chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, mount_ns,
+    ns_setup_step, ns_tmp_target, plan, run, run_ladder, run_namespace, run_selected, run_userland,
+    spawn, spawn_joined, spawn_joined_mount_ns, spawn_ladder, spawn_namespace, spawn_selected,
+    spawn_userland, status, Bounded, Child, Error, Fds, Member, Names, NsMount, Plan, Program,
+    Result, Root, RootDir, VolumeBind, DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
 };
 mod exec_workdir; // TODO/cli.md T-2100 (OR-B41-17)
 pub use exec_workdir::check_exec_workdir;
 pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0 // the devpts of `run -t`, podcrates v0.88.0
 
 pub mod envvar; // podcrates v0.88.0: the environment as bytes
+pub mod umask; // TODO/deps.md T-2236: `Plan::umask`; `mount_ns` above (#742 ask 1)
 
 /// The title and the empty environment of a process of podvm in the PID
 /// namespace of a payload (TODO/enter.md T-2054): `pod_enter::title`, the

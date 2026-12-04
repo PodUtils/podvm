@@ -4,8 +4,11 @@
 //! `cp` as the kernel of the container does. A link with an absolute target
 //! (stock alpine `/var/run -> /run`) starts again at the root of the
 //! container, not at the root of the host. The walk is the walk of the
-//! payload (`podvm_enter::abi::resolve_dir_in`), so a link never takes the
-//! path out of the root.
+//! payload in its clamp mode (`podvm_enter::abi::resolve_dir_in_clamped`,
+//! podcrates `v0.87.0`, PodUtils/podvm#684; TODO/deps.md T-2235): a `..`
+//! at the root and a relative link that climbs above the root stay at the
+//! root, as `openat2(RESOLVE_IN_ROOT)` and `docker cp` resolve them. No
+//! result of the walk is outside the root.
 
 use std::path::{Path, PathBuf};
 
@@ -57,6 +60,9 @@ fn host_named(root: &Path, outside: &Path) -> String {
 /// last name that is a link to a directory takes that directory, as the
 /// docker client follows a link at the destination.
 ///
+/// A `..` at the root stays at the root (`/../../etc/x` is `/etc/x`), and so
+/// does a relative link that climbs above it, as in the kernel and docker.
+///
 /// Where a directory on the way does not exist, the longest part that
 /// resolves takes the rest of the names as written, and the rule of the
 /// destination (`cp_rule`) names the missing directory. A link whose target
@@ -73,18 +79,20 @@ pub(super) fn in_root(root: &Path, inside: &str, follow_last: bool) -> Result<Pa
         (&names[..names.len() - 1], names.last().copied())
     };
     let dir = walk.join("/");
-    match podvm_enter::abi::resolve_dir_in(root, &dir) {
+    match podvm_enter::abi::resolve_dir_in_clamped(root, &dir) {
         Ok(host) => Ok(match last {
             Some(name) if follow_last && is_link(&host.join(name)) => {
-                podvm_enter::abi::resolve_dir_in(root, inside).unwrap_or_else(|_| host.join(name))
+                podvm_enter::abi::resolve_dir_in_clamped(root, inside)
+                    .unwrap_or_else(|_| host.join(name))
             }
             Some(name) => host.join(name),
             None => host,
         }),
         Err(ResolveKind::Absent) => missing(root, inside, walk, last),
+        // The clamp mode gives no escape; the arm stays for a walk of
+        // another mode, with a true line.
         Err(ResolveKind::Escapes) => Err(format!(
-            "{inside} goes above the root of the container (a `..` or a link): podvm \
-             resolves a path of a container in its root, and a `..` above that root is refused"
+            "{inside} goes above the root of the container (a `..` or a link)"
         )),
         Err(ResolveKind::Loop) => Err(format!(
             "{inside} passes through more than 40 links in the container (a loop)"
@@ -104,7 +112,7 @@ fn missing(
     let (k, mut host) = (0..walk.len())
         .rev()
         .find_map(|k| {
-            podvm_enter::abi::resolve_dir_in(root, &walk[..k].join("/"))
+            podvm_enter::abi::resolve_dir_in_clamped(root, &walk[..k].join("/"))
                 .ok()
                 .map(|h| (k, h))
         })

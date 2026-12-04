@@ -146,7 +146,12 @@ pub(super) fn not_in_store(name: &str) -> String {
     )
 }
 
-/// `pod_enter::spawn_joined` of the payload of `pidfd`. TODO/enter.md
+/// `pod_enter::spawn_joined_mount_ns` of the payload of `pidfd`, with the
+/// descriptor of the mount namespace of the run that this process opened
+/// before its join of the user namespace of the run
+/// (`userns::joined_mount_ns`; podcrates `v0.89.0`, T-2270, PodUtils/podvm#742
+/// ask 1, TODO/deps.md T-2236). With no descriptor the child joins the
+/// mounts by the pidfd, as `spawn_joined` did. TODO/enter.md
 /// T-2054 (OQ-08): the relay that pod-enter leaves in the PID namespace of
 /// the run is a fork of this process; it sets `Plan::relay_title` and an
 /// empty environment itself, with one thread (also with the threads of
@@ -157,8 +162,15 @@ pub(crate) fn spawn_joined(
     pidfd: &std::os::fd::OwnedFd,
     err: &mut dyn std::io::Write,
 ) -> podvm_enter::Result<podvm_enter::Child> {
-    use std::os::fd::AsRawFd;
-    podvm_enter::spawn_joined(root, plan, pidfd.as_raw_fd() as i64, err)
+    use std::os::fd::{AsFd, AsRawFd};
+    let mnt = crate::userns::joined_mount_ns();
+    podvm_enter::spawn_joined_mount_ns(
+        podvm_enter::Root::Tree(root),
+        plan,
+        pidfd.as_raw_fd() as i64,
+        mnt.as_ref().map(AsFd::as_fd),
+        err,
+    )
 }
 
 /// OR-B38-03 of the seventh outside pass (TODO/cli.md T-2075): the parts of

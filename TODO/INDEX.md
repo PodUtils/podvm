@@ -801,10 +801,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
 | [T-2221](machine.md) | P2 | S | none | machine | open | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
 | [T-2222](enter.md) | P1 | S | none | enter | partial | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
+| [T-2235](deps.md) | P2 | S | none | deps | done | Use the shipped v0.87.0 items |
+| [T-2236](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.89.0` |
 
 ## Counts
 
-735 entries: 30 open, 43 partial, 10 blocked, 652 done.
+737 entries: 30 open, 44 partial, 10 blocked, 653 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -815,9 +817,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 20 | 0 | 293 | 313 |
-| P2 | 23 | 19 | 6 | 232 | 280 |
+| P2 | 23 | 20 | 6 | 233 | 282 |
 | P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 30 | 43 | 10 | 652 | 735 |
+| **All** | 30 | 44 | 10 | 653 | 737 |
 
 ## Work order
 

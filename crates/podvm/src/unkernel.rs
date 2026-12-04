@@ -211,8 +211,8 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             match kernel {
                 Some(_) => format!(
                     "the pinned bundle of podos {} (ABI {})",
-                    bundle::RELEASE,
-                    bundle::ABI
+                    bundle::release(),
+                    bundle::abi().map_or_else(|| "-".to_string(), |a| a.to_string())
                 ),
                 None => format!("the one of {KERNEL_VAR}"),
             },

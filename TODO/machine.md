@@ -9091,6 +9091,8 @@ Read the manifest of each podos target. Choose the target for KVM and the target
 
 **Partial (2026-12-04, the loong64 kernel of podos-20261204-36fdae2).** Branch `work/loong-pci`: the loong64 kernel of `podos-20261204-36fdae2` has the PCI host driver (PodUtils/podos#13), and it boots on the machine tier with each virtio device (T-2121, experiment 506). podvm gives stderr the virtio port for each podos kernel that is not of `NO_PCI_HOST` in `machine/guest/arch.rs` (by the SHA-256 of the pin that the guest boots). Remaining: the repin of `podos-kernels` to that release or later (COORD-295, #742); after it, `NO_PCI_HOST` can go with the old pin.
 
+Amended (2026-12-04, [T-2236](deps.md)): podcrates `v0.89.0` pins `podos-20261203-ac8389b` in `podos-kernels`, not `podos-20261204-36fdae2`, and it has no `native-arm64` endpoint. The machine tier now boots the kernels of `podos-20261203-ac8389b`. Its `tcg-loongarch64-config` has `# CONFIG_PCI_HOST_GENERIC is not set` (read 2026-12-04), so its SHA-256 `a657b65f...202bd` is a second row of `NO_PCI_HOST`, and a loong64 guest keeps stderr on the UART. No guest ran with the new pins in this change: the boot of each architecture (experiment 506) and `kvm.yml` (`pvm-guest` under KVM) are still to run. The repin to `podos-20261204-36fdae2` or later (COORD-295, #742) stays in the Remaining.
+
 # T-2217: The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends
 
 **Source:** the worker of T-2197 (2026-12-04), experiment 506

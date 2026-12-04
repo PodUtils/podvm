@@ -29,7 +29,7 @@ use podvm_image::{oci, Store};
 
 pub use error::{Error, Result};
 pub use pod_extract::{
-    apply, flatten, layer, refused, remove, safety, sidecar, whiteout, Extracted, Layer,
+    apply, flatten, layer, refused, remove, safety, sidecar, whiteout, xattr, Extracted, Layer,
     DONE_MARKER, EXTRACT_HEADROOM_BYTES,
 };
 
