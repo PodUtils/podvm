@@ -7,7 +7,7 @@ start.
 
 ## State
 
-731 entries: 34 open, 50 partial, 9 blocked, 638 done.
+732 entries: 33 open, 47 partial, 10 blocked, 642 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -43,7 +43,8 @@ status with `podvm-count` in the same commit as the work.
 1. The cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
-   tier), [T-2118](enter.md) (binfmt_misc in podvm's own user namespace),
+   tier), [T-2219](enter.md) (podvm's two steps for the qemu of pod-enter;
+   waits on podcrates),
    [T-2122](machine.md), [T-2123](machine.md), [T-2121](machine.md),
    [T-2124](machine.md), [T-2125](machine.md), [T-2126](machine.md), then [T-2117](machine.md). podos and static-pkgs
    take COORD-276 (#717) and COORD-277 (#718).
@@ -57,8 +58,10 @@ status with `podvm-count` in the same commit as the work.
    xattr proof, and [T-1994](machine.md)), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
-3. The open findings of the outside passes:
-   [T-2070](cli.md), [T-2054](enter.md), [T-2044](cli.md).
+3. The open findings of the outside passes: [T-2070](cli.md) (three
+   items of OR-B38-18 wait for podcrates; OR-B38-09 and OR-B38-13 wait
+   for a call of the lead) and [T-2108](cli.md) (the item `doctor` waits
+   for a ruling of the owner).
 4. Quality first (the owner's ruling, 2026-11-17;
    `docs/methodology/quality.md`): each beta passes the gate of
    `docs/maintenance.md`, "Releases". Work the open entries of the external

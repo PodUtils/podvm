@@ -8,6 +8,62 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: foreign images for `run -d`, `create`, `start` and root, 2026-12-04
+
+Record: T-2118, T-2219.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run -d`, `create` and `start` of a foreign image, and each run of root
+  of the host, register the static qemu-user in the user namespace of the
+  run (`Plan::qemu` of pod-enter, podcrates `v0.88.0`). Before, only a
+  foreground `run` of a user that is not root had the registration, and
+  the other runs took the emulate tier or a refusal. Measured as uid 0 and
+  as uid 1000 for arm64, arm/v7, riscv64, ppc64le, s390x, loong64 and
+  ppc64 (big-endian): foreground, `-d` and `create` with `start`, with
+  `-v` and the exact exit code. The host's registrations do not change.
+- A host with no qemu-user on `PATH` takes the static qemu-user 11.1.3 of
+  PodUtils/static-pkgs that `pod-services` pins by SHA-256. podvm fetches
+  it once into `<store>/tools/qemu-user/`, with one line on stderr. The
+  emulate tier takes it too.
+- A 386 image on an amd64 host whose kernel runs 32-bit programs runs
+  with no emulator. podvm asks the kernel with a probe program of 96
+  bytes.
+- `start` and `exec` find the image of a container by its manifest
+  digest. Before, a store with several platforms of one tag refused
+  `start` of a foreign container, or locked the image of another
+  platform.
+- Known limit (T-2219): such a run holds a read-only bind of its
+  `binfmt_misc` instance at `/.podvm-binfmt`, and for root of the host a
+  file of another owner of the image shows as 65534, until podcrates
+  fixes two faults of the namespace rung.
+
+### Fixed: the log of a foreground run keeps the order of stdout and stderr, 2026-12-04
+
+Record: T-2087.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- Where podvm's stdout and stderr go to one place (a terminal, or
+  `>file 2>&1`), a foreground run carries both streams through one pipe.
+  The log, and a file of `>file 2>&1`, keep the lines in the order that
+  the payload wrote them, as the log of `run -d` does. Before, `echo out1; echo err1 >&2; echo
+  out2; echo err2 >&2` could give `out1 out2 err1 err2` (OR-B40-20).
+- Where stdout and stderr go to two places (`>o 2>e`), each stream keeps
+  its own pipe, and the log has no order between the two streams, as
+  docker's two pipes. `podvm man` says so in the row of `logs`.
+
+### Fixed: no memo descriptor and no variable of the interposer in a payload that does not load it, 2026-12-04
+
+Record: T-2054.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- On an entry with a root (the namespace and the chroot rung), a payload
+  that the interposer declines (a static or a Go program, a libc with no
+  object) gets no descriptor 17 of the memo of the store and no
+  `PODVM_MEMO_FD`, `PODVM_MEMO_ID` or `PODVM_GUEST_EXE`, in `run`,
+  `run -d`, `create` with `start`, and `exec`. `PODVM_ACTIVE_MODE` stays.
+  A payload that loads the interposer keeps them: the interposer reads
+  them.
+
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.

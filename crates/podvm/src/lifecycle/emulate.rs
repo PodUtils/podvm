@@ -8,8 +8,10 @@
 //! podvm does not pass it), an absolute link stays in the image, and an
 //! `execve` of the guest enters the emulator again through podvm. The
 //! emulator is a separate program of the host, found on `PATH` as the
-//! machine tier finds `qemu-system-*`; podvm loads it as a program, and
-//! links nothing of it.
+//! machine tier finds `qemu-system-*`, else the static qemu-user of
+//! PodUtils/static-pkgs that `pod-services` pins (`static-pkgs-qemu-user`,
+//! fetched once into the store, TODO/enter.md T-2118); podvm loads it as a
+//! program, and links nothing of it.
 
 use super::*;
 
@@ -49,6 +51,49 @@ pub fn find_qemu(arch: &str, path: &str) -> Result<std::path::PathBuf, String> {
     ))
 }
 
+/// The service of `pod-services` that pins the static qemu-user emulators
+/// (podcrates `v0.88.0`, PodUtils/podvm#720).
+pub const QEMU_USER_SERVICE: &str = "static-pkgs-qemu-user";
+
+/// The endpoint of [`QEMU_USER_SERVICE`] for the qemu name `q` on the host
+/// architecture `host` (`std::env::consts::ARCH`): `qemu-riscv64-amd64`.
+pub fn qemu_user_endpoint(q: &str, host: &str) -> Option<String> {
+    let suffix = crate::assets::static_pkgs::host_suffix(host)?;
+    Some(format!("qemu-{}-{suffix}", q.replace('_', "-")))
+}
+
+/// The static qemu-user of `arch`: [`find_qemu`] on `path` first, else the
+/// pinned one of [`QEMU_USER_SERVICE`] in the store at `store_root`,
+/// fetched where it is not there. Err names each place that was read.
+pub fn qemu_for(
+    arch: &str,
+    path: &str,
+    store_root: &std::path::Path,
+    verb: &str,
+) -> Result<std::path::PathBuf, String> {
+    let on_path = match find_qemu(arch, path) {
+        Ok(q) => return Ok(q),
+        Err(why) => why,
+    };
+    let Some((q, _)) = qemu_arch(arch) else {
+        return Err(on_path);
+    };
+    let host = std::env::consts::ARCH;
+    let Some(ep) = qemu_user_endpoint(q, host) else {
+        return Err(format!(
+            "{on_path}; static-pkgs publishes no qemu-user for a {host} host"
+        ));
+    };
+    let what = format!("the static qemu-{q}");
+    crate::assets::static_pkgs::ensure(
+        store_root,
+        verb,
+        (QEMU_USER_SERVICE, &ep, "qemu-user"),
+        &what,
+    )
+    .map_err(|why| format!("{on_path}; the pinned qemu-{q} of static-pkgs: {why}"))
+}
+
 /// The entry of the emulate tier, or a refusal by name (exit 125).
 pub fn decide(
     verb: &str,
@@ -56,7 +101,7 @@ pub fn decide(
     argv: &[String],
     working_dir: &str,
     env: &[String],
-    arch: &str,
+    (arch, store_root): (&str, &std::path::Path),
 ) -> Result<Userland, i32> {
     let refuse = |why: String| {
         eprintln!("podvm {verb}: --podvm-tier=emulate: {why} (TODO/enter.md T-1651)");
@@ -68,7 +113,7 @@ pub fn decide(
         ));
     }
     let host_path = std::env::var("PATH").unwrap_or_default();
-    let qemu = match find_qemu(arch, &host_path) {
+    let qemu = match qemu_for(arch, &host_path, store_root, verb) {
         Ok(q) => q,
         Err(why) => return refuse(why),
     };

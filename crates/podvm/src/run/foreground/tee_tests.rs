@@ -114,3 +114,93 @@ fn foreground_log_keeps_both_streams_in_write_order() {
     );
     assert_eq!(got, [6, 6], "each terminal stream keeps its own lines");
 }
+
+/// TODO/cli.md T-2087 (OR-B40-20): which two descriptors of podvm are one
+/// destination, so that one pipe carries both streams. A row whose answer
+/// needs `kcmp` is checked only where the kernel has it.
+#[test]
+fn two_descriptors_are_one_destination_only_where_they_write_to_one_place() {
+    let dir = std::env::temp_dir().join(format!("podvm-dest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let raw = |f: std::fs::File| std::os::fd::IntoRawFd::into_raw_fd(f) as i64;
+    let pipe = || {
+        let mut p = [0i32; 2];
+        podvm_probe::sys::pipe2(&mut p, podvm_probe::sys::O_CLOEXEC).unwrap();
+        (i64::from(p[0]), i64::from(p[1]))
+    };
+    let dup = |fd| podvm_probe::sys::dup_cloexec(fd).unwrap();
+    let file = dir.join("f");
+    let open = || raw(std::fs::File::create(&file).unwrap());
+    let null = || {
+        raw(std::fs::File::options()
+            .write(true)
+            .open("/dev/null")
+            .unwrap())
+    };
+    let me = podvm_probe::sys::getpid() as u64;
+    // SAFETY: kcmp of a descriptor with itself reads no memory.
+    let kcmp = unsafe { podvm_probe::sys::sys(podvm_probe::sys::SYS_KCMP, [me, me, 0, 0, 0, 0]) };
+    let has_kcmp = kcmp.is_ok();
+    let ((_, p1), (_, p2), f1, f2, n1, n2) = (pipe(), pipe(), open(), open(), null(), null());
+    #[rustfmt::skip]
+    let rows: Vec<(&str, i64, i64, bool, bool)> = vec![
+        ("a pipe and its copy (2>&1 into a pipe)", p1, dup(p1), true, false),
+        ("two pipes", p1, p2, false, false),
+        ("/dev/null opened twice (a device has no offset)", n1, n2, true, false),
+        ("a file and its copy (>f 2>&1)", f1, dup(f1), true, true),
+        ("one file opened twice (>f 2>f)", f1, f2, false, false),
+        ("a file and a pipe", f1, p1, false, false),
+        ("a descriptor that is not open", p1, 999_999, false, false),
+    ];
+    for (why, a, b, want, needs_kcmp) in rows {
+        if needs_kcmp && !has_kcmp {
+            continue;
+        }
+        assert_eq!(one_destination(a, b), want, "{why}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// TODO/cli.md T-2087 (OR-B40-20): where stdout and stderr are one
+/// destination, one pipe carries both, and the log keeps the order of
+/// writes that are microseconds apart, which two pumps cannot keep.
+#[test]
+fn one_destination_keeps_the_order_of_the_writes_in_the_log() {
+    let dir = std::env::temp_dir().join(format!("podvm-tee1-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("log");
+    let mut p = [0i32; 2];
+    podvm_probe::sys::pipe2(&mut p, podvm_probe::sys::O_CLOEXEC).unwrap();
+    let (r, out_w) = (i64::from(p[0]), i64::from(p[1]));
+    let err_w = podvm_probe::sys::dup_cloexec(out_w).unwrap();
+    assert!(one_destination(out_w, err_w));
+    let drained = std::thread::spawn(move || drain(r));
+    let tees = [
+        tee_fd_to(out_w, &log).unwrap(),
+        alias_fd(err_w, out_w).unwrap(),
+    ];
+    let mut want = String::new();
+    for i in 0..200 {
+        let (fd, line) = if i % 2 == 0 {
+            (out_w, format!("O{i}\n"))
+        } else {
+            (err_w, format!("E{i}\n"))
+        };
+        podvm_probe::sys::write(fd, line.as_bytes()).unwrap();
+        want.push_str(&line);
+    }
+    for tee in tees.into_iter().rev() {
+        untee(tee);
+    }
+    for fd in [out_w, err_w] {
+        let _ = podvm_probe::sys::close(fd);
+    }
+    let got = drained.join().unwrap();
+    let _ = podvm_probe::sys::close(r);
+    let text = std::fs::read_to_string(&log).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(text, want, "the log is not in the order of the writes");
+    assert_eq!(got, want.len(), "the destination got each byte once");
+}

@@ -125,10 +125,12 @@ fn exec_line(joins: bool, c: &podvm_supervise::table::Container) -> String {
 
 /// `env` with no variable of a host path for the loader family where the
 /// entry has a root (`rooted`): neither resolves there (TODO/enter.md
-/// T-2054, OQ-08).
-fn host_paths_out(mut env: Vec<String>, rooted: bool) -> Vec<String> {
+/// T-2054, OQ-08); and there, no variable of the interposer where the
+/// entry preloads none, and then no memo in its descriptors `pass` (items
+/// 2 and 3).
+fn host_paths_out(mut env: Vec<String>, rooted: bool, pass: &mut Vec<(i64, i64)>) -> Vec<String> {
     if rooted {
-        podvm_supervise::table::drop_host_paths(&mut env);
+        podvm_supervise::table::for_a_root(&mut env, pass);
     }
     env
 }
@@ -406,7 +408,7 @@ pub(crate) fn container_platform(
     let Ok(c) = podvm_supervise::get(store, target) else {
         return Ok(());
     };
-    let Ok(r) = store.find_one(&c.image) else {
+    let Ok(r) = crate::lifecycle::image_of::record_of(store, &c) else {
         return Ok(());
     };
     if r.os == want.os && r.architecture == want.arch {

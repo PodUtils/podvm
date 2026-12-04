@@ -175,8 +175,8 @@ pub(crate) fn prepare(
 
     // ---------------------------------------------------- the foreign platform
     let detached = o.detach || verb == "create";
-    let (native, emulate, qemu) =
-        super::foreign::support(verb, &image, &record, &rootfs, tier, detached)?;
+    let (img, at) = ((image.as_str(), &record), (rootfs.as_str(), store.root()));
+    let foreign = super::foreign::support(verb, img, at, tier, detached, &findings)?;
     let mut err = std::io::stderr().lock();
 
     // --------------------------------------------------------------- the plan
@@ -207,6 +207,7 @@ pub(crate) fn prepare(
     let sized = super::tmpfs::take(verb, syscall, &mut o)?; // TODO/machine.md T-1968
     add_tmpfs(verb, store, &mut o)?; // TODO/cli.md T-1655
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
+    let qemu = foreign.to_env(&mut env); // T-2118: `PODVM_QEMU` for pod-enter
     super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
     let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;
     env.extend(crate::sandprobe::host_env(store.root())); // T-1666
@@ -248,19 +249,18 @@ pub(crate) fn prepare(
             &env,
             tmp_cap,
         )?)
-    } else if emulate {
-        let a = &record.architecture;
+    } else if foreign.emulate {
         Some(crate::lifecycle::emulate::decide(
             verb,
             &maps,
             &argv,
             &working_dir,
             &env,
-            a,
+            (&record.architecture, store.root()),
         )?)
     } else {
         // T-1761, T-1920, T-2108: the loader family where no bind or mount of podvm holds it.
-        let bound = super::binds::bound(verb, o.detach, &o.volumes, &findings);
+        let bound = super::binds::bound(verb, foreign.binds(o.detach), &o.volumes, &findings);
         let layer = super::read_only::layer(&o, detached, ladder.is_some(), &findings);
         crate::lifecycle::decide_entry_prefer(
             (!o.volumes.is_empty() && !bound) || layer,
@@ -269,7 +269,7 @@ pub(crate) fn prepare(
             &argv,
             &working_dir,
             &env,
-            native,
+            foreign.native,
             &findings,
             o.unsafe_host_paths,
             o.retry_word(cfg.config.entrypoint.as_deref()),
@@ -362,6 +362,7 @@ pub(crate) fn prepare(
     super::devices::check_rung(verb, &o, entered.word())?; // TODO/enter.md T-1939
     let forced = ladder.map(|m| m.name()); // TODO/machine.md T-1968: only pod-enter's rung
     let ul_ = userland.is_some();
+    super::foreign::check_plan(verb, &foreign, entered.word(), ul_)?; // T-2118
     super::tmpfs::check_entry(verb, &sized, entered.word(), ul_, forced, o.init_image)?;
     super::tmpfs::push(&mut env, &sized, &mut banner);
     let (pid, net) = (opened.has(Part::Pid), opened.has(Part::Net));
@@ -455,9 +456,8 @@ pub(crate) fn prepare(
         userland.as_ref(),
         &mut env,
     )?;
-    // ⚠ The lock this function took goes here. It existed to keep the rootfs
-    // from being deleted between the extraction check and now; the process that
-    // ENTERS takes its own, and for `-d` that is the launcher rather than this.
+    // ⚠ The lock of this function goes: it kept the rootfs from `rmi` until now.
+    // The process that ENTERS takes its own (for `-d` the launcher).
     drop(held);
     tree.keep();
     memo_guard.keep();

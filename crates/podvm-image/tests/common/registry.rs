@@ -59,7 +59,13 @@ impl Fixture {
     pub fn start() -> Fixture {
         let layer: Vec<u8> = (0u32..2048).map(|i| (i % 251) as u8).collect();
         let layer_digest = fixture_digest(&layer);
-        let config = br#"{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]},"history":[{}]}"#;
+        // The layer is a plain tar, so its diff_id is its digest: the
+        // manifest and the configuration agree on one layer (T-2087).
+        let config = format!(
+            r#"{{"architecture":"amd64","os":"linux","rootfs":{{"type":"layers","diff_ids":["{layer_digest}"]}},"history":[{{}}]}}"#
+        )
+        .into_bytes();
+        let config = config.as_slice();
         let config_digest = fixture_digest(config);
         let manifest = serde_json::json!({
             "schemaVersion": 2,

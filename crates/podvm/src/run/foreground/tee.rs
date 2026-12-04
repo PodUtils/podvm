@@ -16,23 +16,86 @@ pub(super) struct Tee {
     /// The descriptor the tee took over: fd 1 for a run.
     pub(super) fd: i64,
     pub(super) saved: i64,
-    pub(super) handle: std::thread::JoinHandle<()>,
+    /// The pump; none for a descriptor that shares the pipe of another.
+    pub(super) handle: Option<std::thread::JoinHandle<()>>,
 }
 
-/// TODO/supervise.md T-1806: stdout AND stderr, each through its own pump
-/// into the one log, which each pump opens for append, so each write lands
-/// whole and the two streams interleave in the order of their writes, as
-/// the parity row of `logs` says. stderr only reached the terminal, and a
-/// payload that wrote to stderr left nothing in the log.
+/// TODO/supervise.md T-1806: stdout AND stderr into the one log. stderr
+/// only reached the terminal, and a payload that wrote to stderr left
+/// nothing in the log.
+///
+/// TODO/cli.md T-2087 (OR-B40-20): where podvm's stdout and stderr are one
+/// destination ([`one_destination`]: a terminal, `2>&1`), one pipe and one
+/// pump carry both, so the log keeps the order of the writes, as the log
+/// of `run -d` does. Else each stream has its own pipe and pump, and the
+/// order between the two streams in the log is the order of the reads of
+/// the pumps, which can differ from the order of the writes: two pipes
+/// carry no order between them (docker's two pipes neither).
 pub(super) fn tee_output_to(log_path: &std::path::Path) -> Result<Vec<Tee>, String> {
+    let one = one_destination(1, 2);
     let out = tee_fd_to(1, log_path)?;
-    match tee_fd_to(2, log_path) {
+    let err = if one {
+        alias_fd(2, 1)
+    } else {
+        tee_fd_to(2, log_path)
+    };
+    match err {
         Ok(err) => Ok(vec![out, err]),
         Err(why) => {
             untee(out);
             Err(why)
         }
     }
+}
+
+/// Whether podvm's descriptors `a` and `b` write to one destination: one
+/// open file description (`kcmp`), or one inode of a terminal, a device,
+/// a pipe or a socket, which have no offset. Each other pair, and a pair
+/// that `fstat` or `kcmp` cannot read (a kernel with no `kcmp`), is two.
+pub(super) fn one_destination(a: i64, b: i64) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::os::unix::io::FromRawFd;
+    let meta = |fd: i64| {
+        // SAFETY: borrowed for one `fstat`, never closed (ManuallyDrop).
+        let f = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd as i32) });
+        f.metadata().ok()
+    };
+    let (Some(ma), Some(mb)) = (meta(a), meta(b)) else {
+        return false;
+    };
+    if (ma.dev(), ma.ino()) != (mb.dev(), mb.ino()) {
+        return false;
+    }
+    let t = ma.file_type();
+    if t.is_char_device() || t.is_fifo() || t.is_socket() {
+        return true;
+    }
+    const KCMP_FILE: u64 = 0;
+    let me = podvm_probe::sys::getpid() as u64;
+    // SAFETY: kcmp reads no memory of this process.
+    let r = unsafe {
+        podvm_probe::sys::sys(
+            podvm_probe::sys::SYS_KCMP,
+            [me, me, KCMP_FILE, a as u64, b as u64, 0],
+        )
+    };
+    matches!(r, Ok(0))
+}
+
+/// `fd` writes into the pipe of the tee on `onto`, until [`untee`]; the
+/// pump of `onto` reads both.
+pub(super) fn alias_fd(fd: i64, onto: i64) -> Result<Tee, String> {
+    let saved = podvm_probe::sys::dup_cloexec(fd)
+        .map_err(|e| format!("dup of stderr: {} ({})", e.name(), e.0))?;
+    if let Err(e) = podvm_probe::sys::dup2(onto, fd) {
+        let _ = podvm_probe::sys::close(saved);
+        return Err(format!("dup2 of stderr: {} ({})", e.name(), e.0));
+    }
+    Ok(Tee {
+        fd,
+        saved,
+        handle: None,
+    })
 }
 
 /// The tee of [`tee_stdout_to`] on any descriptor `fd`. The run tees fd
@@ -87,7 +150,11 @@ pub(super) fn tee_fd_to(fd: i64, log_path: &std::path::Path) -> Result<Tee, Stri
         let _ = podvm_probe::sys::sigblock(1 << (SIGPIPE - 1), &mut old);
         pump(reader, out, log)
     });
-    Ok(Tee { fd, saved, handle })
+    Ok(Tee {
+        fd,
+        saved,
+        handle: Some(handle),
+    })
 }
 
 /// The number of SIGPIPE on Linux.
@@ -140,6 +207,8 @@ fn pump(
 /// just before the restore lost its output, and the run exited 0.
 pub(super) fn untee(tee: Tee) {
     let _ = podvm_probe::sys::dup2(tee.saved, tee.fd);
-    let _ = tee.handle.join();
+    if let Some(h) = tee.handle {
+        let _ = h.join();
+    }
     let _ = podvm_probe::sys::close(tee.saved);
 }

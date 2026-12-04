@@ -112,6 +112,8 @@ pub fn verify(
     }
 }
 
+pub mod static_pkgs; // TODO/enter.md T-2118: the pinned tools of static-pkgs
+
 /// The space floor before a download of `need` bytes to `dir`: Err names
 /// the path, the free and the needed space.
 pub fn space_floor(dir: &Path, what: &str, need: u64) -> Result<(), String> {

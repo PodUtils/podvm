@@ -205,15 +205,26 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
 - Interposition covers cooperative library calls, without a security boundary.
 - The embedded interposer pair is x86_64 and aarch64, and each of those two binaries embeds the objects of its own machine (T-1721). Other payload architectures need another execution path.
 - A foreign architecture needs qemu-user. podvm takes, in this order: a
-  `binfmt_misc` registration of the host with the flag `F`; a registration
-  of a static `qemu-ARCH-static` of `PATH` in podvm's own user namespace
-  (Linux 6.7 or later, a foreground `run` of a caller that is not root; the
-  host's registrations do not change); a registration of the host with no
-  `F`, whose interpreter podvm copies into the container's tree; the
-  emulate tier, for a foreground `run`; else a refusal that names each
-  step. One line on stderr names the step that serves the run. Root of the
-  initial user namespace, `run -d` and `create` do not get the registration
-  in the user namespace.
+  `binfmt_misc` registration of the host with the flag `F`; the kernel of
+  the host, for a 386 image on an amd64 host whose kernel runs 32-bit
+  programs (podvm executes a probe program of 96 bytes to know it); a
+  registration of a static qemu-user in a user namespace of podvm (Linux
+  6.7 or later; the host's registrations do not change): pid 2 of a
+  foreground `run` of a caller that is not root registers it in podvm's
+  own user namespace, and the namespace rung registers it in the user
+  namespace of the run for `run -d`, `create` and `start`, and for root of
+  the host; a registration of the host with no `F`, whose interpreter
+  podvm copies into the container's tree; the emulate tier, for a
+  foreground `run`; else a refusal that names each step. One line on
+  stderr names the step that serves the run. The qemu-user is
+  `qemu-ARCH-static` or `qemu-ARCH` of `PATH`, else the static qemu-user
+  11.1.3 of PodUtils/static-pkgs that `pod-services` pins by SHA-256,
+  fetched once into `<store>/tools/qemu-user/`.
+- A run whose qemu-user the namespace rung registers holds a read-only
+  bind of its `binfmt_misc` instance at `/.podvm-binfmt` in the tree, and
+  for root of the host its user namespace maps one id, so a file of
+  another owner of the image shows as 65534. Both are steps until
+  podcrates fixes the rung (T-2219).
 - A pidfd addresses a direct child. The launcher, and podvm for a foreground
   run, is the child subreaper of the payload's tree and kills each
   descendant at the end (T-1708); a process that reparents above it stays
@@ -357,6 +368,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   from the caller's (T-1910). `-u UID` other than 0 is faked by the
   interposer view unless `PODVM_USERNS_RANGE=1` maps the subordinate
   range of the caller (T-1911, a foreground run only).
+- What podvm hands to the payload of an entry with a root (T-2054): a
+  payload that loads the interposer gets descriptor 17 (the ownership
+  memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,
+  `PODVM_MEMO_FD`, `PODVM_MEMO_ID` and `PODVM_GUEST_EXE`, because the
+  interposer reads them in each process. A payload that the interposer
+  declines (a static or a Go program) gets none of these.
+  `PODVM_ACTIVE_MODE` names the rung in each payload. The descriptors 1
+  and 2 of a `run -d` payload are the log of the container, a file of the
+  store. `/proc/self/mountinfo` names the path of the root in the store,
+  as the kernel records the bind of the root.
 - The confine layer on the userland rung (T-1902): musl reads
   `/etc/resolv.conf`, `/etc/hosts` and `/etc/services` with raw system
   calls on the host path. Where the spec lets the payload read the guest
@@ -743,7 +764,8 @@ The guest does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host
 before the boot (T-1808).
 
 `run --podvm-tier=emulate IMAGE CMD` runs the command under a static
-qemu-user of `PATH` (`qemu-ARCH-static`, else `qemu-ARCH`), and the
+qemu-user of `PATH` (`qemu-ARCH-static`, else `qemu-ARCH`), else the
+pinned qemu-user of PodUtils/static-pkgs in the store (T-2118), and the
 emulator itself runs on the native-static rung (T-1651). So each path of
 the guest resolves in the image: a path absent from the image is ENOENT
 and never a file of the host, an absolute link stays in the image, and an

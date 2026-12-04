@@ -427,7 +427,7 @@ pub fn exec(args: &[String]) -> i32 {
     let ctty = tty::ctty(term.as_ref(), o.interactive); // T-2171
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(argv),
-        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none())), // T-2054
+        env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none(), &mut pass)), // T-2054
         working_dir,
         fds: Fds { pass, ctty },
         banner: String::new(), // empty: the banner was printed above, before the steps

@@ -645,6 +645,9 @@ lands on `main` as its own commit, and its pull request then closes.
 | #746 | COORD-299: podvm took Fds::ctty, envvar bytes, pod-gotmpl, pod_release::tool and pod_guest of v0.88.0; two asks: a terminal signal for -t with no -i, a cached check of pod_release::tool (to podcrates) | open | T-2205, T-2119 |
 | #747 | COORD-300: podos kernels: CONFIG_PCI_HOST_GENERIC in tcg-loongarch64; optional: no CONFIG_SERIAL_8250_DETECT_IRQ in pvm-guest (to podos) | open | T-2121 |
 | #748 | COORD-301: pod-guest plan of Windows under TCG, a public QEMU version parse, and a SHA-256 for each firmware file of the static QEMU (to podcrates) | open | T-2121 |
+| #749 | COORD-302: two faults of the namespace rung with `Plan::qemu` (pod-enter, pod-hostprobe) (to podcrates) | open | T-2219 |
+| #750 | COORD-303: static release builds of r64m and arm64emu-user (to podos) | open | T-2126 |
+| #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070 |
 
 ## Messages whose title does not start with COORD-NNN
 

@@ -155,7 +155,8 @@ pub const RUN_OPTIONS: &str = "\
                    it, TODO/machine.md T-1849), incus runs
                    the image in an incusd that answers on INCUS_DIR's
                    socket (run only, TODO/machine.md T-1718), emulate runs
-                   it under a static qemu-user of PATH on the native-static
+                   it under a static qemu-user of PATH, else the pinned
+                   one of static-pkgs, on the native-static
                    rung (run only, TODO/enter.md T-1651), syscall runs a
                    static program on that rung with a fixed uname, a
                    /tmp of 256 MiB (--tmpfs /tmp:size=N sets the cap; a
