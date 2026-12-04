@@ -33,10 +33,13 @@
 #  10. without -t, the command's stdout and stderr are not terminals
 #      (T-1728): `[ -t 1 ]` and `[ -t 2 ]` are false, and `ls` writes no
 #      colour escape.
-#  11. with -t (T-1723), under script(1)'s terminal of 33 rows and 99
+#  11. with -it (T-1723), under script(1)'s terminal of 33 rows and 99
 #      columns: the command's stdin and stdout are terminals, `stty size`
 #      gives `33 99`, a typed line reaches `read`, and the exit code comes
-#      back. Skipped by name where script(1) is not there.
+#      back. Skipped by name where script(1) is not there. The clause needs
+#      -i: as docker, a run with -t and no -i takes no input (T-2180,
+#      QA-B42-07), and the host terminal stays cooked, so it echoes the
+#      typed line itself.
 #
 # Exit: 0 every clause matched, 1 a clause disagreed, 2 the lane could not
 # run (no build, no pull, no qemu).
@@ -181,16 +184,16 @@ rc=$?
 grep -qx "err-pipe" "$WORK/c10.err" || { note "10: stderr is a terminal"; fail=1; }
 grep -q "$(printf '\033')" "$WORK/c10.out" && { note "10: ls wrote a colour escape"; fail=1; }
 
-# Clause 11: a terminal with -t (T-1723).
+# Clause 11: a terminal with -it (T-1723).
 if command -v script >/dev/null 2>&1; then
 	(sleep 20; printf 'typed-412\r'; sleep 40) | timeout 300 script -qec \
-		"stty rows 33 cols 99; '$PB' run -t --podvm-tier=machine '$ALPINE' sh -c '[ -t 0 ] && [ -t 1 ] && echo both-tty; stty size; read l; echo got=\$l; exit 6'" \
+		"stty rows 33 cols 99; '$PB' run -it --podvm-tier=machine '$ALPINE' sh -c '[ -t 0 ] && [ -t 1 ] && echo both-tty; stty size; read l; echo got=\$l; exit 6'" \
 		/dev/null >"$WORK/c11.raw" 2>&1
 	rc=$?
 	tr -d '\r' <"$WORK/c11.raw" >"$WORK/c11.out"
-	{ echo ""; echo "== 11. a terminal with -t"; echo "exit              $rc"; grep -v "machine tier" "$WORK/c11.out" | sed 's/^/  /'; } >>"$REPORT"
+	{ echo ""; echo "== 11. a terminal with -it"; echo "exit              $rc"; grep -v "machine tier" "$WORK/c11.out" | sed 's/^/  /'; } >>"$REPORT"
 	[ "$rc" -eq 6 ] || { note "11: wanted exit 6, got $rc"; fail=1; }
-	grep -qx "both-tty" "$WORK/c11.out" || { note "11: stdin and stdout are not terminals under -t"; fail=1; }
+	grep -qx "both-tty" "$WORK/c11.out" || { note "11: stdin and stdout are not terminals under -it"; fail=1; }
 	grep -qx "33 99" "$WORK/c11.out" || { note "11: the size of the terminal did not reach the guest"; fail=1; }
 	grep -qx "got=typed-412" "$WORK/c11.out" || { note "11: the typed line did not reach read"; fail=1; }
 else
