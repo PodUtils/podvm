@@ -239,9 +239,9 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             .env("UNKERNEL_OCI_CPUS", cpus.to_string())
             .env("UNKERNEL_OCI_ASLR", if aslr_on { "1" } else { "0" })
             .env("UNKERNEL_OCI_KWCACHE", kw.unwrap_or("0"));
-        if let Some(d) = &kernel {
-            cmd.env(KERNEL_VAR, d.join(bundle::KERNEL.name))
-                .env("UNKERNEL_OCI_DISTRO", d.join(bundle::ALPINE.name));
+        if let Some(b) = &kernel {
+            cmd.env(KERNEL_VAR, &b.kernel)
+                .env("UNKERNEL_OCI_DISTRO", &b.alpine);
         }
         if let Some(n) = &node {
             cmd.env(node::VAR, n);

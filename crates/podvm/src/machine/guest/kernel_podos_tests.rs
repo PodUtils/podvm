@@ -71,8 +71,8 @@ impl Origin for Down {
 }
 
 /// An origin of `bytes` as a server of ranges: `200` from zero, `206`
-/// from inside, and past the end the 416 that the HTTP client of podvm
-/// gives as an error.
+/// from inside, and past the end `416` with the size of the object, as
+/// the HTTP origin of podvm gives it (TODO/machine.md T-2217).
 struct Ranged(Vec<u8>);
 
 impl Origin for Ranged {
@@ -83,7 +83,12 @@ impl Origin for Ranged {
     ) -> std::io::Result<pod_guest::fetch::Reply<std::io::Cursor<Vec<u8>>>> {
         let len = self.0.len() as u64;
         if from >= len {
-            return Err(std::io::Error::other("HTTP 416"));
+            return Ok(pod_guest::fetch::Reply {
+                status: 416,
+                length: Some(0),
+                range: Some(format!("bytes */{len}")),
+                body: std::io::Cursor::new(Vec::new()),
+            });
         }
         let rest = self.0[from as usize..].to_vec();
         Ok(pod_guest::fetch::Reply {
@@ -100,8 +105,9 @@ impl Origin for Ranged {
 /// short body refuse the run with one line and leave no file; an origin
 /// that cannot be reached and a status are the second path. Each line
 /// names the URL. A partial file of other bytes that the resume completes
-/// is the planted bad hash of the store; a whole partial file starts again
-/// (T-2197: its resume got 416 and took the second path for each run).
+/// is the planted bad hash of the store. A whole partial file gets 416 at
+/// its resume: the pinned bytes land with no transfer, and other bytes are
+/// the planted bad hash (T-2217).
 #[test]
 fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path() {
     let good = b"podos kernel bytes".to_vec();
@@ -144,13 +150,29 @@ fn a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path()
             Err((true, "sha256 mismatch")),
         ),
         (
-            "whole partial file",
+            "whole partial file of the pinned bytes",
+            Box::new(|d| {
+                std::fs::write(pod_guest::fetch::partial(&path(d, &p)), &good).unwrap();
+                fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
+            }),
+            Ok(()),
+        ),
+        (
+            "whole partial file of other bytes",
             Box::new(|d| {
                 std::fs::write(
                     pod_guest::fetch::partial(&path(d, &p)),
                     vec![0u8; good.len()],
                 )
                 .unwrap();
+                fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
+            }),
+            Err((true, "sha256 mismatch")),
+        ),
+        (
+            "partial file over the pin",
+            Box::new(|d| {
+                std::fs::write(pod_guest::fetch::partial(&path(d, &p)), &long).unwrap();
                 fetch_from(&mut Ranged(good.clone()), d, &p, u64::MAX)
             }),
             Ok(()),

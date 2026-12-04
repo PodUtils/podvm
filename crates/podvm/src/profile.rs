@@ -74,12 +74,14 @@ pub fn run_args(verb: &str, name: &str, sets: &[String]) -> Result<Shape, i32> {
     // TODO/cli.md T-1661: the pinned program of the runtime and its
     // files, read-only.
     if let Some(t) = c.runtime.as_deref().and_then(tools::of_runtime) {
-        let dir = podvm_image::store::Store::default_root(|| None)
+        let mounts = podvm_image::store::Store::default_root(|| None)
             .map_err(|e| e.to_string())
             .and_then(|root| tools::ensure(&root, t))
             .map_err(|e| fail(format!("profile {name}: {}: {e}", t.name)))?;
-        flags.push("-v".into());
-        flags.push(format!("{}:{}:ro", dir.display(), t.guest_dir));
+        for (host, guest) in mounts {
+            flags.push("-v".into());
+            flags.push(format!("{}:{guest}:ro", host.display()));
+        }
     }
     let (wrap, drops) = match &c.runtime {
         Some(r) => runtime::prefix(r, &c.read, &c.write)

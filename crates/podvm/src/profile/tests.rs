@@ -329,7 +329,7 @@ fn workerd_profile_holds_each_tcp_connect() {
     let ask = podvm_enter::confine::parse(spec.trim_start_matches("--podvm-confine=")).unwrap();
     assert_eq!(ask.connect, Some(Vec::new()));
     let (p, d) = super::runtime::prefix("workerd", &c.read, &c.write).unwrap();
-    assert_eq!(p[0], "/opt/podvm-workerd/workerd");
+    assert_eq!(p[0], "/opt/podvm-workerd/tool/package/bin/workerd");
     assert_eq!(d, vec!["workerd".to_string()]);
     let (t, _) = resolve("playwright-chromium", None).unwrap();
     assert_eq!(check(&t).unwrap().net_ports, None);

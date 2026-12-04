@@ -794,14 +794,14 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2202](cli.md) | P3 | S | none | cli | done | `run` with a name in use exits 1; docker's `run` exits 125 |
 | [T-2203](deps.md) | P2 | S | none | deps | blocked | Link only the services of `pod-services` that podvm reads |
 | [T-2205](cli.md) | P3 | S | none | cli | blocked | `run -t` and `exec -t` with no `-i`: the pty is the controlling terminal of no process |
-| [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
-| [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
+| [T-2210](deps.md) | P3 | M | none | deps | done | The other pinned fetches of podvm take `pod_release::tool` |
+| [T-2217](machine.md) | P3 | S | none | machine | done | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 | [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 
 ## Counts
 
-732 entries: 33 open, 47 partial, 10 blocked, 642 done.
+732 entries: 31 open, 47 partial, 10 blocked, 644 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -813,8 +813,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 23 | 0 | 289 | 312 |
 | P2 | 24 | 19 | 6 | 230 | 279 |
-| P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 33 | 47 | 10 | 642 | 732 |
+| P3 | 7 | 5 | 4 | 50 | 66 |
+| **All** | 31 | 47 | 10 | 644 | 732 |
 
 ## Work order
 

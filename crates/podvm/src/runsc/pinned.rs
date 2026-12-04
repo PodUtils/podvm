@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pod_release::tool::{self, Asset, How, Limits, Pack, Tool};
+use pod_release::tool::{Asset, How, Limits, Pack, Tool};
 
 /// The service of `pod-services` that holds the pins.
 pub const SERVICE: &str = "gvisor-release";
@@ -125,15 +125,7 @@ pub fn ensure(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
             asset.bytes
         );
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("the runtime of the fetch: {e}"))?;
-    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
-    let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env));
-    let installed = runtime
-        .block_on(tool::fetch(&fetcher, &t, &dir, &Limits::default()))
-        .map_err(|e| e.to_string())?;
+    let installed = crate::assets::pinned_tool(&t, &dir, &Limits::default())?;
     match &installed.how {
         How::Cached => {}
         How::Fetched => eprintln!(
