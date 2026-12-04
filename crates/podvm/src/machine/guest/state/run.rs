@@ -128,6 +128,10 @@ pub struct Ctx<'a> {
     /// The modules of the list of the archive: the balloon driver of the
     /// Alpine kernel (T-2123; a state takes no `--podvm-engine`).
     pub engine: &'a [String],
+    /// The notice of the tier: said here once the guest is about to start,
+    /// so that `--verbose` names the root and the kernel on this route too
+    /// (TODO/machine.md T-1994).
+    pub notice: &'a super::super::line::Notice,
 }
 
 /// Try the run from a saved state, or with the save of one.
@@ -367,6 +371,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         ));
         return Outcome::Boot;
     }
+    c.notice.say();
     say(match &plan {
         Plan::Load(_) => {
             "the guest starts from the saved state of this image and guest shape; its clock \

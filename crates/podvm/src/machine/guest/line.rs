@@ -1,6 +1,7 @@
 //! The parts of the emulator line that a run changes, and the notice of
 //! the tier.
 
+use std::cell::Cell;
 use std::path::Path;
 
 use podvm_probe::kvm::Backend;
@@ -170,6 +171,48 @@ pub fn notice_of(r: &Request, accel: Accel, kvm: Backend, source: &str) -> Optio
     ))
 }
 
+/// The words of the notice for the root, the init and the kernel of the
+/// guest: `root` is [`super::disk::root::source`], `pid1` is systemd of
+/// the image as PID 1 (T-1994), `own` the release of the kernel of the
+/// image, `pvm` the PVM host kernel (T-2112).
+pub fn source_of(root: String, pid1: bool, own: Option<&str>, pvm: Option<&Path>) -> String {
+    let mut s = root;
+    if pid1 {
+        s.push_str(", systemd of the image as PID 1 of the guest (T-1994)");
+    }
+    if let Some(release) = own {
+        s.push_str(&format!(", the kernel {release} of the image"));
+    }
+    if let Some(k) = pvm {
+        s.push_str(&format!(", the PVM host kernel {}", k.display()));
+    }
+    s
+}
+
+/// The notice of the tier, said once by the route that starts the guest:
+/// the save or the load of a state (T-2008), or the boot with no state,
+/// also after a state route that fell back to a boot (TODO/machine.md
+/// T-1994, the notice of the root on the state routes).
+pub struct Notice(Cell<Option<String>>);
+
+impl Notice {
+    pub fn new(line: Option<String>) -> Self {
+        Self(Cell::new(line))
+    }
+
+    /// The line the first time; later calls give none.
+    pub fn take(&self) -> Option<String> {
+        self.0.take()
+    }
+
+    /// Print the notice on stderr the first time; later calls print nothing.
+    pub fn say(&self) {
+        if let Some(line) = self.take() {
+            eprintln!("{line}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +274,44 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("hardware_vm"), "{line}");
+    }
+
+    /// TODO/machine.md T-1994: each route of a run with the kernel of the
+    /// image says the notice of the root once: no state, the save of a
+    /// state, the load of one, and a state route that falls back to a
+    /// boot after it started the guest (`Driven::Cold`), or before it
+    /// (`Outcome::Boot` from a refusal), each with a root disk built now
+    /// and one from the cache.
+    #[test]
+    fn each_route_says_the_root_and_the_kernel_once() {
+        use crate::machine::guest::disk::root::{source, Got};
+        // The calls of `say`: the state route before the drive, then the
+        // boot with no state where the run did not end there.
+        let routes: [(&str, &[&str]); 5] = [
+            ("no state", &["boot"]),
+            ("save", &["state"]),
+            ("load", &["state"]),
+            ("state, then a boot", &["state", "boot"]),
+            ("state refused", &["boot"]),
+        ];
+        let roots = [
+            (Got::Built(None), "root disk built now"),
+            (Got::Cached, "root disk from the cache"),
+        ];
+        for (route, calls) in routes {
+            for (got, words) in &roots {
+                let root = Some((std::path::PathBuf::from("/d"), got.clone()));
+                let s = source_of(source(&root, &None), true, Some("7.0.0-1017-azure"), None);
+                let notice = Notice::new(Some(format!("podvm run: machine tier: {s}")));
+                let said: Vec<String> = calls.iter().filter_map(|_by| notice.take()).collect();
+                assert_eq!(said.len(), 1, "{route}: {said:?}");
+                let text = &said[0];
+                let want = format!("{words}, systemd of the image as PID 1 of the guest (T-1994), the kernel 7.0.0-1017-azure of the image");
+                assert!(text.contains(&want), "{route}: {text}");
+            }
+        }
+        // `-q` and the default: no notice on any route.
+        let quiet = Notice::new(None);
+        assert_eq!((quiet.take(), quiet.take()), (None, None));
     }
 }

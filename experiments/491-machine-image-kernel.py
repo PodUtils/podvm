@@ -333,6 +333,9 @@ def prove(binary, work):
         code, out, err, _ = podvm(*init, "-v", f"{vol}:/data", refs["debian"], "sh", "-c",
                                   PAYLOAD, extra=on)
         mods = (field(out, "MODULES") or "").split(",")
+        # T-1994: one notice of the root and the kernel on each state route.
+        notice = [l.split("), ", 1)[-1] for l in err.splitlines()
+                  if f"the kernel {release} of the image" in l]
         pid = field(out, "PID1") or ""
         back = (vol / "out").read_text().strip() if (vol / "out").exists() else None
         ok = (code == 7 and field(out, "KERNEL") == release
@@ -340,9 +343,10 @@ def prove(binary, work):
               and field(out, "STATE") in ("running", "degraded")
               and field(out, "HOSTFILE") == "from-host" and back == "from-guest"
               and all(m in mods for m in ("virtio_blk", "ext4", "overlay", "9p"))
-              and state_word in err)
+              and state_word in err and len(notice) == 1)
         return ok, (f"exit {code}, uname -r {field(out, 'KERNEL')}, PID1={pid}, state "
-                    f"{field(out, 'STATE')}, the volume {field(out, 'HOSTFILE')}/{back}")
+                    f"{field(out, 'STATE')}, the volume {field(out, 'HOSTFILE')}/{back}, "
+                    f"the notice {notice}")
 
     ok1, what1 = first_clause("saves its state")
     states = sorted(p.name for p in (store / "machine").glob("state-*"))
