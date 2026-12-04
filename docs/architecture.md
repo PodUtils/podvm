@@ -89,7 +89,7 @@ The runtime checks payload and object architecture before use.
 `--podvm-tier=incus` runs the image in an incusd ([incus](incus.md), T-1718).
 `--podvm-tier=emulate` runs the image under a static qemu-user on the native-static rung (T-1651).
 `--podvm-tier=syscall` runs a static program on the native-static rung, with a fixed `uname` release and a capped `/tmp` (T-1657).
-`--podvm-tier=runsc` runs the image under gVisor's `runsc` where the host grants user namespaces (T-1729).
+`--podvm-tier=runsc` runs the image under gVisor's `runsc` where the host grants user namespaces (T-1729); where the host has no `runsc`, podvm fetches the pinned gVisor into its store (`crates/podvm/src/runsc/pinned.rs`, T-2009).
 `--podvm-tier=unkernel` runs a linux/arm64 image in a warm unkernel VM (Linux in WebAssembly) through `unkernel-oci` (`crates/podvm/src/unkernel.rs`, `tools/unkernel-oci/`).
 Each other value is a flag error (T-1712).
 With no flag the ladder selects, under every name the binary answers to.

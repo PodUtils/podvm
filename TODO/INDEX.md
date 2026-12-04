@@ -792,7 +792,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2200](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.88.0` in each crate |
 | [T-2201](supervise.md) | P2 | S | none | supervise | open | Experiment 459 clause 5: the report of `run -d` sometimes has no end |
 | [T-2202](cli.md) | P3 | S | none | cli | open | `run` with a name in use exits 1; docker's `run` exits 125 |
-| [T-2203](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
+| [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 
 ## Counts
 

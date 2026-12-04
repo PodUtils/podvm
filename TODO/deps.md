@@ -2933,7 +2933,7 @@ podvm and `cli_contract`, as root); the tests of `podvm-enter`,
 `the_store_copy_of_qemu_holds_the_facts_of_pod_services` against the pins
 of `qemu-11.1.3.1`. No run of the binary on a constrained host.
 
-# T-2203: The other pinned fetches of podvm take `pod_release::tool`
+# T-2210: The other pinned fetches of podvm take `pod_release::tool`
 
 **Source:** T-2009 (2026-12-03): the take of `pod_release::tool` for gVisor; AGENTS.md, section 2a
 **Category:** deps

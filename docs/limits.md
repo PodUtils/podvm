@@ -257,9 +257,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `argv[0]` to the end of the last argument as the room of the process
   title: `npm` and `npx` of `node:22-slim` run on the tier. A listing of
   `/` does not name a volume whose guest path the image lacks.
-- `--podvm-tier=runsc` (T-1729) needs a `runsc` (`PODVM_RUNSC` or
-  `PATH`, with its `gvisor-bin/` sidecars) and a host that grants user
-  namespaces; otherwise it refuses by name. It serves a foreground `run`
+- `--podvm-tier=runsc` (T-1729) needs a host that grants user
+  namespaces; otherwise it refuses by name. It runs the `runsc` of
+  `PODVM_RUNSC`, else of `PATH` (with its `gvisor-bin/` sidecars), else
+  the pinned gVisor of the store, which podvm fetches once (T-2009). A
+  fetch that fails refuses by name. It serves a foreground `run`
   only, with no terminal, a numeric `--user`, and no `--timeout`,
   `--tmpfs`, `--network broker` or `--podvm-confine`. The network is the
   host's. Where podvm runs as root, `runsc` keeps a mounted `null-netns`
