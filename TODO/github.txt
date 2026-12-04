@@ -493,7 +493,7 @@
 601 issue closed
 602 issue open
 603 issue closed
-604 issue open
+604 issue closed
 605 issue closed
 606 issue closed
 607 issue closed
@@ -592,7 +592,7 @@
 700 issue closed
 701 issue closed
 702 issue closed
-703 issue open
+703 issue closed
 704 issue closed
 705 issue closed
 706 issue closed
