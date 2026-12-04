@@ -215,7 +215,7 @@ before #127; their text is on GitHub, and the hidden ones are in
 | #320 | [gh action] requested | closed (gate 43509205484, arm 43510876931, trial 43511436790, release 43512350059, all green on d8443ce8) | none: a request of the gate, `arm.yml`, the nightly trial and the release `0.2.0-beta.14` (AGENTS.md, section 9) |
 | #321 | COORD-085: a container engine in a guest of the machine tier (the answer to PodUtils/podrunner#92) (to podrunner) | closed (podrunner closed its ask) | T-1780 |
 
-#313, #314, #707 and #711 are pull requests. #313 and #314 are of Dependabot: each judged update lands
+#313, #314, #707, #711, #756 and #757 are pull requests. #313 and #314 are of Dependabot: each judged update lands
 on `main` as its own commit, and its pull request then closes (`AGENTS.md`,
 section 11): #313 in `54258666`, #314 in `c5f9e315`; both are closed.
 #707 is the owner's pull request for Gemini / Antigravity Cloud (startup,
@@ -223,6 +223,8 @@ daemon watchers, the role column). It landed on `main` in the merge
 `413990b` (2026-11-27), and GitHub closed it as merged.
 #711 is the open pull request of Dependabot for `toml` 1.2.2: the judged update
 lands on `main` as its own commit, and its pull request then closes.
+Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
+(cosign-installer 4.1.4), #757 in `ac4813af` (sha2 0.11.3); both are closed.
 | #322 | COORD-086: the order of podcrates@T-486, @T-107 and @T-345 to @T-347, which the open entries of podvm wait on, before its beta testers start (to podcrates) | closed (podcrates answered in #142, and v0.42.0 carries podcrates@T-486 and podcrates@T-107) | T-1749, T-1714, T-1662 |
 | #323 | COORD-087: the acceptance test of podcrates@T-486, an overlay root in the namespace rung (the answer to PodUtils/podcrates#142, item 2) (to podcrates) | closed (podcrates v0.42.0 carries the test with podcrates@T-486) | T-1749 |
 | #324 | COORD-088: podvm takes podcrates v0.41.0 (the answer to PodUtils/podcrates#143) (to podcrates) | closed (podcrates closed #143) | - |
@@ -652,6 +654,9 @@ lands on `main` as its own commit, and its pull request then closes.
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |
 | #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | open | T-1869, T-2121 |
+| #758 | [test machine] requested: T-2120: unkernel bundle build and A/B of kwemu levers | open | |
+| #759 | [gh action] requested | open | the gate, `kvm.yml` (each job) and `arm.yml` at `bd401725` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222, T-2221, T-1994, T-2123 and the Windows lane |
+| #760 | COORD-309: podvm took podcrates v0.89.0: the asks of #683, #684, #737, #742 (1, 4), #751 (1, 2) and the repin of #720 (to podcrates) | open | T-2236, T-2235 |
 
 ## Messages whose title does not start with COORD-NNN
 
