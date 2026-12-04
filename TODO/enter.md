@@ -6725,7 +6725,7 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 

@@ -39,12 +39,14 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   482, 486, 487 and 491 pass under KVM; experiment 483 failed clauses 4
   and 8. Clause 8 was a stale match (fixed in the experiment). Clause 4
   is a defect, T-2221: the line of the boot bound reaches stdout.
-* A lane not merged at the end of the session, with its branch on
-  `origin`:
-  * `wip/machine-state` (`697eaebd`, on `234685d6`): the saved state of
-    the kernel of the image (T-1994, steps a to d). No guest ran this
-    code. Run experiment 491 under TCG as uid 1000 first (the command is
-    in T-1994), then merge, then dispatch `kvm.yml -f only=disk`.
+* `wip/machine-state` (T-1994 steps a to d, the saved state of the kernel
+  of the image) is merged on `main` (2026-12-04). Experiment 491 (8 of 8)
+  and experiment 486 (7 of 7) passed under TCG as uid 1000. The KVM
+  proof is the jobs `disk` and `init` of `kvm.yml`.
+* The session of 2026-12-04 (account `AvalynSouvlaki`) cannot dispatch a
+  workflow: the probe answered "Actions has been disabled for this user"
+  (HTTP 422), and its pushes start no workflow. Each run goes through an
+  issue `[gh action] requested` (`AGENTS.md`, section 9, item 5).
 * The lane `cross-arch` is merged (T-2123: `--podvm-balloon` in place of
   `PODVM_MACHINE_BALLOON`, refused by name on each other tier; a program
   under a volume of a machine run is not checked in the image; T-2121
@@ -53,7 +55,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. Merge `wip/machine-state` (above). Then dispatch and read:
+0. Dispatch and read:
    `gh workflow run kvm.yml -R PodUtils/podvm --ref main -f only=disk`,
    `-f only=init`, `-f only=touch` (T-2123 clause 2), `-f only=install -f
    windows=2025` (experiments 508 and 509 of the Windows lane, for the
@@ -61,10 +63,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    run arm.yml -R PodUtils/podvm --ref main` (the arm64 root-disk step
    of T-1994 and experiment 356). Run 47349689582 (`only=init`, on
    `234685d6`) failed: see step 1.
-1. T-2222 (P1): `exec` into a detached `--podvm-init=image` container
-   gets EPERM at the join of the init's PID namespace (experiment 468,
-   run 47349689582; T-1911 is the first suspect). Then T-2221 (P2): the
-   boot-bound line of a guest on stderr.
+1. T-2222 (P1) is fixed on `main` (partial: the hosted proof `kvm.yml
+   -f only=init`). The cause was T-2105, not the range: `exec` stayed in
+   the caller's user namespace, because the record of `run -d` names the
+   outer process, whose mount namespace is the caller's. `exec` now joins
+   the user namespace that owns the init's PID namespace first. Then
+   T-2221 (P2): the boot-bound line of a guest on stderr.
 2. Post the podrunner replies of the hosted snapshot
    (PodUtils/podrunner#277, #189, #296, #313, #316) when T-1994 is done
    (T-1996 and T-1999 are done).
