@@ -10,10 +10,10 @@
 # (T-2110). This script measures it on a host with /dev/kvm.
 #
 # Inputs:
-#   PODVM_508_BIN    the podvm binary (required)
-#   PODVM_508_IMAGE  an image with /bin/sh (default
+#   PODVM_510_BIN    the podvm binary (required)
+#   PODVM_510_IMAGE  an image with /bin/sh (default
 #                    mirror.gcr.io/library/alpine:3.22)
-#   PODVM_508_TCG=1  run on a host with no usable /dev/kvm: the numbers
+#   PODVM_510_TCG=1  run on a host with no usable /dev/kvm: the numbers
 #                    are recorded, and clause 2 is not judged
 #   CC               a C compiler that links statically (default cc)
 #
@@ -41,8 +41,8 @@ set -u
 MIB=1024
 REPORT=$(cd "$(dirname "$0")" && pwd)/results/machine-first-touch.txt
 SRC=$(cd "$(dirname "$0")" && pwd)/src/first-touch.c
-BIN=${PODVM_508_BIN:-}
-IMAGE=${PODVM_508_IMAGE:-mirror.gcr.io/library/alpine:3.22}
+BIN=${PODVM_510_BIN:-}
+IMAGE=${PODVM_510_IMAGE:-mirror.gcr.io/library/alpine:3.22}
 CC=${CC:-cc}
 
 : >"$REPORT"
@@ -51,18 +51,18 @@ skip() { note "COULD NOT RUN: $*"; exit 2; }
 fail=0
 bad() { note "  FAIL $1: $2"; fail=1; }
 
-[ -n "$BIN" ] && [ -x "$BIN" ] || skip "PODVM_508_BIN is not an executable"
+[ -n "$BIN" ] && [ -x "$BIN" ] || skip "PODVM_510_BIN is not an executable"
 kvm=0
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
 	kvm=1
-elif [ "${PODVM_508_TCG:-0}" != 1 ]; then
-	skip "no usable /dev/kvm (PODVM_508_TCG=1 records the numbers under TCG)"
+elif [ "${PODVM_510_TCG:-0}" != 1 ]; then
+	skip "no usable /dev/kvm (PODVM_510_TCG=1 records the numbers under TCG)"
 fi
-W=$(mktemp -d "${TMPDIR:-/tmp}/podvm-508.XXXXXX") || skip "no scratch directory"
+W=$(mktemp -d "${TMPDIR:-/tmp}/podvm-510.XXXXXX") || skip "no scratch directory"
 trap 'rm -rf "$W"' EXIT
 "$CC" -O2 -static -o "$W/first-touch" "$SRC" || skip "$CC -static failed"
 
-note "experiment 508: the first touch of a page, host and guest (T-2123)"
+note "experiment 510: the first touch of a page, host and guest (T-2123)"
 note "time: $(date -u +%Y-%m-%dT%H:%M:%SZ) host: $(uname -srm) kvm: $kvm"
 note "thp: $(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo -)"
 note "podvm: $("$BIN" --version 2>&1 | head -1)"

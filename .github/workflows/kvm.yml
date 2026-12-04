@@ -731,11 +731,11 @@ jobs:
           if-no-files-found: warn
 
   # TODO/machine.md T-2123: the first touch of a page in a guest of the
-  # machine tier under KVM against the host (experiment 508), with the
+  # machine tier under KVM against the host (experiment 510), with the
   # balloon on and off (`--podvm-balloon`).
   touch:
     if: always() && (inputs.only == '' || inputs.only == 'touch')
-    name: the first touch of a page in a guest (experiment 508)
+    name: the first touch of a page in a guest (experiment 510)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -773,12 +773,12 @@ jobs:
           ./target/release/podvm-interpose-build
           cargo build --release -p podvm
 
-      - name: experiment 508
+      - name: experiment 510
         env:
-          PODVM_508_BIN: ${{ github.workspace }}/target/x86_64-unknown-linux-musl/release/podvm
+          PODVM_510_BIN: ${{ github.workspace }}/target/x86_64-unknown-linux-musl/release/podvm
         run: |
           rc=0
-          timeout 45m sh experiments/508-machine-first-touch.sh || rc=$?
+          timeout 45m sh experiments/510-machine-first-touch.sh || rc=$?
           if pgrep -a qemu-system; then
             echo "an emulator stayed after the run"
             sudo pkill -9 qemu-system || true

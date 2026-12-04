@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: 0BSD
  *
- * Experiment 508 (TODO/machine.md T-2123): the cost of the first touch of
+ * Experiment 510 (TODO/machine.md T-2123): the cost of the first touch of
  * a page. The program maps MIB MiB of anonymous private memory that no one
  * touched, writes one byte in each 4 KiB page, and prints the time for
  * each page in nanoseconds:
