@@ -421,6 +421,18 @@ mod wait_rm_cp;
 pub use wait_rm_cp::*;
 mod cp_args;
 mod cp_mounts; // TODO/cli.md T-2170
+
+/// TODO/probe.md T-1911: does a copy of `inside` with the running container
+/// `c` of the namespace rung go through its tree, with no mount of the run
+/// on the path? Such a copy can run in a user namespace with the range.
+pub(crate) fn cp_through_tree(
+    c: &podvm_supervise::table::Container,
+    name: &str,
+    inside: &str,
+    into: bool,
+) -> bool {
+    cp_mounts::check(c, name, inside, into).is_ok()
+}
 mod cp_root; // TODO/cli.md T-2087
 mod cp_rule; // TODO/cli.md T-2079
 mod cp_tar; // TODO/cli.md T-2108

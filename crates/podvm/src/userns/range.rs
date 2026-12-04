@@ -63,9 +63,15 @@ fn user_name(uid: u32) -> Option<String> {
     })
 }
 
-/// The tool on PATH, as an absolute path.
+/// The directories of the tools where the process has no `PATH`: the
+/// detached helpers of podvm (the removal of the trash, T-1781) run with an
+/// empty environment.
+const SYSTEM_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// The tool on PATH, or on [`SYSTEM_PATH`] with no PATH, as an absolute
+/// path.
 fn tool(name: &str) -> Option<std::path::PathBuf> {
-    let path = std::env::var_os("PATH")?;
+    let path = std::env::var_os("PATH").unwrap_or_else(|| SYSTEM_PATH.into());
     std::env::split_paths(&path)
         .map(|d| d.join(name))
         .find(|p| p.is_file())
@@ -224,17 +230,21 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     Some(st.code().unwrap_or(125))
 }
 
-/// The `cp` form of [`again_in_range`]: the container of either side.
+/// The `cp` form of [`again_in_range`]: the container of either side. A
+/// running payload of the namespace rung counts as not running where the
+/// copy goes through its tree: a directory of a subordinate id there (mode
+/// 700 of uid 1234, host uid `START+1233`) refuses the caller outside the
+/// range. A path on a mount of the run goes through a join of its mounts
+/// (T-2170), which a fresh user namespace cannot make, so it stays here.
 pub fn cp_in_range(s: &podvm_image::Store, a: &str, b: &str, args: &[String]) -> Option<i32> {
-    let name = [a, b]
+    let (name, inside, into) = [(a, false), (b, true)]
         .into_iter()
-        .find_map(|x| crate::lifecycle::split(x).map(|(n, _)| n))?;
+        .find_map(|(x, into)| crate::lifecycle::split(x).map(|(n, p)| (n, p, into)))?;
     let c = podvm_supervise::get(s, &name).ok()?;
-    again_in_range(
-        "cp",
-        c.state == podvm_supervise::table::State::Running,
-        args,
-    )
+    let running = c.state == podvm_supervise::table::State::Running;
+    let joins = running
+        && (c.rung != "namespace" || !crate::lifecycle::cp_through_tree(&c, &name, &inside, into));
+    again_in_range("cp", joins, args)
 }
 
 /// Open a user namespace with the subordinate range for this process, and
