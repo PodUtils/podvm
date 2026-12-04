@@ -754,7 +754,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2115](probe.md) | P2 | S | none | probe | done | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
 | [T-2117](machine.md) | P2 | L | none | machine | open | Throwaway test machines from a podos image on every host, to replace Incus |
-| [T-2118](enter.md) | P1 | M | none | enter | partial | Foreign images through binfmt_misc in podvm's own user namespace |
+| [T-2118](enter.md) | P1 | M | none | enter | done | Foreign images through binfmt_misc in podvm's own user namespace |
 | [T-2119](enter.md) | P1 | M | none | enter | partial | `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon |
 | [T-2120](machine.md) | P1 | L | none | machine | partial | The speed of unkernel from inside the instance |
 | [T-2121](machine.md) | P2 | M | none | machine | partial | riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults |
@@ -762,7 +762,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2123](machine.md) | P2 | S | none | machine | partial | Guest RAM that THP backs, and a balloon with free-page reporting |
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
-| [T-2126](machine.md) | P2 | S | none | machine | open | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
+| [T-2126](machine.md) | P2 | S | none | machine | partial | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
 | [T-2127](machine.md) | P1 | L | none | machine | partial | qemu-user: translations kept warm across processes |
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | done | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
@@ -797,10 +797,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2210](deps.md) | P3 | M | none | deps | open | The other pinned fetches of podvm take `pod_release::tool` |
 | [T-2217](machine.md) | P3 | S | none | machine | open | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
+| [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 
 ## Counts
 
-731 entries: 35 open, 50 partial, 9 blocked, 637 done.
+732 entries: 34 open, 50 partial, 10 blocked, 638 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -810,10 +811,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 25 | 0 | 287 | 312 |
-| P2 | 26 | 20 | 5 | 227 | 278 |
+| P1 | 0 | 24 | 0 | 288 | 312 |
+| P2 | 25 | 21 | 6 | 227 | 279 |
 | P3 | 9 | 5 | 4 | 48 | 66 |
-| **All** | 35 | 50 | 9 | 637 | 731 |
+| **All** | 34 | 50 | 10 | 638 | 732 |
 
 ## Work order
 

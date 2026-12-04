@@ -189,6 +189,15 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
                                             // TODO/machine.md T-1968: the tmpfs mounts with a limit, as the volumes.
     let tmpfs = podvm_supervise::launcher::tmpfs::of(&env);
     podvm_supervise::launcher::tmpfs::drop_var(&mut env);
+    let qemu = podvm_supervise::launcher::qemu::take(&mut env); // TODO/enter.md T-2118
+    let (tmpfs, qemu) = match tmpfs.and_then(|t| Ok((t, qemu?))) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("podvm run: {e}"); // stderr is reentrant on this thread
+            let _ = std::fs::remove_file(&p.memo_host_path);
+            return podvm_image::error::EXIT_RUNTIME_ERROR;
+        }
+    };
     if p.userland.is_none() {
         podvm_supervise::table::drop_host_paths(&mut env); // T-2054: a root
     }
@@ -234,9 +243,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         env: podvm_enter::envvar::os(env),
         working_dir: p.working_dir.clone(),
         fds: Fds { pass, ctty }, // T-2171: with `-it` the payload's session
-        // ⚠ Empty, and that is the same reason the launcher's is: `prepare`
-        // printed the banner, because T-0412's steps run inside the rootfs
-        // after it and every one of them has to be named before it runs.
+        // ⚠ Empty, as the launcher's: `prepare` printed it before T-0412's steps.
         banner: String::new(),
         path_dirs: podvm_enter::path_from(&p.env),
         names: podvm_enter::NAMES,
@@ -272,16 +279,9 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         // opened none (uid 0, `PODVM_USERNS=0`), as `run -d` (T-1930).
         pid_namespace: pid_init,
         relay_title: pid_init.then(|| podvm_enter::TITLE_INIT.into()), // podcrates `v0.82.1`
-        tmpfs: match tmpfs {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("podvm run: {e}"); // stderr is reentrant on this thread
-                let _ = std::fs::remove_file(&p.memo_host_path);
-                return podvm_image::error::EXIT_RUNTIME_ERROR;
-            }
-        },
+        tmpfs,
         read_only_root: false, // T-2128: podvm's own seal (`read_only::seal_foreground`)
-        qemu: None,            // podcrates `v0.88.0` (T-2200)
+        qemu,                  // podcrates `v0.88.0`: pod-enter registers it (TODO/enter.md T-2118)
         // TODO/cli.md T-2181 (QA-B42-01, COORD-289): with `-t` the tree
         // gets the caller's `/dev/pts`, the instance of the slave, so its
         // name resolves in the payload; a volume there wins (T-2196).
@@ -290,13 +290,14 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
             None => podvm_enter::PtsSource::New,
         },
     };
-    // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
-    // before the fork that leads to its exec, and to nothing else.
-    // ⭐ TODO/supervise.md T-1421. The foreground record is created
-    // before the entry, and the payload's stdout is teed to its log:
-    // every foreground run leaves a record `ps -a` lists as `Exited`.
-    // TODO/cli.md T-2100 (OR-B41-06): no SIGPIPE ends podvm while the
-    // record is there; the record ends, or `--rm` removes it.
+    podvm_supervise::launcher::qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
+                                                     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
+                                                     // before the fork that leads to its exec, and to nothing else.
+                                                     // ⭐ TODO/supervise.md T-1421. The foreground record is created
+                                                     // before the entry, and the payload's stdout is teed to its log:
+                                                     // every foreground run leaves a record `ps -a` lists as `Exited`.
+                                                     // TODO/cli.md T-2100 (OR-B41-06): no SIGPIPE ends podvm while the
+                                                     // record is there; the record ends, or `--rm` removes it.
     let _pipe = crate::names::stdout::catch_pipe();
     let mut fg = match fg_begin(&store, &p) {
         Ok(f) => f,

@@ -2,44 +2,155 @@
 //! interpreter of a foreign image, or a refusal by name. Split out of
 //! `prepare` (TODO/gate.md T-1674).
 //!
-//! The order for a foreign image: a registration of the host with `F`;
-//! a registration in podvm's own user namespace (`binfmt::register` of
-//! `pod-enter`, podcrates `v0.88.0`, COORD-278);
-//! a registration of the host with no `F` and the copy of its interpreter;
-//! the emulate tier (TODO/enter.md T-1651) for a foreground run; else a
-//! refusal that names each step. One line on stderr names the step that
-//! serves the run.
+//! The order for a foreign image ([`steps`], TODO/enter.md T-2118):
+//!
+//! 1. a registration of the host with `F`;
+//! 2. the kernel runs the image natively (386 on amd64, [`compat`]);
+//! 3. a registration in podvm's own user namespace: now, by pid 2 of a
+//!    foreground run (`binfmt::register` of `pod-enter`, podcrates
+//!    `v0.88.0`, COORD-278), else by pod-enter in the user namespace of the
+//!    namespace rung (`Plan::qemu`: `run -d`, `create` and `start`, and a
+//!    caller that is root of the host);
+//! 4. a registration of the host with no `F` and the copy of its interpreter;
+//! 5. the emulate tier (TODO/enter.md T-1651) for a foreground run;
+//!
+//! else a refusal that names each step. One line on stderr names the step
+//! that serves the run. The qemu-user is the one on `PATH`, else the
+//! pinned one of PodUtils/static-pkgs (`lifecycle::emulate::qemu_for`).
 
 use super::*;
 use crate::tier::Tier;
+
+pub(crate) mod compat;
 
 /// The prefix of the name of each registration of podvm in its own user
 /// namespace: `podvm-qemu-riscv64`.
 pub(crate) const BINFMT_PREFIX: &str = "podvm-qemu-";
 
-/// `(native, emulate, qemu)`: whether the image runs natively here, after
-/// the notes and the copy-in of a foreign interpreter, whether the emulate
-/// tier serves it, and the qemu-user of podvm that serves it, where the run
-/// can take the translation cache (`super::pcache`: the emulate tier and
-/// podvm's own registration). Err is a refusal.
+/// One step of the order of a foreign image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    /// The host's registration with `F`.
+    HostFixed,
+    /// The kernel runs the image with no emulator.
+    Compat,
+    /// podvm's registration now, in its own user namespace.
+    OwnNow,
+    /// pod-enter's registration in the user namespace of the rung.
+    OwnPlan,
+    /// The host's registration with no `F`: a copy of its interpreter.
+    HostCopy,
+    /// The emulate tier.
+    Emulate,
+}
+
+/// What the order of the steps reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Facts {
+    /// An enabled registration of the host selects the header: its `F`.
+    pub host: Option<bool>,
+    /// The kernel answered yes to the probe of [`compat`].
+    pub compat: bool,
+    /// A static qemu-user of the architecture is there.
+    pub qemu: bool,
+    /// This process is pid 2 of podvm's own user namespace.
+    pub own_userns: bool,
+    /// The namespace rung of pod-enter enters the run (`Plan::qemu`).
+    pub rung: bool,
+    /// `run -d` or `create`: the launcher enters the run later.
+    pub detached: bool,
+}
+
+/// The steps that the facts allow, in their order. A step that fails at
+/// run time gives the next one.
+pub(super) fn steps(f: &Facts) -> Vec<Step> {
+    let mut s = Vec::new();
+    if f.host == Some(true) {
+        s.push(Step::HostFixed);
+    }
+    if f.compat {
+        s.push(Step::Compat);
+    }
+    if f.qemu && f.own_userns && !f.detached {
+        s.push(Step::OwnNow);
+    } else if f.qemu && f.rung {
+        s.push(Step::OwnPlan);
+    }
+    if f.host == Some(false) {
+        s.push(Step::HostCopy);
+    }
+    if f.qemu && !f.detached {
+        s.push(Step::Emulate);
+    }
+    s
+}
+
+/// What [`support`] decided for the run.
+#[derive(Debug, Default)]
+pub(super) struct Support {
+    /// The image runs natively here, after the notes and the copy-in of a
+    /// foreign interpreter.
+    pub native: bool,
+    /// The emulate tier serves it.
+    pub emulate: bool,
+    /// The qemu-user of podvm that serves it, where the run can take the
+    /// translation cache (`super::pcache`).
+    pub qemu: Option<std::path::PathBuf>,
+    /// `PODVM_QEMU=OCI:PATH` for the env of the run: pod-enter registers
+    /// the qemu in the user namespace of the namespace rung.
+    pub plan: Option<String>,
+}
+
+impl Support {
+    /// [`Support::plan`] in `env`, and no `PODVM_QEMU` of the image or of
+    /// `-e`: only podvm's step names the interpreter of the run. It gives
+    /// [`Support::qemu`].
+    pub fn to_env(&self, env: &mut Vec<String>) -> Option<std::path::PathBuf> {
+        podvm_enter::envvar::remove(env, podvm_supervise::launcher::qemu::VAR);
+        env.extend(self.plan.clone());
+        self.qemu.clone()
+    }
+
+    /// Does pod-enter bind the volumes of the run (`binds::served`)? A
+    /// detached run, and a run whose qemu it registers: such a foreground
+    /// run is of root of the host, and the loader family takes no foreign
+    /// payload.
+    pub fn binds(&self, detach: bool) -> bool {
+        detach || self.plan.is_some()
+    }
+}
+
+/// The step of the image's platform for the run. Err is a refusal.
 pub(super) fn support(
     verb: &str,
-    image: &str,
-    record: &podvm_image::Record,
-    rootfs: &str,
+    (image, record): (&str, &podvm_image::Record),
+    (rootfs, store_root): (&str, &std::path::Path),
     tier: Tier,
     detached: bool,
-) -> Result<(bool, bool, Option<std::path::PathBuf>), i32> {
+    findings: &podvm_probe::Findings,
+) -> Result<Support, i32> {
     let host = Platform::host();
     let arch = &record.architecture;
     let path = std::env::var("PATH").unwrap_or_default();
+    let qemu_for = |a: &str| crate::lifecycle::emulate::qemu_for(a, &path, store_root, verb);
     if tier == Tier::Emulate {
         // T-1651: qemu serves the image, not binfmt.
-        let q = crate::lifecycle::emulate::find_qemu(arch, &path).ok();
-        return Ok((true, true, q));
+        let qemu = qemu_for(arch).ok();
+        return Ok(Support {
+            native: true,
+            emulate: true,
+            qemu,
+            plan: None,
+        });
     }
+    let native = || {
+        Ok(Support {
+            native: true,
+            ..Support::default()
+        })
+    };
     if arch == &host.arch {
-        return Ok((true, false, None));
+        return native();
     }
     let head = format!(
         "podvm {verb}: {image} is {}/{arch} and this machine is {host}",
@@ -47,94 +158,190 @@ pub(super) fn support(
     );
     let Some(row) = binfmt::by_name(arch) else {
         let support = binfmt::support_for(arch, &host.arch);
-        return legacy(verb, &head, rootfs, support).map(|(n, e)| (n, e, None));
+        return legacy(verb, &head, rootfs, support).map(|native| Support {
+            native,
+            ..Support::default()
+        });
     };
     // The kernel's rule: the header of the row against the magic and the
     // mask of each enabled registration of the host (ppc64 is not ppc64le).
     let (found, enabled) = binfmt::find_for_header(&crate::userns::host_binfmt_dir(), &row.magic);
     let mut tried = Vec::new();
-    // 1. The host's registration with `F`.
     match &found {
-        Some(r) if r.fix_binary => {
-            // ⭐ The F flag: the kernel holds the interpreter open, so it works
-            // inside the chroot with nothing copied in.
-            eprintln!(
-                "{head}: running it through the host's binfmt_misc registration {} \
-                 ({}, flag F, so it is reachable inside the root)",
-                r.name, r.interpreter
-            );
-            return Ok((false, false, None));
-        }
+        Some(r) if r.fix_binary => {}
         Some(r) => tried.push(format!("the host's registration {} has no flag F", r.name)),
         None => tried.push(format!(
             "none of the host's {enabled} binfmt_misc registration(s) selects {arch}"
         )),
     }
-    // 2. A registration in podvm's own user namespace.
-    let qemu = crate::lifecycle::emulate::find_qemu(arch, &path);
-    match (&qemu, detached) {
-        (Ok(q), false) => {
-            match binfmt::register::register(row, q, BINFMT_PREFIX, crate::userns::active()) {
-                Ok(name) => {
-                    eprintln!(
-                        "{head}: running it through {}, registered as binfmt_misc entry {name} \
-                     (flags {}) in podvm's own user namespace; the host's registrations \
-                     are not changed, and each exec in the image goes to qemu-user",
-                        q.display(),
-                        binfmt::register::FLAGS
-                    );
-                    return Ok((false, false, Some(q.clone())));
-                }
-                Err(why) => tried.push(format!("podvm's own registration: {why}")),
-            }
+    // The probe of the kernel, where no registration of the host with `F`
+    // takes each exec of the image before the kernel's own loader.
+    let probe = compat::probe_of(&host.arch, arch)
+        .filter(|_| !found.as_ref().is_some_and(|r| r.fix_binary));
+    let compat = match probe.map(compat::ask) {
+        Some(compat::Answer::Yes) => true,
+        Some(compat::Answer::No) => {
+            tried.push(format!(
+                "the kernel of this {} machine does not run {arch} programs (no IA32 emulation)",
+                host.arch
+            ));
+            false
         }
-        (Ok(_), true) => tried.push(
-            "podvm registers binfmt_misc in its own user namespace for a foreground run only"
-                .into(),
-        ),
-        (Err(why), _) => tried.push(why.clone()),
+        Some(compat::Answer::Unknown(why)) => {
+            tried.push(format!(
+                "the probe of the kernel for {arch} programs gave no answer: {why}"
+            ));
+            false
+        }
+        None => false,
+    };
+    // No fetch of a qemu-user where a step before it serves the run.
+    let first = compat || found.as_ref().is_some_and(|r| r.fix_binary);
+    let qemu = if first {
+        Err("-".to_string())
+    } else {
+        qemu_for(arch)
+    };
+    let rung = podvm_probe::select::Selection::choose(findings).rung
+        == podvm_probe::select::Rung::Namespace;
+    let facts = Facts {
+        host: found.as_ref().map(|r| r.fix_binary),
+        compat,
+        qemu: qemu.is_ok(),
+        own_userns: crate::userns::active(),
+        rung,
+        detached,
+    };
+    if let (false, Err(why)) = (first, &qemu) {
+        tried.push(why.clone());
+    } else if !facts.own_userns && !rung {
+        tried.push("podvm registers binfmt_misc in a user namespace of the namespace rung, and this machine does not select that rung".into());
     }
-    // 3. The host's registration with no `F`: the copy of its interpreter.
-    if let Some(r) = found.filter(|r| !r.fix_binary) {
-        let s = binfmt::Support::InterpreterNeedsCopyIn(r);
-        return legacy(verb, &head, rootfs, s).map(|(n, e)| (n, e, None));
-    }
-    // 4. The emulate tier, for a foreground run.
-    if !detached && qemu.is_ok() {
-        match podvm_dispatch::available() {
-            Ok(()) => {
+    for step in steps(&facts) {
+        match step {
+            Step::HostFixed => {
+                let r = found.as_ref().expect("the step reads it");
+                // ⭐ The F flag: the kernel holds the interpreter open, so it works
+                // inside the chroot with nothing copied in.
                 eprintln!(
-                    "{head}: running it on the emulate tier, because {} (TODO/enter.md T-1651)",
-                    tried.join("; ")
+                    "{head}: running it through the host's binfmt_misc registration {} \
+                     ({}, flag F, so it is reachable inside the root)",
+                    r.name, r.interpreter
                 );
-                return Ok((true, true, qemu.ok()));
+                return Ok(Support::default());
             }
-            Err(why) => tried.push(format!("the emulate tier: {why}")),
+            Step::Compat => {
+                eprintln!("{head}: running it natively: the kernel of this machine runs {arch} programs (TODO/enter.md T-2118)");
+                return native();
+            }
+            Step::OwnNow => {
+                let q = qemu.as_ref().expect("the step reads it");
+                match binfmt::register::register(row, q, BINFMT_PREFIX, true) {
+                    Ok(name) => {
+                        eprintln!(
+                            "{head}: running it through {}, registered as binfmt_misc entry {name} \
+                             (flags {}) in podvm's own user namespace; the host's registrations \
+                             are not changed, and each exec in the image goes to qemu-user",
+                            q.display(),
+                            binfmt::register::FLAGS
+                        );
+                        return Ok(Support {
+                            qemu: Some(q.clone()),
+                            ..Support::default()
+                        });
+                    }
+                    Err(why) => tried.push(format!("podvm's own registration: {why}")),
+                }
+            }
+            Step::OwnPlan => {
+                let q = qemu.as_ref().expect("the step reads it");
+                match podvm_supervise::launcher::qemu::entry(row.oci, q) {
+                    Some(plan) => {
+                        // TODO/enter.md T-2219: what the rung needs of the run for now.
+                        let root = if crate::userns::host_root() {
+                            ", and as root of the host the namespace maps one id, so a file of \
+                             another owner shows as 65534"
+                        } else {
+                            ""
+                        };
+                        eprintln!(
+                            "{head}: running it through {}, which the namespace rung registers as \
+                             binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the user namespace \
+                             of the run; the host's registrations are not changed. The tree holds \
+                             a read-only bind of that instance at {}{root} (TODO/enter.md T-2219)",
+                            q.display(),
+                            row.qemu,
+                            binfmt::register::FLAGS,
+                            podvm_supervise::launcher::qemu::KEEP,
+                        );
+                        return Ok(Support {
+                            qemu: Some(q.clone()),
+                            plan: Some(plan),
+                            ..Support::default()
+                        });
+                    }
+                    None => tried.push(format!("the path {} is not absolute UTF-8", q.display())),
+                }
+            }
+            Step::HostCopy => {
+                let r = found.clone().expect("the step reads it");
+                let s = binfmt::Support::InterpreterNeedsCopyIn(r);
+                return legacy(verb, &head, rootfs, s).map(|native| Support {
+                    native,
+                    ..Support::default()
+                });
+            }
+            Step::Emulate => match podvm_dispatch::available() {
+                Ok(()) => {
+                    eprintln!(
+                        "{head}: running it on the emulate tier, because {} (TODO/enter.md T-1651)",
+                        tried.join("; ")
+                    );
+                    return Ok(Support {
+                        native: true,
+                        emulate: true,
+                        qemu: qemu.ok(),
+                        plan: None,
+                    });
+                }
+                Err(why) => tried.push(format!("the emulate tier: {why}")),
+            },
         }
-    } else if detached {
+    }
+    if detached && facts.qemu {
         tried.push("the emulate tier serves a foreground `run` only".into());
     }
     eprintln!("{head}. podvm cannot execute it: {}", tried.join("; "));
     Err(podvm_enter::EXIT_RUNTIME_ERROR)
 }
 
+/// A run whose qemu pod-enter registers enters on the namespace rung of
+/// pod-enter, or refuses by name: a foreign payload never runs with no
+/// interpreter.
+pub(super) fn check_plan(verb: &str, s: &Support, rung: &str, userland: bool) -> Result<(), i32> {
+    if s.plan.is_some() && (userland || rung != podvm_probe::select::Rung::Namespace.word()) {
+        eprintln!(
+            "podvm {verb}: the qemu-user of the foreign image needs the namespace rung, and the \
+             run enters on the {} rung (TODO/enter.md T-2118)",
+            if userland { "userland" } else { rung }
+        );
+        return Err(podvm_enter::EXIT_RUNTIME_ERROR);
+    }
+    Ok(())
+}
+
 /// The steps of a registration of the host, for an architecture with no
 /// row in `binfmt::arch`, and the copy of an interpreter with no `F`.
-fn legacy(
-    verb: &str,
-    head: &str,
-    rootfs: &str,
-    support: binfmt::Support,
-) -> Result<(bool, bool), i32> {
+fn legacy(verb: &str, head: &str, rootfs: &str, support: binfmt::Support) -> Result<bool, i32> {
     match support {
-        binfmt::Support::Native => Ok((true, false)),
+        binfmt::Support::Native => Ok(true),
         binfmt::Support::Interpreter(r) => {
             eprintln!(
                 "{head}: running it through the registered interpreter {} (binfmt flag F, \
                  so it is reachable inside the chroot)",
                 r.interpreter
             );
-            Ok((false, false))
+            Ok(false)
         }
         binfmt::Support::InterpreterNeedsCopyIn(r) => {
             // ⛔ podvm is about to WRITE A FILE INTO SOMEBODY ELSE'S IMAGE.
@@ -150,7 +357,7 @@ fn legacy(
                         r.interpreter,
                         dest.display()
                     );
-                    Ok((false, false))
+                    Ok(false)
                 }
                 Err(e) => {
                     eprintln!(
@@ -171,29 +378,5 @@ fn legacy(
     }
 }
 
-/// COORD-278 (podcrates `v0.88.0`): the table, the header match of the
-/// host's registrations and the registration are `binfmt` of `pod-enter`.
-/// podvm keeps the name of its registrations, and the row of each OCI name
-/// selects the header of its own row and no row of another architecture
-/// (ppc64 and ppc64le have one machine number).
 #[cfg(test)]
-#[test]
-fn each_row_of_the_shared_table_selects_its_own_header_under_podvms_name() {
-    let rows = [
-        "amd64", "386", "arm64", "arm", "riscv64", "loong64", "ppc64le", "ppc64", "s390x",
-    ];
-    for name in rows {
-        let row = binfmt::by_name(name).expect(name);
-        let q = std::path::Path::new("/usr/bin/qemu-static");
-        let p = binfmt::register::Prepared::new(row, q, BINFMT_PREFIX).expect(name);
-        assert_eq!(p.name(), format!("podvm-qemu-{}", row.qemu), "{name}");
-        for other in rows {
-            let o = binfmt::by_name(other).expect(other);
-            assert_eq!(
-                row.selects(&o.magic),
-                name == other,
-                "{name} against {other}"
-            );
-        }
-    }
-}
+mod tests;

@@ -190,6 +190,7 @@ fn enter_in_launcher(
         .into());
     }
     podvm_enter::envvar::remove(&mut env, "PODVM_BINDS");
+    let qemu = qemu::take(&mut env)?; // TODO/enter.md T-2118: `Plan::qemu`
     podvm_enter::envvar::remove(&mut env, "PODVM_BINDS_BASE");
     // TODO/machine.md T-1968: the size-limited tmpfs mounts, as the volumes.
     let tmpfs = tmpfs::of(&env)?;
@@ -252,9 +253,10 @@ fn enter_in_launcher(
         // read-only (`podvm_enter::read_only::seal`, T-2108); the take of
         // `Plan::read_only_root` in its place is T-2105.
         read_only_root: false,
-        qemu: None,                       // podcrates `v0.88.0` (T-2200)
+        qemu,                             // podcrates `v0.88.0` (T-2118)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
+    qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -405,6 +407,7 @@ fn enter_in_launcher(
 #[cfg(test)]
 mod tests;
 
+pub mod qemu; // TODO/enter.md T-2118
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?

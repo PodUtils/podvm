@@ -12,6 +12,7 @@
 //! code, and [`runtime`] makes one from podvm's text.
 
 pub use pod_enter::PtsSource;
+pub use pod_enter::Qemu; // podcrates v0.88.0: `Plan::qemu` (TODO/enter.md T-2118)
 pub use pod_enter::{
     abi, binfmt, block_forwarded, check_exec, check_exec_argv, check_exec_guest, check_workdir,
     chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, ns_setup_step,

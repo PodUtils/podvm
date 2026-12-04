@@ -2956,6 +2956,13 @@ length, a SHA-256 and a store directory, with no lock of the store and
 no resume of a partial file. Each one is a copy of a capability that
 podcrates now has (AGENTS.md, section 2a).
 
+2026-12-04 (T-2118): `assets/static_pkgs.rs` builds a `Tool` from the facts
+of a service of PodUtils/static-pkgs (`ENDPOINT-sha256`, `-bytes`,
+`-member`, `-bin-sha256`, `-bin-bytes`) for the qemu-user emulators.
+`unkernel/node.rs` (T-2119) has a second copy of the same reader of
+those facts, and of an HTTP client beside `podvm_image::net::client_async`:
+it takes `static_pkgs` in this entry.
+
 ## Premise
 
 `pod_release::tool` takes an archive in gzip, xz or bzip2 or a plain file

@@ -8370,7 +8370,7 @@ The result file of `gh workflow run xarch-profile.yml` splits the time of a risc
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8391,6 +8391,10 @@ Add each as a choice of the table for its host and guest pair, measure it agains
 ## Prove
 
 On an arm64 runner, `podvm run --rm --platform linux/amd64 IMAGE` under r64m builds a C package faster than under qemu-x86_64 (interleaved medians recorded), with the same output.
+
+## Done
+
+**Partial (2026-12-04).** arm64emu-user is measured on an x86_64 host and is not a default there. Experiment 505 (`experiments/505-arm64emu-user.sh`, [result](../experiments/results/505-arm64emu-user.txt)) ran a pinned Alpine 3.20.10 aarch64 root two ways, 5 interleaved rounds: the static qemu-aarch64 11.1.3 of static-pkgs, registered with flags POF in the binfmt_misc instance of a new user namespace (as the userns rung does), and `arm64chroot -j` of arm64emu-user (upstream `90fe88c`, `make` with gcc -O2; a dynamic build for the experiment only). Medians, qemu against arm64emu-user, on 4 CPUs of an Intel Xeon at 2.30 GHz with a load of 3.4 to 3.6 from other work: 300 runs of `/bin/true` 3357 ms against 4146 ms, a shell loop of 200,000 sums 4408 against 4947 ms, `md5sum` of `seq 1 1500000` 2210 against 2140 ms, `gzip -6` of `seq 1 800000` 1348 against 1307 ms. Each output was the same both ways. qemu is 19% faster on the start of processes and 11% faster on the shell loop; arm64emu-user is 3% faster on md5 and gzip, which is in the noise of the load. Its value is a host that denies both syscall user dispatch and user namespaces, where podvm has no qemu-user rung. Remaining: a static release build of each emulator from podos (a COORD issue to podos), the r64m Prove on an arm64 runner (`arm.yml`), and arm64emu-user as a choice of the emulate rung for a host with no user namespace.
 
 # T-2127: qemu-user: translations kept warm across processes
 

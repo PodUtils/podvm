@@ -111,7 +111,7 @@ pub(super) fn enter(
     // ⭐ TODO/enter.md T-1410. The image record behind the container, read
     // for the architecture the entry decision needs: a refusal here names
     // the lookup, because without it no rung can be decided safely.
-    let record = match store.find_one(&container.image) {
+    let record = match crate::lifecycle::image_of::record_of(store, &container) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("podvm exec: {target}: the image record cannot be read: {e}");
