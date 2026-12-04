@@ -6120,14 +6120,17 @@ host. The capabilities of the image held (T-1999).
 The job `hosted` of `kvm.yml` runs experiment 507 under KVM, where
 clause 3 asks the guest for a VM of its own (nested KVM, `-cpu host`).
 
-Remaining: the job `hosted` of `kvm.yml` (`gh workflow run kvm.yml -R
-PodUtils/podvm --ref main -f only=hosted`: the slice under KVM and nested
-KVM); steps 1 to 3, the state, the lifecycle and the kernel of the
+Under KVM (the job `hosted` of `kvm.yml`, run 47304877181 on `0af6d0f4`),
+PASS: "a guest under KVM (hardware virtualization; grade hardware_vm)";
+the first run built the root disk and gave 7 in 140 s, the second took it
+from the cache and gave 7 in 92 s; PID 1 systemd and PID 2 kthreadd, the
+same failed `systemd-remount-fs.service`; clause 3, nested KVM with `-cpu
+host`: KVM_CREATE_VM in the guest gave a VM (`NESTED=yes api 12`).
+
+Remaining: steps 1 to 3, the state, the lifecycle and the kernel of the
 image under KVM on `kvm.yml` (the step of experiment 469 makes its base
 archive with `PODVM_MACHINE_ROOT=initramfs`, as the routes of 468 keep the
-root on the disk); nested KVM in a guest of the kernel of the image (`-cpu
-host` under KVM; not measured, the cloud host has TCG only); an arm64
-guest; `exec -t` of a guest (T-2043); a saved state of the kernel of the
+root on the disk); an arm64 guest; `exec -t` of a guest (T-2043); a saved state of the kernel of the
 image.
 
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
