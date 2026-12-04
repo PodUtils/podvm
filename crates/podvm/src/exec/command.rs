@@ -226,6 +226,13 @@ pub fn exec(args: &[String]) -> i32 {
         .unwrap_or_else(|| cfg.config.working_dir.clone());
     // The image path has no volume: the table is the root pair alone.
     let maps = podvm_enter::userland::Maps::of_root(&rootfs);
+    // ⭐ TODO/enter.md T-1412, as in `run`'s `prepare` and the container
+    // path above: refused naming the path and the image before any fixup
+    // mutates the rootfs; T-2100: before the entry decision, as on each rung.
+    if let Err(e) = podvm_enter::check_exec_workdir(&rootfs, &working_dir, &image) {
+        eprintln!("podvm exec: {e}");
+        return e.exit_code();
+    }
     let userland = match crate::lifecycle::decide_entry(
         "exec",
         &maps,
@@ -306,13 +313,6 @@ pub fn exec(args: &[String]) -> i32 {
             }
             Err(code) => return code,
         }
-    }
-    // ⭐ TODO/enter.md T-1412, as in `run`'s `prepare` and the container
-    // path above: refused naming the path and the image before any fixup
-    // mutates the rootfs.
-    if let Err(e) = podvm_enter::check_exec_workdir(&rootfs, &working_dir, &image) {
-        eprintln!("podvm exec: {e}");
-        return e.exit_code();
     }
 
     // ------------------------------------------------------------- the banner
