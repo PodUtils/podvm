@@ -54,6 +54,26 @@ jobs:
           cargo build --release --target aarch64-unknown-linux-musl -p podvm
           ./target/aarch64-unknown-linux-musl/release/podvm version --verbose | grep -E '^interpose-(gnu|musl)-machine: 0xb7$'
 
+      # TODO/machine.md T-2197: the machine tier boots the podos kernel
+      # (tcg-arm64) under arm64 KVM, where the runner gives /dev/kvm.
+      - name: the podos kernel under arm64 KVM (T-2197)
+        run: |
+          [ -e /dev/kvm ] && sudo chmod 0666 /dev/kvm
+          if ! [ -r /dev/kvm ] || ! [ -w /dev/kvm ]; then
+            echo "no usable /dev/kvm on this runner: the arm64 KVM boot is not measured"
+            exit 0
+          fi
+          rc=0
+          timeout 15m ./target/aarch64-unknown-linux-musl/release/podvm run --rm --podvm-tier=machine \
+            mirror.gcr.io/library/alpine:3.22 sh -c 'uname -m; uname -r; exit 3' >out.txt 2>err.txt || rc=$?
+          cat out.txt; cat err.txt
+          ok=1
+          [ "$rc" = 3 ] || { echo "exit $rc, want 3"; ok=0; }
+          grep -qx aarch64 out.txt || { echo "no aarch64"; ok=0; }
+          grep -q '^7\.' out.txt || { echo "no podos 7.x kernel"; ok=0; }
+          if pgrep -a qemu-system; then echo "an emulator stayed after the run"; pkill -9 qemu-system || true; ok=0; fi
+          [ "$ok" = 1 ]
+
       - name: experiment 356 on arm64
         env:
           PODVM_356_BIN: ${{ github.workspace }}/target/aarch64-unknown-linux-musl/release/podvm
