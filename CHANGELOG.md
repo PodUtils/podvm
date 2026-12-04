@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `exec` into a detached container with the init of its image, 2026-12-04
+
+Record: T-2222.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `exec NAME CMD` into a container of `run -d --podvm-init=image` on the
+  namespace rung runs the command in the namespaces of the init again.
+  In 0.2.0-beta.42 each `exec`, also `exec -u` and `exec -t`, exited 125
+  with "the PID namespace of the init PID: Operation not permitted".
+
 ### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
 
 Record: T-2123.

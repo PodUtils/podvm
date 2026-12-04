@@ -3,7 +3,9 @@
 //!
 //! `exec` starts again in the user namespace of the supervisor of the run
 //! ([`crate::userns::rejoin`], T-1910), where the caller holds each right.
-//! Here it reads the state that the supervisor wrote, takes the PID
+//! That join can leave it in the caller's user namespace (the mounts of the
+//! process of the record are the host's, T-2105), so it joins the owner of
+//! the PID namespace of the init first (T-2222). Here it reads the state that the supervisor wrote, takes the PID
 //! namespace of the init for its child, and runs the command in the mount,
 //! cgroup, IPC and UTS namespace of the init, as the foreground run does
 //! for its own command ([`super::join`]). The init stays.
@@ -75,6 +77,13 @@ pub fn exec(state: &Path, outer: i32, ask: &Ask<'_>) -> i32 {
     // caller, and the PID namespace still holds it.
     if let Some(leaf) = leaf_of(supervisor) {
         let _ = cgroup::enter(&leaf);
+    }
+    // TODO/enter.md T-2222: the user namespace that owns the PID namespace
+    // of the init (the one with the range), where the join of the run left
+    // this process in the caller's: the kernel then refuses the PID
+    // namespace with EPERM.
+    if let Err(e) = crate::userns::lock::join_pid_owner(i64::from(init)) {
+        return boot::refuse(&format!("the user namespace of the init {init}: {e}"));
     }
     if let Err(e) = join::enter_pid_namespace(init) {
         return boot::refuse(&format!("the PID namespace of the init {init}: {e}"));

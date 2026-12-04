@@ -6720,7 +6720,7 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 
 # T-2222: `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init
 
-**Source:** `kvm.yml` run 47349689582 (job `init`, `only=init`, on `234685d6`, 2026-12-04), experiment 468 clauses 10 and 12
+**Source:** `kvm.yml` run 47349689582 (job `init`, `only=init`, on `234685d6`, 2026-12-04), experiment 465 clauses 10 and 12 (step "experiment 465, the routes of an init")
 **Category:** enter
 **Milestone:** none
 **Priority:** P1
@@ -6729,7 +6729,7 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 
 ## Problem
 
-`run -d --podvm-init=image` exits 0, but each `exec` into the container exits 125 with "podvm: --podvm-init=image: the PID namespace of the init PID: Operation not permitted (os error 1) (TODO/enter.md T-2002)". Clause 10 (the state, `exec -u -e -w`, `exec -t`, the exit code, stop, start) and clause 12 (the limits of `run -d`) of experiment 468 fail. Experiment 469 did not run, because it needs the kernel of 468.
+`run -d --podvm-init=image` exits 0, but each `exec` into the container exits 125 with "podvm: --podvm-init=image: the PID namespace of the init PID: Operation not permitted (os error 1) (TODO/enter.md T-2002)". Clause 10 (the state, `exec -u -e -w`, `exec -t`, the exit code, stop, start) and clause 12 (the limits of `run -d`) of experiment 465 fail. The step of experiment 468 did not run after that failure, and experiment 469 stopped with "no guest kernel or initrd from experiment 468: COULD NOT RUN".
 
 ## Premise
 
@@ -6737,7 +6737,7 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 
 ## Approach
 
-Run experiment 468 clause 10 on this host as uid 1000 with a range in `/etc/subuid`, and with `PODVM_USERNS_RANGE=0`. If the range is the cause, make `exec` join the user namespace of the init before its PID namespace (`initns::join`), or keep the init route out of the range. Pin the route in a table test.
+Run experiment 465 clause 10 on this host as uid 1000 with a range in `/etc/subuid`, and with `PODVM_USERNS_RANGE=0`. If the range is the cause, make `exec` join the user namespace of the init before its PID namespace (`initns::join`), or keep the init route out of the range. Pin the route in a table test.
 
 ## Decision
 
@@ -6745,4 +6745,8 @@ Run experiment 468 clause 10 on this host as uid 1000 with a range in `/etc/subu
 
 ## Prove
 
-`kvm.yml` `-f only=init`: experiments 468 and 469 pass each clause.
+`kvm.yml` `-f only=init`: experiments 465, 468 and 469 pass each clause.
+
+## Done
+
+**Partial (2026-12-04).** Cause: T-2105 (`f1109495`, in 0.2.0-beta.42), not the range of T-1911. The record of `run -d --podvm-init=image` names the outer process (`podvm guest-init --detached`), which is in the user namespace with the range but keeps the mount namespace of the host. `userns::rejoin` starts `exec` again with `PODVM_USERNS_JOIN`, and `join_if` reads the owner of the mount namespace of that process (`userns::lock::mount_owner`): it is the caller's user namespace (`Owner::Ours`), so since T-2105 the join takes no user namespace. `exec` stayed in the caller's user namespace, with no `CAP_SYS_ADMIN` over the owner of the PID namespace of the init, and `setns(CLONE_NEWPID)` gave EPERM. Fix: `userns::lock::join_pid_owner` joins the user namespace that owns the PID namespace of the init (`NS_GET_USERNS`) where it is not the one of the process, and `initns::enter::exec` calls it before `enter_pid_namespace`; a refusal gives one line ("the user namespace of the init PID: ...") and 125. The route of a pod-enter payload (T-2105) does not change. The init keeps the range: its units need the subordinate ids. Measured on the session's host (Linux 6.18.44, no KVM, uid 1000 with `ubuntu:165536:65536`, a stand-in of a delegated cgroup2 directory): with the binary of `1eb818b2`, `exec`, `exec -u` and `exec sh -c 'exit 9'` gave 125 with the line of the Problem, also with `PODVM_USERNS_RANGE=0` (the outer process opens the range with no regard to it, `userns::range::enter_alone`); the outer process had `user:[4026532263]` and the host's `mnt:[4026531832]`. With the fix, clauses 10, 11 and 12 of experiment 465 (the script with clauses 1 to 9 removed, so that no guest starts) pass each check: `running`, the check exits 7 through `exec`, `65534 b /etc`, `/dev/pts/0`, stop with code 5, `term` and `stopped`, start, `rm -f`, `pid1 1024 1;dev ok;`, nothing stays. The table test `a_join_enters_the_owner_of_the_namespace_first` (7 rows) and `the_owner_of_an_own_pid_namespace_needs_no_join` pass. Remaining: the hosted proof `kvm.yml -f only=init`.
