@@ -28,34 +28,55 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   ([hosted sessions](hosted-sessions.md#test-machines-of-the-fleet)). Read
   <https://eph.ajam.dev/llms.txt> before each request: a VM is at most `m`.
 
-* `main` is green at `7d44b27b` (gate 47272270102, 2026-12-04): the
-  release `podvm` is 9 509 432 bytes, 290 568 under the ceiling (one xz
-  stream of the three interposers, T-0910). The `guest` job of `kvm.yml`
-  passed (run 47270478310), with the podos kernel under KVM (T-2197).
-  The hosted arm64 runner has no `/dev/kvm`: the arm64 KVM boot needs the
-  fleet.
-* Three lanes were running at the end of the session of 2026-12-04, each
-  in `.claude/worktrees/NAME` on `work/NAME`, with a backup on
-  `wip/NAME` or `wip/NAME-snap`: `hosted-snap` (T-1994, T-1996, T-1999),
-  `qa-beta31` (T-1938, T-1940, T-1941, T-1952) and `userns-uid`
-  (T-1911). Where a worktree is gone, start again from its `wip/` branch.
+* `main` was green at `1ebd5694` (gate 47308699744, 2026-12-04), with
+  T-1911 (the subordinate range is the default). After it, `main` took
+  the lanes `machine-kvm` (`234685d6`: `exec -t` and `exec -i` of a Linux
+  guest, T-2043; the `kvm.yml` job `disk`; the root disk of a native
+  arm64 guest) and `windows` (T-1861 done; T-1869, T-1870, T-1872 and
+  T-1877 partial; call C36), and the fix of `arm.yml` (`69a3e74c`:
+  install `qemu-system-arm`). Read the gate of the head of `main` first.
+* `kvm.yml` run 47349668712 (`only=disk`, on `234685d6`): experiments
+  482, 486, 487 and 491 pass under KVM; experiment 483 failed clauses 4
+  and 8. Clause 8 was a stale match (fixed in the experiment). Clause 4
+  is a defect, T-2221: the line of the boot bound reaches stdout.
+* Lanes not merged at the end of the session, each with its branch on
+  `origin`:
+  * `wip/machine-state` (`697eaebd`, on `234685d6`): the saved state of
+    the kernel of the image (T-1994, steps a to d). No guest ran this
+    code. Run experiment 491 under TCG as uid 1000 first (the command is
+    in T-1994), then merge, then dispatch `kvm.yml -f only=disk`.
+  * `wip/cross-arch` (T-2123: `--podvm-balloon` in place of
+    `PODVM_MACHINE_BALLOON`; T-2121 review; T-2140 recon; its
+    experiment is 510). Read the head of the branch and its TODO
+    paragraphs; run `sh scripts/dev/checks.sh` on a merge with `main`.
 
 ## Next steps, in order
 
-0. Merge the three lanes above when each proves its entries; post the
-   podrunner replies of the hosted snapshot (PodUtils/podrunner#277,
-   #189, #296, #313, #316) when T-1994, T-1996 and T-1999 are done.
-1. Cross-architecture: T-2120 (the podos bundle `kw.cache=build` into the
+0. Merge `wip/machine-state` and `wip/cross-arch` (above). Then
+   dispatch and read: `gh workflow run kvm.yml -R PodUtils/podvm --ref
+   main -f only=disk`, `-f only=init`, `-f only=install -f
+   windows=2025` (experiments 508 and 509 of the Windows lane, for the
+   KVM clauses of T-1869, T-1870, T-1872 and T-1877), and `gh workflow
+   run arm.yml -R PodUtils/podvm --ref main` (the arm64 root-disk step
+   of T-1994 and experiment 356). Run 47349689582 (`only=init`, on
+   `234685d6`) was still running at the end of the session: read it.
+1. T-2221 (P2): the boot-bound line of a guest on stderr.
+2. Post the podrunner replies of the hosted snapshot
+   (PodUtils/podrunner#277, #189, #296, #313, #316) when T-1994 is done
+   (T-1996 and T-1999 are done).
+3. Cross-architecture: T-2120 (the podos bundle `kw.cache=build` into the
    unkernel runner), T-2124, T-2117, then T-2125 (call C32: T-2140
    first). The repin to `podos-20261203-ac8389b` waits on COORD-295 (#742);
    #739 waits on podos `qemu-pcache` and `qemu-pcid`. The translation-cache
    test builds of static-pkgs expire on 2026-12-16 and 2026-12-17.
-2. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
+4. Probe the dispatch right (`AGENTS.md`, section 9, item 5). Dispatch
    the gate after each merge to `main`. Push less often while a gate runs:
    each push cancels the gate of the push before it.
-3. Sweep the open issues (`AGENTS.md`, section 8, item 7). Open asks:
-   COORD-297 to COORD-305 (#744 to #752). T-2203 (the catalog of
+5. Sweep the open issues (`AGENTS.md`, section 8, item 7). Open asks:
+   COORD-297 to COORD-308 (#744 to #755): COORD-307 (#754, pod-enter's
+   subordinate range, T-2220) and COORD-308 (#755, the RDP check and the
+   TCG lines of a Windows guest) are new. T-2203 (the catalog of
    `pod-services`, 569 344 bytes) waits on COORD-298 (#745).
-4. The rest of the work order of `TODO/PROGRESS.md`: T-2070 (OR-B38-15
+6. The rest of the work order of `TODO/PROGRESS.md`: T-2070 (OR-B38-15
    and three podcrates items), T-2108 (a ruling of the owner), the
-   Windows guest plan (T-1861 first).
+   Windows guest plan (T-1873 part b, T-1874, T-1898, T-1900), T-2220.

@@ -9110,3 +9110,33 @@ The unit test runs with at most 64 MiB of new bytes in the temporary directory a
 ## Done
 
 **Done (2026-12-04).** `crates/podvm/src/incus/vm/tests.rs`: the test writes the file system of the disk to `disk.raw` as a sparse file (`write_sparse`: only a chunk of 64 KiB that is not all zero takes blocks), and a guard (`Gone`) removes its directory on drop, also when an assertion fails. The read of the qcow2 file stays in memory, but no write touches its zero pages. Measured on the cloud host (the release test binary, samples each 0.3 s): peak resident memory 16 508 KiB (`VmHWM`), at most 10 224 KiB in `/tmp/podvm-t1998-disk-*`; the test passes in 3.4 s and leaves no directory. With a planted `assert!(false)` after the write, the test fails and leaves no directory (the plant is removed).
+
+
+# T-2221: The bound of the boot of the image's init reaches the host's stdout, not its stderr
+
+**Source:** `kvm.yml` run 47349668712 (job `disk`, on `234685d6`, 2026-12-04), experiment 483 clause 4
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On the machine tier with `--podvm-init=image`, a unit that never ends its start makes the run exit 125 after the bound (`PODVM_INIT_BOOT_TIMEOUT=60`: 71 s). The line "the init of the image did not finish its boot in 60 s (PODVM_INIT_BOOT_TIMEOUT)" is correct. In run 47349668712 it came on the stdout of `podvm`, and no line came on its stderr, so clause 4 of experiment 483 failed. The transcript of 2026-11 (`experiments/results/machine-image-init.txt:58`) had the line on stderr. A failure line of podvm belongs on stderr; a payload that pipes stdout loses it.
+
+## Premise
+
+`machine/guest/pid1.rs` (`wait_boot`) writes the line in the guest. The host relays the guest's failure. The serial console of the guest goes to the host's stdout. The machine-kvm lane (merge `234685d6`) changed the exec port (`machine/guest/exec.rs`, `exec/serve.rs`), not `pid1.rs`. Which change moved the line is not known (-).
+
+## Approach
+
+Find the path of the guest's failure line to the host (the console, the exec port or the answer stream). Make the host write it to its own stderr once, and keep it off stdout. Pin the stream in a test of the relay.
+
+## Decision
+
+-
+
+## Prove
+
+`kvm.yml` `-f only=disk`: experiment 483 passes each clause; clause 4 finds one line that names the bound on stderr and none on stdout.

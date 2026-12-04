@@ -799,10 +799,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 | [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 | [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
+| [T-2221](machine.md) | P2 | S | none | machine | open | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
 
 ## Counts
 
-733 entries: 29 open, 42 partial, 10 blocked, 652 done.
+734 entries: 30 open, 42 partial, 10 blocked, 652 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -813,9 +814,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 19 | 0 | 293 | 312 |
-| P2 | 22 | 19 | 6 | 232 | 279 |
+| P2 | 23 | 19 | 6 | 232 | 280 |
 | P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 29 | 42 | 10 | 652 | 733 |
+| **All** | 30 | 42 | 10 | 652 | 734 |
 
 ## Work order
 

@@ -256,7 +256,7 @@ def prove(binary, work):
             f"the control of T-2002: exit {code}, PID1={pid}")
     code, _, err, _ = podvm(*run, IMAGE, "true", bound=120,
                             extra={"PODVM_INIT_BOOT_TIMEOUT": "abc"})
-    verdict(8, code == 125 and "PODVM_INIT_BOOT_TIMEOUT=abc" in err,
+    verdict(8, code == 125 and "PODVM_INIT_BOOT_TIMEOUT" in err and '"abc"' in err,
             f"PODVM_INIT_BOOT_TIMEOUT=abc exited {code}")
     left = emulators(store)
     stale = sorted(p.name for p in (store / "machine").glob("run-*")) + sorted(
