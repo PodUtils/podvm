@@ -8800,7 +8800,7 @@ Read the manifest of each podos target. Choose the target for KVM and the target
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8821,6 +8821,10 @@ Give `store` the 416 reply with its `Content-Range` (a reply of the status, not 
 ## Prove
 
 A table test of `Http` against a local server: a partial file of the whole length with the pinned bytes ends with no transfer, one with other bytes refuses by the digest, and a 416 with no `Content-Range` starts again from zero.
+
+## Done
+
+**Done (2026-12-04).** `95b52614` (branch `work/fetch-416`): `windows::origin::Http::get` sends the GET through `windows::setup::send`, which keeps a status of 400 or more as `podvm_image::net::Refusal::Status` with its answer. `Http::get` gives that answer to `pod_guest::fetch::store` as a `Reply` with its status, `Content-Length` and `Content-Range`; only a request with no answer is a break. Thus a `416` with the size of the partial file ends the transfer and the digest decides, a `416` with no `Content-Range` starts again from zero, a `404` refuses at once (`Refusal::Status`, not five breaks), and a `408`, `429` or `5xx` is one more try. `machine/guest/kernel_podos.rs` no longer removes a whole partial file before its fetch. The table test `windows::origin::tests::windows_origin_gives_a_416_to_the_store` runs `store` with `Http` against a server on the loopback: a partial file of the whole length with the pinned bytes ends after one GET (`Range: bytes=8-`, 0 bytes of the object sent), one with other bytes refuses by the digest and leaves no partial file, and a `416` with no `Content-Range` gets a second GET with no range and lands the object. The table of `kernel_podos` (`a_planted_bad_hash_refuses_and_an_unreachable_release_takes_the_second_path`) has the same three rows through `fetch_from`, with a partial file over the pin that starts again. `cargo test -p podvm --bin podvm -- qemu_store unkernel windows profile kernel_podos`: 93 passed, 0 failed.
 
 # T-2218: The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails
 
