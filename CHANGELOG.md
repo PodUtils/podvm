@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a failure of the machine tier before the command is on stderr, 2026-12-04
+
+Record: T-2221.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- On the machine tier, the line of a failure before the command (the
+  bound of the boot of the image's init `PODVM_INIT_BOOT_TIMEOUT`, a root
+  that did not come, an early end of the init) comes once on the stderr
+  of podvm, with exit 125. Before, with `--podvm-init=image` on a guest
+  whose second port is a virtio port, the line came on stdout, so a
+  pipe of stdout took it.
+
 ### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
 
 Record: T-2123.

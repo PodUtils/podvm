@@ -27,6 +27,8 @@ pub mod root;
 use std::path::{Path, PathBuf};
 
 pub(crate) use guest::end_run;
+#[cfg(test)]
+pub(crate) use guest::end_with;
 pub use guest::main as guest_main;
 #[cfg(test)]
 pub(crate) use guest::root_args;

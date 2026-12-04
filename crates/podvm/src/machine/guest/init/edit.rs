@@ -4,9 +4,9 @@
 use super::*;
 
 /// TODO/machine.md T-1823: an end of the init before the command, as one
-/// shell group: the reason on the second port (stderr), then the exit
-/// marker with 125, so that the host names the reason and not a missing
-/// marker.
+/// shell group: the reason on the second port (stderr; else on the console
+/// with [`ERR_MARK`], T-2221), then the exit marker with 125, so that the
+/// host names the reason and not a missing marker.
 pub(super) fn early_exit(nonce: &str, why: &str) -> String {
     early_exit_with(nonce, why, None)
 }
@@ -18,14 +18,37 @@ pub fn early_exit_with(nonce: &str, why: &str, file: Option<&str>) -> String {
     let line = sh_quote(&format!(
         "podvm: machine tier: {why} (TODO/machine.md T-1823)"
     ));
+    // TODO/machine.md T-2221: with no second port, the lines go on the
+    // console with the marker of the run, which the host gives its stderr.
     let (to_port, to_err) = match file.map(sh_quote) {
-        Some(f) => (format!(" cat {f} >\"$E\";"), format!(" cat {f} >&2;")),
+        Some(f) => (
+            format!(" cat {f} >\"$E\";"),
+            format!(" {};", sh_err_lines(nonce, &format!("cat {f}"))),
+        ),
         None => (String::new(), String::new()),
     };
     format!(
         "{{ echo PODVM-READY-{nonce}; {ERR_PORT}; if [ -c \"$E\" ]; then echo {line} >\"$E\";\
-         {to_port} else echo {line} >&2;{to_err} fi; echo PODVM-EXIT-{nonce} 125; sync; \
-         reboot -f; echo b > /proc/sysrq-trigger; }}"
+         {to_port} else {};{to_err} fi; echo PODVM-EXIT-{nonce} 125; sync; \
+         reboot -f; echo b > /proc/sysrq-trigger; }}",
+        sh_err_lines(nonce, &format!("echo {line}"))
+    )
+}
+
+/// TODO/machine.md T-1968: the init where the root did not reach its
+/// sized disk: the reason of `podvm guest-disk` on the second port (else
+/// on the console with [`ERR_MARK`], T-2221), then the exit marker with
+/// 125, as [`early_exit`] does; the command does not run on the RAM of the
+/// guest in place of its disk.
+pub fn disk_fail(nonce: &str) -> String {
+    let err = super::super::disk::ERR;
+    format!(
+        "#!/bin/sh\n{{ echo PODVM-READY-{nonce}; {ERR_PORT}; \
+         l=\"podvm: machine tier: --storage-opt size=: the root of the guest is not on its \
+         disk: $(cat {err} 2>/dev/null) (TODO/machine.md T-1968)\"; \
+         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else {}; fi; \
+         echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; }}\n",
+        sh_err_lines(nonce, "printf '%s\\n' \"$l\"")
     )
 }
 

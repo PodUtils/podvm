@@ -85,6 +85,48 @@ impl Crlf {
     }
 }
 
+/// TODO/machine.md T-2221: the marker of a line that podvm in the guest
+/// writes on the console where the second port (stderr) is not there. The
+/// host gives the text after `ERR_MARK` NONCE and a space to its stderr,
+/// not to its stdout. The marker starts its line, as the guest writes it
+/// after the ready marker or after a newline of its own.
+pub const ERR_MARK: &str = "PODVM-ERR-";
+
+/// `text` as the lines of [`ERR_MARK`] of `nonce` on the console: one
+/// marked line for each line of `text`, each with its newline.
+pub fn err_lines(nonce: &str, text: &str) -> String {
+    text.lines()
+        .map(|l| format!("{ERR_MARK}{nonce} {l}\n"))
+        .collect()
+}
+
+/// The shell form of [`err_lines`]: each line that the command `src`
+/// writes, with the marker of `nonce`, on stdout (the console).
+pub(crate) fn sh_err_lines(nonce: &str, src: &str) -> String {
+    format!(
+        "{src} | while IFS= read -r x || [ -n \"$x\" ]; do \
+         printf '%s\\n' \"{ERR_MARK}{nonce} $x\"; done"
+    )
+}
+
+/// Guest side: the node of the second port under the device directory
+/// `dev`, by the sysfs at `sys`, as `ERR_PORT` of the init script finds it
+/// (TODO/machine.md T-2221): the virtio port named `podvm.err` wins
+/// (T-1890, T-2197); else `ttyS1`, except where its UART type in sysfs is
+/// 0 (`PORT_UNKNOWN`: the node has no port behind it, and a write fails).
+/// `None` where the guest has no second port.
+pub fn guest_port(sys: &Path, dev: &Path) -> Option<PathBuf> {
+    let read = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default();
+    if let Ok(ports) = std::fs::read_dir(sys.join("class/virtio-ports")) {
+        for p in ports.flatten() {
+            if read(p.path().join("name")).trim() == "podvm.err" {
+                return Some(dev.join(p.file_name()));
+            }
+        }
+    }
+    (read(sys.join("class/tty/ttyS1/type")).trim() != "0").then(|| dev.join("ttyS1"))
+}
+
 /// Where the stderr of the command goes: podvm's stderr, or for the keeper
 /// of `run -d` its stdout (TODO/machine.md T-1954, PodUtils/podvm#540).
 /// The stdout of the keeper is `serial.log`, the log that `logs` reads, so
@@ -136,6 +178,10 @@ pub fn pump(
         let _ = std::fs::remove_file(&sock);
     })
 }
+
+#[cfg(test)]
+#[path = "err_tests.rs"]
+mod err_tests;
 
 #[cfg(test)]
 mod tests {

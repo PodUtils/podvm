@@ -67,21 +67,6 @@ pub fn head() -> String {
     format!("#!/bin/sh\n{}", setup())
 }
 
-/// TODO/machine.md T-1968: the init where the root did not reach its
-/// sized disk: the reason of `podvm guest-disk` on the second port, then
-/// the exit marker with 125, as [`early_exit`] does; the command does not
-/// run on the RAM of the guest in place of its disk.
-pub fn disk_fail(nonce: &str) -> String {
-    let err = super::disk::ERR;
-    format!(
-        "#!/bin/sh\n{{ echo PODVM-READY-{nonce}; {ERR_PORT}; \
-         l=\"podvm: machine tier: --storage-opt size=: the root of the guest is not on its \
-         disk: $(cat {err} 2>/dev/null) (TODO/machine.md T-1968)\"; \
-         if [ -c \"$E\" ]; then echo \"$l\" >\"$E\"; else echo \"$l\" >&2; fi; \
-         echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; }}\n"
-    )
-}
-
 /// The first lines of each init: the mounts of the guest and its modules.
 fn setup() -> String {
     let mut s = String::new();
@@ -368,6 +353,9 @@ pub enum Line<'a> {
     Out(&'a [u8]),
     /// The exit marker, with the code and the output before it on the line.
     Exit(i32, &'a [u8]),
+    /// A line of podvm in the guest for the stderr of the host, with the
+    /// marker [`ERR_MARK`] (TODO/machine.md T-2221): the text, without it.
+    Err(&'a [u8]),
 }
 
 /// The console reader of one run.
@@ -424,6 +412,10 @@ impl Console {
             }
             return Line::Before;
         }
+        let err = format!("{ERR_MARK}{} ", self.nonce);
+        if let Some(text) = stripped.strip_prefix(err.as_bytes()) {
+            return Line::Err(text);
+        }
         let mark = format!("PODVM-EXIT-{} ", self.nonce);
         if let Some(at) = find(raw, mark.as_bytes()) {
             let rest = String::from_utf8_lossy(&raw[at + mark.len()..]);
@@ -446,7 +438,7 @@ pub fn stdout_bytes(line: &Line) -> Vec<u8> {
     match line {
         Line::Out(b) => [b, &b"\n"[..]].concat(),
         Line::Exit(_, before) => before.to_vec(),
-        Line::Before | Line::Ready => Vec::new(),
+        Line::Before | Line::Ready | Line::Err(_) => Vec::new(),
     }
 }
 
@@ -490,5 +482,6 @@ const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev
      && E=; for p in /sys/class/virtio-ports/*; do \
      [ \"$(cat $p/name 2>/dev/null)\" = podvm.err ] && E=/dev/${p##*/}; done";
 
+use super::stderr::{sh_err_lines, ERR_MARK};
 use edit::early_exit;
-pub use edit::{early_exit_with, with_image_init, with_pids};
+pub use edit::{disk_fail, early_exit_with, with_image_init, with_pids};
