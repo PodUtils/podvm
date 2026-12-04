@@ -222,5 +222,10 @@ pub(super) fn container_fields(
         ("Interpose.Emulated.unshare", unshare),
         ("Interpose.Emulated.clone", clone),
         ("Interpose.Emulated.procfs", procfs),
+        // TODO/net.md T-2198: the stream sockets of a box of the machine
+        // tier (`target::fields`); a container has none.
+        ("PodLink.Socket", "-".into()),
+        ("PodLink.Port", "-".into()),
+        ("PodLink.PortSocket", "-".into()),
     ]
 }

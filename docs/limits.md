@@ -556,7 +556,13 @@ with no such guest exits 125. `stop NAME` of such a guest gives the
 command SIGTERM through its keeper, as `docker stop`; the exit code of the
 command ends the record (`ps`, `inspect`, `wait`). A command that runs on
 10 s after the SIGTERM is killed with its guest, and the record has the
-exit code 137 (T-1994). `exec -t` of a guest exits 125 (T-2043).
+exit code 137 (T-1994). `exec -t` of a guest exits 125 (T-2043). A guest of
+`run -d` with podvm in it has two Unix sockets of mode 0600 in the
+directory of the box (T-2198), which `inspect` gives: `.PodLink.Socket`
+is a plain stream to port 22 (`.PodLink.Port`) in the guest, and on
+`.PodLink.PortSocket` the first line names the port and podvm answers
+`ok` or `error: WHY`. A stream that does not open gives one line
+`podvm: WHY` on the plain socket. A stopped box removes both sockets.
 A `--platform linux/arm64` guest runs under TCG on an x86_64 host, and
 has no `-t`, 9p volume or podvm in the guest (T-1890).
 A guest of linux/riscv64 (`qemu-system-riscv64 -M virt`, console

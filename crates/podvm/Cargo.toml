@@ -74,7 +74,7 @@ pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", def
 # guest, the qcow2 writer of an incus VM and the closure of the modules of
 # a kernel (PodUtils/podvm#680, #705, #697).
 pod-guest = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
-tokio = { version = "1", default-features = false, features = ["rt", "fs", "net", "io-util", "time", "macros"] }
+tokio = { version = "1", default-features = false, features = ["rt", "fs", "net", "io-util", "time", "macros", "sync"] }
 podvm-supervise = { path = "../podvm-supervise" }
 # ⭐ TODO/milestones.md T-1112. The disposable Windows guest. Its own crate
 # because the whole guest side is `cmd.exe` and a FAT mailbox and none of it

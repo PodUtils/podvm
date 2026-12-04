@@ -794,7 +794,7 @@ In a lab guest with no `CAP_NET_RAW`, `ping` to a host address gets an echo repl
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -810,8 +810,40 @@ Form (1), the session's call: a unix socket for each running box in its director
 
 ## Decision
 
--
+- 2026-12-04, the session: two sockets for each box, both in the directory of the box (`link.sock`, `link-port.sock`; in
+  the runtime directory where that path is past the 107 bytes of a connect). `.PodLink.Socket` is a plain stream to
+  port 22 (`.PodLink.Port`), as podssh's `podvm://BOX` dials by default, so `ssh -o ProxyCommand` needs no frame.
+  `.PodLink.PortSocket` takes a first line `PORT` and answers `ok` or `error: WHY`, for `podvm://BOX:PORT`.
+- The stream over `podvm.ch` starts with the line `tcp PORT`; the agent answers `ok` or `error: WHY`. No client sees it.
+- The host starts its link when the guest speaks first: QEMU reads nothing of the chardev before the guest opens the
+  port, and a `pod-link` that hears nothing for 30 s is dead; a boot under TCG takes longer.
+- The code is podvm's own: podcrates has no relay of a Unix socket into a `pod-link` stream with a port line. It takes
+  `pod_core::files::bind_staged` (the mode 0600 from the bind), `socket_answers` (a socket of a keeper that runs stays)
+  and `pod-link`.
 
 ## Prove
 
 With a running machine box and an SSH server in the guest, `ssh -o ProxyCommand='socat - UNIX-CONNECT:SOCKET'` reaches the guest; `inspect` gives the path; a second connection gets its own stream; a stopped box removes its socket.
+
+## Done
+
+**Done 2026-12-04.** `crates/podvm/src/machine/guest/link.rs` (new): the sockets of a box, the stream open, the guest
+agent's answer. `channel.rs`: the host side binds them for a keeper of `run -d` and starts the link when the guest
+speaks; `podvm guest-channel` with no port answers the streams of the host. `guest.rs`: a box with podvm in the guest
+has the port and the agent. `detach.rs`: the keeper removes both sockets at the end. `inspect`: `.PodLink.Socket`,
+`.PodLink.Port`, `.PodLink.PortSocket` (null for a container, a stopped box, or a guest with no podvm).
+
+- Test: `link_tests.rs`, one table of 14 faults (open port, closed port, a guest that does not answer, an agent that
+  never starts, a box that ends while a stream is open, the port line: 0, 65536, a name, too long, not UTF-8, none,
+  cut), and two streams at once, the mode 0600, a second keeper refused, the path rule. `cargo test -p podvm --bin
+  podvm machine::guest::link`: 2 passed.
+- Prove under TCG on the cloud host (no KVM; QEMU 11.1.3, podos kernel 7.3.6), as root and as uid 1000 (`setpriv`,
+  private HOME and TMPDIR under /var/tmp), with `lscr.io/linuxserver/openssh-server` and its sshd in the box: `run -d`
+  exit 0; `inspect` gives both sockets, mode 0600, the owner the caller; `ssh -o ProxyCommand='socat -
+  UNIX-CONNECT:SOCKET'` ran `uname -sr; id -u` (`Linux 7.3.6 0`) after 9 s (root) and 16 s (uid 1000); two `ssh` at once
+  each got its own stream; the port socket gave `ok` and the echo of port 2222, and `error: the guest refused
+  127.0.0.1:2223: Connection refused`; `stop` with an `ssh` open: exit 0, the client ended within 1 s; after it no socket,
+  and `inspect` gives null; no emulator left. Script and logs: the session's scratchpad (`boxsock-prove.sh`).
+- Limits: a box whose guest has no podvm (`--platform` of another architecture, a kernel of `PODVM_MACHINE_KERNEL`) has no
+  socket. A link that dies (the agent ends) is not started again: each connection then gets the line of the end. podssh
+  needs the reply in COORD-293 (#740) to dial the socket.

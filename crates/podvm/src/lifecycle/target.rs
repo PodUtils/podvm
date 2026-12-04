@@ -94,8 +94,12 @@ pub(crate) fn fields(
 ) -> (Container, Vec<(&'static str, String)>) {
     let c = view(r, r.running());
     let log = machines::dir_in(&machines::root(), &r.name).join("serial.log");
+    let link = podlink_fields(r);
     let mut f = super::container_fields(s, &c);
     for (k, v) in f.iter_mut() {
+        if let Some((_, l)) = link.iter().find(|(n, _)| *n == *k) {
+            v.clone_from(l);
+        }
         match *k {
             "LogPath" => *v = log.display().to_string(),
             "RootfsPath" => *v = "-".to_string(),
@@ -106,6 +110,30 @@ pub(crate) fn fields(
         }
     }
     (c, f)
+}
+
+/// TODO/net.md T-2198: the stream sockets of a running Linux box, where its
+/// keeper bound them; dashes for each other machine.
+fn podlink_fields(r: &Record) -> Vec<(&'static str, String)> {
+    use std::os::unix::fs::FileTypeExt;
+    let p = crate::machine::guest::link::paths(&machines::root(), &r.name);
+    let live = |f: &std::path::Path| {
+        (r.flavor == "linux"
+            && r.running()
+            && std::fs::symlink_metadata(f).is_ok_and(|m| m.file_type().is_socket()))
+        .then(|| f.display().to_string())
+    };
+    match (live(&p.socket), live(&p.port_socket)) {
+        (None, None) => Vec::new(),
+        (a, b) => vec![
+            ("PodLink.Socket", a.unwrap_or_else(|| "-".into())),
+            (
+                "PodLink.Port",
+                crate::machine::guest::link::DEFAULT_PORT.to_string(),
+            ),
+            ("PodLink.PortSocket", b.unwrap_or_else(|| "-".into())),
+        ],
+    }
 }
 
 /// What `kill` does with a machine.

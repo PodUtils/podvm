@@ -31,6 +31,7 @@ pub(crate) mod kernel_arm64; // TODO/machine.md T-1890
 pub(crate) mod kernel_image; // TODO/machine.md T-1994, part 2
 pub(crate) mod kernel_podos; // TODO/machine.md T-2197
 mod line;
+pub(crate) mod link; // TODO/net.md T-2198
 mod mem; // TODO/machine.md T-1922
 pub(crate) mod net;
 pub(crate) mod pid1; // TODO/machine.md T-1994, steps 2 and 3
@@ -235,6 +236,9 @@ pub fn boot(r: &Request) -> i32 {
         Ok(t) => t.map(|t| archive::Tools { pvm: r.pvm, ..t }),
         Err(e) => return fail(e),
     };
+    // TODO/net.md T-2198: the stream sockets of a box need its agent, podvm
+    // in the guest.
+    let boxed = r.keeper.is_some() && tools.is_some();
     let pvm_names: Vec<&str> = assets.modules.iter().map(|(n, _)| *n).collect();
     let kernel = assets.kernel;
     let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
@@ -331,7 +335,8 @@ pub fn boot(r: &Request) -> i32 {
                 tools.is_some() && !r.net_none,
                 &vols,
                 r.tty.then_some(size.as_str()),
-                (r.channel.is_some() || r.sealed.is_some()).then(|| init::Chan {
+                // TODO/net.md T-2198: a box of `run -d` has the agent too.
+                (r.channel.is_some() || r.sealed.is_some() || boxed).then(|| init::Chan {
                     port: r.channel.as_ref().map(|c| c.1),
                     sealed: r.sealed.is_some(),
                 }),
@@ -407,7 +412,7 @@ pub fn boot(r: &Request) -> i32 {
             ),
         }
     }
-    if r.channel.is_some() || r.sealed.is_some() {
+    if r.channel.is_some() || r.sealed.is_some() || boxed {
         let ch = channel::socket_path(&sock);
         if let Err(e) = channel::make_dir(&ch) {
             return fail(format!("the directory of the channel socket: {e}"));

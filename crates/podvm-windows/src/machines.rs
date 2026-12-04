@@ -124,8 +124,8 @@ pub fn qga_socket(root: &Path, name: &str) -> PathBuf {
 }
 
 /// A file of the machine `name` in the runtime directory, with the
-/// extension `ext`.
-fn runtime_path(root: &Path, name: &str, ext: &str) -> PathBuf {
+/// extension `ext`: a short path for a Unix socket.
+pub fn runtime_path(root: &Path, name: &str, ext: &str) -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
