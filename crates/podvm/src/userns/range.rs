@@ -8,8 +8,19 @@
 //! calls `unshare`; the helper waits on a pipe, then runs both tools on the
 //! pid of podvm.
 //!
-//! ⛔ Opt-in (`PODVM_USERNS_RANGE=1`) until each verb that touches a tree
-//! keeps the store rule (the Decision of T-1911).
+//! The default where the host has the tools and a range of the caller
+//! (the Decision of T-1911: each verb that touches a tree keeps the store
+//! rule). `PODVM_USERNS_RANGE=0` turns it off: the map is then the one line
+//! of the caller. The verbs and the store rule:
+//!
+//! * a foreground `run`: podvm's own namespace ([`super::enter_if`]);
+//! * `run -d`, `create` and `start`: the launcher enters a namespace with the
+//!   range before pod-enter ([`launcher_entry`]);
+//! * `exec` and `cp` of a running container join its namespaces (T-1910);
+//!   of a container that is not running, they run again in a namespace with
+//!   the range ([`again_in_range`]);
+//! * `rm`, `container prune` and the removal of a `--rm` tree: a tree that
+//!   the caller cannot remove goes in a namespace with the range ([`remover`]).
 
 use std::path::Path;
 use std::process::Command;
@@ -69,12 +80,25 @@ pub struct Plan {
     gids: Range,
 }
 
-/// The plan for `uid` and `gid` where the caller asks for the range.
-pub fn plan(want: Option<&str>) -> Option<Plan> {
-    if want != Some("1") {
+/// Does the value `var` of [`VAR`] leave the range on? Only `0` turns it
+/// off, as `0` of `PODVM_USERNS` turns off the entry; no value is the
+/// default, on.
+pub fn wanted(var: Option<&str>) -> bool {
+    var != Some("0")
+}
+
+/// The plan where the value `var` of [`VAR`] leaves the range on and the
+/// host has the tools and a range of the caller.
+pub fn plan(var: Option<&str>) -> Option<Plan> {
+    if !wanted(var) {
         return None;
     }
     host_plan()
+}
+
+/// The plan of this process: [`plan`] of its own [`VAR`].
+pub fn own_plan() -> Option<Plan> {
+    plan(std::env::var(VAR).ok().as_deref())
 }
 
 /// True where the host has the tools and the ranges of the caller.
@@ -189,7 +213,7 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     if running || super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0 {
         return None;
     }
-    plan(std::env::var(VAR).ok().as_deref())?;
+    own_plan()?;
     let me = std::env::current_exe().ok()?;
     let st = Command::new(me)
         .arg(AGAIN_ARG)
@@ -223,6 +247,55 @@ pub fn enter_alone() -> bool {
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
     host_plan().is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
         && super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0
+}
+
+/// True where this process is in the initial user namespace: a launcher
+/// in a user namespace (a podvm under another runtime) cannot map the range
+/// of `/etc/subuid`, which names ids of the initial one.
+fn in_initial_namespace() -> bool {
+    std::fs::read_to_string("/proc/self/uid_map")
+        .is_ok_and(|m| pod_hostprobe::userns::is_initial_map(&m))
+}
+
+/// [`podvm_supervise::launcher::RANGE_ENTRY`]: the launcher of `run -d`,
+/// `create` and `start`, with one thread, enters a user namespace with the
+/// range, where a caller that is not uid 0 of the initial namespace has it
+/// and did not turn it off, and gives the owners of the image to the tree
+/// `rootfs`. The highest id that the maps hold, or `None`.
+///
+/// ⚠ Where `newuidmap` fails after the `unshare`, the launcher stays in a
+/// user namespace of one id ([`super::with_range`]); pod-enter takes a caller
+/// in a user namespace as before, and the plan keeps its ids.
+pub fn launcher_entry(rootfs: &Path) -> Option<u64> {
+    // SAFETY: getuid and getgid cannot fail.
+    let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
+    if uid == 0 || !in_initial_namespace() {
+        return None;
+    }
+    let p = own_plan()?;
+    if !super::with_range(&p, uid, gid, super::CLONE_NEWUSER) {
+        return None;
+    }
+    let top = super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed);
+    if top == 0 {
+        return None;
+    }
+    super::owners::apply(rootfs);
+    Some(top)
+}
+
+/// TODO/probe.md T-1911: does the launcher of a run that `run -d` or
+/// `create` records enter the range ([`launcher_entry`])? The same route as
+/// the launcher's ([`podvm_supervise::launcher::range_route`]), and a range
+/// of this host for a caller that is not uid 0. `run` asks it before the
+/// record, to say the line of a run that keeps the caller's access only
+/// where it does.
+/// The highest id that the maps would hold, or `None`.
+pub fn launcher_takes(ask: podvm_supervise::launcher::RangeAsk) -> Option<u64> {
+    // SAFETY: getuid cannot fail.
+    let uid = unsafe { super::getuid() };
+    let route = uid != 0 && podvm_supervise::launcher::range_route(ask) && in_initial_namespace();
+    route.then(own_plan).flatten().map(|p| p.top())
 }
 
 /// [`AGAIN_ARG`], first in `main` with one thread: the namespace with the
@@ -265,6 +338,21 @@ mod tests {
         );
         assert_eq!(range_in(t, 3000, Some("nobody")), None);
         assert_eq!(range_in("x:1:0\n", 1, Some("x")), None);
+    }
+
+    /// One rule for each row: only `0` turns the range off; no value is the
+    /// default, on (TODO/probe.md T-1911).
+    #[test]
+    fn only_0_turns_the_range_off() {
+        for (var, want) in [
+            (None, true),
+            (Some("1"), true),
+            (Some(""), true),
+            (Some("yes"), true),
+            (Some("0"), false),
+        ] {
+            assert_eq!(wanted(var), want, "{var:?}");
+        }
     }
 
     #[test]

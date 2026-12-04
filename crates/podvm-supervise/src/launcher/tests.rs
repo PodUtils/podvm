@@ -114,3 +114,77 @@ fn a_failed_spawn_keeps_the_exit_code_of_a_foreground_run() {
         assert_eq!((got.code, got.text.as_str()), (None, plain));
     }
 }
+
+/// TODO/probe.md T-1911: one rule for each row: only a payload of pod-enter
+/// on the namespace rung, with no init of the image, no overlay volume and
+/// no read-only root, takes the user namespace with the range.
+#[test]
+fn only_a_plain_payload_of_the_namespace_rung_takes_the_range() {
+    let plain = RangeAsk {
+        namespace_rung: true,
+        loader: false,
+        init: false,
+        overlay: false,
+        read_only: false,
+    };
+    let rows = [
+        (plain, true),
+        (
+            RangeAsk {
+                namespace_rung: false,
+                ..plain
+            },
+            false,
+        ),
+        (
+            RangeAsk {
+                loader: true,
+                ..plain
+            },
+            false,
+        ),
+        (RangeAsk { init: true, ..plain }, false),
+        (
+            RangeAsk {
+                overlay: true,
+                ..plain
+            },
+            false,
+        ),
+        (
+            RangeAsk {
+                read_only: true,
+                ..plain
+            },
+            false,
+        ),
+    ];
+    for (ask, want) in rows {
+        assert_eq!(range_route(ask), want, "{ask:?}");
+    }
+}
+
+/// TODO/probe.md T-1911: one rule for each row: the plan names no ids only
+/// where the range holds them and the interposer drops to them; each other
+/// case keeps the ids of the record.
+#[test]
+fn the_ids_go_to_the_interposer_only_where_the_range_holds_them() {
+    type Ids = Option<(u32, u32)>;
+    let rows: [(Ids, Option<u64>, bool, Ids); 8] = [
+        (Some((1234, 1234)), Some(65536), true, None),
+        (Some((65536, 0)), Some(65536), true, None),
+        (Some((65537, 0)), Some(65536), true, Some((65537, 0))),
+        (Some((0, 70000)), Some(65536), true, Some((0, 70000))),
+        (Some((1234, 1234)), Some(65536), false, Some((1234, 1234))),
+        (Some((1234, 1234)), None, true, Some((1234, 1234))),
+        (None, Some(65536), true, None),
+        (None, None, false, None),
+    ];
+    for (ids, top, identity, want) in rows {
+        assert_eq!(
+            ids_after_range(ids, top, identity),
+            want,
+            "{ids:?} {top:?} {identity}"
+        );
+    }
+}

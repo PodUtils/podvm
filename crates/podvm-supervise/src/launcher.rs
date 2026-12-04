@@ -109,6 +109,61 @@ pub static INIT_ENTRY: std::sync::OnceLock<InitEntry> = std::sync::OnceLock::new
 /// The type of [`INIT_ENTRY`].
 pub type InitEntry = fn(&InitJob<'_>) -> Result<InitStarted, String>;
 
+/// TODO/probe.md T-1911: the entry of the launcher into a user namespace
+/// with the subordinate id range of the caller (`/etc/subuid`,
+/// `/etc/subgid`), before pod-enter. The binary sets it at its start. It
+/// gets the tree of the container, enters where the host has the range and
+/// the caller did not turn it off, gives the owners of the image to the
+/// tree, and returns the highest id that the maps hold; `None` where the
+/// launcher holds no range (it can then be in a user namespace of one id,
+/// which pod-enter takes as before).
+///
+/// ⛔ With one thread only (`unshare(CLONE_NEWUSER)`): the launcher has one.
+pub static RANGE_ENTRY: std::sync::OnceLock<RangeEntry> = std::sync::OnceLock::new();
+
+/// The type of [`RANGE_ENTRY`].
+pub type RangeEntry = fn(&std::path::Path) -> Option<u64>;
+
+/// What a launch needs of the range, from the record: the rung, a loader
+/// drive, the init of the image, an overlay volume and a read-only root.
+#[derive(Clone, Copy, Debug)]
+pub struct RangeAsk {
+    pub namespace_rung: bool,
+    pub loader: bool,
+    pub init: bool,
+    pub overlay: bool,
+    pub read_only: bool,
+}
+
+/// TODO/probe.md T-1911: does the launch of `ask` enter the user namespace
+/// with the range? Only a payload of pod-enter on the namespace rung. The
+/// loader family runs on the host with no root; the init of the image opens
+/// its own namespace with the range (T-2002); an overlay volume and a
+/// read-only root take a user namespace of one id in the launcher
+/// (`podvm_enter::overlay`, T-2101, T-2108), which would nest under the range
+/// and lose it.
+pub fn range_route(ask: RangeAsk) -> bool {
+    ask.namespace_rung && !ask.loader && !ask.init && !ask.overlay && !ask.read_only
+}
+
+/// TODO/probe.md T-1911: the ids of the plan after the entry with the range
+/// that holds the ids up to `top`. Where the maps hold the ids and the
+/// interposer drops to them (`identity`: `PODVM_IDENTITY` is set), the plan
+/// names none: the payload starts as uid 0 of the namespace and drops for
+/// real, so a write of root's file fails as in docker. A nested namespace
+/// of the ids would map them to the caller, who owns each file of the tree.
+/// Each other case keeps the ids.
+pub fn ids_after_range(
+    ids: Option<(u32, u32)>,
+    top: Option<u64>,
+    identity: bool,
+) -> Option<(u32, u32)> {
+    match (ids, top) {
+        (Some((u, g)), Some(top)) if identity && u64::from(u.max(g)) <= top => None,
+        _ => ids,
+    }
+}
+
 /// The mark of a container whose PID 1 is the init of its image.
 pub const INIT_MARK: &str = "PODVM_INIT=image";
 /// The name of the state file of such a container, in its directory.
@@ -256,6 +311,20 @@ fn enter_in_launcher(
         qemu,                             // podcrates `v0.88.0` (T-2118)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
     };
+    // TODO/probe.md T-1911: the user namespace with the range, before the
+    // fit of a qemu (which reads whether this process is a host root).
+    let range = range_route(RangeAsk {
+        namespace_rung: container.rung == "namespace",
+        loader: !container.userland_exec.is_empty(),
+        init: init_of_image(container),
+        overlay: !layers.is_empty(),
+        read_only: ro_root,
+    })
+    .then(|| RANGE_ENTRY.get())
+    .flatten()
+    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)));
+    let identity = podvm_enter::envvar::first(&env, "PODVM_IDENTITY").is_some();
+    plan.userns_ids = ids_after_range(plan.userns_ids, range, identity);
     qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
