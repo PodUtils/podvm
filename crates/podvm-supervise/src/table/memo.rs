@@ -224,6 +224,63 @@ pub fn drop_host_paths<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) {
     }
 }
 
+/// The path at which podvm writes its preloaded object into a root, and
+/// which `LD_PRELOAD` of the payload names (one fact with podvm's
+/// `interpose::GUEST_PATH`).
+pub const PRELOAD_GUEST_PATH: &str = "/.podvm/interpose.so";
+
+/// The variables that only the interposer reads in the payload: the memo
+/// descriptor and its identity (T-0710, T-1928), and the guest path of
+/// the program for `/proc/self/exe` (T-0413). `PODVM_ACTIVE_MODE` is not
+/// one: it tells the payload the rung that it entered.
+const INTERPOSER_ONLY: [&str; 3] = [
+    super::MEMO_FD_VAR,
+    MEMO_ID_VAR,
+    podvm_enter::ladder::GUEST_EXE_VAR,
+];
+
+/// Whether `env` preloads podvm's object: an entry of the last
+/// `LD_PRELOAD` (separated by `:` or a space, as `ld.so` reads it) is
+/// [`PRELOAD_GUEST_PATH`].
+pub fn preloads_interposer<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> bool {
+    podvm_enter::envvar::last(env, "LD_PRELOAD")
+        .is_some_and(|v| v.split([':', ' ']).any(|p| p == PRELOAD_GUEST_PATH))
+}
+
+/// TODO/enter.md T-2054 (item 3): in an entry with a root, the memo
+/// descriptor and the variables of [`INTERPOSER_ONLY`] go to the payload
+/// only where `env` preloads the interposer. Where the interposer declined
+/// the payload (a static or a Go program, a libc with no object, a build
+/// with no object), nothing in the tree of the payload loads it, and they
+/// named a file of the store and podvm's state to the payload for no
+/// reader. [`memo_only_where_loaded`] reads the result for the
+/// descriptors.
+pub fn drop_unloaded_interposer<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) {
+    if !preloads_interposer(env) {
+        for v in INTERPOSER_ONLY {
+            podvm_enter::envvar::remove(env, v);
+        }
+    }
+}
+
+/// TODO/enter.md T-2054 (item 2): the descriptors that an entry passes,
+/// less the memo ([`super::MEMO_CHILD_FD`]) where `env` names no memo
+/// descriptor ([`drop_unloaded_interposer`] took it out).
+pub fn memo_only_where_loaded<S: AsRef<std::ffi::OsStr>>(env: &[S], pass: &mut Vec<(i64, i64)>) {
+    if podvm_enter::envvar::last(env, super::MEMO_FD_VAR).is_none() {
+        pass.retain(|&(child, _)| child != super::MEMO_CHILD_FD);
+    }
+}
+
+/// TODO/enter.md T-2054: what an entry with a root hands to the payload,
+/// in one call: [`drop_host_paths`], [`drop_unloaded_interposer`] and
+/// [`memo_only_where_loaded`] over the descriptors `pass`.
+pub fn for_a_root<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>, pass: &mut Vec<(i64, i64)>) {
+    drop_host_paths(env);
+    drop_unloaded_interposer(env);
+    memo_only_where_loaded(env, pass);
+}
+
 fn hand_memo_meta<S: AsRef<std::ffi::OsStr> + From<String>>(
     env: &mut Vec<S>,
     meta: &std::fs::Metadata,

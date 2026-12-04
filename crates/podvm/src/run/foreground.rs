@@ -190,7 +190,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     let tmpfs = podvm_supervise::launcher::tmpfs::of(&env);
     podvm_supervise::launcher::tmpfs::drop_var(&mut env);
     if p.userland.is_none() {
-        podvm_supervise::table::drop_host_paths(&mut env); // T-2054: a root
+        podvm_supervise::table::for_a_root(&mut env, &mut pass); // T-2054: a root
     }
     match podvm_enter::device::specs_of(&env).and_then(|s| podvm_enter::device::open_all(&s)) {
         Ok(opened) => {

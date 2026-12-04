@@ -357,6 +357,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   from the caller's (T-1910). `-u UID` other than 0 is faked by the
   interposer view unless `PODVM_USERNS_RANGE=1` maps the subordinate
   range of the caller (T-1911, a foreground run only).
+- What podvm hands to the payload of an entry with a root (T-2054): a
+  payload that loads the interposer gets descriptor 17 (the ownership
+  memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,
+  `PODVM_MEMO_FD`, `PODVM_MEMO_ID` and `PODVM_GUEST_EXE`, because the
+  interposer reads them in each process. A payload that the interposer
+  declines (a static or a Go program) gets none of these.
+  `PODVM_ACTIVE_MODE` names the rung in each payload. The descriptors 1
+  and 2 of a `run -d` payload are the log of the container, a file of the
+  store. `/proc/self/mountinfo` names the path of the root in the store,
+  as the kernel records the bind of the root.
 - The confine layer on the userland rung (T-1902): musl reads
   `/etc/resolv.conf`, `/etc/hosts` and `/etc/services` with raw system
   calls on the host path. Where the spec lets the payload read the guest
