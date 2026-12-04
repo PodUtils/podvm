@@ -759,7 +759,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2120](machine.md) | P1 | L | none | machine | partial | The speed of unkernel from inside the instance |
 | [T-2121](machine.md) | P2 | M | none | machine | partial | riscv64, loong64, ppc64le and s390x guests on the machine tier, and faster TCG defaults |
 | [T-2122](machine.md) | P1 | S | none | machine | partial | PVM: the probe, the grade and the firmware rule |
-| [T-2123](machine.md) | P2 | S | none | machine | partial | Guest RAM that THP backs, and a balloon with free-page reporting |
+| [T-2123](machine.md) | P2 | S | none | machine | done | Guest RAM that THP backs, and a balloon with free-page reporting |
 | [T-2124](machine.md) | P2 | L | none | machine | open | Front ends for riscv64 and the other CI targets in kwemu |
 | [T-2125](machine.md) | P1 | M | none | machine | partial | The decision on a native translator for foreign code: r64m's ideas with a PVM kernel |
 | [T-2126](machine.md) | P2 | S | none | machine | partial | r64m and arm64emu-user as emulators of the emulate rung and the userns rung |
@@ -799,14 +799,14 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 | [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 | [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
-| [T-2221](machine.md) | P2 | S | none | machine | partial | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
+| [T-2221](machine.md) | P2 | S | none | machine | done | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
 | [T-2222](enter.md) | P1 | S | none | enter | partial | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
 | [T-2235](deps.md) | P2 | S | none | deps | done | Use the shipped v0.87.0 items |
 | [T-2236](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.89.0` |
 
 ## Counts
 
-737 entries: 29 open, 45 partial, 10 blocked, 653 done.
+737 entries: 29 open, 43 partial, 10 blocked, 655 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -817,9 +817,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
 | P1 | 0 | 20 | 0 | 293 | 313 |
-| P2 | 22 | 21 | 6 | 233 | 282 |
+| P2 | 22 | 19 | 6 | 235 | 282 |
 | P3 | 7 | 4 | 4 | 52 | 67 |
-| **All** | 29 | 45 | 10 | 653 | 737 |
+| **All** | 29 | 43 | 10 | 655 | 737 |
 
 ## Work order
 

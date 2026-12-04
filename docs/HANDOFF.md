@@ -62,14 +62,18 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. Dispatch and read:
-   `gh workflow run kvm.yml -R PodUtils/podvm --ref main -f only=disk`,
-   `-f only=init`, `-f only=touch` (T-2123 clause 2), `-f only=install -f
-   windows=2025` (experiments 508 and 509 of the Windows lane, for the
-   KVM clauses of T-1869, T-1870, T-1872 and T-1877), and `gh workflow
-   run arm.yml -R PodUtils/podvm --ref main` (the arm64 root-disk step
-   of T-1994 and experiment 356). Run 47349689582 (`only=init`, on
-   `234685d6`) failed: see step 1.
+0. Request #759 ran `gate.yml`, `kvm.yml` (each job, `windows=2025`) and
+   `arm.yml` on the branch `claude/elegant-wozniak-oif1dh` at `bd401725`:
+   gate 47392215966, kvm 47392222352, arm 47392229407 (passed). Under
+   KVM the jobs `disk`, `touch`, `incusvm`, `guest`, `cgroup`, `incus`,
+   `mem`, `nonroot` and `arch` passed (T-2221 and T-2123 are done). The
+   job `init` passed 465 and 468, and its step of 469 found no kernel
+   (fixed: it takes the podos kernel). The job `hosted` failed experiment
+   507 clauses 1 and 2 (T-1994: no notice of the root disk on the route
+   of a saved state). Read the jobs `windows` and `install` (experiments
+   508 and 509: the KVM clauses of T-1869, T-1870, T-1872, T-1877) and
+   the gate when they end. The next request: `kvm.yml -f only=init` and
+   `-f only=hosted`, after the fix of 507.
 1. T-2222 (P1) is fixed on `main` (partial: the hosted proof `kvm.yml
    -f only=init`). The cause was T-2105, not the range: `exec` stayed in
    the caller's user namespace, because the record of `run -d` names the

@@ -6358,6 +6358,8 @@ and its fixture go: `modloop/tests_tree.rs` of pod-guest has each suffix,
 both ceilings and a damaged stream. podvm's own squashfs reader of the
 pinned modloop stays (T-1955).
 
+**Partial (2026-12-04), the hosted proof.** `kvm.yml` run 47392222352 (each job, on `bd401725`, request #759): the job `disk` passes experiments 482, 483, 486, 487 and 491 under KVM (491: the saved state of the kernel of the image); the job `init` passes experiment 468 (the routes `machine`, `machine-save` and `machine-load`); `arm.yml` run 47392229407 passes the step "an arm64 guest on the root disk under TCG". The job `hosted` fails experiment 507 clauses 1 and 2: the runs exit 7 with systemd, but no notice names the root disk ("root disk built now", "root disk from the cache"). Since the merge of `wip/machine-state` a run with `PODVM_MACHINE_IMAGE_KERNEL=1` saves and loads a state of the guest, and the notices of that route do not name the source of the root. Remaining: the notice of the root disk on the route of a saved state (or experiment 507 adapted to that route, with the reason), then the job `hosted` of `kvm.yml`.
+
 # T-1996: On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own
 
 **Source:** PodUtils/podrunner#316 (COORD-106 of podrunner, the owner's ruling "The hosted snapshot" of podrunner)
@@ -8557,7 +8559,7 @@ Tests over fake sysfs roots give the grade of each module set; on a PVM host, `p
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8580,6 +8582,8 @@ Back guest RAM with `memory-backend-ram,share=off` unless a device needs shared 
 `cargo test -p podvm machine` shows the backend and the balloon in the QEMU argv of each guest shape, and on a KVM host the first-touch page fault of a guest is within 2x of native.
 
 ## Done
+
+**Done (2026-12-04).** `kvm.yml` run 47392222352 (each job, on `bd401725`, request #759), job `touch`: experiment 510 clause 2 under KVM: "guest 1229 ns per page, host 1148: within 2 times".
 
 **Partial (2026-12-02).** `9e842f09` and `c892f002` (merged in main): guest RAM is `memory-backend-ram,share=off` by name, and each guest has `virtio-balloon-pci,free-page-reporting=on` (`-ccw` on s390x); `PODVM_MACHINE_BALLOON=off` removes it. Experiment 500 (TCG): after the guest freed 1000 MiB, QEMU's memory fell from 1,259 MiB to 291 MiB within 8 s with the balloon and stayed at 1,257 MiB without it; 1,192 MiB of the guest RAM was transparent huge pages. Remaining: the first-touch page fault on a KVM host, a flag in place of the variable, and the balloon on a guest from a saved state.
 
@@ -9167,7 +9171,7 @@ The unit test runs with at most 64 MiB of new bytes in the temporary directory a
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9190,5 +9194,7 @@ Find the path of the guest's failure line to the host (the console, the exec por
 `kvm.yml` `-f only=disk`: experiment 483 passes each clause; clause 4 finds one line that names the bound on stderr and none on stdout.
 
 ## Done
+
+**Done (2026-12-04).** `kvm.yml` run 47392222352 (each job, on `bd401725`, request #759), job `disk`: experiment 483 passes each clause under KVM. Clause 4: "exit 125 after 73 s, 1 line(s) that name the bound, the command did not run"; clause 8: "PODVM_INIT_BOOT_TIMEOUT=abc exited 125".
 
 **Partial (2026-12-04), the cause and the fix.** The cause: `podvm guest-ready`, the unit of the run under systemd of the image, ends a run before its command with `disk::end_run`. That function wrote the line to `/dev/ttyS1` only, and where the write failed it wrote the line to its own stderr. The unit has `StandardError=inherit` with `TTYPath=/dev/ttyS0`, so that stderr is the console, which the host copies to its stdout. Since T-2197 (`dc4767ef`, `62ce350d`, both in `234685d6`), a guest of the podos kernel `pvm-guest` has its second port as the virtio port `podvm.err` (`arch::err_port`), and `ttyS1` of the guest has no UART behind it: the write failed, and the line went to stdout. `ERR_PORT` of the init script finds the virtio port by its name, but `end_run` did not. The fix: `stderr::guest_port` finds the port as `ERR_PORT` does (the virtio port named `podvm.err` first, else `ttyS1` where its UART type in sysfs is not 0). Where the guest has no port or the write fails, `end_run` writes the line on the console with the marker `PODVM-ERR-NONCE` (`stderr::ERR_MARK`), and the host (`init::Console`, `Line::Err`, `drive`) writes the text to its stderr and nothing to its stdout. The shell ends of the init before the command (`early_exit_with`, `disk_fail`) use the same marker in place of `>&2`. Tests (`machine/guest/err_tests.rs`, in `stderr`): one table-driven test of the relay (the bytes of `end_with` through `Console`, with and without the port, a line of one and of two lines: stderr holds the line once, stdout is empty, the code is 125); the marker needs the nonce of the run and the start of a line; each early end of the init has the marker and no `>&2`, and its shell loop marks each line under `sh`; a table of the sysfs of a guest for `guest_port`. Local evidence: experiment 483 under TCG as uid 1000 (no `/dev/kvm`, the kernel `pvm-guest` of kernels-20261202-656c3b3): with the fix, each of the 9 clauses passes; clause 4 exits 125 after 79 s with 1 line that names the bound on stderr. The control, the binary of `1eb818b2` on the same host: clause 4 fails as in run 47349668712 (exit 125 after 78 s, 0 lines that name the bound on stderr; the line came on stdout). No emulator stayed. Remaining: `kvm.yml -f only=disk`, experiment 483 clause 4.

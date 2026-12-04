@@ -7,7 +7,7 @@ start.
 
 ## State
 
-737 entries: 29 open, 45 partial, 10 blocked, 653 done.
+737 entries: 29 open, 43 partial, 10 blocked, 655 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -40,13 +40,14 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First the faults that `kvm.yml` found on 2026-12-04: [T-2222](enter.md) (P1) and
-   [T-2221](machine.md) (P2). Then the cross-architecture plan (the owner's direction of 2026-12-02;
+1. First the faults that `kvm.yml` found on 2026-12-04: [T-2222](enter.md) (P1,
+   experiment 469 remains) and [T-1994](machine.md) (P1, experiment 507: the
+   notice of the root disk on the route of a saved state). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
    tier), [T-2219](enter.md) (podvm's two steps for the qemu of pod-enter;
    waits on podcrates),
-   [T-2122](machine.md), [T-2123](machine.md), [T-2121](machine.md),
+   [T-2122](machine.md), [T-2121](machine.md),
    [T-2124](machine.md), [T-2125](machine.md), [T-2126](machine.md), then [T-2117](machine.md). podos and static-pkgs
    take COORD-276 (#717) and COORD-277 (#718).
 2. The open asks of peer sessions (the watcher of `AGENTS.md`, section

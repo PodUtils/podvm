@@ -16,7 +16,8 @@
 # the console.
 #
 # Pinned inputs:
-#   PODVM_469_KERNEL  the guest kernel (a `vmlinuz-*` of `STORE/machine/`)
+#   PODVM_469_KERNEL  the guest kernel (`STORE/machine/podos/pvm-guest-bzimage-*`,
+#                     else a `vmlinuz-*` of `STORE/machine/`)
 #   PODVM_469_INITRD  an initrd with `/bin/sh` (a `base-*.cpio` of
 #                     `STORE/machine/`, which a run of the machine tier makes)
 #   PODVM_469_QEMU    the emulator (default `qemu-system-x86_64` of PATH)
