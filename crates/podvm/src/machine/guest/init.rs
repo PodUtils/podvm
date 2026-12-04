@@ -217,10 +217,11 @@ fn body(
             String::new()
         };
         s.push_str(&format!(
-            "/podvm/podvm guest-9p {hold}{} 2>/podvm-9p.err || {{ echo PODVM-READY-{nonce}; \
-             cat /podvm-9p.err; echo PODVM-EXIT-{nonce} 125; sync; reboot -f; \
-             echo b > /proc/sysrq-trigger; }}\n",
-            args.join(" ")
+            "/podvm/podvm guest-9p {hold}{} 2>/podvm-9p.err || {}\n",
+            args.join(" "),
+            // TODO/machine.md T-2221: the reason of guest-9p goes to
+            // stderr of the host, not to its stdout.
+            end_lines(nonce, "cat /podvm-9p.err")
         ));
     }
     for e in env {
@@ -281,8 +282,8 @@ fn body(
                 "--podvm-channel: the guest channel did not start"
             };
             s.push_str(&format!(
-                "[ -e {r} ] || {{ echo 'podvm: {why}'; \
-                 echo PODVM-EXIT-{nonce} 125; sync; reboot -f; echo b > /proc/sysrq-trigger; exit 125; }}\n",
+                "[ -e {r} ] || {{ {}; exit 125; }}\n",
+                end_lines(nonce, &format!("echo 'podvm: {why}'")),
                 r = super::channel::READY
             ));
         }
@@ -483,5 +484,5 @@ const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev
      [ \"$(cat $p/name 2>/dev/null)\" = podvm.err ] && E=/dev/${p##*/}; done";
 
 use super::stderr::{sh_err_lines, ERR_MARK};
-use edit::early_exit;
 pub use edit::{disk_fail, early_exit_with, with_image_init, with_pids};
+use edit::{early_exit, end_lines};

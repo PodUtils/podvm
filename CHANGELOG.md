@@ -63,6 +63,9 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   of podvm, with exit 125. Before, with `--podvm-init=image` on a guest
   whose second port is a virtio port, the line came on stdout, so a
   pipe of stdout took it.
+- The reason of a volume that did not mount in the guest (`-v`) and of a
+  guest channel that did not start (`--podvm-channel`) also comes on the
+  stderr of podvm. Before, each came on its stdout.
 
 ### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
 
