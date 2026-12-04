@@ -629,7 +629,7 @@
 737 issue open
 738 issue open
 739 issue open
-740 issue open
+740 issue closed
 741 issue open
 742 issue open
 743 issue open
