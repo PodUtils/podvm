@@ -6307,6 +6307,24 @@ Experiment 491 clause 1 now expects the save, a second run from the state
 and a third run with no volume from the same state. Remaining: (e) run
 experiment 491 as uid 1000 under TCG, then the job `disk` of `kvm.yml`.
 
+**Partial (2026-12-04), step (e) under TCG.** The binary of the merge of
+`main` into this work (podvm SHA-256 `af00f167…`) ran as uid 1000 under
+TCG on a cloud host with no /dev/kvm (QEMU 8.2.2 of the distribution).
+`python3 -I experiments/491-machine-image-kernel.py` exited 0, eight of
+eight clauses, in 3 min 12 s. Clause 1: the first run with the kernel of
+the image `6.12.117+deb13-amd64` and a 9p volume exited 7 in 40.4 s and
+saved a state of 188 MiB; the second run started from that state and
+exited 7 in 2.5 s with the same release, systemd as PID 1, kthreadd as
+PID 2, `running`, the volume in both directions and the modules
+`virtio_blk`, `ext4`, `overlay` and `9p`; the third run, with no volume,
+started from the same state and exited 5 in 1.7 s. Clauses 2 to 8 gave
+the results of the entry before this change. `python3 -I
+experiments/486-machine-disk-state.py` (the state of the pinned kernel,
+whose fingerprint has the new line `kernel-of`) exited 0, seven of seven
+clauses, in 3 min 35 s. No emulator stayed after either run. The lane
+found no defect. Remaining: the jobs `disk` and `init` of `kvm.yml`, and
+the arm64 step of `arm.yml`.
+
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
 podcrates `v0.88.0` for the writer of the root disk and for the closure
 of the modules, and removes its copies (#680, #705 ask 1, #697).
