@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: no descriptor of the caller reaches a payload, 2026-12-04
+
+Record: T-2246.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run` and `exec` start a payload with the descriptors 0, 1 and 2 only,
+  as docker does. Before, a payload held each descriptor from 3 that the
+  caller left open, a lock of `flock(1)` included, and the lock stayed
+  locked until the payload ended.
+
 ### Fixed: `exec` into a detached container with the init of its image, 2026-12-04
 
 Record: T-2222.

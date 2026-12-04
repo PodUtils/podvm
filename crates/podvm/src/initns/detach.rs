@@ -297,7 +297,7 @@ fn serve(args: &[String]) -> i32 {
     };
     // No descriptor of the launcher (its lock, its socket, the lock of the
     // image) reaches the init or the command; this process keeps them.
-    keep_descriptors_here();
+    crate::descriptors::keep_here();
     match outer() {
         Err(why) => fail(&spec, why),
         // The outer process: the pid of the record.
@@ -419,29 +419,4 @@ fn owners_once(root: &Path) {
     }
     crate::userns::owners::apply(root);
     let _ = std::fs::write(mark, "");
-}
-
-/// Set close-on-exec on each descriptor from 3 (`close_range` with
-/// `CLOSE_RANGE_CLOEXEC`, Linux 5.11); an older kernel gets one `fcntl`
-/// for each entry of `/proc/self/fd`.
-fn keep_descriptors_here() {
-    const CLOSE_RANGE: i64 = 436;
-    const CLOSE_RANGE_CLOEXEC: u32 = 4;
-    // SAFETY: three integers; the call changes a flag of each descriptor.
-    if unsafe { syscall(CLOSE_RANGE, 3u32, u32::MAX, CLOSE_RANGE_CLOEXEC) } == 0 {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
-        return;
-    };
-    let fds: Vec<i64> = entries
-        .flatten()
-        .filter_map(|e| e.file_name().to_string_lossy().parse().ok())
-        .filter(|fd| *fd > 2)
-        .collect();
-    for fd in fds {
-        const F_SETFD: u64 = 2;
-        const FD_CLOEXEC: u64 = 1;
-        let _ = podvm_probe::sys::fcntl(fd, F_SETFD, FD_CLOEXEC);
-    }
 }

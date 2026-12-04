@@ -6725,7 +6725,7 @@ As uid 1000, `tests/volume_fixups.rs` passes, and fails with the binary of `2e51
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6750,3 +6750,37 @@ Run experiment 465 clause 10 on this host as uid 1000 with a range in `/etc/subu
 ## Done
 
 **Partial (2026-12-04).** Cause: T-2105 (`f1109495`, in 0.2.0-beta.42), not the range of T-1911. The record of `run -d --podvm-init=image` names the outer process (`podvm guest-init --detached`), which is in the user namespace with the range but keeps the mount namespace of the host. `userns::rejoin` starts `exec` again with `PODVM_USERNS_JOIN`, and `join_if` reads the owner of the mount namespace of that process (`userns::lock::mount_owner`): it is the caller's user namespace (`Owner::Ours`), so since T-2105 the join takes no user namespace. `exec` stayed in the caller's user namespace, with no `CAP_SYS_ADMIN` over the owner of the PID namespace of the init, and `setns(CLONE_NEWPID)` gave EPERM. Fix: `userns::lock::join_pid_owner` joins the user namespace that owns the PID namespace of the init (`NS_GET_USERNS`) where it is not the one of the process, and `initns::enter::exec` calls it before `enter_pid_namespace`; a refusal gives one line ("the user namespace of the init PID: ...") and 125. The route of a pod-enter payload (T-2105) does not change. The init keeps the range: its units need the subordinate ids. Measured on the session's host (Linux 6.18.44, no KVM, uid 1000 with `ubuntu:165536:65536`, a stand-in of a delegated cgroup2 directory): with the binary of `1eb818b2`, `exec`, `exec -u` and `exec sh -c 'exit 9'` gave 125 with the line of the Problem, also with `PODVM_USERNS_RANGE=0` (the outer process opens the range with no regard to it, `userns::range::enter_alone`); the outer process had `user:[4026532263]` and the host's `mnt:[4026531832]`. With the fix, clauses 10, 11 and 12 of experiment 465 (the script with clauses 1 to 9 removed, so that no guest starts) pass each check: `running`, the check exits 7 through `exec`, `65534 b /etc`, `/dev/pts/0`, stop with code 5, `term` and `stopped`, start, `rm -f`, `pid1 1024 1;dev ok;`, nothing stays. The table test `a_join_enters_the_owner_of_the_namespace_first` (7 rows) and `the_owner_of_an_own_pid_namespace_needs_no_join` pass. Remaining: the hosted proof `kvm.yml -f only=init`.
+
+
+# T-2246: a descriptor of the caller reaches the payload
+
+**Source:** a run of `tests/orphan_reap.rs` as root on the cloud host, on `1eb818b2` (2026-12-04): the payload counted one open `*.lock` descriptor (`locks=1`)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`execve` keeps each descriptor with no close-on-exec flag. podvm did not set the flag on the descriptors of its caller, so each payload of `run` and `exec` held each descriptor from 3 that the caller left open (a `flock(1)` lock, a pipe of a harness, a file of `exec 3>`). docker gives a payload 0, 1 and 2 only. A held lock stays locked until the payload ends.
+
+## Premise
+
+The descriptor of the failing run was `/proc/PID/fd/3` of the payload, a link to `/tmp/podvm-cargo.lock`: the lock of the `flock` that ran `cargo test`. It was not a lock of podvm. The same test passes with no `flock` around it (checked 2026-12-04). The detached supervisor already marks the descriptors from 3 (T-2002), so no podvm process hands a descriptor to another one by inheritance.
+
+## Approach
+
+`descriptors::keep_here` (`close_range` with `CLOSE_RANGE_CLOEXEC`, else one `fcntl` for each entry of `/proc/self/fd`) runs in `names::start`, before each open of the run. podvm still uses the marked descriptors; only the payload loses them. The function moved from `initns/detach.rs`.
+
+## Decision
+
+-
+
+## Prove
+
+`tests/orphan_reap.rs`: the caller holds a `*.lock` file on 3 and a file on 9; the payload counts zero of them, on the default entry and with `PODVM_USERNS=0`. With the call removed the count is 2 and the test fails.
+
+## Done
+
+**Done (2026-12-04).** Cause: the descriptor was the lock of the `flock` of the shell that ran `cargo test` (`/proc/2/fd/3` of the payload, link `/tmp/podvm-cargo.lock`), not a lock of podvm: podvm left each descriptor of its caller open across the `execve` of the payload. With a `*.lock` file on 3 opened by the caller and no `flock`, the test failed the same way; with a file with another name it passed. Fix: `descriptors::keep_here` in `names::start` (moved from `initns/detach.rs`, which now calls it). Proof: `tests/orphan_reap.rs` (the caller holds `caller-3.lock` on 3 and `caller-9.dat` on 9) passes under `flock cargo test` as root, and gives `locks=2` on both shapes with the call removed.

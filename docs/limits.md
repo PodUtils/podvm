@@ -383,7 +383,9 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `/etc/subgid` exist, the user namespace of a foreground `run` and of the
   launcher of `run -d`, `create` and `start` maps the caller to 0 and the
   range from 1, as rootless podman does. `PODVM_USERNS_RANGE=0` turns it
-  off. There `-u UID` (and the image's `USER`) drops for real in a payload
+  off, except for the outer process of `run -d --podvm-init=image`: that
+  process keeps the range, because the units of the init need the
+  subordinate ids. There `-u UID` (and the image's `USER`) drops for real in a payload
   that loads the interposer: a write of a file of root fails, and a file
   that the payload makes in a volume belongs to host uid `START+UID-1`
   (uid 1234 with the range `100000:65536` is host uid 101233). The caller

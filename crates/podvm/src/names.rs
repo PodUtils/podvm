@@ -355,6 +355,7 @@ pub fn install(verb: &str, args: &[String]) -> i32 {
 /// T-1769); with the default, podvm ends quietly, as each Unix tool does.
 pub fn start() {
     podvm_dispatch::main_if_entered("podvm");
+    crate::descriptors::keep_here(); // TODO/enter.md T-2246: before each open of the run
     stdout::install(); // TODO/cli.md T-1816
     unsafe extern "C" {
         fn signal(sig: i32, handler: usize) -> usize;
