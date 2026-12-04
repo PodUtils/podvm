@@ -8,9 +8,9 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
-### Changed: the guest kernels of the machine tier come from podos, 2026-12-03
+### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
-Record: T-2197, T-2121, T-2122.
+Record: T-2197, T-2121, T-2122, T-2123, T-2217.
 Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 
 - `run --podvm-tier=machine` boots the kernel of a podos release, pinned
@@ -29,6 +29,14 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 - On a `/dev/kvm` of PVM, `machine ssh` boots qboot, as `run` does, and
   names the backend of KVM. Its TCG line has a translation cache of 512 MiB
   and its RAM is `memory-backend-ram` with `share=off`.
+- The stderr of an x86_64 guest of the podos kernel is a virtio port: the
+  8250 driver of `pvm-guest` wrote the byte 0xff before the stderr of each
+  command. The stderr of a loong64 guest is the second UART: its podos
+  kernel finds no PCI device, so that guest has no NIC, 9p volume or
+  balloon yet.
+- A partial kernel file of the whole length starts again; its resume got
+  416 and each later run took the Alpine kernel.
+- A guest from a saved state has the virtio balloon too.
 
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 

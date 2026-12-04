@@ -550,8 +550,16 @@ PAC outside the hint space, SVE or SME gets SIGILL in such a guest. A
 kernel with `virtio_console` as a module (the riscv64 kernel of Alpine)
 has no second port: stderr of the command goes to stdout. QEMU before 9.1
 boots only an ELF `vmlinux` of loong64; the `vmlinuz` of Alpine is an EFI
-image, so no loong64 guest was measured. Experiment 499 ran arm64,
-riscv64, ppc64le and s390x with the Alpine 6.12.120 kernels.
+image. Experiment 499 ran arm64, riscv64, ppc64le and s390x with the
+Alpine 6.12.120 kernels. Experiment 506 (2026-12-04, TCG) ran each of the
+six architectures with its podos kernel and the static QEMU 11.1.3 of the
+store: `uname -m` of the guest, its stderr apart and exit 3 back, no
+emulator left. A loong64 guest boots `tcg-loongarch64-vmlinux` on the
+device tree, and that kernel has no driver of the PCI host of `-M virt`
+(`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p volume
+and no balloon, and its stderr is the second UART of the machine. The
+stderr of an x86_64 guest of `pvm-guest` is a virtio port: the 8250 driver
+of that kernel writes the byte 0xff to each legacy UART at boot.
 `/dev/kvm` of `kvm_pvm` (PVM) is the same node as the node of hardware
 KVM. podvm reads `/sys/module`: under PVM the `--verbose` notice says PVM,
 the report of `--report` has `machine.grade` `pvm_vm`, and `probe --json`
