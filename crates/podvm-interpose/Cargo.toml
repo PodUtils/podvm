@@ -12,6 +12,12 @@ repository = "https://github.com/PodUtils/podvm"
 # Its one dependency is `pod-beneath`: `no_std`, no allocation, no symbol of
 # its own, and the system calls of this object (`map/base.rs`, `Raw`).
 
+# TODO/deps.md T-0910: an own workspace root. A checkout inside another
+# checkout (a worktree of a lead inside its checkout) otherwise finds the outer
+# `Cargo.toml` first, and cargo refuses the build because that workspace
+# neither lists nor excludes this path.
+[workspace]
+
 [lib]
 name = "podvm_interpose"
 crate-type = ["cdylib"]

@@ -87,6 +87,10 @@ ruzstd = "0.9"
 # the crates for them (T-0904).
 sha2 = { version = "0.11", default-features = false }
 xz4rust = { version = "0.2.3", default-features = false, features = ["std", "bcj", "crc64", "no_unsafe"] }
+# T-0910: the build script of `podvm` packs the embedded interposers as one
+# xz stream with this encoder. A build dependency only: the binary decodes
+# with `xz4rust` and carries none of it.
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "encoder", "xz"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

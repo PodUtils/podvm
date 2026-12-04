@@ -808,6 +808,42 @@ breakdown was not taken, because a skip is not a pass.
 
 **Amended (2026-12-03), the ceiling raised a fourth time.** The ceiling moves from 9 500 000 to 9 800 000 bytes (call C33, `docs/decisions.md`). The gate of `d5939f93` (run 47179728441) measured 9 697 816 bytes, against 9 468 440 at `8038b168` before the take of podcrates `v0.88.0` (T-2200). On the cloud host the take adds 196 608 bytes: `.text` +39 360, `.data.rel.ro` +70 288 (the tables `pod_services::builtin::S*` hold 70 216), `.rela.dyn` +42 312, `.rodata` +40 960. `pod_services::get` links each of the 96 built-in services, and podvm reads 7: the other 89 cost 569 344 bytes (a local copy of `pod-services` with the 7 only measured 9 124 376 bytes against 9 693 720). The cut needs podcrates; [T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads) asks for it and lowers the ceiling after the take. At `e89b2abf` (the take of `pod_guest::{ext4,qcow2,modloop}`) the gate measured 9 722 392 bytes (run 47222367630), and the cloud host measured 9 718 296 with this ceiling: 77 608 bytes of headroom in CI.
 
+**Amended (2026-12-04), one xz stream holds the interposers.** The gate of
+`7102b92d` (run 47249587552) and of the commit before it (run 47244723191)
+measured 9 853 592 bytes, over the ceiling. The cloud host measured
+9 198 232 bytes at the same commit. That build had no interposer objects,
+so `build.rs` embedded three empty placeholders. The gate runs
+`podvm-interpose-build` first and embeds three objects of 448 344 to 471 632
+bytes, as three gzip members of 652 657 bytes in total. The toolchain is the
+same on the two hosts (rustc 1.99.1, zig 0.16.0, the same `Cargo.lock`).
+A worktree inside the checkout (the worktrees of a lead) could not build the objects: cargo
+found the `Cargo.toml` of the outer checkout and refused the build.
+`crates/podvm-interpose/Cargo.toml` now has its own `[workspace]` table.
+With the objects, the cloud host measured 9 849 496 bytes at `3af6260a`,
+4 096 bytes below the gate. `podvm-size` now gives the count of embedded
+objects (`embedded N of 3`) and a warning line when one is absent.
+Since `e89b2abf` (9 722 392 bytes in CI, run 47222367630) the binary grew
+by 131 200 bytes, on the gate and on the cloud host without objects
+(9 067 032 to 9 198 232). `cargo bloat --crates` gives `pod_gotmpl`
++40 243 (the `--format` templates, T-2087), `pod_release` +20 992,
+`libbz2_rs_sys` +15 462 and `xz4rust` +6 758 (the pinned fetch of runsc and
+Node.js, T-2009, T-2119), and `std` +10 342. The sections give `.text`
++99 056, `.eh_frame` +14 920, `.rodata` +10 304, `.rela.dyn` +6 192 and
+`.data.rel.ro` +4 600; the rest is the code of podvm for the podos kernels,
+the terminal and the guest writers (an estimate). The cut: the three objects
+hold mostly the same code, and the 32 KiB window of gzip cannot see that.
+`build.rs` now writes one xz stream (LZMA2, preset 6, a dictionary of the
+size of the run, CRC64) of the present objects with the build dependency
+`lzma-rust2`: 239 552 bytes. The binary decodes the stream once with
+`xz4rust`, which it links already, and slices each object by the sizes of
+`build.rs`. A table test pins the exact size, a short and a long stream, a
+damaged check and a byte after the end. The digests of `version --verbose`
+do not change. The cloud host measured 9 439 736 bytes (-409 760, headroom
+360 264, `110-bloat-delta.sh ci` exit 0, `embedded 3 of 3`). The gate is
+expected at about 9 443 832 bytes, the cloud host plus 4 096 (an estimate).
+[T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads)
+stays the next cut (569 344 bytes).
+
 **Amended (2026-11-16), the ceiling raised.** The ceiling moves from 8 000 000 to 8 500 000 bytes (call C23, `docs/decisions.md`). The gate of `88a04a60` (run 43830360668) measured 8 140 824 bytes on podcrates `v0.61.0`, against 7 542 776 bytes on `71099545` (`v0.59.0`, run 43821923369): +598 048 bytes, and 263 third-party crates against 222. The delta is the network labs of `pod-lab` (podcrates `v0.60.0`): `rcgen` for the certificates of the stand-in proxies, `pod-tls` with its features `pure` and `rsa` (`rsa`, `num-bigint-dig`, `p384`), and the TLS server side of rustls. podvm keeps them: `podvm lab` runs the profiles of `pod-lab`, and T-1924 takes the way out of a network class.
 
 # T-0911: The syscall table and the kernel structs come from a crate, per architecture

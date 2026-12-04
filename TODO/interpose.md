@@ -314,9 +314,11 @@ members: no new crate, no member row. No `Prove` line names the retired
 script and no workflow step runs it, so nothing repoints; the red-run
 plant is `experiments/results/libc-interpose-port-plant.txt`.
 
-The 2026-11-26 build packs each interposer ELF as a gzip member. The
-runtime decodes the selected object, checks its exact length and gzip
-checksum, and caches the original ELF bytes. `version --verbose` reports
+The 2026-11-26 build packed each interposer ELF as a gzip member. Since
+2026-12-04 (T-0910) the build packs the present objects as one xz stream,
+409 760 bytes less. The runtime decodes the stream on the first use,
+checks its exact length, its end and its xz check, and caches the
+original ELF bytes. `version --verbose` reports
 the raw-object SHA-256 and machine. Missing build objects keep the empty
 placeholder and the existing refusal path.
 

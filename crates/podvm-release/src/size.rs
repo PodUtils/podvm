@@ -31,6 +31,25 @@ fn fail(text: &str) -> ! {
 mod steps;
 use steps::*;
 
+/// The keys of `podvm version --verbose` that give the digest of each
+/// embedded interposer object, or `absent`.
+const INTERPOSERS: [&str; 3] = ["interpose-gnu", "interpose-gnu234", "interpose-musl"];
+
+/// How many interposer objects the output of `version --verbose` names
+/// with a digest. A key that is missing or `absent` counts as none.
+fn embedded_interposers(verbose: &str) -> usize {
+    INTERPOSERS
+        .iter()
+        .filter(|key| {
+            verbose.lines().any(|line| {
+                line.strip_prefix(**key)
+                    .and_then(|rest| rest.strip_prefix(':'))
+                    .is_some_and(|v| !v.trim().is_empty() && v.trim() != "absent")
+            })
+        })
+        .count()
+}
+
 fn main() {
     let mut argv = std::env::args().skip(1);
     let area = argv.next().unwrap_or_else(|| "baseline".to_string());
@@ -198,6 +217,27 @@ fn main() {
         .unwrap_or_else(|_| "absent".to_string());
     println!("  musl {musl_bytes}");
     println!("  gnu {gnu_bytes}");
+    // TODO/deps.md T-0910: the shipping build embeds each interposer object.
+    // A tree that did not run podvm-interpose-build measures a binary that is
+    // smaller than the gate's (about 240 000 bytes on 2026-12-04), so the
+    // reading names how many objects it holds.
+    let embedded = capture(
+        &bin.to_string_lossy(),
+        &["version", "--verbose"],
+        &root,
+        &[],
+        60,
+    )
+    .map(|text| embedded_interposers(&text))
+    .unwrap_or(0);
+    println!("  embedded {embedded} of {}", INTERPOSERS.len());
+    if embedded < INTERPOSERS.len() {
+        eprintln!(
+            "WARN: the binary embeds {embedded} of {} interposer objects, so it is smaller than \
+             the shipping build. Run podvm-interpose-build first (TODO/deps.md T-0910).",
+            INTERPOSERS.len()
+        );
+    }
 
     let (bloat_status, bloat_txt) = breakdown(&root, &work, &manifest);
     let deps = dependency_count(&root, &manifest);
@@ -258,6 +298,7 @@ fn main() {
          profile           release: lto=true opt-level=z codegen-units=1 strip=symbols panic=abort\n\
          total_bytes {total}\nceiling_bytes {ceiling}\nheadroom_bytes {headroom}\npt_interp {interp}\n\
          third_party_crates {deps}\ninterpose_musl_bytes {musl_bytes}\ninterpose_gnu_bytes {gnu_bytes}\n\
+         interposers_embedded {embedded}\n\
          delta             {delta_line}\nunmeasured        {unmeasured}\n\
          scaffold_said     {scaffold}\nbreakdown         {bloat_status}\n\n",
         date = date.trim(),
@@ -350,4 +391,35 @@ fn main() {
         std::process::exit(2);
     }
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::embedded_interposers;
+
+    #[test]
+    fn the_embedded_count_reads_each_digest_once() {
+        let cases: [(&str, usize); 5] = [
+            (
+                "interpose-gnu: ab\ninterpose-gnu234: cd\ninterpose-musl: ef\n",
+                3,
+            ),
+            (
+                "interpose-gnu: absent\ninterpose-gnu234: absent\ninterpose-musl: absent\n",
+                0,
+            ),
+            (
+                "interpose-gnu: ab\ninterpose-gnu-machine: 0x3e\ninterpose-musl: absent\n",
+                1,
+            ),
+            (
+                "interpose-gnu-machine: 0x3e\ninterpose-musl-machine: 0x3e\n",
+                0,
+            ),
+            ("", 0),
+        ];
+        for (text, want) in cases {
+            assert_eq!(embedded_interposers(text), want, "{text:?}");
+        }
+    }
 }
