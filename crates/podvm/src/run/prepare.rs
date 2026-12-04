@@ -102,11 +102,11 @@ pub(crate) fn prepare(
         eprintln!("podvm {verb}: --podvm-mem needs --podvm-tier=machine");
         return Err(EXIT_FLAG_ERROR);
     }
-    if o.cpus.is_some() || o.net_none || o.channel.is_some() || o.sealed || o.engine {
-        // ⛔ The same rule: a rootfs tier has no vCPU, NIC or channel (T-1654, T-1751).
+    if o.names_a_guest_flag() {
+        // ⛔ The same rule: a rootfs tier has no vCPU, NIC, channel or balloon.
         eprintln!(
-            "podvm {verb}: --podvm-cpus, --podvm-sealed and --podvm-engine need --podvm-tier=machine; \
-             --podvm-net and --podvm-channel need --podvm-tier=machine or incus"
+            "podvm {verb}: --podvm-cpus, --podvm-sealed, --podvm-engine and --podvm-balloon need \
+             --podvm-tier=machine; --podvm-net and --podvm-channel need --podvm-tier=machine or incus"
         );
         return Err(EXIT_FLAG_ERROR);
     }

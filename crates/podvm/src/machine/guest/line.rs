@@ -95,22 +95,10 @@ pub(crate) fn ram(mem: u64) -> [String; 4] {
     ]
 }
 
-/// The variable of the balloon (PodUtils/podvm#712, req 3).
-pub const BALLOON: &str = "PODVM_MACHINE_BALLOON";
-
-/// TODO/machine.md T-2110: `PODVM_MACHINE_BALLOON` unset or `on` attaches
-/// a virtio balloon with free-page reporting, so an idle guest gives its
-/// free memory back to the host; `off` attaches none. Another value is an
-/// error that names the variable.
-pub fn balloon_wanted(v: Option<&str>) -> Result<bool, String> {
-    match v {
-        None | Some("on") | Some("1") => Ok(true),
-        Some("off") | Some("0") => Ok(false),
-        Some(o) => Err(format!("{BALLOON}={o}: the values are on and off")),
-    }
-}
-
-/// The balloon device of the guest of `arch` (TODO/machine.md T-2110).
+/// The balloon device of the guest of `arch` (TODO/machine.md T-2110,
+/// PodUtils/podvm#712 req 3): with `on`, a virtio balloon with free-page
+/// reporting, so an idle guest gives its free memory back to the host.
+/// `--podvm-balloon off` gives `on` false (T-2123).
 pub(super) fn with_balloon(argv: &mut Vec<String>, arch: super::arch::Arch, on: bool) {
     if on {
         argv.push("-device".to_string());
@@ -221,6 +209,7 @@ mod tests {
             channel: None,
             sealed: None,
             engine: false,
+            balloon: true,
         };
         use podvm_probe::kvm::Backend;
         let notice = |r: &Request, a: Accel, b: Backend, s: &str| notice_of(r, a, b, s);

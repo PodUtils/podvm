@@ -1,0 +1,18 @@
+experiment 508: the first touch of a page, host and guest (T-2123)
+time: 2026-12-04T13:33:01Z host: Linux 6.18.44-fc-v1252 x86_64 kvm: 0
+thp: always [madvise] never
+podvm: podvm 0.2.0-beta.42
+host run 1: round 1 ns_per_page 1307 round 2 ns_per_page 1344 round 3 ns_per_page 1281 median ns_per_page 1307 
+host run 2: round 1 ns_per_page 1290 round 2 ns_per_page 1318 round 3 ns_per_page 1286 median ns_per_page 1290 
+host run 3: round 1 ns_per_page 1361 round 2 ns_per_page 1287 round 3 ns_per_page 1305 median ns_per_page 1305 
+host: median of first rounds 1307 ns per page
+guest balloon=on run 1: exit 0: round 1 ns_per_page 11877 round 2 ns_per_page 10603 round 3 ns_per_page 10634 median ns_per_page 10634 
+guest balloon=on run 2: exit 0: round 1 ns_per_page 10310 round 2 ns_per_page 9356 round 3 ns_per_page 9299 median ns_per_page 9356 
+guest balloon=on run 3: exit 0: round 1 ns_per_page 9909 round 2 ns_per_page 9875 round 3 ns_per_page 9120 median ns_per_page 9875 
+guest balloon=on: median of first rounds 10310 ns per page
+guest balloon=off run 1: exit 0: round 1 ns_per_page 11030 round 2 ns_per_page 10077 round 3 ns_per_page 10088 median ns_per_page 10088 
+guest balloon=off run 2: exit 0: round 1 ns_per_page 11358 round 2 ns_per_page 9593 round 3 ns_per_page 10058 median ns_per_page 10058 
+guest balloon=off run 3: exit 0: round 1 ns_per_page 11282 round 2 ns_per_page 9730 round 3 ns_per_page 9654 median ns_per_page 9730 
+guest balloon=off: median of first rounds 11282 ns per page
+clause 2 not judged: TCG (guest 10310, host 1307 ns per page)
+result: match

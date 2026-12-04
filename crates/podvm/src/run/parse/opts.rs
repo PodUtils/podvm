@@ -51,6 +51,11 @@ pub(crate) struct Opts {
     /// `--podvm-engine`: the guest loads the modules of a container
     /// engine (T-1780, PodUtils/podrunner#92).
     pub(crate) engine: bool,
+    /// `--podvm-balloon on|off` (TODO/machine.md T-2123): `Some(false)`
+    /// boots the guest with no virtio balloon; `None` is not named, and
+    /// the guest has the balloon. The machine tier takes it; each other
+    /// tier refuses it by name.
+    pub(crate) balloon: Option<bool>,
     /// `--podvm-init=image`: the init of the image is PID 1 of an incus
     /// instance (PodUtils/podrunner#313, TODO/machine.md T-1993).
     pub(crate) init_image: bool,
@@ -137,6 +142,18 @@ pub(crate) struct Opts {
 }
 
 impl Opts {
+    /// A flag that only the machine tier takes, or that only the machine
+    /// and incus tiers take: a rootfs tier refuses each by name (T-1654,
+    /// T-1751, TODO/machine.md T-2123).
+    pub(crate) fn names_a_guest_flag(&self) -> bool {
+        self.cpus.is_some()
+            || self.net_none
+            || self.channel.is_some()
+            || self.sealed
+            || self.engine
+            || self.balloon.is_some()
+    }
+
     /// TODO/cli.md T-1649. The first word of the caller where `argv[0]`
     /// is the Entrypoint of the image and the caller gave a command: the
     /// word that a refusal of that script names after `--entrypoint`.
@@ -177,6 +194,7 @@ impl Opts {
             net_none: false,
             sealed: false,
             engine: false,
+            balloon: None,
             init_image: false,
             vm: false,
             init: false,
@@ -312,6 +330,22 @@ pub(super) fn init_arg(verb: &str, a: &str) -> Result<bool, i32> {
         "podvm" => Ok(false),
         _ => {
             eprintln!("podvm {verb}: --podvm-init takes image or podvm, not {a:?}");
+            Err(podvm_image::error::EXIT_FLAG_ERROR)
+        }
+    }
+}
+
+/// `--podvm-balloon VALUE` (TODO/machine.md T-2123): `on` attaches the
+/// virtio balloon with free-page reporting, `off` attaches none. Another
+/// value is a refusal that names the flag.
+pub(super) fn balloon_arg(verb: &str, a: &str) -> Result<bool, i32> {
+    match a {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => {
+            eprintln!(
+                "podvm {verb}: --podvm-balloon takes on or off, not {a:?} (TODO/machine.md T-2123)"
+            );
             Err(podvm_image::error::EXIT_FLAG_ERROR)
         }
     }

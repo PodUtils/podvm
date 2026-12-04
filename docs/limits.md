@@ -712,7 +712,8 @@ The RAM of a guest is anonymous private memory (`memory-backend-ram`,
 `share=off`), which QEMU advises for transparent huge pages (T-2110;
 measured by the operator under nested KVM: a first touch of 4.5 to 5.0 us
 against 37 to 55 us with a shared memfd). Each guest has a virtio balloon
-with free-page reporting (`PODVM_MACHINE_BALLOON=off` removes it). A
+with free-page reporting (`--podvm-balloon off` removes it; each other
+tier refuses the flag by name). A
 podos kernel has the driver built in. With the Alpine kernel podvm loads
 its module `virtio_balloon` from the modloop, which it fetches once into
 the store; with another kernel the balloon works only where the kernel has
