@@ -252,6 +252,9 @@ impl Drivers {
 pub struct Own {
     pub release: String,
     pub load: Vec<(String, PathBuf)>,
+    /// The 9p modules are in `load` (the group [`NINE`]): a guest of a
+    /// saved state can take a volume (TODO/machine.md T-1994).
+    pub nine: bool,
 }
 
 /// The drivers of the kernel `release` of the image at `rootfs`, and the
@@ -320,17 +323,25 @@ pub fn own(rootfs: &Path, release: &str, groups: &[&Group]) -> Result<(PathBuf, 
         Own {
             release: release.to_string(),
             load,
+            nine: groups.iter().any(|g| std::ptr::eq(*g, &NINE)),
         },
     ))
 }
 
 /// The groups of drivers of the run `r`.
 pub fn groups(r: &super::Request) -> Vec<&'static Group> {
+    groups_with(r, false)
+}
+
+/// [`groups`], with [`NINE`] also for a run with no volume where `nine`
+/// (the guest of a saved state, TODO/machine.md T-1994): in one order, so
+/// that each run of one shape has one module list.
+pub fn groups_with(r: &super::Request, nine: bool) -> Vec<&'static Group> {
     let mut g = vec![&ROOT];
     if !r.net_none {
         g.push(&NET);
     }
-    if !r.volumes.is_empty() {
+    if nine || !r.volumes.is_empty() {
         g.push(&NINE);
     }
     if r.tty || r.keeper.is_some() || r.channel.is_some() || r.sealed.is_some() {
@@ -375,7 +386,16 @@ pub fn of_run(r: &super::Request) -> Result<(Assets, Option<Own>), String> {
         return Err(why);
     }
     let release = pick(&want, &releases(r.rootfs)).map_err(|e| format!("{VAR}: {e}"))?;
-    let (kernel, own) = own(r.rootfs, &release, &groups(r)).map_err(|e| format!("{VAR}: {e}"))?;
+    // TODO/machine.md T-1994: the guest of a saved state has its volume
+    // devices from the save, so it loads the 9p modules also for a run with
+    // no -v. A kernel with no 9p boots each run with no state.
+    let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
+    let state = init_image && r.volumes.is_empty() && super::state::serves(r, true);
+    let got = match state.then(|| own(r.rootfs, &release, &groups_with(r, true))) {
+        Some(Ok(got)) => got,
+        _ => own(r.rootfs, &release, &groups(r)).map_err(|e| format!("{VAR}: {e}"))?,
+    };
+    let (kernel, own) = got;
     let assets = Assets {
         kernel,
         modules: Vec::new(),

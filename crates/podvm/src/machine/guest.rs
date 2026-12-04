@@ -241,17 +241,19 @@ pub fn boot(r: &Request) -> i32 {
     let pvm_names: Vec<&str> = assets.modules.iter().map(|(n, _)| *n).collect();
     let kernel = assets.kernel;
     let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
-    let pinned = (!assets.volume_modules.is_empty() && !assets.modules.is_empty())
-        || (built_in && podvm_in_guest);
-    // The saved state first where it serves the run (call C27, T-2008);
-    // on the root disk its guest has systemd as PID 1, as each other run of
-    // such an image (T-1994).
-    let by_state = !r.pvm && init_image && state::serves(r, pinned);
     // T-1994: the unit of the run writes to `ttyS0`, which arm64 lacks.
     let pid1 = match pid1::of(r.rootfs, init_image, on_disk && r.arch == arch::Arch::Amd64) {
         Ok(b) => b,
         Err(e) => return fail(e),
     };
+    // The guest of a state has podvm and 9p: the pin, or the kernel of the
+    // image with 9p, whose modules `guest-root` of systemd as PID 1 loads.
+    let pinned = (!assets.volume_modules.is_empty() && !assets.modules.is_empty())
+        || (built_in && podvm_in_guest)
+        || (own.as_ref().is_some_and(|o| o.nine) && pid1.is_some() && on_disk);
+    // The saved state first where it serves the run (call C27, T-2008);
+    // on the root disk its guest has systemd as PID 1 (T-1994).
+    let by_state = !r.pvm && init_image && state::serves(r, pinned);
     // The base archive where the root is in the initramfs, and for the
     // saved state of T-2008, whose guest keeps its root there.
     let base = match (!on_disk || (init_image && pid1.is_none()))
@@ -275,12 +277,7 @@ pub fn boot(r: &Request) -> i32 {
     }
     // T-2008: the run from a saved state, or with the save of one.
     if by_state {
-        let mut all = modules.clone(); // with the modules of the root disk
-        for (n, p) in &assets.volume_modules {
-            if !all.iter().any(|(m, _)| m == n) {
-                all.push((n.to_string(), p.clone()));
-            }
-        }
+        let all = state::modules(&modules, &assets.volume_modules);
         let ctx = state::Ctx {
             accel,
             qemu: &qemu,
@@ -296,6 +293,7 @@ pub fn boot(r: &Request) -> i32 {
                 }),
             modules: &all,
             pinned_kernel: pinned,
+            image_kernel: own.as_ref().map(|o| o.release.as_str()), // T-1994
             built_in,
             balloon, // T-2123
             engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),

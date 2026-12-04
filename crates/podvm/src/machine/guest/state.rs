@@ -15,7 +15,8 @@
 //!
 //! * a state is used only where its fingerprint is the text of this run,
 //!   line for line ([`fingerprint`]): the digest of the image, the digest
-//!   of podvm, the emulator and its version, the CPU, the kernel, the
+//!   of podvm, the emulator and its version, the CPU, the kernel (with
+//!   the release of a kernel of the image, TODO/machine.md T-1994), the
 //!   memory, the machine line and the script of the guest. Another value is another file name:
 //!   a stale state is never loaded;
 //! * a state that is missing, that another run saves now, that does not
@@ -32,7 +33,7 @@
 //! What a state does not hold is in `docs/limits.md`: each run of one state
 //! has the machine-id, the boot id and the service processes of the save.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use podvm_windows::plan::Accel;
@@ -118,7 +119,8 @@ pub struct Asks {
     pub stdin: usize,
     /// An x86_64 guest on an x86_64 host.
     pub native: bool,
-    /// The kernel of the guest brings podvm and the 9p modules (the pin).
+    /// The guest has podvm and the 9p modules: the pin, or a kernel of the
+    /// image with 9p and systemd as PID 1 on its disk (TODO/machine.md T-1994).
     pub pinned_kernel: bool,
 }
 
@@ -155,7 +157,8 @@ pub fn refusal(a: &Asks) -> Option<String> {
     }
     if !a.pinned_kernel {
         return no(
-            "a kernel that is not the pin (PODVM_MACHINE_KERNEL, PODVM_MACHINE_IMAGE_KERNEL)",
+            "a kernel with no module set of podvm (PODVM_MACHINE_KERNEL), or a kernel of the \
+             image (PODVM_MACHINE_IMAGE_KERNEL) with no 9p or no systemd as PID 1 on the disk",
         );
     }
     if a.tty {
@@ -218,12 +221,28 @@ pub fn serves_with(var: Option<&str>, a: &Asks) -> bool {
     }
 }
 
+/// The modules of the guest of a state: those of the run (with the
+/// modules of the root disk), then the 9p modules of the pin, each once.
+pub fn modules(run: &[(String, PathBuf)], nine: &[(&str, PathBuf)]) -> Vec<(String, PathBuf)> {
+    let mut all = run.to_vec();
+    for (n, p) in nine {
+        if !all.iter().any(|(m, _)| m == n) {
+            all.push((n.to_string(), p.clone()));
+        }
+    }
+    all
+}
+
 /// What a state depends on.
 pub struct Shape<'a> {
     pub digest: &'a str,
     pub accel: Accel,
     pub qemu: &'a Path,
     pub kernel: &'a Path,
+    /// The release of a kernel of the image, or none for the pin
+    /// (TODO/machine.md T-1994): the length of the file alone does not
+    /// tell two kernels apart.
+    pub release: Option<&'a str>,
     /// `--podvm-mem`, or none for the size that the initrd gives.
     pub mem: Option<u64>,
     /// The machine line with each path of a run as a fixed name.
@@ -257,12 +276,18 @@ pub fn fingerprint(s: &Shape) -> Result<String, String> {
         .map_err(text)?
         .file("qemu-file", s.qemu)
         .map_err(text)?;
-    // The file of the pinned kernel has the head of its digest in its name.
+    // The file of the pinned kernel has the head of its digest in its name;
+    // a kernel of the image is in the image of the digest, by its release.
     let kernel = std::fs::metadata(s.kernel)
         .map_err(|e| format!("{}: {e}", s.kernel.display()))?
         .len();
     let i = i
         .with("kernel", format!("{} {kernel}", s.kernel.display()))
+        .with(
+            "kernel-of",
+            s.release
+                .map_or("the pin".to_string(), |r| format!("the image, release {r}")),
+        )
         .with(
             "image",
             format!("{} base-format {}", s.digest, super::BASE_FORMAT),
@@ -284,6 +309,8 @@ pub fn fingerprint(s: &Shape) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_kernel;
 #[cfg(test)]
 mod tests_monitor;
 #[cfg(test)]

@@ -28,8 +28,9 @@ Clauses:
      running or degraded, the guest reads the file of the host in the
      volume and the host reads the file of the guest, /proc/modules holds
      virtio_blk, ext4, overlay and 9p, the notice names the kernel of the
-     image, and no saved state is in the store (a state does not serve the
-     kernel of an image).
+     image, podvm saves a state, and a second run of the same command
+     starts from that state with the same results; a third run with no
+     volume starts from the same state (its guest has 9p from the save).
   2. With podvm's init, the network and `--storage-opt size=256m`, a run
      of the image debian exits 3: `uname -r` is the release of the image,
      eth0 has the address of the guest, and the root of the guest has the
@@ -325,21 +326,32 @@ def prove(binary, work):
     os.chmod(vol, 0o777)
     init = ["run", "--rm", "--verbose", "--podvm-tier=machine", "--podvm-net", "none",
             "--podvm-init=image"]
-    code, out, err, _ = podvm(*init, "-v", f"{vol}:/data", refs["debian"], "sh", "-c",
-                              PAYLOAD, extra=on)
-    mods = (field(out, "MODULES") or "").split(",")
-    pid = field(out, "PID1") or ""
+
+    def first_clause(state_word):
+        if (vol / "out").exists():
+            (vol / "out").unlink()
+        code, out, err, _ = podvm(*init, "-v", f"{vol}:/data", refs["debian"], "sh", "-c",
+                                  PAYLOAD, extra=on)
+        mods = (field(out, "MODULES") or "").split(",")
+        pid = field(out, "PID1") or ""
+        back = (vol / "out").read_text().strip() if (vol / "out").exists() else None
+        ok = (code == 7 and field(out, "KERNEL") == release
+              and pid == "systemd PID2=kthreadd"
+              and field(out, "STATE") in ("running", "degraded")
+              and field(out, "HOSTFILE") == "from-host" and back == "from-guest"
+              and all(m in mods for m in ("virtio_blk", "ext4", "overlay", "9p"))
+              and state_word in err)
+        return ok, (f"exit {code}, uname -r {field(out, 'KERNEL')}, PID1={pid}, state "
+                    f"{field(out, 'STATE')}, the volume {field(out, 'HOSTFILE')}/{back}")
+
+    ok1, what1 = first_clause("saves its state")
     states = sorted(p.name for p in (store / "machine").glob("state-*"))
-    back = (vol / "out").read_text().strip() if (vol / "out").exists() else None
-    verdict(1, code == 7 and field(out, "KERNEL") == release
-            and pid == "systemd PID2=kthreadd"
-            and field(out, "STATE") in ("running", "degraded")
-            and field(out, "HOSTFILE") == "from-host" and back == "from-guest"
-            and all(m in mods for m in ("virtio_blk", "ext4", "overlay", "9p"))
-            and f"the kernel {release} of the image" in err and not states,
-            f"exit {code}, uname -r {field(out, 'KERNEL')}, PID1={pid}, state "
-            f"{field(out, 'STATE')}, the volume {field(out, 'HOSTFILE')}/{back}, "
-            f"saved states {states}")
+    ok2, what2 = first_clause("starts from the saved state")
+    code, _, err, _ = podvm(*init, refs["debian"], "sh", "-c", "exit 5", extra=on)
+    ok3 = code == 5 and "starts from the saved state" in err
+    verdict(1, ok1 and ok2 and ok3 and bool(states),
+            f"the save: {what1}; saved states {states}; the load: {what2}; "
+            f"the load with no volume: exit {code}")
 
     plain = ["run", "--rm", "--podvm-tier=machine"]
     code, out, _, _ = podvm(*plain, "--storage-opt", "size=256m", refs["debian"], "sh", "-c",

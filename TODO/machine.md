@@ -6169,7 +6169,29 @@ second run that starts from it, as uid 1000 under TCG, then the job
 
 Remaining: the runs of the job `disk` and the job `init` of `kvm.yml`
 and of the arm64 step of `arm.yml`; a saved state of the kernel of the
-image (above).
+image (above, and the next entry of 2026-12-04).
+
+**Partial (2026-12-04), the saved state of the kernel of the image: the
+code.** Steps (a) to (d) are in the code; step (e) is not run.
+(a) `kernel_image::of_run` takes the group `NINE` also for a run with no
+`-v` where a state can serve the run (`groups_with`, the same order as a
+run with `-v`, so both have one module list and one state). A kernel with
+no 9p falls back to the groups of the run, and that run boots with no
+state. `Own::nine` tells which. (b) `state::Ctx::image_kernel` holds the
+release: the save builds its archive with `archive::tools(.., Some(release),
+..)` and the mark `/podvm/modules/image-kernel`; `RootLine::load` is
+`Own::load` through `disk::add_modules`. `state::run` boots with no state
+where a kernel of the image has no root disk (only `guest-root` loads its
+modules). (c) The fingerprint has the line `kernel-of` ("the pin" or "the
+image, release R") beside the path and the length of the kernel file.
+The table test `the_release_of_the_kernel_of_the_image_changes_the_state`
+(`state/tests_kernel.rs`) pins it: four kernels, four texts and four
+state files. (d) `guest.rs` sets the `pinned_kernel` of the state where
+`Own::nine`, systemd as PID 1 and the root disk hold; the refusal of a
+state names a kernel of the image with no 9p or no systemd as PID 1.
+Experiment 491 clause 1 now expects the save, a second run from the state
+and a third run with no volume from the same state. Remaining: (e) run
+experiment 491 as uid 1000 under TCG, then the job `disk` of `kvm.yml`.
 
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
 podcrates `v0.88.0` for the writer of the root disk and for the closure
