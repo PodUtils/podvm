@@ -70,12 +70,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    with the results. Request #759 (2026-12-04, `bd401725`) is closed: its
    comment lists each job.
 1. The worker branches of 2026-12-04 that were not merged at the end of
-   the session: `work/emulators` (T-2126: r64m and arm64emu-user, ids
-   T-2260 to T-2263), `work/win-install` (the Windows install leg
+   the session: `work/emulators` (T-2126: r64m and arm64emu-user), `work/win-install` (the Windows install leg
    `ubuntu-qemu-8g` of run 47392222352: WinPE setup ran at minute 4,
    then the guest rebooted to "No bootable option" with no image applied,
-   and podvm waited the whole 2 h; ids from T-2264) and `work/uk-fifo`
-   (T-2256: a tmpfs on `/tmp` for the 9p root of the unkernel tier, the
+   and podvm waited the whole 2 h) and `work/uk-fifo`
+   (a tmpfs on `/tmp` for the 9p root of the unkernel tier, the
    answer of PodUtils/podos#18; close COORD-311 #763 when it is on
    `main`). Merge each behind `sh scripts/dev/checks.sh`, then a new
    candidate, `kvm.yml -f only=install -f windows=2025`, and the
