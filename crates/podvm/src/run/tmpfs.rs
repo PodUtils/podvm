@@ -9,8 +9,13 @@
 //! `PODVM_MODE` forces, the init of the image) refuses the run by name with
 //! 125, and podvm never puts a directory with no limit in its place. On the
 //! syscall tier, `--tmpfs /tmp:size=N` stays the cap of its handler
-//! (TODO/enter.md T-1657). A `--tmpfs` with no `size=` stays the directory
-//! of T-1655.
+//! (TODO/enter.md T-1657).
+//!
+//! A `--tmpfs` with no `size=` (or `size=0`) is a tmpfs mount too where the
+//! run enters the namespace rung (TODO/image.md T-1952, PodUtils/podvm#551):
+//! its limit is half the memory of the machine, the kernel's own default of
+//! a tmpfs with no `size=`, so `/proc/mounts` and `df` name a tmpfs, as in
+//! docker. Each other entry keeps the directory of T-1655 ([`dirs`]).
 
 use std::num::NonZeroU64;
 
@@ -18,6 +23,8 @@ use podvm_enter::TmpfsMount;
 use podvm_image::error::EXIT_RUNTIME_ERROR;
 
 use super::Opts;
+
+pub(crate) mod dirs;
 
 /// The `size=VALUE` of `--tmpfs PATH`: the cap of `/tmp` on the syscall
 /// tier and the limit of the mount of PATH. `size=0` is docker's "no
@@ -87,11 +94,85 @@ fn under(a: &str, b: &str) -> bool {
     a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('/'))
 }
 
-/// The tmpfs mounts of the run: each `--tmpfs` with a limit leaves the
-/// directories of [`super::add_tmpfs`]. A path with a comma (the separator
-/// of the record) and a path at, under or over a volume refuse by name:
-/// the volume would hide the mount, or the mount the volume.
-pub(super) fn take(verb: &str, syscall: bool, o: &mut Opts) -> Result<Vec<TmpfsMount>, i32> {
+/// The size of a `--tmpfs` with no `size=` that the namespace rung mounts:
+/// half of `MemTotal` of `/proc/meminfo`, the kernel's default of a tmpfs
+/// with no `size=`. `None` where the text gives no such line or its number
+/// does not parse: the path then stays a directory of the run.
+pub(super) fn whole_size(meminfo: &str) -> Option<NonZeroU64> {
+    let kib: u64 = meminfo
+        .lines()
+        .find_map(|l| l.strip_prefix("MemTotal:"))?
+        .trim()
+        .strip_suffix("kB")?
+        .trim()
+        .parse()
+        .ok()?;
+    NonZeroU64::new(kib.checked_mul(1024)? / 2)
+}
+
+/// The size of [`whole_size`] where this run enters the namespace rung of
+/// pod-enter, by what is known before the tree is entered: the probe
+/// selects the namespace rung, no rung is forced, the init is podvm's, the
+/// tier is not the syscall tier or qemu-user, a `--read-only` is a mount,
+/// and each volume is a bind. [`check_entry`] refuses the run where the
+/// entry that runs differs; it never puts a directory in its place.
+pub(super) fn whole_on_namespace(
+    planned: bool,
+    findings: &podvm_probe::Findings,
+) -> Option<NonZeroU64> {
+    let ns = podvm_enter::entered_word(podvm_probe::select::Selection::choose(findings).rung);
+    if !planned || ns != "namespace" {
+        return None;
+    }
+    whole_size(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+/// Each `--tmpfs` of a run of a rootfs tier: the checks of its paths
+/// ([`dirs::check`]), the mounts of the namespace rung ([`take`]) and the
+/// directories that are left ([`super::add_tmpfs`]). `syscall` is the
+/// syscall tier, `other` qemu-user, `forced` a rung of `PODVM_MODE`.
+pub(super) fn plan(
+    verb: &str,
+    (syscall, other, forced, detached): (bool, bool, bool, bool),
+    (store, rootfs, findings): (&podvm_image::Store, &str, &podvm_probe::Findings),
+    o: &mut Opts,
+) -> Result<Vec<TmpfsMount>, i32> {
+    dirs::check(verb, o, std::path::Path::new(rootfs))?;
+    let uid0 = crate::userns::host_root();
+    let read_only_held =
+        !o.read_only || super::read_only::by_mount(detached, forced, o.init_image, uid0, findings);
+    let bound = o.volumes.is_empty()
+        || crate::userns::active()
+        || super::binds::serves(verb, o.detach, &o.volumes, findings);
+    let planned = !syscall && !other && !forced && !o.init_image && read_only_held && bound;
+    let mounts = take(verb, syscall, whole_on_namespace(planned, findings), o)?;
+    super::add_tmpfs(verb, store, o)?;
+    Ok(mounts)
+}
+
+/// The tmpfs mounts of the run: each `--tmpfs` with a limit, and with
+/// `whole`, each `--tmpfs` with no limit at that size, leave the
+/// directories of [`super::add_tmpfs`]. A later `--tmpfs` of a path takes
+/// the place of an earlier one. A path with a comma (the separator of the
+/// record) and a path at, under or over a volume refuse a limit by name:
+/// the volume would hide the mount, or the mount the volume. A path with
+/// no limit that `ro` marks, that holds a comma, or that is under or over
+/// a volume stays a directory.
+pub(super) fn take(
+    verb: &str,
+    syscall: bool,
+    whole: Option<NonZeroU64>,
+    o: &mut Opts,
+) -> Result<Vec<TmpfsMount>, i32> {
+    let mut seen = std::collections::HashSet::new();
+    let mut last_first: Vec<String> = o
+        .tmpfs
+        .drain(..)
+        .rev()
+        .filter(|p| seen.insert(p.clone()))
+        .collect();
+    last_first.reverse();
+    o.tmpfs = last_first;
     let refuse = |guest: &str, n: u64, why: &str| {
         eprintln!(
             "podvm {verb}: --tmpfs {guest}:size={n} is refused: {why}; podvm does not give a \
@@ -151,20 +232,65 @@ pub(super) fn take(verb: &str, syscall: bool, o: &mut Opts) -> Result<Vec<TmpfsM
             mode,
         });
     }
+    if let Some(bytes) = whole.filter(|_| !syscall) {
+        for guest in &o.tmpfs {
+            let near_volume = o
+                .volumes
+                .iter()
+                .any(|v| under(&v.guest, guest) || under(guest, &v.guest));
+            if out.iter().any(|m| &m.guest == guest)
+                || o.ro_volumes.contains(guest)
+                || guest.contains(',')
+                || near_volume
+            {
+                continue;
+            }
+            let mode = o
+                .tmpfs_modes
+                .iter()
+                .find(|(p, _)| p == guest)
+                .map(|(_, m)| *m);
+            out.push(TmpfsMount {
+                guest: guest.clone(),
+                bytes,
+                mode,
+            });
+        }
+    }
     o.tmpfs.retain(|t| !out.iter().any(|m| &m.guest == t));
     Ok(out)
+}
+
+/// Is the mount of `guest` one of a `--tmpfs` with no limit ([`take`] with
+/// `whole`)? `sizes` is the `size=` of each `--tmpfs`.
+fn whole(guest: &str, sizes: &[(String, u64)]) -> bool {
+    !sizes.iter().any(|(p, _)| p == guest)
+}
+
+/// [`check_entry`], then [`push`]: the mounts of the run, or its refusal.
+pub(super) fn enter(
+    verb: &str,
+    mounts: &[TmpfsMount],
+    o: &Opts,
+    (rung, userland, forced): (&str, bool, Option<&str>),
+    (env, banner): (&mut Vec<String>, &mut String),
+) -> Result<(), i32> {
+    let given = (mounts, &o.tmpfs_sizes[..]);
+    check_entry(verb, given, rung, userland, forced, o.init_image)?;
+    push(env, given, banner);
+    Ok(())
 }
 
 /// [`wrong_entry`] as a refusal: one line and the runtime error.
 pub(super) fn check_entry(
     verb: &str,
-    mounts: &[TmpfsMount],
+    (mounts, sizes): (&[TmpfsMount], &[(String, u64)]),
     rung: &str,
     userland: bool,
     forced: Option<&str>,
     init_image: bool,
 ) -> Result<(), i32> {
-    match wrong_entry(mounts, rung, userland, forced, init_image) {
+    match wrong_entry((mounts, sizes), rung, userland, forced, init_image) {
         Some(why) => {
             eprintln!("podvm {verb}: {why}");
             Err(podvm_image::error::EXIT_RUNTIME_ERROR)
@@ -178,7 +304,7 @@ pub(super) fn check_entry(
 /// word of the banner; `userland` an entry with no chroot; `forced` the
 /// rung of `PODVM_MODE`; `init_image` the init of the image.
 pub(super) fn wrong_entry(
-    mounts: &[TmpfsMount],
+    (mounts, sizes): (&[TmpfsMount], &[(String, u64)]),
     rung: &str,
     userland: bool,
     forced: Option<&str>,
@@ -197,6 +323,13 @@ pub(super) fn wrong_entry(
     } else {
         return None;
     };
+    if whole(&first.guest, sizes) {
+        return Some(format!(
+            "--tmpfs {} is refused: podvm planned a tmpfs mount of the namespace rung for it, and \
+             {why} (TODO/image.md T-1952)",
+            first.guest
+        ));
+    }
     Some(format!(
         "--tmpfs {} is refused: {why}; podvm does not give a directory with no limit in its \
          place (TODO/machine.md T-1968)",
@@ -206,16 +339,25 @@ pub(super) fn wrong_entry(
 
 /// The record of the mounts in `env` ([`podvm_supervise::launcher::tmpfs`]),
 /// and one line of the banner for each: a tmpfs is memory.
-pub(super) fn push(env: &mut Vec<String>, mounts: &[TmpfsMount], banner: &mut String) {
+pub(super) fn push(
+    env: &mut Vec<String>,
+    (mounts, sizes): (&[TmpfsMount], &[(String, u64)]),
+    banner: &mut String,
+) {
     use podvm_supervise::launcher::tmpfs;
     tmpfs::drop_var(env);
     if let Some(v) = tmpfs::value(mounts) {
         env.push(format!("{}={v}", tmpfs::VAR));
     }
     for m in mounts {
+        let of = if whole(&m.guest, sizes) {
+            " (half the memory of this machine, the kernel's default of a tmpfs with no size=)"
+        } else {
+            ""
+        };
         banner.push_str(&format!(
-            "podvm: --tmpfs {}: a tmpfs in memory of at most {} bytes on the namespace rung; a \
-             write past it gets ENOSPC (TODO/machine.md T-1968)\n",
+            "podvm: --tmpfs {}: a tmpfs in memory of at most {} bytes{of} on the namespace rung; \
+             a write past it gets ENOSPC (TODO/machine.md T-1968)\n",
             m.guest, m.bytes
         ));
     }

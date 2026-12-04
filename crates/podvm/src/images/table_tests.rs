@@ -92,3 +92,49 @@ fn save_platform_selects_that_record() {
     assert_eq!(r.platform, "linux/arm64");
     let _ = std::fs::remove_dir_all(s.root());
 }
+
+/// TODO/image.md T-1940 (#476): one rule for a Windows row in the table,
+/// `--format` and `-q`: the operand `windows` or `windows:NAME` (or an
+/// alias) names it and each other operand does not; `name=` matches the
+/// repository or the catalog name; `label=` takes no row.
+#[test]
+fn a_windows_row_takes_the_operand_and_each_filter() {
+    use super::table_more::windows_takes;
+    let w: Vec<(&str, String)> = vec![
+        ("Repository", "windows".to_string()),
+        ("Tag", "dos".to_string()),
+    ];
+    let f = |k: &str, v: &str| crate::parity::Filter {
+        key: k.to_string(),
+        value: v.to_string(),
+    };
+    let rows: &[(Option<&str>, Vec<crate::parity::Filter>, bool)] = &[
+        (None, vec![], true),
+        (Some("windows"), vec![], true),
+        (Some("windows:dos"), vec![], true),
+        (Some("windows:freedos"), vec![], true),
+        (Some("windows:DOS"), vec![], true),
+        (Some("windows:xp"), vec![], false),
+        (Some("windows:nope"), vec![], false),
+        (Some("alpine"), vec![], false),
+        (Some("mirror.gcr.io/library/alpine:3.20"), vec![], false),
+        (Some("dos"), vec![], false),
+        (None, vec![f("name", "dos")], true),
+        (None, vec![f("name", "win")], true),
+        (None, vec![f("name", "zzz")], false),
+        (None, vec![f("label", "a=b")], false),
+        (None, vec![f("name", "dos"), f("name", "zzz")], false),
+        (Some("windows"), vec![f("name", "zzz")], false),
+    ];
+    for (operand, filters, want) in rows {
+        assert_eq!(
+            windows_takes(&w, *operand, filters),
+            *want,
+            "{operand:?} {:?}",
+            filters
+                .iter()
+                .map(|x| (&x.key, &x.value))
+                .collect::<Vec<_>>()
+        );
+    }
+}

@@ -370,7 +370,7 @@
 478 issue closed
 479 issue closed
 480 issue closed
-481 issue open
+481 issue closed
 482 issue closed
 483 issue closed
 484 issue closed
@@ -418,7 +418,7 @@
 526 issue closed
 527 issue closed
 528 issue closed
-529 issue open
+529 issue closed
 530 issue closed
 531 issue closed
 532 issue closed
@@ -440,7 +440,7 @@
 548 issue closed
 549 issue closed
 550 issue closed
-551 issue open
+551 issue closed
 552 issue closed
 553 issue closed
 554 issue closed

@@ -218,9 +218,10 @@ pub const RUN_OPTIONS: &str = "\
   --tmpfs P[:O]    with size=N: a tmpfs in memory of N bytes at P on the
                    namespace rung, for run, run -d and create; a write past
                    N gets ENOSPC, and each other rung refuses it with 125
-                   (TODO/machine.md T-1968). With no size=: an empty
-                   writable directory at P for a foreground run, removed at
-                   its end, not a mount (TODO/cli.md T-1655)
+                   (TODO/machine.md T-1968). With no size=: a tmpfs of half
+                   the memory on the namespace rung (TODO/image.md T-1952);
+                   elsewhere an empty writable directory at P for a
+                   foreground run, removed at its end (TODO/cli.md T-1655)
   --read-only      a write outside a writable volume fails with EROFS: on the
                    namespace rung a read-only bind of the root (/tmp, each
                    --tmpfs, each volume and /dev stay writable; T-2108);

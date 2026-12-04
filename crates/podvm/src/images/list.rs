@@ -155,10 +155,16 @@ pub fn images(verb: &str, args: &[String]) -> i32 {
             );
         }
     }
+    // T-1861; PodUtils/podvm#476 (TODO/image.md T-1940): the rows of
+    // Windows take the operand and each filter, in the table, `--format`
+    // and `-q` alike.
+    let windows = super::table_more::windows_rows(o.no_trunc, o.filter.as_deref(), &o.filters);
     if let Some(t) = &template {
         let rows: Vec<_> = records
             .iter()
-            .map(|r| format::Data::text(&image_fields(r, &store, o.no_trunc)))
+            .map(|r| image_fields(r, &store, o.no_trunc))
+            .chain(windows)
+            .map(|f| format::Data::text(&f))
             .collect();
         // docker's column names where they are not the words of the field.
         let headers = [("ID", "IMAGE ID"), ("CreatedSince", "CREATED")];
@@ -184,29 +190,19 @@ pub fn images(verb: &str, args: &[String]) -> i32 {
     }
     header.extend(["IMAGE ID", "CREATED", "SIZE (STORED)"]);
     let mut rows: Vec<Vec<String>> = vec![header.iter().map(|s| s.to_string()).collect()];
-    for r in &records {
-        let f = image_fields(r, &store, o.no_trunc);
+    let linux = records.iter().map(|r| image_fields(r, &store, o.no_trunc));
+    for f in linux.chain(windows) {
         let get = |k: &str| pick(&f, k);
         let mut row = vec![get("Repository"), get("Tag")];
         if o.digests {
             row.push(get("Digest"));
         }
         if platform {
-            row.push(r.platform.clone());
+            row.push(get("Platform"));
         }
         row.extend([get("ID"), get("CreatedSince"), get("Size")]);
         rows.push(row);
     }
-    // T-1861; PodUtils/podvm#476: the rows of Windows take the filter too.
-    rows.extend(
-        crate::windows::pull::image_rows(o.digests)
-            .into_iter()
-            .filter(|w| {
-                o.filters
-                    .iter()
-                    .all(|f| f.key == "name" && w.iter().take(2).any(|c| c.contains(&f.value)))
-            }),
-    );
     // TODO/cli.md T-1816: a lost table is 125, not 0.
     match write!(out, "{}", table(&rows)).and_then(|()| out.flush()) {
         Ok(()) => 0,

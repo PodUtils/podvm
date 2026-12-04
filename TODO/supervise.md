@@ -1978,7 +1978,7 @@ CREATED column of `echo 日日 日日日` at the column of an ASCII row.
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2003,6 +2003,8 @@ The sweep takes an unlocked `.partial` only when it is 10 minutes old (`STAGING_
 As uid 1000: 10 `run -d IMAGE /bin/true` give 10 `Exited (0)` and `wait` gives 0; 12 parallel `run --rm` exit 0, twice; 3 refused `run --strict=all` leave no `memo-*.tmp`.
 
 ## Done
+
+**Done (2026-12-04).** The podcrates items of COORD-181 (#568) are in the crates that podvm takes (`v0.88.0`): the temp file of the table is locked from its creation (podcrates@T-872), and `pod-hostprobe` gives the probe file a new random name with `O_EXCL` (podcrates@T-873, `exec.rs`, `create_probe`). podvm's stand-in, a directory of each process for the probe (`exec_probe.rs`, `own_dir`), is gone: `probe_store_exec` calls the crate on the store. Measured on the cloud host as uid 1000 (`setpriv --reuid=1000`, a private HOME and TMPDIR under /var/tmp) with `mirror.gcr.io/library/alpine:3.20`: 10 `run -d ... /bin/true` give 10 `Exited (0)` and `wait` gives 0 for each; 12 parallel `run --rm ... true` exit 0 in each of 10 rounds (4 of them with 12 CPU burners and a load of 13 to 18); 3 refused `run --rm --strict=all` leave no `memo-*.tmp`, and no `.podvm-exec-probe-*` directory stays. One round, a few minutes after the container started again while another worktree built, gave 6 of 12 with "the lock of the store is held by another process after 5s"; no round gave it again, also with the build of the other worktree and with CPU burners, and the store lock is not part of this change. The same work found a second fault of this class in `--tmpfs` (each run used `STORE/tmpfs/2`); [T-1952](../TODO/image.md) fixes it.
 
 **Partial (2026-11-17).** `store/blobs.rs`: the sweep keeps a young unlocked `.partial` (test `the_sweep_keeps_a_young_unlocked_partial`); `exec_probe.rs`: the probe runs in a directory of its own. Measured as uid 1000 with mirror.gcr.io/library/alpine:3.20: 10 `run -d ... /bin/true` give 10 `Exited (0)` (before: 6 of 10 `Dead`), and `wait` gives 0; 12 parallel `run --rm` exit 0 in each of two rounds (before: 6 of 12 failed). 475: `interpose::MemoGuard` removes the memo of a run that `prepare` refuses after it made the memo; three refused `run --rm --strict=all` leave no `memo-*.tmp` (before: one each). COORD-181 (#568) asks podcrates for the lock of the table's writer and a probe name that does not repeat. Remaining: those podcrates items, at their tag.
 

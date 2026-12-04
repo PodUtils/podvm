@@ -96,6 +96,7 @@ pub fn bind_onto(
     ro: &[String],
     base: Option<&str>,
 ) -> Result<(), String> {
+    use crate::lifecycle::volume::named;
     for v in volumes {
         // PodUtils/podrunner#277: a source under `--podvm-volume-base`
         // opens under it with no symbolic link; the bind takes that
@@ -103,35 +104,33 @@ pub fn bind_onto(
         let held = match base {
             // `O_PATH` alone: the volume can be a file.
             Some(b) => beneath(b, &v.host, pod_beneath::O_PATH)
-                .map_err(|r| format!("-v {}:{}: {}", v.host, v.guest, refusal(b, r)))?,
+                .map_err(|r| format!("{}: {}", named(v), refusal(b, r)))?,
             None => None,
         };
         let host = std::path::Path::new(&v.host);
-        let meta = std::fs::metadata(host).map_err(|e| format!("-v {}: {e}", v.host))?;
+        let meta = std::fs::metadata(host).map_err(|e| format!("{}: {e}", named(v)))?;
         let rel = v.guest.trim_start_matches('/');
         let mut target = rootfs.to_path_buf();
         let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
         for (i, part) in parts.iter().enumerate() {
             if matches!(*part, "." | "..") {
-                return Err(format!("-v {}: the guest path names {part}", v.guest));
+                return Err(format!("{}: the guest path names {part}", named(v)));
             }
             target.push(part);
             let last = i + 1 == parts.len();
             match std::fs::symlink_metadata(&target) {
                 Ok(m) if m.file_type().is_symlink() => {
                     return Err(format!(
-                        "-v {}: {} of the image is a symbolic link; podvm binds no volume through one",
-                        v.guest,
+                        "{}: {} of the image is a symbolic link; podvm binds no volume through one",
+                        named(v),
                         target.strip_prefix(rootfs).unwrap_or(&target).display()
                     ));
                 }
                 Ok(_) => {}
                 Err(_) if last && !meta.is_dir() => {
-                    std::fs::File::create(&target).map_err(|e| format!("-v {}: {e}", v.guest))?;
+                    std::fs::File::create(&target).map_err(|e| format!("{}: {e}", named(v)))?;
                 }
-                Err(_) => {
-                    std::fs::create_dir(&target).map_err(|e| format!("-v {}: {e}", v.guest))?
-                }
+                Err(_) => std::fs::create_dir(&target).map_err(|e| format!("{}: {e}", named(v)))?,
             }
         }
         // PodUtils/podvm#565: a bind needs the same kind on both sides; the
@@ -141,10 +140,9 @@ pub fn bind_onto(
         {
             let kind = |d: bool| if d { "a directory" } else { "not a directory" };
             return Err(format!(
-                "-v {}:{}: the host path is {} and {} of the image is {}; a volume \
+                "{}: the host path is {} and {} of the image is {}; a volume \
                  binds a directory over a directory, or a file over a file or a new path",
-                v.host,
-                v.guest,
+                named(v),
                 kind(meta.is_dir()),
                 v.guest,
                 kind(t.is_dir())
@@ -158,7 +156,7 @@ pub fn bind_onto(
             std::ffi::CString::new(source.as_os_str().as_encoded_bytes()),
             std::ffi::CString::new(target.as_os_str().as_encoded_bytes()),
         ) else {
-            return Err(format!("-v {}: a NUL byte in a path", v.guest));
+            return Err(format!("{}: a NUL byte in a path", named(v)));
         };
         const MS_RDONLY: u64 = 1;
         const MS_REMOUNT: u64 = 32;
@@ -176,8 +174,8 @@ pub fn bind_onto(
         };
         if r != 0 {
             return Err(format!(
-                "-v {}: bind: {}",
-                v.guest,
+                "{}: bind: {}",
+                named(v),
                 std::io::Error::last_os_error()
             ));
         }
@@ -195,8 +193,8 @@ pub fn bind_onto(
             };
             if r != 0 {
                 return Err(format!(
-                    "-v {}:ro: {}",
-                    v.guest,
+                    "{}:ro: {}",
+                    named(v),
                     std::io::Error::last_os_error()
                 ));
             }

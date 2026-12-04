@@ -25,18 +25,29 @@ pub(super) fn served(
     volumes: &[podvm_enter::userland::Volume],
     findings: &podvm_probe::Findings,
 ) -> bool {
+    let yes = serves(verb, detach, volumes, findings);
+    PLANNED.store(yes, Ordering::Relaxed);
+    yes
+}
+
+/// [`served`] with no record of the plan: the question alone, for a caller
+/// that asks before the volumes of the run are whole (`tmpfs::plan`).
+pub(super) fn serves(
+    verb: &str,
+    detach: bool,
+    volumes: &[podvm_enter::userland::Volume],
+    findings: &podvm_probe::Findings,
+) -> bool {
     // A comma or a colon in a path cannot ride in `PODVM_BINDS`: such a
     // volume keeps the loader family.
     let fits = volumes
         .iter()
         .all(|v| !v.host.contains([',', ':']) && !v.guest.contains([',', ':']));
-    let yes = !volumes.is_empty()
+    !volumes.is_empty()
         && fits
         && (detach || verb == "create")
         && !crate::userns::active()
-        && crate::ladder::ns_reachable(findings);
-    PLANNED.store(yes, Ordering::Relaxed);
-    yes
+        && crate::ladder::ns_reachable(findings)
 }
 
 /// Is each volume of this run a bind: podvm's own in its user namespace
@@ -105,7 +116,8 @@ pub(super) fn check_base_off_binds(
     }
     for v in &o.volumes {
         if let Err(why) = crate::userns::check_volume_under_base(base, &v.host) {
-            eprintln!("podvm {verb}: -v {}:{}: {why}", v.host, v.guest);
+            let flag = crate::lifecycle::volume::named(v);
+            eprintln!("podvm {verb}: {flag}: {why}");
             return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
         }
     }
@@ -273,10 +285,9 @@ pub(super) fn covered(
             continue;
         }
         out.push_str(&format!(
-            "podvm: -v {}:{} covers {} of the tree: the payload sees the directory of \
+            "podvm: {} covers {} of the tree: the payload sees the directory of \
              the volume there, and podvm writes no file into it (TODO/cli.md T-2072)\n",
-            v.host,
-            v.guest,
+            crate::lifecycle::volume::named(v),
             paths.join(", ")
         ));
     }

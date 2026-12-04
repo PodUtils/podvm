@@ -8,6 +8,33 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `--tmpfs` is a tmpfs, `images` lists Windows in each form, the memory line names a remedy, 2026-12-04
+
+Record: T-1952 (#529, #551), T-1940 (#476), T-1941 (#481), T-1938.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--tmpfs PATH` with no `size=` is a tmpfs mount on the namespace rung,
+  of half the memory of the machine (the default of the kernel), as in
+  docker. Before, it was a directory of the store: `/proc/mounts` named
+  the filesystem of the host and `df` read the disk. Another rung keeps
+  the directory of the run.
+- Two runs at once with `--tmpfs` lost their files: each run used
+  `STORE/tmpfs/2`, as each foreground run is pid 2 in its own PID
+  namespace. Each run now has its own directory with a lock, and a run
+  removes a directory that a killed run left after 10 minutes.
+- A refusal of a `--tmpfs` names `--tmpfs PATH`, not a `-v` of a
+  directory of the store: a `--tmpfs` at the path of a `-v`, or at a file
+  of the image such as `/etc/passwd`, exits 125 with one line.
+- `images --format` and `images -q` list the Windows names that the store
+  holds, as the table does. `images REPOSITORY` no longer lists
+  `windows:dos` for another repository; `images windows` and
+  `images windows:NAME` list it.
+- A guest memory over `RLIMIT_FSIZE` gives the remedy on the same line:
+  with `--profile machine` or `bun-runtime`, `-s limits.memory=SIZE` or
+  `--podvm-mem SIZE`, or `ulimit -f unlimited`.
+- The store exec probe runs in the store directly: the crate gives its
+  file a random name, so podvm's directory for each process is gone.
+
 ### Changed: `run -h` is `--hostname`, and `-it` needs a terminal, as docker, 2026-12-04
 
 Record: T-2070 (OR-B38-09, OR-B38-13), decisions C34 and C35.
