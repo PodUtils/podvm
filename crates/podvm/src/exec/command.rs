@@ -23,19 +23,28 @@ pub fn exec(args: &[String]) -> i32 {
     }
     // TODO/machine.md T-1750: exec into a detached guest of the machine tier.
     if let Some(r) = o.image.as_deref().and_then(crate::windows::machine::find) {
-        if let Some(text) = o
-            .tty
-            .then(|| tty::refusal(tty::Target::Machine, true))
-            .flatten()
-        {
-            eprintln!("{text}"); // T-2043: no terminal on the exec channel
+        // T-2043: a Linux guest opens a pty of its own; a Windows guest
+        // carries no terminal.
+        let target = if r.flavor == "linux" {
+            tty::Target::Machine
+        } else {
+            tty::Target::Windows
+        };
+        if let Some(text) = o.tty.then(|| tty::refusal(target, true)).flatten() {
+            eprintln!("{text}");
             return podvm_enter::EXIT_RUNTIME_ERROR;
         }
+        let mode = crate::machine::guest::exec::Mode {
+            tty: o.tty,
+            stdin: o.interactive,
+            size: o.tty.then(crate::machine::guest::tty::size).flatten(),
+        };
         return crate::machine::guest::exec::exec_machine(
             &r,
             &o.command,
             &o.env,
             o.workdir.as_deref(),
+            mode,
         );
     }
     // ⭐ TODO/machine.md T-1302, as in `run`'s `prepare`: the tier is decided
