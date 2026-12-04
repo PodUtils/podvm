@@ -119,6 +119,18 @@ fn the_choice_of_a_kernel_of_the_image_holds_or_refuses_by_name() {
     r.volumes = vec![(PathBuf::from("/h"), "/g".into(), false)];
     r.tty = true;
     assert_eq!(what(&r), [ROOT.what, NET.what, NINE.what, CONSOLE.what]);
+    // T-1994: the guest of a state has 9p with no volume, in the same
+    // place of the order, so its module list is the one of a run with -v.
+    let with = |r: &Request| {
+        groups_with(r, true)
+            .iter()
+            .map(|g| g.what)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(with(&r), what(&r));
+    r.volumes.clear();
+    assert_eq!(with(&r), [ROOT.what, NET.what, NINE.what, CONSOLE.what]);
+    assert_eq!(what(&r), [ROOT.what, NET.what, CONSOLE.what]);
 }
 
 /// The `modules.dep` of a kernel of Debian 13 (compressed modules, the

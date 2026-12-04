@@ -18,7 +18,7 @@ pub(super) fn scratch(name: &str) -> PathBuf {
 }
 
 /// A program that answers `--version` as an emulator does.
-fn emulator(dir: &Path, version: &str) -> PathBuf {
+pub(super) fn emulator(dir: &Path, version: &str) -> PathBuf {
     let p = dir.join("qemu");
     std::fs::write(
         &p,
@@ -171,6 +171,7 @@ fn each_part_of_the_shape_changes_the_fingerprint_and_the_files() {
             accel,
             qemu,
             kernel,
+            release: None,
             mem,
             line,
             script,
@@ -259,6 +260,7 @@ fn each_part_of_the_shape_changes_the_fingerprint_and_the_files() {
             accel: Accel::Tcg,
             qemu: &qemu,
             kernel: &kernel,
+            release: None,
             mem: None,
             line: &line,
             script: "s",
@@ -296,6 +298,7 @@ fn each_part_of_the_shape_changes_the_fingerprint_and_the_files() {
         accel: Accel::Tcg,
         qemu: &d.join("no-emulator"),
         kernel: &kernel,
+        release: None,
         mem: None,
         line: &line,
         script: "s",

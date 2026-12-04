@@ -114,8 +114,12 @@ pub struct Ctx<'a> {
     /// The modules of the network and of the volumes (and of the root
     /// disk), for the guest.
     pub modules: &'a [(String, PathBuf)],
-    /// True where the kernel is the pin, with podvm and the 9p modules.
+    /// True where the guest has podvm and the 9p modules ([`Asks::pinned_kernel`]).
     pub pinned_kernel: bool,
+    /// The release of the kernel of the image (TODO/machine.md T-1994), or
+    /// none for the pin: its archive has the mark of the release, and
+    /// `guest-root` loads each module of [`RootLine::load`].
+    pub image_kernel: Option<&'a str>,
     /// The kernel builds each driver in (TODO/machine.md T-2197): the
     /// guest has podvm and loads no module.
     pub built_in: bool,
@@ -152,6 +156,11 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         say(&format!("the guest boots: {why}"));
         return Outcome::Boot;
     }
+    // Only `guest-root` loads the modules of a kernel of the image.
+    if c.image_kernel.is_some() && c.root.is_none() {
+        say("the guest boots: a state of the kernel of the image needs the root disk");
+        return Outcome::Boot;
+    }
     // The fingerprint: the script and the line with fixed names; on the
     // root disk (T-1994) also the SHA-256 of the disk, from its trailer.
     let held = match c.root {
@@ -184,6 +193,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         accel: c.accel,
         qemu: c.qemu,
         kernel: c.kernel,
+        release: c.image_kernel,
         mem: r.mem,
         line: &line(r, c.accel, 0, Path::new("KERNEL"), &fixed),
         script: &template("NONCE"),
@@ -292,7 +302,8 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         }
         Plan::Save { .. } => {
             let script = template(&files.nonce);
-            let made = super::super::archive::tools(c.modules, c.engine.to_vec(), None, c.built_in)
+            let own = c.image_kernel.map(str::to_string); // T-1994
+            let made = super::super::archive::tools(c.modules, c.engine.to_vec(), own, c.built_in)
                 .and_then(|tools| {
                     // The root disk holds the image: the initrd has podvm's
                     // files only (T-1994).
