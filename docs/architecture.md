@@ -105,8 +105,8 @@ with a per-run nonce. The guest is linux/amd64, or linux/arm64 under TCG (T-1890
 another architecture is refused before the boot (T-1889). `create` assesses
 the profile and exits 125. `exec NAME` enters a guest of `run -d` (T-1750).
 The init mounts cgroup2 and brings `lo` up. `--podvm-net none`,
-`--podvm-channel`, `--podvm-sealed` and `--podvm-engine` change the guest
-(T-1751, T-1780); [the limits](limits.md#guests) state each one.
+`--podvm-channel`, `--podvm-sealed`, `--podvm-engine` and `--podvm-balloon`
+change the guest (T-1751, T-1780, T-2123); [the limits](limits.md#guests) state each one.
 
 `run --podvm-init=image` boots `/sbin/init` of the image as PID 1 of a
 PID namespace and runs the command in its namespaces

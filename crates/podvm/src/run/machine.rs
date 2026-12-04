@@ -77,9 +77,10 @@ pub(super) fn prepare_image(
     // refuses before the boot with docker's 127, not with a line of the
     // guest shell. Each link resolves inside the tree, as in the guest.
     // T-2085: with no tree (the incus tier), podvm in the instance names a
-    // program that is not there, with the same 127.
+    // program that is not there, with the same 127. A program under the
+    // guest path of a `-v` comes from the host, as in docker (T-2123).
     let maps = podvm_enter::userland::Maps::of_root(&rootfs.to_string_lossy());
-    if let Some(prog) = argv.first().filter(|p| p.starts_with('/'))
+    if let Some(prog) = (argv.first()).filter(|p| p.starts_with('/') && !in_a_volume(p, o))
         && podvm_extract::is_extracted(store, &record.manifest_digest)
         && podvm_enter::confine::host_resolved(&maps, prog).is_none()
     {
@@ -344,6 +345,7 @@ fn machine_tier_of(
         channel: o.channel.clone(),
         sealed,
         engine: o.engine,
+        balloon: o.balloon.unwrap_or(true), // T-2123
         pids: o
             .limits
             .iter()
@@ -391,10 +393,16 @@ pub(super) fn incus_tier(
         );
         return EXIT_FLAG_ERROR;
     }
-    if o.mem.is_some() || o.cpus.is_some() || !o.qemu_args.is_empty() || o.broker || o.sealed {
+    if o.mem.is_some()
+        || o.cpus.is_some()
+        || !o.qemu_args.is_empty()
+        || o.broker
+        || o.sealed
+        || o.balloon.is_some()
+    {
         eprintln!(
             "podvm {verb}: --podvm-tier=incus takes no --podvm-mem, --podvm-cpus, \
-             --podvm-qemu-arg, --podvm-sealed or --network broker yet \
+             --podvm-qemu-arg, --podvm-sealed, --podvm-balloon or --network broker yet \
              (TODO/machine.md T-1718)"
         );
         return EXIT_FLAG_ERROR;
@@ -473,4 +481,11 @@ pub(super) fn incus_tier(
             })
             .collect(),
     })
+}
+
+/// True where `prog` lies under the guest path of a `-v` of the run: the
+/// program comes from the host, so the tree of the image need not hold it
+/// (TODO/machine.md T-1823, T-2123). Path components count, not bytes.
+pub(super) fn in_a_volume(prog: &str, o: &Opts) -> bool {
+    (o.volumes.iter()).any(|v| std::path::Path::new(prog).starts_with(&v.guest))
 }

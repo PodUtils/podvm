@@ -282,13 +282,6 @@ pub const USER: &[Group] = &[
                  linux-image-*-podos-pvm package). One variable without the other exits 125.",
             ),
             v(
-                "PODVM_MACHINE_BALLOON",
-                "on, off",
-                "Controls the virtio balloon of a guest with free-page reporting (T-2110). With \
-                 no value or on, the guest gives the host the memory that it frees; off \
-                 attaches no balloon. Another value exits 125.",
-            ),
-            v(
                 "PODVM_MACHINE_SSH_LOG",
                 "an ssh LogLevel, such as DEBUG1",
                 "Puts the diagnosis of the ssh client of a machine on stderr.",

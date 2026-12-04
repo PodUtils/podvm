@@ -6,8 +6,8 @@
 # transparent huge pages of its RAM (#716 comment 1).
 #
 # Question: after a guest of 2 GiB fills 1000 MiB of a tmpfs and frees it,
-# does the resident set of QEMU drop with PODVM_MACHINE_BALLOON=on and stay
-# with off? Is the RAM of the guest backed by AnonHugePages?
+# does the resident set of QEMU drop with --podvm-balloon on and stay with
+# off (the flag replaced PODVM_MACHINE_BALLOON, T-2123)? Is the RAM of the guest backed by AnonHugePages?
 #
 # Inputs (arguments): PODVM, IMAGE (with /bin/sh, dd and mount).
 # Exit: 0 the RSS drops by more than half with on and not with off, 1 not,
@@ -34,7 +34,7 @@ for b in on off; do
 		done
 	) >"$samples" &
 	sampler=$!
-	PODVM_MACHINE_BALLOON=$b timeout 300 nice -n 10 "$PODVM" run --rm --podvm-tier=machine --podvm-mem 2G \
+	timeout 300 nice -n 10 "$PODVM" run --rm --podvm-tier=machine --podvm-mem 2G --podvm-balloon "$b" \
 		"$IMAGE" sh -c 'mkdir -p /m; mount -t tmpfs -o size=1200m tmpfs /m;
 			dd if=/dev/zero of=/m/x bs=1M count=1000 2>/dev/null; echo filled;
 			sleep 10; : >/m/x; echo freed; sleep 20'

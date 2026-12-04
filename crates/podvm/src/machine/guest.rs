@@ -127,6 +127,9 @@ pub struct Request<'a> {
     /// `--podvm-engine`: the guest loads the modules of a container
     /// engine ([`engine`], T-1780).
     pub engine: bool,
+    /// `--podvm-balloon` (TODO/machine.md T-2123): the guest has the virtio
+    /// balloon with free-page reporting; `--podvm-balloon off` clears it.
+    pub balloon: bool,
     /// `--pids-limit`: the `pids.max` of the cgroup of the payload in the
     /// guest ([`init::with_pids`], TODO/machine.md T-1967).
     pub pids: Option<String>,
@@ -187,11 +190,8 @@ pub fn boot(r: &Request) -> i32 {
         Ok(v) => v,
         Err(e) => return fail(e),
     };
-    let balloon = match line::balloon_wanted(std::env::var(line::BALLOON).ok().as_deref()) {
-        Ok(b) => b, // TODO/machine.md T-2110
-        Err(e) => return fail(e),
-    };
-    // TODO/machine.md T-1723, T-2121: a 9p mount, or a copy with its cause.
+    let balloon = r.balloon; // TODO/machine.md T-2110, T-2123
+                             // TODO/machine.md T-1723, T-2121: a 9p mount, or a copy with its cause.
     let has_9p = own.is_some() || !assets.volume_modules.is_empty() || built_in;
     let copy = vol::copy_cause(&r.volumes, podvm_in_guest, has_9p, r.arch.oci());
     let nine = !r.volumes.is_empty() && copy.is_none();

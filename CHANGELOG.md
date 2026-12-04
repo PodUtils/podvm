@@ -8,6 +8,19 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
+
+Record: T-2123.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `run --podvm-tier=machine --podvm-balloon off` boots the guest with no
+  virtio balloon; `on` is the default. Each other tier refuses the flag by
+  name (exit 125). Migration: `PODVM_MACHINE_BALLOON` has no effect now;
+  use the flag.
+- A command under the guest path of a `-v` runs on the machine, runsc and
+  unkernel tiers, as in docker: `run -v DIR:/t IMAGE /t/prog`. Before,
+  podvm looked for `/t/prog` in the image and exited 127.
+
 ### Added: `exec -t` and `exec -i` into a Linux guest of the machine tier, 2026-12-04
 
 Record: T-2043, T-1994.

@@ -237,7 +237,7 @@ pub const RUN_OPTIONS: &str = "\
                    podvm's own, machine tier only and refused elsewhere: one
                    token for the emulator per occurrence. Repeatable, and never
                    split on whitespace (TODO/machine.md T-1302)
-  --podvm-mem S   podvm's own, machine tier only and refused elsewhere: the
+  --podvm-mem S   podvm's own, machine and unkernel tiers, refused elsewhere: the
                    memory of the virtual machine in bytes, with an optional
                    K/M/G/T suffix, from 268435456 (256M, the least that a
                    guest booted with) to 9223372036854775807 bytes, as
@@ -258,8 +258,8 @@ pub const RUN_OPTIONS: &str = "\
                    the host makes between that walk and the call gives
                    ELOOP. Each guest tier refuses it
                    (PodUtils/podrunner#277, #300)
-  --podvm-cpus N  podvm's own, machine tier only and refused elsewhere: the
-                   guest's vCPUs, 1 to 64 (TODO/cli.md T-1654)
+  --podvm-cpus N  podvm's own, machine and unkernel tiers, refused elsewhere:
+                   the guest's vCPUs, 1 to 64 (TODO/cli.md T-1654)
   --podvm-net none  podvm's own, machine and incus tiers: the guest has
                    no NIC, and `ip link` shows lo only (TODO/machine.md
                    T-1751, T-1779)
@@ -274,6 +274,12 @@ pub const RUN_OPTIONS: &str = "\
                    (TODO/machine.md T-1780); an incus instance gets
                    security.nesting and the intercepts of mknod and
                    setxattr (T-1966)
+  --podvm-balloon on|off
+                   podvm's own, machine tier only and refused elsewhere:
+                   on, the default, gives the guest a virtio balloon with
+                   free-page reporting, so the host gets back the memory
+                   that the guest frees; off boots the guest with no
+                   balloon (TODO/machine.md T-2123)
   --podvm-init image|podvm
                    podvm's own: image boots the init of the image
                    (/sbin/init, systemd) as PID 1, waits for systemctl
@@ -407,26 +413,6 @@ fn entrypoints<'a>(
     }
 }
 
-#[cfg(test)]
-#[test]
-fn the_entrypoint_of_the_image_is_the_init_with_podvm_init_image() {
-    let image = ["/sbin/init".to_string()];
-    for (init_image, given, want_image, want_given) in [
-        (false, None, true, None),
-        (true, None, false, None),
-        (false, Some(""), false, None),
-        (true, Some(""), false, None),
-        (true, Some("/bin/x"), true, Some("/bin/x")),
-    ] {
-        let mut o = Opts::new();
-        o.init_image = init_image;
-        o.entrypoint = given.map(str::to_string);
-        let (img, g) = entrypoints(Some(&image), &o);
-        assert_eq!(img.is_some(), want_image, "{init_image} {given:?}");
-        assert_eq!(g, want_given, "{init_image} {given:?}");
-    }
-}
-
 /// The refusal of a run with no command. With `--podvm-init=image` the
 /// Entrypoint of the image is its init, never the command
 /// (PodUtils/podrunner#325).
@@ -490,6 +476,8 @@ mod profile_tests;
 mod timeout_tests;
 
 // TODO/enter.md T-2017: the flags of the init route.
+#[cfg(test)]
+mod entry_tests; // TODO/machine.md T-1993, T-2123
 #[cfg(test)]
 mod init_route_tests;
 #[cfg(test)]
