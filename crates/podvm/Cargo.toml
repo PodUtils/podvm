@@ -44,7 +44,8 @@ pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # templates, a bounded part of Go's text/template.
 pod-gotmpl = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # TODO/enter.md T-2009 (COORD-208, PodUtils/podvm#604): the pinned fetch
-# of gVisor's runsc into the store (`pod_release::tool`).
+# of gVisor's runsc into the store (`pod_release::tool`), and T-2119: the
+# pinned fetch of the static Node.js of the unkernel tier.
 pod-release = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["fetch"] }
 # TODO/deps.md T-1679: the hosts of other parties (the guest kernel's
 # archive, the default server of login), one list in podcrates.
@@ -59,9 +60,8 @@ pod-manual = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # host's proxy through `pod-proxy`.
 pod-broker = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
-# TODO/enter.md T-2119: the pinned fetch of the static Node.js of the
-# unkernel tier (`pod_release::tool`), over `pod-proxy` with `pod-tls` roots.
-pod-release = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false, features = ["fetch"] }
+# TODO/enter.md T-2119: the fetch of Node.js goes over `pod-proxy` with
+# `pod-tls` roots.
 pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false }
 rustls.workspace = true
 # TODO/machine.md T-2078: the free space of a storage pool of incusd.
