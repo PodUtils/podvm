@@ -89,7 +89,7 @@ Separate crate: `crates/podvm-interpose`.
 | `serde` | `1.0.229` |
 | `serde_json` | `1.0.154` |
 | `sha1` | `0.11.0` |
-| `sha2` | `0.10.9`, `0.11.1` |
+| `sha2` | `0.10.9`, `0.11.3` |
 | `tar` | `0.4.46` |
 | `tokio` | `1.54.1` |
 | `toml` | `1.2.3+spec-1.1.0` |
