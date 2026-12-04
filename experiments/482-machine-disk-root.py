@@ -4,7 +4,9 @@
 TODO/machine.md T-1994 (PodUtils/podrunner#313 ask 2, #316 ask 2) and
 T-1999. Run with Python 3.11 or later on an x86_64 host, as a user that is
 not root. PODVM_482_BIN selects the binary. podvm fetches its own QEMU
-where none is on PATH, and the runs use TCG.
+where none is on PATH, and the runs use TCG;
+PODVM_482_ACCEL=kvm asks for KVM, and podvm then refuses a run with no
+KVM rather than fall back to TCG (the job `disk` of kvm.yml).
 
 The script saves the pinned alpine image, adds a layer with
 /opt/cap/cat (busybox with `cap_net_raw+ep` in a PAX record), /opt/plain/cat
@@ -55,6 +57,8 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# TCG, or KVM where the job has /dev/kvm (TODO/machine.md T-1994).
+ACCEL = os.environ.get("PODVM_482_ACCEL", "tcg")
 IMAGE = (
     "ghcr.io/linuxcontainers/alpine:latest"
     "@sha256:28a33e0390da2b341d05e53803c6766977039baedfc8a82a4910d5acc4755b66"
@@ -165,7 +169,7 @@ def sha256(path):
 
 def prove(binary, work):
     store = work / "store"
-    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL="tcg",
+    env = dict(os.environ, PODVM_STORE=str(store), PODVM_MACHINE_ACCEL=ACCEL,
                PODVM_RUNSC="/nonexistent/runsc", HOME=str(work / "home"))
     for k in ("PODVM_MACHINE_KERNEL", "PODVM_MACHINE_ROOT"):
         env.pop(k, None)
@@ -307,12 +311,20 @@ def prove(binary, work):
     return 0 if not missing and all(rows.values()) else 1
 
 
+def kvm_usable():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
 def main():
     if sys.version_info < (3, 11) or sys.platform != "linux" or os.uname().machine != "x86_64":
         print("COULD NOT RUN: use Python 3.11 or later on x86_64 Linux")
         return 2
     if os.getuid() == 0:
         print("COULD NOT RUN: run as a user that is not root")
+        return 2
+    if ACCEL not in ("tcg", "kvm") or (ACCEL == "kvm" and not kvm_usable()):
+        print(f"COULD NOT RUN: PODVM_482_ACCEL={ACCEL}: the values are tcg and kvm, "
+              "and kvm needs a usable /dev/kvm")
         return 2
     binary = Path(os.environ.get(
         "PODVM_482_BIN", ROOT / "target/x86_64-unknown-linux-musl/release/podvm"
@@ -322,7 +334,7 @@ def main():
         return 2
     print("Is the root of a machine guest the disk of its image, made once?")
     print(f"{datetime.datetime.now(datetime.timezone.utc):%FT%TZ} Linux {os.uname().release}, "
-          f"uid {os.getuid()}, TCG, no /dev/kvm: {not os.path.exists('/dev/kvm')}")
+          f"uid {os.getuid()}, accel {ACCEL}, /dev/kvm usable: {kvm_usable()}")
     print(f"podvm SHA-256 {sha256(binary)}\nimage {IMAGE} with a layer of {BIG >> 20} MiB",
           flush=True)
     with tempfile.TemporaryDirectory(prefix="podvm-482-", dir="/var/tmp") as name:

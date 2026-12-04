@@ -589,7 +589,11 @@ with no such guest exits 125. `stop NAME` of such a guest gives the
 command SIGTERM through its keeper, as `docker stop`; the exit code of the
 command ends the record (`ps`, `inspect`, `wait`). A command that runs on
 10 s after the SIGTERM is killed with its guest, and the record has the
-exit code 137 (T-1994). `exec -t` of a guest exits 125 (T-2043). A guest of
+exit code 137 (T-1994). `exec -t` of a Linux guest gives the command a
+pty of the guest, with the window of the host terminal at the start; a
+later change of the window does not reach the guest. `exec -i` gives the
+command the stdin of podvm to its end. `exec -t` of a Windows guest exits
+125 (T-2043). A guest of
 `run -d` with podvm in it has two Unix sockets of mode 0600 in the
 directory of the box (T-2198), which `inspect` gives: `.PodLink.Socket`
 is a plain stream to port 22 (`.PodLink.Port`) in the guest, and on

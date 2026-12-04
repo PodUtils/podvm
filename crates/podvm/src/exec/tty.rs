@@ -51,6 +51,28 @@ pub(crate) fn refusal(target: Target, ptmx: bool) -> Option<&'static str> {
     }
 }
 
+/// `exec` into a detached guest of the machine tier (T-1750): a Linux
+/// guest opens a pty of its own for `-t` and takes stdin for `-i`; a
+/// Windows guest carries no terminal (T-2043).
+pub(super) fn machine(r: &podvm_windows::machines::Record, o: &super::Opts) -> i32 {
+    let target = if r.flavor == "linux" {
+        Target::Machine
+    } else {
+        Target::Windows
+    };
+    if let Some(text) = o.tty.then(|| refusal(target, true)).flatten() {
+        eprintln!("{text}");
+        return podvm_enter::EXIT_RUNTIME_ERROR;
+    }
+    let mode = crate::machine::guest::exec::Mode {
+        tty: o.tty,
+        stdin: o.interactive,
+        size: o.tty.then(crate::machine::guest::tty::size).flatten(),
+    };
+    let workdir = o.workdir.as_deref();
+    crate::machine::guest::exec::exec_machine(r, &o.command, &o.env, workdir, mode)
+}
+
 /// An open pty of one `exec -t`, before the entry.
 pub(crate) struct Term {
     pty: Pty,
