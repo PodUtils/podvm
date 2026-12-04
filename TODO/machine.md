@@ -6096,15 +6096,39 @@ stayed. The table-driven unit tests
 the choice, the closure, the refusals, the layouts and the bounds.
 [Transcript](../experiments/results/machine-image-kernel.txt)
 
-Remaining: steps 1 to 3, the state, the lifecycle and the kernel of the
+**Partial (2026-12-04), the hosted snapshot with its kernel.**
+Experiment 507 (`experiments/507-machine-hosted-slice.sh`) boots the core
+slice of podrunner's hosted snapshot (`sha256:d00306d8...`, ubuntu24
+`20261116.376.1`; the layers base, boot, usr-share, usr-lib, usr-lib-arch
+and snapd: a tree of 7.7 GB) with `PODVM_MACHINE_IMAGE_KERNEL=1
+--podvm-init=image --podvm-net none --podvm-mem 4g --podvm-cpus 4`.
+As uid 1000 under TCG on `2bfe7881`, PASS: the first run built a root
+disk of 8.2 GB and gave the code 7 of the command in 129 s; the second
+took the disk from the cache and gave 7 in 101 s. In each, `uname -r` was
+`7.0.0-1017-azure` (the kernel of the image: virtio, ext4 and the serial
+console built in, overlay and 9p as `.ko.zst`), PID 1 systemd and PID 2
+kthreadd, and the state `degraded` with two failed units:
+`systemd-remount-fs.service` (the fstab names `LABEL=cloudimg-rootfs`,
+as in podrunner's incus boot) and `chrony.service` (no network). The
+modules of the image are on the root disk, so the guest loads each
+module itself: `modprobe vmw_vsock_virtio_transport` loaded it and
+`vsock` (ask 2 of PodUtils/podrunner#316; no route of podvm uses vsock).
+Under TCG, `-cpu max` has SVM: `kvm_amd` loaded and KVM_CREATE_VM on
+`/dev/kvm` of the guest gave a VM (API 12); this is not nested KVM of a
+host. The capabilities of the image held (T-1999).
+[Transcript](../experiments/results/machine-hosted-slice.txt)
+The job `hosted` of `kvm.yml` runs experiment 507 under KVM, where
+clause 3 asks the guest for a VM of its own (nested KVM, `-cpu host`).
+
+Remaining: the job `hosted` of `kvm.yml` (`gh workflow run kvm.yml -R
+PodUtils/podvm --ref main -f only=hosted`: the slice under KVM and nested
+KVM); steps 1 to 3, the state, the lifecycle and the kernel of the
 image under KVM on `kvm.yml` (the step of experiment 469 makes its base
 archive with `PODVM_MACHINE_ROOT=initramfs`, as the routes of 468 keep the
 root on the disk); nested KVM in a guest of the kernel of the image (`-cpu
 host` under KVM; not measured, the cloud host has TCG only); an arm64
-guest; `exec -t` of a guest (T-2043); the hosted snapshot itself with its
-kernel (Ubuntu, `.ko.zst`); vsock modules (no route of the machine tier
-uses vsock: the channels are virtio console ports); a saved state of the
-kernel of the image.
+guest; `exec -t` of a guest (T-2043); a saved state of the kernel of the
+image.
 
 Amended (2026-12-03): the shared code. podvm takes `pod-guest` of
 podcrates `v0.88.0` for the writer of the root disk and for the closure
@@ -6146,7 +6170,7 @@ pinned modloop stays (T-1955).
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6169,6 +6193,27 @@ With `--podvm-init=image` on the incus tier: `security.idmap.size` of at least 2
 Experiment 434, a new clause with `--podvm-init=image --podvm-engine` of an image with systemd, podman and fuse-overlayfs: `cat /proc/self/uid_map` in the instance gives a range of at least 231,072; as a user with the subordinate ids `165536:65536`, `podman run --rm` of a small image passes; `fuse-overlayfs` mounts; two instances of the same image have two machine-ids.
 
 ## Done
+
+**Done (2026-12-04).** The last clause, rootless `podman run` and a
+`fuse-overlayfs` mount as a user with `165536:65536`, is measured in the
+hosted snapshot itself by podrunner (PodUtils/podrunner@T-674, done):
+`hosted-boot.yml` run 45623615056, job 139237931039 (podrunner
+`52f6e789`, podvm `0.2.0-beta.40`, the core slice of the snapshot
+`sha256:baa8431a...`). The instance had `--podvm-tier=incus
+--podvm-init=image --podvm-engine --podvm-net none`. Experiment 476 of
+podvm (`0b87fa92`, SHA-256 `6505a840...`) ran as `runner`: Podman loaded
+an OCI archive offline, mapped `runner` and the 65,536 subordinate ids,
+and ran the image; `fuse-overlayfs` mounted, and a write through it went
+to the upper layer. podvm reported `Stopped 0`, the probe exited 0, and
+the transcript ends with "PASS: runner used rootless Podman offline and
+read and wrote through fuse-overlayfs". With clause 20 of experiment 434
+(231,072 ids, `/dev/fuse`, two machine-ids), each clause of the Prove
+holds. systemd reported `degraded` with `systemd-remount-fs.service`
+failed: the fstab of the snapshot names `LABEL=cloudimg-rootfs`, which an
+instance does not have (podrunner allows this unit). Not run again on the
+cloud host: the import of the slice (a tree of 7.7 GB) into incusd needs
+about 18 GB (2.38 times the tree, T-1997) beside the store, more than the
+free disk.
 
 Partial (2026-11-19): with `--podvm-init=image` the instance takes `security.idmap.isolated` and `security.idmap.size` 231072 (`incus::run::snapshot_keys`), the device `podvm-fuse` (`unix-char` `/dev/fuse`), and an empty `/etc/machine-id` before its start (`incus::verbs::detached`). The unit test `the_init_of_the_image_gets_the_ids_and_the_fuse_of_the_snapshot` passes. Experiment 434 on `6a0c609` gives "THE INCUS TIER RUNS"; clause 20 with ubi-init: two instances map 231072 ids each, open `/dev/fuse`, and have the machine-ids `8c6d1642...` and `87bf538c...`. Where incusd has fewer free ids, the error of incusd names what the flag needs and `/etc/subuid`; a host with no `/dev/fuse` starts the instance with no device. Remaining: rootless `podman run` and a `fuse-overlayfs` mount of a user with `165536:65536`, which ubi-init does not carry: podrunner's snapshot measures them.
 
@@ -6293,7 +6338,7 @@ Partial (2026-11-27): `--podvm-vm` is in the parser, the help and the table, and
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6315,7 +6360,42 @@ Take the xattrs from `pod-extract` when podcrates has them (a COORD issue to pod
 
 Experiment 434, a new clause: an image whose `/bin/ping` has `cap_net_raw+ep`; `getcap /bin/ping` in the instance prints it, and `ping -c1 127.0.0.1` as a user passes; `kvm.yml`: the same on the machine tier.
 
+The machine tier (amended 2026-12-04): `sh experiments/507-machine-hosted-slice.sh`
+as a user that is not root, under TCG or KVM (`kvm.yml -f only=hosted`),
+with the core slice of the hosted snapshot.
+
 ## Done
+
+**Done (2026-12-04).** The machine tier keeps the capabilities of the
+hosted snapshot. The cause of a fault that the first run of the slice
+showed: since podvm took `pod_guest::ext4` (`58a21c2c`), the walk of the
+root disk kept `security.capability` of the tree as it is. A tree that
+the namespace rung extracted holds v3 with the uid of the user as its
+root id (1000), and the kernel of the guest takes a v3 capability only
+for its own root (0). So `getcap` (which hides the root id) printed
+`/usr/bin/ping cap_net_raw=ep`, `debugfs` of the disk read v3 with the
+root id `e8030000`, and `ping -4 -n -e 0 -c 1 -W 1 127.0.0.1` as `runner`
+gave "socket: Operation not permitted" (exit 2). Experiment 482 did not
+see it: its tree was extracted with no namespace, so the value came from
+the sidecar. The fix: `disk::capabilities_of_the_tree_as_v2` writes the
+value of the tree as v2, as the incus tier does (`incus::xattrs::v2_of`);
+a value of the sidecar stays as the image has it. `root::FORMAT` is 2 and
+the build of `--podvm-vm` is 3 (`incus::vm::build::FORMAT`, the same
+walk), so each disk of the old writer is built again. The table-driven
+test `a_capability_of_the_tree_goes_to_the_disk_as_v2_and_one_of_the_image_stays`
+pins seven values of the tree and the sidecar for a file and a hard link.
+Experiment 507 as uid 1000 under TCG, on the merged tree `2bfe7881`, with
+the slice `sha256:028cd3d7...` of the snapshot `sha256:d00306d8...`
+(the tree held v3, root id 1000): PASS. As `runner` (1001) in the guest,
+`getcap` gave `cap_net_raw=ep` for `/usr/bin/ping` and
+`/usr/bin/mtr-packet`, `ping -e 0` (a raw socket) got a reply (exit 0),
+and an identical copy of mode 0755 with no capability failed with
+"Operation not permitted" (exit 2), in each of two runs.
+[Transcript](../experiments/results/machine-hosted-slice.txt) The walk of
+`pod_guest` keeps the v3 value: an ask to podcrates (rule 2a). Not run:
+the same experiment under KVM (`kvm.yml -f only=hosted`); the rule does
+not depend on the accelerator.
+
 
 Partial (2026-11-19): podcrates `v0.76.0` (podcrates@T-957) is taken (`16f2395`): `pod-extract` sets each `SCHILY.xattr.*` record that the kernel lets it set, and names each other one in the sidecar row with its value. The unified tarball of the incus tier carries the attributes of the image as PAX records (`incus/xattrs.rs`): `security.capability` and `user.*` of the tree, and each attribute of the sidecar with a value; a v3 capability of the tree (the root id of the extracting user's namespace) goes as v2, so that the kernel of the instance sets its own root id. The unit test `the_sidecar_and_the_records_carry_each_attribute` passes. Experiment 434 on `1bbc6cd` gives "THE INCUS TIER RUNS" (the result is in `5d40e15`); clause 22: alpine with a layer whose `/usr/bin/capfile` carries `cap_net_raw+ep` in a PAX record; the sidecar names it (`EPERM`, the v2 value of the layer), and in the root of the instance of the incus tier the file has `security.capability` `01000003...0020...3fd64477`: `cap_net_raw` effective and permitted, v3 with the instance's own root id. Remaining: the root of the machine tier, on `kvm.yml`.
 

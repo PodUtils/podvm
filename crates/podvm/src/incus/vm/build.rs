@@ -18,8 +18,10 @@ use crate::machine::guest::kernel_image;
 use pod_guest::ext4::{self as ext, image, tree};
 
 /// The version of the build: a change of the disk bumps it. 2: the file
-/// system is in a GPT partition ([`super::gpt`]).
-pub const FORMAT: u32 = 2;
+/// system is in a GPT partition ([`super::gpt`]). 3 (T-1999): a
+/// capability of the tree goes as v2, as on the root disk of the machine
+/// tier.
+pub const FORMAT: u32 = 3;
 /// The property of the image that holds the bytes of its disk.
 pub const DISK_KEY: &str = "podvm.disk_bytes";
 /// The property of the image that holds the label of its root.

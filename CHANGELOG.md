@@ -35,6 +35,22 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 - The store exec probe runs in the store directly: the crate gives its
   file a random name, so podvm's directory for each process is gone.
 
+### Fixed: a file capability of an image holds in a guest of the machine tier, 2026-12-04
+
+Record: T-1999, T-1994 (PodUtils/podrunner#316 ask 4).
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- The root disk of the machine tier and the disk of `--podvm-vm` on the
+  incus tier write a `security.capability` of the extracted tree as v2.
+  Before, a tree that the namespace rung extracted held v3 with the
+  user's uid as its root id, the disk kept it, and the kernel of the
+  guest ignored it: as `runner`, `ping` of the hosted snapshot got no raw
+  socket, while `getcap` printed `cap_net_raw=ep`. A value of the sidecar
+  (one that the extraction could not set) stays as the image has it.
+  The format of the root disk is 2 and of the VM image 3: podvm builds
+  each disk again once; the disk of the old format goes with the image
+  (`rmi`, `image prune`).
+
 ### Changed: `run -h` is `--hostname`, and `-it` needs a terminal, as docker, 2026-12-04
 
 Record: T-2070 (OR-B38-09, OR-B38-13), decisions C34 and C35.

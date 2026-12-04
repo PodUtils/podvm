@@ -658,10 +658,10 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1993](machine.md) | P1 | M | none | machine | done | On the incus tier, the init of the image (systemd) runs as PID 1 |
 | [T-1994](machine.md) | P1 | L | none | machine | partial | On the machine tier, a root on a disk for each image and the init of the image |
 | [T-1995](enter.md) | P1 | S | none | enter | done | A Go program hangs on the userland rung at its first signal of preemption |
-| [T-1996](machine.md) | P1 | M | none | machine | partial | On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own |
+| [T-1996](machine.md) | P1 | M | none | machine | done | On the incus tier, an instance of the hosted snapshot has 231,072 ids, `/dev/fuse` and a machine-id of its own |
 | [T-1997](machine.md) | P1 | M | none | machine | done | On the incus tier, the import of a large image keeps no third copy |
 | [T-1998](machine.md) | P1 | L | none | machine | done | On the incus tier, an OCI image with a kernel runs as a virtual machine |
-| [T-1999](machine.md) | P1 | M | none | machine | partial | The `security.capability` xattrs of an image stay on the incus tier and the machine tier |
+| [T-1999](machine.md) | P1 | M | none | machine | done | The `security.capability` xattrs of an image stay on the incus tier and the machine tier |
 | [T-2000](interpose.md) | P1 | S | none | interpose | done | `apt-get install` fails on the userland rung: dpkg's `tar` has no ownership memo |
 | [T-2001](cli.md) | P2 | M | none | cli | done | The faults of the fifth outside pass (2026-11-19, the gate of beta.36) |
 | [T-2002](enter.md) | P1 | L | none | enter | partial | `--podvm-init=image` holds only on the incus tier: the namespace rung maps one uid, and the userland rung has no PID 1 |
@@ -801,7 +801,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-732 entries: 30 open, 44 partial, 10 blocked, 648 done.
+732 entries: 30 open, 42 partial, 10 blocked, 650 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -811,10 +811,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 75 | 75 |
-| P1 | 0 | 22 | 0 | 290 | 312 |
+| P1 | 0 | 20 | 0 | 292 | 312 |
 | P2 | 24 | 17 | 6 | 232 | 279 |
 | P3 | 6 | 5 | 4 | 51 | 66 |
-| **All** | 30 | 44 | 10 | 648 | 732 |
+| **All** | 30 | 42 | 10 | 650 | 732 |
 
 ## Work order
 
