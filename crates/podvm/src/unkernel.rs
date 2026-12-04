@@ -13,8 +13,14 @@
 //!
 //! The kernel is the pinned bundle of a podos release ([`bundle`]), which
 //! podvm fetches into its store at the first run, unless
-//! `UNKERNEL_KERNEL_WASM` names a kernel. The VM boots with `kw.cache=build`
-//! ([`kwcache`]).
+//! `UNKERNEL_KERNEL_WASM` names a kernel. The runner runs on the static
+//! Node.js of a release of static-pkgs ([`node`]), which podvm fetches the
+//! same way, unless `UNKERNEL_NODE` names a node. The VM boots with
+//! `kw.cache=build` ([`kwcache`]).
+//!
+//! A signal to podvm (SIGTERM, SIGHUP, SIGINT and SIGQUIT of `kill`, the
+//! user signals) goes to the runner, which sends it to the payload in the
+//! VM; the exit code is the payload's, or 128 and its signal.
 //!
 //! The tier is never a fallback: the ladder does not select it, and a host
 //! with no `unkernel-oci` refuses by name with exit 125.
@@ -26,6 +32,7 @@ use std::process::{Command, Stdio};
 use podvm_image::error::EXIT_RUNTIME_ERROR;
 
 pub mod bundle;
+pub mod node;
 
 /// The variable that names the runner; else `unkernel-oci` on `PATH`.
 pub const VAR: &str = "PODVM_UNKERNEL";
@@ -100,8 +107,8 @@ pub fn binary() -> Result<PathBuf, String> {
     }
     crate::tier::which_qemu("unkernel-oci").ok_or_else(|| {
         format!(
-            "no unkernel-oci on PATH: put tools/unkernel-oci/bin on PATH (with its node_modules \
-             and Node 24), or set {VAR} to its path"
+            "no unkernel-oci on PATH: put tools/unkernel-oci/bin on PATH (with its node_modules), \
+             or set {VAR} to its path"
         )
     })
 }
@@ -136,14 +143,6 @@ pub fn run_id() -> String {
     format!("podvm-uk-{}-{hex}", std::process::id())
 }
 
-/// The exit code of the runner: its code, or 128 and the signal.
-pub fn code_of(st: std::process::ExitStatus) -> i32 {
-    use std::os::unix::process::ExitStatusExt;
-    st.code()
-        .or_else(|| st.signal().map(|s| 128 + s))
-        .unwrap_or(EXIT_RUNTIME_ERROR)
-}
-
 /// Run the job; the exit code of the payload, or 125.
 pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> i32 {
     let (mem, cpus) = (mem.unwrap_or(MEM_DEFAULT_MIB), cpus.unwrap_or(CPUS_DEFAULT));
@@ -172,6 +171,15 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             Err(e) => return fail(format!("the kernel bundle of podos: {e}")),
         }
     };
+    // The static Node.js of static-pkgs, unless the caller names a node.
+    let node = if std::env::var_os(node::VAR).is_some() {
+        None
+    } else {
+        match node::ensure(job.store_root, job.verb) {
+            Ok(p) => Some(p),
+            Err(e) => return fail(format!("the static Node.js of static-pkgs: {e}")),
+        }
+    };
     let id = run_id();
     let state = job.store_root.join("unkernel").join("state");
     let bundle = job.store_root.join("unkernel").join(&id);
@@ -187,12 +195,19 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
              unkernel, a Linux kernel in WebAssembly in node that runs aarch64 code by its JIT, \
              in a warm VM of {} MiB and {} vCPUs that stays for the next run; no KVM, no user namespace and \
              no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; the network \
-             of the VM goes out through this host; the kernel is {}; guest ASLR is {}; the JIT \
-             has {}; the boundary is the WebAssembly VM, not hardware",
+             of the VM goes out through this host; node is {}; the kernel is {}; guest ASLR is \
+             {}; the JIT has {}; the boundary is the WebAssembly VM, not hardware",
             job.verb,
             bin.display(),
             mem,
             cpus,
+            match &node {
+                Some(_) => format!(
+                    "the static Node.js {} of static-pkgs",
+                    node::version().unwrap_or("-")
+                ),
+                None => format!("the one of {}", node::VAR),
+            },
             match kernel {
                 Some(_) => format!(
                     "the pinned bundle of podos {} (ABI {})",
@@ -228,22 +243,36 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             cmd.env(KERNEL_VAR, d.join(bundle::KERNEL.name))
                 .env("UNKERNEL_OCI_DISTRO", d.join(bundle::ALPINE.name));
         }
+        if let Some(n) = &node {
+            cmd.env(node::VAR, n);
+        }
         if job.stdin.is_some() {
             cmd.stdin(Stdio::piped());
         }
         let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", bin.display()))?;
-        // A payload that ends before it reads its input closes the pipe:
-        // that is no error of the run, each other failure of the write is.
-        let fed = match (&job.stdin, child.stdin.take()) {
-            (Some(b), Some(mut w)) => w.write_all(b).or_else(|e| match e.kind() {
-                std::io::ErrorKind::BrokenPipe => Ok(()),
-                _ => Err(e),
-            }),
-            _ => Ok(()),
+        // A thread feeds the input, so that the wait below relays each
+        // signal from the start; a payload that ends before it reads its
+        // input closes the pipe: that is no error of the run, each other
+        // failure of the write is.
+        let feeder = match (job.stdin.clone(), child.stdin.take()) {
+            (Some(b), Some(mut w)) => Some(std::thread::spawn(move || {
+                w.write_all(&b).or_else(|e| match e.kind() {
+                    std::io::ErrorKind::BrokenPipe => Ok(()),
+                    _ => Err(e),
+                })
+            })),
+            _ => None,
         };
-        let st = child.wait().map_err(|e| e.to_string())?;
-        fed.map_err(|e| format!("the input of the payload: {e}"))?;
-        Ok::<i32, String>(code_of(st))
+        // The runner's code, or 128 and its signal; each shutdown signal
+        // to podvm goes to the runner, which sends it to the payload.
+        let pid = i32::try_from(child.id()).map_err(|e| e.to_string())?;
+        let code = crate::userns::sigrelay::wait_relaying(pid);
+        if let Some(f) = feeder {
+            f.join()
+                .map_err(|_| "the input of the payload: the writer stopped".to_string())?
+                .map_err(|e| format!("the input of the payload: {e}"))?;
+        }
+        Ok::<i32, String>(code)
     })();
     // As under --rm: the state of the container and the bundle go. The
     // runner has ended, so its state is a directory with no process: podvm
@@ -268,9 +297,6 @@ mod tests {
         let (a, b) = (run_id(), run_id());
         assert_ne!(a, b);
         assert!(a.starts_with(&format!("podvm-uk-{}-", std::process::id())));
-        let st = |raw: i32| std::os::unix::process::ExitStatusExt::from_raw(raw);
-        assert_eq!(code_of(st(7 << 8)), 7);
-        assert_eq!(code_of(st(9)), 137);
     }
 
     #[test]

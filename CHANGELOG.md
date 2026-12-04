@@ -88,6 +88,29 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   stay refused by name with exit 1. A letter that is not ASCII in an
   action is refused; before, it filled the memory.
 
+### Added: the unkernel tier brings its own Node.js, runs an image with no shell and passes signals on, 2026-12-03
+
+Record: T-2119.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-tier=unkernel` fetches the static Node.js 26.14.0 of
+  PodUtils/static-pkgs (the pin of `pod-services` `static-pkgs-node`, 44 MiB)
+  into `<store>/tools/node/` at the first run and gives it to the runner, so
+  the host needs no node. The archive and `bin/node` are each pinned by
+  SHA-256; a file of another hash, a cut file or a refusal of the proxy
+  stops the run with one line and exit 125, and a break keeps the partial
+  file for the next run. `UNKERNEL_NODE` names another node, and podvm then
+  fetches nothing. The banner names the node.
+- An image with no `/bin/sh` runs (for example `hello-world`): the shell of
+  the VM enters the working directory and busybox `nsenter --root` of the VM
+  starts the payload. The runner writes no launcher into the image. The
+  payload gets its own environment only (the image's, `-e`, and `PATH` and
+  `HOME` where those give none), not the variables of the VM.
+- SIGTERM, SIGHUP, SIGUSR1, SIGUSR2, SIGALRM, SIGPWR, and SIGINT and SIGQUIT
+  of `kill` to podvm go to the payload in the VM, and the exit code is the
+  payload's (143 for a payload that SIGTERM ends). Before, a SIGTERM ended
+  podvm and left the runner and the payload. A signal that comes before the
+  payload starts ends the run with 128 and its number.
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.

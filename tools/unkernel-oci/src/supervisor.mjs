@@ -25,6 +25,7 @@ import {
   collectBindMounts,
   detectBundleArch,
   filterLoopbackProxyEnv,
+  payloadLines,
   resolveRootfs,
   runViaDaemon,
   shQuote,
@@ -134,46 +135,19 @@ async function executeAarch64Direct({
       );
     }
 
-    const envSetup = envList
-      .map((entry) => {
-        const eq = entry.indexOf("=");
-        if (eq <= 0) return "";
-        const k = entry.slice(0, eq);
-        const v = entry.slice(eq + 1);
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return "";
-        return `export ${k}=${shQuote(v)}`;
-      })
-      .filter(Boolean)
-      .join("\n");
-
-    const hasPath = envList.some((e) => e.startsWith("PATH="));
-    const defaultPath = hasPath
-      ? ""
-      : 'export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"';
-
-    const execArgsQuoted = args.map(shQuote).join(" ");
-    const launcherBody = `#!/bin/sh
-${defaultPath}
-${envSetup}
-cd ${shQuote(cwd)} 2>/dev/null || cd /
-exec ${execArgsQuoted}
-`;
-
-    setupLines.push(
-      `cat > /run/ctr/root/.unkernel-oci-entry.sh <<'UNKERNEL_OCI_EOF'\n${launcherBody}UNKERNEL_OCI_EOF`,
-      "chmod 0755 /run/ctr/root/.unkernel-oci-entry.sh",
-    );
-
     const prep = await session.sh(setupLines.join("\n"), { timeoutMs: 60_000 });
     if (prep.exitCode !== 0) {
       throw new Error(`guest rootfs preparation failed: ${prep.stderr}`);
     }
 
-    guestProc = await session.vm.spawn(
-      "chroot",
-      ["/run/ctr/root", "/.unkernel-oci-entry.sh"],
-      { pty: false, user: "root", timeout: 60_000 },
-    );
+    // podvm: the shell of the VM starts the payload with no program of the
+    // image (an image with no /bin/sh runs).
+    const start = payloadLines({ rootfs, runRoot: "/run/ctr/root", args, cwd, envList });
+    guestProc = await session.vm.spawn("/bin/sh", ["-c", start.join("\n")], {
+      pty: false,
+      user: "root",
+      timeout: 60_000,
+    });
 
     markStateRunning(stateFile);
     onRunning();
@@ -226,9 +200,6 @@ exec ${execArgsQuoted}
           ? 128 + end.signal
           : 1;
 
-    await session
-      .sh("rm -f /run/ctr/root/.unkernel-oci-entry.sh 2>/dev/null || true", { timeoutMs: 10_000 })
-      .catch(() => {});
   } finally {
     await session
       .sh(

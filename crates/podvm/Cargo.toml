@@ -59,6 +59,11 @@ pod-manual = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # host's proxy through `pod-proxy`.
 pod-broker = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
+# TODO/enter.md T-2119: the pinned fetch of the static Node.js of the
+# unkernel tier (`pod_release::tool`), over `pod-proxy` with `pod-tls` roots.
+pod-release = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false, features = ["fetch"] }
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false }
+rustls.workspace = true
 # TODO/machine.md T-2078: the free space of a storage pool of incusd.
 pod-hostprobe = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # TODO/deps.md T-2050 (PodUtils/podvm#611): the open of a volume under

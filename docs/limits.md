@@ -271,7 +271,7 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `--podvm-init=image` the tier runs the init of the image as PID 1 of the
   sandbox (T-2007; [the init of an image](#the-init-of-an-image)).
 - `--podvm-tier=unkernel` needs `unkernel-oci` (`PODVM_UNKERNEL` or
-  `PATH`; `tools/unkernel-oci/` with its `node_modules` and Node 24). It
+  `PATH`; `tools/unkernel-oci/` with its `node_modules`). It
   runs a linux/arm64 image only (the default platform of the tier) in
   unkernel, a Linux kernel in WebAssembly with a JIT for aarch64, in a warm
   VM of the user that stays for the next run. `--podvm-mem` (256 MiB or
@@ -291,7 +291,15 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   (`PODVM_UNKERNEL_KWCACHE`, T-2120): 16 MiB of JIT caches for each vCPU, so
   that a build keeps more of its code compiled; `0` or `off` keeps the
   default sizes, `big` takes 32 MiB, and a VM of another setting is a second
-  daemon. It serves
+  daemon. The runner runs on the static Node.js 26.14.0 of
+  PodUtils/static-pkgs: at the first run, podvm fetches its archive (44 MiB,
+  the pin of `pod-services` `static-pkgs-node`) into `<store>/tools/node/`,
+  with the same refusals and exit 125; `UNKERNEL_NODE` names another node,
+  and podvm then fetches nothing. An image with no `/bin/sh` runs: busybox
+  `nsenter --root` of the VM starts the payload, with the environment of the
+  image and `-e` only. SIGTERM, SIGHUP, the user signals, SIGALRM, SIGPWR,
+  and SIGINT and SIGQUIT of `kill` to podvm go to the payload, and the exit
+  code is the payload's. It serves
   a foreground `run` only, with no terminal,
   a numeric `--user`, and no `--timeout`, `--tmpfs`, `--network broker`,
   `--podvm-confine` or `--podvm-init`. A `-v` directory is a 9p mount; a
