@@ -312,23 +312,44 @@ fn a_tag_record_and_a_digest_record_of_one_manifest_are_one_image() {
     let _ = std::fs::remove_dir_all(s.root());
 }
 
-/// TODO/cli.md T-2251: the uid whose home gives the store is the caller's,
-/// also in the user namespace of `run`, where the caller is uid 0. One
-/// table of the shapes of `/proc/self/uid_map`.
+/// TODO/cli.md T-2260 (QA-B44-01): with no variable, the store is the home
+/// of the caller's entry in `/etc/passwd`, and the refusal names that uid.
+/// The uid is the one that `getuid()` gives in the namespace of the caller
+/// (`id`), not a uid of the host through `/proc/self/uid_map` (1066536 in a
+/// container of incus for uid 1000). One table: (the text of the passwd
+/// file, the uid) to the root, or the uid that the refusal names.
 #[test]
-fn the_home_is_the_one_of_the_uid_outside_the_user_namespace() {
-    use crate::store::root::outer_uid;
-    let rows: [(u32, &str, u32); 8] = [
-        (0, "         0          0 4294967295\n", 0),
-        (1000, "         0          0 4294967295\n", 1000),
-        (0, "         0       1000          1\n", 1000),
-        (0, "0 1000 1\n1 165536 65536\n", 1000),
-        (5, "0 1000 1\n1 165536 65536\n", 165540),
-        (70000, "0 1000 1\n1 165536 65536\n", 70000),
-        (0, "", 0),
-        (0, "x y z\n0 4242 1\n", 4242),
+fn the_home_of_the_callers_uid_gives_the_store_or_one_true_refusal() {
+    use std::path::PathBuf;
+    const PASSWD: &str = "root:x:0:0:root:/root:/bin/sh\n\
+        # comment:x:1000:1000::/nope:/bin/sh\n\
+        +nis:x:1000:1000::/nis:/bin/sh\n\
+        user:x:1000:1000:User:/home/user:/bin/sh\n\
+        rel:x:2000:2000::home/rel:/bin/sh\n\
+        short:x:3000:3000\n";
+    let rows: [(&str, u32, std::result::Result<&str, u32>); 7] = [
+        (PASSWD, 1000, Ok("/home/user/.local/share/podvm")),
+        (PASSWD, 0, Ok("/root/.local/share/podvm")),
+        // The uid of the host outside the map of incus has no entry.
+        (PASSWD, 1_066_536, Err(1_066_536)),
+        (PASSWD, 4242, Err(4242)),
+        (PASSWD, 2000, Err(2000)),
+        (PASSWD, 3000, Err(3000)),
+        ("", 0, Err(0)),
     ];
-    for (euid, map, want) in rows {
-        assert_eq!(outer_uid(euid, map), want, "{euid} {map:?}");
+    for (text, uid, want) in rows {
+        let home_of = |u: u32| pod_core::files::passwd_home(text, u);
+        let got = Store::root_from(&|_| None, &home_of, uid);
+        match want {
+            Ok(root) => assert_eq!(got.ok(), Some(PathBuf::from(root)), "{uid}"),
+            Err(named) => assert_eq!(
+                got.map_err(|e| e.to_string()).err(),
+                Some(format!(
+                    "store: {}",
+                    crate::store::root::no_home_line(named)
+                )),
+                "{uid}"
+            ),
+        }
     }
 }

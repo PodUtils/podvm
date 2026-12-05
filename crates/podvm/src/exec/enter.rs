@@ -101,7 +101,12 @@ pub(super) fn enter(
     // ⭐ T-1412: the workdir is checked before the fork and any fixup;
     // T-2100: before the entry decision, so each rung gives this refusal.
     if !super::in_bind(&container_env, &working_dir) // OR-04 (T-1970): a bind holds it
-        && let Err(e) = podvm_enter::check_exec_workdir(&maps, &working_dir, &container.image)
+        && let Err(e) = podvm_enter::check_container_workdir(
+            &maps,
+            &working_dir,
+            &container.image,
+            Some(container.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(target), // T-2260
+        )
     {
         eprintln!("podvm exec: {e}");
         return e.exit_code();

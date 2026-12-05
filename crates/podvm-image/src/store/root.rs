@@ -21,23 +21,43 @@ pub fn no_home_line(uid: u32) -> String {
     )
 }
 
-/// The uid of the caller of podvm for `euid` in the user namespace whose
-/// `/proc/self/uid_map` is `map`: the uid outside that `euid` maps to.
-/// `run` and `probe` enter a user namespace of podvm, where the caller is
-/// uid 0, and the home of uid 0 is not the home of the caller (TODO/cli.md
-/// T-2251). A map that does not hold `euid`, or that does not read, keeps
-/// `euid`.
-pub fn outer_uid(euid: u32, map: &str) -> u32 {
-    map.lines()
-        .find_map(|line| {
-            let mut f = line.split_whitespace().map(|w| w.parse::<u64>().ok());
-            let (inside, outside, count) = (f.next()??, f.next()??, f.next()??);
-            let at = u64::from(euid).checked_sub(inside)?;
-            (at < count)
-                .then(|| u32::try_from(outside + at).ok())
-                .flatten()
-        })
-        .unwrap_or(euid)
+/// The uid of the caller, as `getuid()` gives it in the user namespace
+/// where podvm started, pinned by [`pin_caller_uid`]; `u32::MAX` is not
+/// pinned.
+static CALLER_UID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+unsafe extern "C" {
+    fn getuid() -> u32;
+}
+
+/// Pin the uid whose entry in `/etc/passwd` gives the store: the real uid
+/// of the caller in its own user namespace, as `id` shows it.
+///
+/// ⛔ TODO/cli.md T-2260 (QA-B44-01): call it in `main` before podvm enters
+/// a user namespace of its own (`run`, `probe`), where the caller is uid 0
+/// and the home of uid 0 is not the home of the caller (T-2251). Before,
+/// podvm read the uid outside through `/proc/self/uid_map`; in a container
+/// of incus (the map `0 1065536 65536`) that map gives the uid of the host
+/// (1066536 for uid 1000), which has no entry in the `/etc/passwd` of the
+/// container. A fork keeps the pinned value.
+pub fn pin_caller_uid() {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { getuid() };
+    let _ = CALLER_UID.compare_exchange(
+        u32::MAX,
+        uid,
+        std::sync::atomic::Ordering::Relaxed,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+/// The pinned uid of the caller, else `getuid()` now.
+fn caller_uid() -> u32 {
+    match CALLER_UID.load(std::sync::atomic::Ordering::Relaxed) {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        u32::MAX => unsafe { getuid() },
+        uid => uid,
+    }
 }
 
 /// The home of `uid`'s entry in `/etc/passwd`, when it is absolute: a file
@@ -64,7 +84,7 @@ impl Store {
     /// `references/VHSgunzo__memfd-exec/tree/src/executable.rs:580-584`.
     ///
     /// TODO/cli.md T-2180 (QA-B42-18): where `$HOME` is unset (or empty or
-    /// relative), the home of the effective uid's entry in `/etc/passwd`
+    /// relative), the home of the caller's uid's entry in `/etc/passwd`
     /// gives the store of a login, `HOME/.local/share/podvm`, as Rust's
     /// `home_dir` and the C library give the home.
     ///
@@ -74,14 +94,12 @@ impl Store {
     /// for this root again: the recursion ended at the guard page of the
     /// stack (exit 139, no line).
     pub fn default_root() -> Result<PathBuf> {
-        let map = std::fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
-        let uid = outer_uid(pod_core::files::euid(), &map);
-        Self::root_from(&|k| std::env::var_os(k), &passwd_home, uid)
+        Self::root_from(&|k| std::env::var_os(k), &passwd_home, caller_uid())
     }
 
     /// [`Store::default_root`] with its inputs as arguments: the variables
     /// (`env`), the home of a uid in the user database (`home_of`) and the
-    /// effective uid. A pure function: it reads no file and runs no probe.
+    /// uid of the caller. A pure function: it reads no file and runs no probe.
     pub fn root_from(
         env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
         home_of: &dyn Fn(u32) -> Option<PathBuf>,

@@ -429,6 +429,7 @@ mod root; // TODO/cli.md T-2180: where the store lives
 mod strays;
 pub use blobs::{abandoned_by_age, STAGING_AGE};
 pub use files::*;
+pub use root::pin_caller_uid; // TODO/cli.md T-2260 (QA-B44-01)
 pub use strays::Strays;
 
 #[cfg(test)]
