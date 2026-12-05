@@ -9,7 +9,7 @@ The record gate rejects a changed snapshot.
 
 ## Workspace
 
-Declared version: `0.2.0-beta.42`.
+Declared version: `0.2.0-beta.43`.
 
 | Member | Manifest |
 | --- | --- |

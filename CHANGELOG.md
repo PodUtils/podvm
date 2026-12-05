@@ -8,10 +8,56 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+## 0.2.0-beta.43 (2026-12-05)
+
+### Known gaps: what the checks of 0.2.0-beta.43 prove, and what stays open, 2026-12-05
+
+Record: T-2263, T-2267, T-2266, T-2261, T-2262, T-2265, T-2260, T-2250, T-2070, T-2100, T-2108, T-2264.
+Deployed: version 0.2.0-beta.43.
+
+What the checks of this beta prove: the gate, `workloads.yml`, the
+nightly trial and `arm.yml` on `46413e58` (runs 47503684171, 47503687752,
+47503692054 and 47503695586) and the gate on the version commit, with
+experiment 511 (r64m 2.37 times as
+fast as qemu-x86_64 on arm64, and the default for an amd64 image there,
+T-2126); `kvm.yml` on `4230e6a8` (run 47486539945: each job, the install
+of both Windows rows included, but one step of experiment 509, whose fault
+T-2266 fixes; the run on `43ef9b43` still ran at the release); the integration
+tests as uid 1000 (57 binaries, on `e6be4d51`); the fourteenth outside
+pass on `405cd95c` (T-2260), the fifteenth on `b77fce73` (T-2261) and the
+sixteenth on `4230e6a8` (T-2263), each blind, as uid 1000 on a test
+machine that holds no checkout: no P0; each P1 fixed, and the lead checked
+the P1 fixes of the sixteenth again on its test machine.
+
+Each open fault that a user can meet:
+
+- As root, a run of an image with `USER` keeps uid 0 and only reports
+  the `USER`; docker runs it as that user (T-2261).
+- A run of a Windows guest through the mailbox (ValidationOS, 2 CPUs)
+  waits 600 s at times and exits 125 with "the agent did not write
+  WQREADY.TXT" (2 of 6 runs in one `kvm.yml` job; T-2262).
+- A Windows install under KVM fails at times on a hosted runner, with no
+  known cause: once WinPE ended after it formatted the disk (T-2264; the
+  install now ends at once at the firmware), and once the guest stopped
+  in "copying files", and podvm waited to the deadline of 2 h (T-2265).
+- `printf` in a template of `inspect --format` is refused by name, and
+  `tag` of an image with two platforms in the store tags one platform
+  (T-2261, T-2263).
+- docker differences: `/tmp` is a tmpfs of each run; `-t` with `-d` is
+  refused; `-p`, `--mount`, named volumes, `--network` other than `host`,
+  `--restart`, `--privileged`, `--cap-add`, `start -a`, `exec -d`, `build`
+  and `compose` are refused with 125 and a reason; the payload takes the
+  caller's umask and the host name (`/etc/hostname` holds `localhost`
+  without `--hostname`); `save` and `load` take one image in an OCI
+  layout, not the archive of `docker save`; `save -o F` replaces F with a
+  new file of mode 0600; `logs -t`, `--since`, `--until`, `ps --filter
+  status=` and `ancestor=`, `restart -t`, `version --format` and
+  `inspect --type` are refused by name (T-2260, T-2261, T-2070, T-2100).
+
 ### Fixed: `exec` and `cp` of a Windows machine wait for the guest agent to the end of their bound, 2026-12-05
 
 Record: T-2266.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - Where the guest agent answered the probe and not the next connection,
   `exec` gave up at once with "no answer within 300 s", 31 s after the
@@ -21,7 +67,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `save` to a closed stdout; a signal during `save -o`; `-u` and a user namespace; one record for each platform; a damaged layer named, 2026-12-05
 
 Record: T-2263, T-2267.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `save` with no `-o` and a closed or read-only stdout wrote no tarball
   and said that it saved it, with exit 0. It now exits 1 with
@@ -53,7 +99,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: more of docker's fields in `inspect`; a damaged config blob is refused, 2026-12-05
 
 Record: T-2261.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `inspect` of a container gives `.Path`, `.Args`, `.Config.User`,
   `.Config.Tty` and `.Config.Hostname`; of an image, `.Config.ExposedPorts`
@@ -68,7 +114,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a failed `save -o` no longer removes the file; `-u` as docker; `rmi ID` of one platform; `timeout` on the syscall tier, 2026-12-05
 
 Record: T-2261, T-2195.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A failed `save -o F` removed F. A save that failed over a tarball of
   the user deleted that file, and as root `save -o /dev/full` deleted the
@@ -105,7 +151,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the findings of the fourteenth outside pass, 2026-12-05
 
 Record: T-2260.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - With `HOME` unset, the store is the home of the caller's entry in
   `/etc/passwd`, for the uid that `getuid()` gives. Before, on a host in a
@@ -133,7 +179,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: r64m is the default emulator of an amd64 image on an arm64 host, 2026-12-05
 
 Record: T-2126.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - On an arm64 host with no `PODVM_EMULATOR`, a linux/amd64 image runs
   through r64m where podvm finds a static r64m of this machine on PATH and
@@ -152,7 +198,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the words of `cp` for a missing source; the manual of `cp`, `pull`, `save` and `load`, 2026-12-05
 
 Record: T-2260.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A source of `cp` that does not exist gives one line that names the
   container, the image or the host, with no "(os error 2)":
@@ -174,7 +220,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the warm daemon of the unkernel tier with no `XDG_RUNTIME_DIR`, 2026-12-05
 
 Record: T-2259.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - With no `XDG_RUNTIME_DIR`, the runner of the unkernel tier made its state
   directory in `/tmp` with mode 0755, and its warm daemon refused that
@@ -185,7 +231,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `--read-only` on the unkernel tier, 2026-12-05
 
 Record: T-2258.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--podvm-tier=unkernel --read-only` makes the root of the container
   read-only, as docker does: `touch /x` and `mkfifo /tmp/f` fail with
@@ -197,7 +243,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `mkfifo` in `/tmp` on the unkernel tier, 2026-12-05
 
 Record: T-2256.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--podvm-tier=unkernel` mounts a tmpfs of the VM on `/tmp` where the
   image's `/tmp` is absent or empty and no `-v` and no `--read-only` name
@@ -210,7 +256,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a Windows install that stops at the firmware ends at once, 2026-12-05
 
 Record: T-2264.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `podvm pull windows:NAME` ends with exit 125 when the firmware of the
   guest finds no bootable device ("BdsDxe: No bootable option or device
@@ -223,7 +269,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a deep `TMPDIR` and the sockets of a machine, 2026-12-05
 
 Record: T-2257.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A socket of a machine (QMP, exec, VNC, the guest agent, the link of a
   box) that does not fit in its directory goes to the runtime directory.
@@ -234,7 +280,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: arm64emu-user and r64m as emulators of a foreign image, 2026-12-04
 
 Record: T-2126.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - On an x86_64 host with no user namespace and no syscall user dispatch,
   a foreground `run` of a linux/arm64 image runs through `arm64chroot` of
@@ -250,7 +296,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a user with no home, and the scratch nodes of the probe, 2026-12-04
 
 Record: T-2251, T-2250.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A uid with no `HOME` (unset, empty or relative) and no entry in
   `/etc/passwd` gets one line that names the uid and the cure, and exit
@@ -270,7 +316,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `--verbose` names the root disk and the kernel on the route of a saved state, 2026-12-04
 
 Record: T-1994.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A machine run of `--podvm-init=image` that saves or loads the state of
   its guest gives the notice of the tier once, as a boot does: the source
@@ -281,7 +327,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the docker surface of the thirteenth outside pass, 2026-12-04
 
 Record: T-2250 (QA-B43-04 to QA-B43-14).
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A global flag of docker before the verb (`docker -H unix:///x ps`,
   `--debug`, `-l info`, `--context`, `--config`, `--tls*`) is taken or
@@ -314,7 +360,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: no descriptor of the caller reaches a payload, 2026-12-04
 
 Record: T-2246.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run` and `exec` start a payload with the descriptors 0, 1 and 2 only,
   as docker does. Before, a payload held each descriptor from 3 that the
@@ -324,7 +370,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `exec` into a detached container with the init of its image, 2026-12-04
 
 Record: T-2222.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `exec NAME CMD` into a container of `run -d --podvm-init=image` on the
   namespace rung runs the command in the namespaces of the init again.
@@ -334,7 +380,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: podcrates `v0.89.0`; `cp` keeps a `..` at the root of the container, 2026-12-04
 
 Record: T-2236, T-2235.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `cp` resolves a container path as the kernel and docker do: a `..` at
   the root of the container and a relative link that climbs above the
@@ -358,7 +404,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a failure of the machine tier before the command is on stderr, 2026-12-04
 
 Record: T-2221.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - On the machine tier, the line of a failure before the command (the
   bound of the boot of the image's init `PODVM_INIT_BOOT_TIMEOUT`, a root
@@ -373,7 +419,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: `--podvm-balloon` in place of `PODVM_MACHINE_BALLOON`, 2026-12-04
 
 Record: T-2123.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run --podvm-tier=machine --podvm-balloon off` boots the guest with no
   virtio balloon; `on` is the default. Each other tier refuses the flag by
@@ -386,7 +432,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: `exec -t` and `exec -i` into a Linux guest of the machine tier, 2026-12-04
 
 Record: T-2043, T-1994.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `exec -t NAME CMD` into a guest of `run -d --podvm-tier=machine` gives
   the command a pty of the guest as its controlling terminal, with the
@@ -401,7 +447,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: RDP check, `creds`, `--podvm-net none` and `-v` of a detached Windows guest; the door refuses each flag it drops, 2026-12-04
 
 Record: T-1869, T-1870, T-1872, T-1877.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `podvm windows rdp NAME` waits for the X.224 Connection Confirm of RDP
   on the forward of `-p 3389` and prints the address. `podvm windows creds
@@ -426,7 +472,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: `-u UID` drops for real with the subordinate id range, by default, 2026-12-04
 
 Record: T-1911.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - For a user with no root, where `newuidmap`, `newgidmap` and a range of
   the caller in `/etc/subuid` and `/etc/subgid` exist, the user namespace
@@ -455,7 +501,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `--tmpfs` is a tmpfs, `images` lists Windows in each form, the memory line names a remedy, 2026-12-04
 
 Record: T-1952 (#529, #551), T-1940 (#476), T-1941 (#481), T-1938.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--tmpfs PATH` with no `size=` is a tmpfs mount on the namespace rung,
   of half the memory of the machine (the default of the kernel), as in
@@ -482,7 +528,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a file capability of an image holds in a guest of the machine tier, 2026-12-04
 
 Record: T-1999, T-1994 (PodUtils/podrunner#316 ask 4).
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - The root disk of the machine tier and the disk of `--podvm-vm` on the
   incus tier write a `security.capability` of the extracted tree as v2.
@@ -498,7 +544,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: `run -h` is `--hostname`, and `-it` needs a terminal, as docker, 2026-12-04
 
 Record: T-2070 (OR-B38-09, OR-B38-13), decisions C34 and C35.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run` and `create` take `-h NAME` as `--hostname NAME`, as docker
   does: alone, in a cluster (`-qh NAME`) and as `-h=NAME`. `--help`
@@ -517,7 +563,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: foreign images for `run -d`, `create`, `start` and root, 2026-12-04
 
 Record: T-2118, T-2219.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run -d`, `create` and `start` of a foreign image, and each run of root
   of the host, register the static qemu-user in the user namespace of the
@@ -546,7 +592,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the log of a foreground run keeps the order of stdout and stderr, 2026-12-04
 
 Record: T-2087.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - Where podvm's stdout and stderr go to one place (a terminal, or
   `>file 2>&1`), a foreground run carries both streams through one pipe.
@@ -560,7 +606,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: no memo descriptor and no variable of the interposer in a payload that does not load it, 2026-12-04
 
 Record: T-2054.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - On an entry with a root (the namespace and the chroot rung), a payload
   that the interposer declines (a static or a Go program, a libc with no
@@ -573,7 +619,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: a stream from the host into a box of the machine tier, 2026-12-04
 
 Record: T-2198 (PodUtils/podvm#740, PodUtils/podssh#382).
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A box of `run -d --podvm-tier=machine` has two Unix sockets, mode 0600,
   in its directory. `inspect` gives them as `.PodLink.Socket` and
@@ -591,7 +637,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: the pinned programs of the profiles and the unkernel bundle take `pod_release::tool`, 2026-12-04
 
 Record: T-2210.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run --profile workerd-test` and `run --profile wasmtime-wasi` fetch
   their program through `pod_release::tool`, as the runsc tier does: a
@@ -611,7 +657,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: one xz stream holds the embedded interposers, 2026-12-04
 
 Record: T-0910.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - The binary packs its three interposer objects as one xz stream, not as
   three gzip members. The release `podvm` is 409 760 bytes smaller. The
@@ -622,7 +668,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: the guest kernels of the machine tier come from podos, 2026-12-04
 
 Record: T-2197, T-2121, T-2122, T-2123, T-2217.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run --podvm-tier=machine` boots the kernel of a podos release, pinned
   by SHA-256 and length in `pod-services` (`kernels-20261202-656c3b3`):
@@ -658,7 +704,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `login` checks the password, and four more answers of podcrates, 2026-12-03
 
 Record: T-2070, T-2087, T-2100, T-2108.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `login` sends the login to the registry (`GET /v2/`) before it stores
   it, as docker's. A login that the registry refuses, or a registry that
@@ -686,7 +732,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the launcher of `run -d` is out of the cgroup of the payload, 2026-12-03
 
 Record: T-2201.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - With `--memory`, `--cpus` or `--pids-limit`, the launcher of `run -d`
   and `run -d` itself leave the cgroup of the run after the payload
@@ -698,7 +744,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `run` with a name in use exits 125, as docker's, 2026-12-03
 
 Record: T-2202.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run --name N` (foreground, `-d`, `container run`) where a container
   has the name N exits 125 with one line, as docker's `run` does for each
@@ -711,7 +757,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: the runsc tier fetches gVisor, 2026-12-03
 
 Record: T-2009.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - Where `PODVM_RUNSC` is unset and PATH has no `runsc`, the runsc tier
   and the route of `--podvm-init=image` take gVisor `20261102.0` from the
@@ -724,7 +770,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: `if`, `with` and `else` in `--format`, 2026-12-03
 
 Record: T-2087.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--format` of `ps`, `images`, `inspect` and `system info` reads `if`
   ... `else if` ... `else` ... `end`, `with` ... `else` ... `end`,
@@ -738,7 +784,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: the unkernel tier brings its own Node.js, runs an image with no shell and passes signals on, 2026-12-03
 
 Record: T-2119.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--podvm-tier=unkernel` fetches the static Node.js 26.14.0 of
   PodUtils/static-pkgs (the pin of `pod-services` `static-pkgs-node`, 44 MiB)
@@ -762,7 +808,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the payload of `-it` leads its session with the pty as its terminal, 2026-12-03
 
 Record: T-2171, T-2070 (OR-B38-17), T-2087 (OR-B40-13), T-1970.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - With `run -it` and `exec -it`, the payload starts a session of its own
   and takes the pty as its controlling terminal, as in docker, on each
@@ -778,7 +824,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: the disk writers and the module closure come from `pod-guest`, 2026-12-03
 
 Record: T-1968, T-1994, T-1998.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - The ext4 writer of the sized disk and of the root disk of an image, the
   qcow2 format of the disk of an incus VM and the closure of the modules
@@ -795,7 +841,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: a word of the payload that is not UTF-8 passes as bytes, 2026-12-03
 
 Record: T-2087 (OR-B40-09), T-2108 (OR-B42-04), COORD-271.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - The command, its arguments and an `-e` value that are not UTF-8 reach
   the payload as their bytes, as docker gives them: `run`, `run -d`,
@@ -812,7 +858,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: podcrates `v0.88.0`, 2026-12-03
 
 Record: T-2200.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - podvm takes the shared crates at `v0.88.0`. The crates give the command
   and the environment of the payload to the kernel as bytes.
@@ -827,7 +873,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Changed: the payload gets the umask 0022, as docker's, 2026-12-03
 
 Record: T-2180.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - The payload of `run`, `start`, `restart` and `exec` gets the umask
   0022 on each rung, as docker's. Before, it took the caller's umask, so
@@ -838,7 +884,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: a run with `--rm` that a SIGKILL ends leaves no record, 2026-12-03
 
 Record: T-2180.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `kill -9` of a foreground `run --rm`, or of the launcher of
   `run -d --rm`, left a `Dead` record in `ps -a`, its tree, and its name
@@ -850,7 +896,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the store with a relative `PODVM_STORE` or with no `HOME`, 2026-12-03
 
 Record: T-2180.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - A relative `PODVM_STORE` or `--store` is made absolute against the
   working directory when podvm starts. Before, `pull` failed in its
@@ -864,7 +910,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `run` of an invalid image reference exits 125, as docker's, 2026-12-03
 
 Record: T-2180.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `run` (foreground, `-d`, each tier) gives an invalid image reference,
   and each failure of its pull, exit 125 with one line, as docker's
@@ -875,7 +921,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: the machine tier after the external QA of 0.2.0-beta.31, 2026-12-03
 
 Record: T-1954.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `--podvm-sealed` takes the bundle of `tar -C DIR -cf bundle.tar .`
   (#516). Before, podvm refused its root entry `./` and blamed `..` or a
@@ -925,7 +971,7 @@ Deployed: -.
 ### Added: the root disk of an incus instance in `inspect`, 2026-12-03
 
 Record: T-2114.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `inspect --podvm-tier=incus` has the fields `RootDiskBytes` and
   `RootDiskLimitBytes`, in `--format` and in the JSON: `disk.root.usage`
@@ -937,7 +983,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Added: the cgroup leg of `probe --json`, 2026-12-03
 
 Record: T-2115.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - `podvm probe --json` has a key `cgroup`: `delegated` (the directory
   where `run --memory`, `--cpus` or `--pids-limit` makes its leaf, or
@@ -956,7 +1002,7 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 ### Fixed: `cp` onto a mount of a running container as root, 2026-12-03
 
 Record: T-2170.
-Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+Deployed: version 0.2.0-beta.43.
 
 - As root, `cp` onto a mount of a running container of the namespace rung
   (its `/tmp`, a volume) and out of it works, as docker gives it:
