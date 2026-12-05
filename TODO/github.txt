@@ -658,4 +658,4 @@
 766 issue closed
 767 issue open
 768 issue open
-769 issue open
+769 issue closed
