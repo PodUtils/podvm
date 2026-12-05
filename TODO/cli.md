@@ -8122,7 +8122,7 @@ The dispositions:
 
 # T-2267: `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0
 
-**Source:** the integration tests as uid 1000 (step 3 of the gate of a beta) on `833435c6`, 2026-12-05: `cp_to_dash_writes_the_tar_that_docker_writes` of `crates/podvm/tests/cp_stream.rs`
+**Source:** the integration tests as uid 1000 (step 3 of the gate of a beta) on `833435c6`, 2026-12-05: `cp_to_dash_writes_the_tar_that_docker_writes` of `crates/podvm/tests/cp_stream.rs`; the same test failed in `gate.yml` run 47501399785 on `43ef9b43` (the runner is not root)
 **Category:** cli
 **Milestone:** none
 **Priority:** P1
@@ -8151,4 +8151,4 @@ Where fd 1 was closed at the start, the verb that runs again gets a closed fd 1 
 
 ## Done
 
-**Done (2026-12-05).** `again_in_range` (`crates/podvm/src/userns/range.rs`) closes fd 1 of the child before its exec where `closed_at_start` is true. Before, as uid 1000: exit 0 and the line of a stream that reached nothing; after: the 4 tests of `cp_stream` pass as uid 1000 (`setpriv --reuid 1000`), and the full suite as uid 1000 and `sh scripts/dev/checks.sh` pass (the commit of this entry).
+**Done (2026-12-05).** `again_in_range` (`crates/podvm/src/userns/range.rs`) closes fd 1 of the child before its exec where `closed_at_start` is true. Before, as uid 1000: exit 0 and the line of a stream that reached nothing; after: the 4 tests of `cp_stream` pass as uid 1000 (`setpriv --reuid 1000`), and on `e6be4d51` the full suite as uid 1000 passes (57 of 57 binaries) and `sh scripts/dev/checks.sh` passes.
