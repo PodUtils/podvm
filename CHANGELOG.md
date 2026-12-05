@@ -8,6 +8,19 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `mkfifo` in `/tmp` on the unkernel tier, 2026-12-05
+
+Record: T-2256.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-tier=unkernel` mounts a tmpfs of the VM on `/tmp` where the
+  image's `/tmp` is absent or empty and no `-v` and no `--read-only` name
+  `/tmp`. `mkfifo /tmp/f` works, and `make -j` uses its jobserver with no
+  warning. Before, the 9p root of the VM refused each FIFO and socket node
+  ("Not supported", PodUtils/podos#18). An image with files in `/tmp`
+  keeps them, as docker does: `/tmp` then stays on 9p, and one line says
+  that a FIFO there fails.
+
 ### Fixed: a Windows install that stops at the firmware ends at once, 2026-12-05
 
 Record: T-2264.

@@ -75,6 +75,44 @@ export function payloadEnv(envList) {
   return vars;
 }
 
+/** podvm: the tmpfs mounts of the OCI spec, other than /dev, as shell
+ * lines of the VM that mount each one under `runRoot` (podvm T-2256: the
+ * 9p root makes no FIFO and no socket node, so podvm asks for a tmpfs on
+ * /tmp). The lines come before the volumes, so a volume under a tmpfs goes
+ * on it. A destination that is not absolute or that has "..", and an
+ * option that is not in the list below, are an error: the runner does not
+ * guess. A mount with the option x-podvm.optional that the VM refuses
+ * prints one line and the run goes on; each other refusal ends the run. */
+export function tmpfsLines(spec, runRoot) {
+  const mounts = Array.isArray(spec?.mounts) ? spec.mounts : [];
+  const lines = [];
+  for (const m of mounts) {
+    if (m?.type !== "tmpfs") continue;
+    const dest = m.destination;
+    if (dest === "/dev" || dest === "/proc" || dest === "/sys") continue;
+    if (typeof dest !== "string" || !dest.startsWith("/") || dest.split("/").includes("..")) {
+      throw new Error(`the tmpfs mount ${JSON.stringify(dest)} is not an absolute path with no ".."`);
+    }
+    const opts = Array.isArray(m.options) ? m.options : [];
+    const optional = opts.includes("x-podvm.optional");
+    const kernelOpts = opts.filter((o) => o !== "x-podvm.optional");
+    for (const o of kernelOpts) {
+      if (!/^(nosuid|nodev|noexec|ro|rw|mode=[0-7]{3,4}|size=[0-9]+[kmg%]?)$/.test(String(o))) {
+        throw new Error(`the tmpfs mount ${dest} has the option ${JSON.stringify(o)}, which unkernel-oci does not take`);
+      }
+    }
+    const target = shQuote(path.posix.join(runRoot, dest.replace(/^\/+/, "")));
+    const mount = `{ [ ! -L ${target} ] || { echo ${shQuote(`${dest} is a symbolic link`)}; false; }; } && mkdir -p ${target} 2>&1 && mount -t tmpfs ${kernelOpts.length ? `-o ${shQuote(kernelOpts.join(","))} ` : ""}tmpfs ${target} 2>&1`;
+    if (optional) {
+      const said = shQuote(`unkernel-oci: no tmpfs on ${dest}, it stays on the root of the image: `);
+      lines.push(`if ! e=$(${mount}); then printf '%s%s\\n' ${said} "$(printf '%s' "$e" | head -n 1)" >&2; fi`);
+    } else {
+      lines.push(mount);
+    }
+  }
+  return lines;
+}
+
 /** podvm: the shell lines of the VM that start the payload in `runRoot`
  * with no program of the image (TODO/enter.md T-2119): the shell of the
  * VM enters the working directory, then busybox `nsenter --root` of the VM
@@ -628,6 +666,8 @@ async function startDaemonServer() {
         `cp /etc/resolv.conf ${shQuote(`${runRoot}/etc/resolv.conf`)} 2>/dev/null || true`,
         `hostname ${shQuote(hostname)} 2>/dev/null || true`,
       );
+
+      setupLines.push(...tmpfsLines(spec, runRoot));
 
       for (const dm of dirMounts) {
         const target = path.posix.join(runRoot, dm.dest.replace(/^\/+/, ""));

@@ -33,6 +33,7 @@ use podvm_image::error::EXIT_RUNTIME_ERROR;
 
 pub mod bundle;
 pub mod node;
+pub mod tmp;
 
 /// The variable that names the runner; else `unkernel-oci` on `PATH`.
 pub const VAR: &str = "PODVM_UNKERNEL";
@@ -143,8 +144,14 @@ pub fn run_id() -> String {
     format!("podvm-uk-{}-{hex}", std::process::id())
 }
 
-/// Run the job; the exit code of the payload, or 125.
-pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> i32 {
+/// Run the job; the exit code of the payload, or 125. `tmpfs` holds the
+/// guest paths of the user's `--tmpfs` ([`tmp::plan`]).
+pub fn run(
+    job: &crate::runsc::Job<'_>,
+    tmpfs: &[String],
+    mem: Option<u64>,
+    cpus: Option<u32>,
+) -> i32 {
     let (mem, cpus) = (mem.unwrap_or(MEM_DEFAULT_MIB), cpus.unwrap_or(CPUS_DEFAULT));
     let fail = |e: String| {
         eprintln!("podvm {}: --podvm-tier=unkernel: {e}", job.verb);
@@ -180,6 +187,17 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
             Err(e) => return fail(format!("the static Node.js of static-pkgs: {e}")),
         }
     };
+    // A tmpfs on /tmp where the user and the image leave it free: the 9p
+    // root of the VM makes no FIFO and no socket node (T-2256).
+    let tmp_plan = tmp::plan(
+        job.volumes.iter().map(|v| v.guest.as_str()),
+        tmpfs.iter().map(String::as_str),
+        job.read_only,
+        &tmp::image_tmp(job.rootfs),
+    );
+    if let tmp::Plan::Keep(line) = &tmp_plan {
+        eprintln!("podvm {}: --podvm-tier=unkernel: {line}", job.verb);
+    }
     let id = run_id();
     let state = job.store_root.join("unkernel").join("state");
     let bundle = job.store_root.join("unkernel").join(&id);
@@ -187,20 +205,31 @@ pub fn run(job: &crate::runsc::Job<'_>, mem: Option<u64>, cpus: Option<u32>) -> 
         std::fs::create_dir_all(&state).map_err(|e| format!("{}: {e}", state.display()))?;
         std::fs::create_dir_all(&bundle).map_err(|e| format!("{}: {e}", bundle.display()))?;
         let cfg = bundle.join("config.json");
-        let text =
-            serde_json::to_vec_pretty(&crate::runsc::spec(job)).map_err(|e| e.to_string())?;
+        let mut spec = crate::runsc::spec(job);
+        if tmp_plan == tmp::Plan::Tmpfs {
+            spec["mounts"]
+                .as_array_mut()
+                .ok_or("the OCI spec has no list of mounts")?
+                .push(tmp::mount());
+        }
+        let text = serde_json::to_vec_pretty(&spec).map_err(|e| e.to_string())?;
         std::fs::write(&cfg, text).map_err(|e| format!("{}: {e}", cfg.display()))?;
         eprintln!(
             "podvm {}: entering on the unkernel tier: {} runs the linux/arm64 payload in \
              unkernel, a Linux kernel in WebAssembly in node that runs aarch64 code by its JIT, \
              in a warm VM of {} MiB and {} vCPUs that stays for the next run; no KVM, no user namespace and \
-             no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; the network \
+             no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; /tmp is {}; the network \
              of the VM goes out through this host; node is {}; the kernel is {}; guest ASLR is \
              {}; the JIT has {}; the boundary is the WebAssembly VM, not hardware",
             job.verb,
             bin.display(),
             mem,
             cpus,
+            match &tmp_plan {
+                tmp::Plan::Tmpfs => "a tmpfs of the VM",
+                tmp::Plan::User => "the one of -v, --tmpfs or --read-only",
+                tmp::Plan::Keep(_) => "the image's own on 9p",
+            },
             match &node {
                 Some(_) => format!(
                     "the static Node.js {} of static-pkgs",

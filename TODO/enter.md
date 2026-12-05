@@ -6789,3 +6789,36 @@ The descriptor of the failing run was `/proc/PID/fd/3` of the payload, a link to
 ## Done
 
 **Done (2026-12-04).** Cause: the descriptor was the lock of the `flock` of the shell that ran `cargo test` (`/proc/2/fd/3` of the payload, link `/tmp/podvm-cargo.lock`), not a lock of podvm: podvm left each descriptor of its caller open across the `execve` of the payload. With a `*.lock` file on 3 opened by the caller and no `flock`, the test failed the same way; with a file with another name it passed. Fix: `descriptors::keep_here` in `names::start` (moved from `initns/detach.rs`, which now calls it). Proof: `tests/orphan_reap.rs` (the caller holds `caller-3.lock` on 3 and `caller-9.dat` on 9) passes under `flock cargo test` as root, and gives `locks=2` on both shapes with the call removed.
+
+# T-2256: `mkfifo` in `/tmp` fails on the unkernel tier
+
+**Source:** PodUtils/podos#18 (the answer to COORD-311, #763); the note of experiment 517 of [T-2120](machine.md) (`make: jobserver mkfifo: /tmp/GMfifoNNN: Not supported`)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+On `--podvm-tier=unkernel` the root of the container is a kw9p share of the JS host of unkernel (npm `unkernel@0.3.0-261202-b033dc7`). Its `js/core/9p.ts` answers each `Tmknod` with `EOPNOTSUPP`. `mkfifo /tmp/f` gives "Not supported", the jobserver of `make` falls back with a warning, and each program that makes a FIFO or a socket node in `/tmp` fails. The standard boot of unkernel mounts a tmpfs on `/tmp`; podvm's run did not.
+
+## Premise
+
+podos measured the cause in the 9p server, not in the kernel (PodUtils/podos#18, Note 1). A podos patch of `9p.ts` does not reach podvm's tier, which runs the JS host of the npm package.
+
+## Approach
+
+`unkernel::tmp` makes the plan of `/tmp` from the run and the container's tree: a `-v` or a `--tmpfs` of `/tmp` (or of `/`) and `--read-only` keep their own `/tmp`; an absent or empty `/tmp` of the image gets a tmpfs (mode 1777, `nosuid`, `nodev`); a `/tmp` of the image with entries, a `/tmp` that is not a directory, or one that podvm cannot read keeps the 9p `/tmp` with one line, as docker shows the image's files there. podvm copies nothing: a copy has no bound, and a FIFO of the image cannot be copied into the guest. `unkernel-oci` (`tmpfsLines`) mounts each tmpfs of the OCI spec before the volumes, so that a `-v X:/tmp/sub` goes on it; it refuses a destination that is not absolute or has `..`, a symbolic link, and an option out of its list; a mount with `x-podvm.optional` that the VM refuses gives one line and the run goes on.
+
+## Decision
+
+The image's files in `/tmp` win over the tmpfs (docker semantics): such an image keeps the fault, with one line.
+
+## Prove
+
+`podvm run --rm --podvm-tier=unkernel public.ecr.aws/docker/library/alpine:3.20 sh -c 'mkfifo /tmp/f && echo ok'` prints `ok`; `make -j2` prints no jobserver warning; the table test of the plan passes.
+
+## Done
+
+**Done (2026-12-05).** On the session's host (x86_64, 4 vCPUs, no KVM; the pinned bundle `podos-20261203-ac8389b` and the static Node.js 26.14.0), with `alpine:3.21` (linux/arm64). Before (the release binary of `main` with no change): `mkfifo /tmp/f` gave "Not supported", the mount of `/` was `kw9p:fs1 / 9p`, and `make -j2` of two targets printed `make: jobserver mkfifo: /tmp/GMfifo353: Not supported`. After: `/tmp` is `tmpfs /tmp tmpfs rw,nosuid,nodev`, mode 1777, `mkfifo` gives `ok`, `make -j2` prints no warning, and the banner says "/tmp is a tmpfs of the VM". `-v DIR:/tmp` keeps the 9p volume (the files of DIR, `mkfifo` "Not supported", as on 9p); `-v DIR:/tmp/sub` is a 9p mount on the tmpfs, and a write in it reaches DIR; `--read-only` gets no tmpfs. A file put in `/tmp` of the extracted image (with `PODVM_SPARE_TREE=0`) gave the line "the image has files in /tmp, so /tmp stays on the 9p root of the image ...", the file was read, and `mkfifo` failed. A mount that fails (a stand-in `mount` that exits 32) gave one line `unkernel-oci: no tmpfs on /tmp, it stays on the root of the image: ...` and exit 0 of the setup. The Prove run with `public.ecr.aws/docker/library/alpine:3.20` printed `ok`, exit 0. Tests: `the_plan_of_tmp_follows_the_users_mounts_then_the_image` (14 rows) and `the_image_tmp_is_read_with_no_link_followed`. Out of scope: a FIFO in another directory of the 9p root or of a `-v` directory still fails (podos offers a patch of `9p.ts`, PodUtils/podos#18).
