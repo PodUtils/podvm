@@ -218,13 +218,18 @@ pub fn run(
             "podvm {}: entering on the unkernel tier: {} runs the linux/arm64 payload in \
              unkernel, a Linux kernel in WebAssembly in node that runs aarch64 code by its JIT, \
              in a warm VM of {} MiB and {} vCPUs that stays for the next run; no KVM, no user namespace and \
-             no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; /tmp is {}; the network \
+             no binfmt_misc. Each -v directory is a 9p mount and each -v file a copy; the root is {}; /tmp is {}; the network \
              of the VM goes out through this host; node is {}; the kernel is {}; guest ASLR is \
              {}; the JIT has {}; the boundary is the WebAssembly VM, not hardware",
             job.verb,
             bin.display(),
             mem,
             cpus,
+            if job.read_only {
+                "read-only (--read-only)"
+            } else {
+                "writable"
+            },
             match &tmp_plan {
                 tmp::Plan::Tmpfs => "a tmpfs of the VM",
                 tmp::Plan::User => "the one of -v, --tmpfs or --read-only",

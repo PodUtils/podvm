@@ -332,6 +332,13 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   as docker does: `/tmp` stays on 9p, one line says so, and a FIFO there
   fails ("Not supported"). A FIFO or a socket node in another directory
   of the root, or in a `-v` directory (also 9p), fails too.
+  `--read-only` makes the root read-only, as docker does (T-2258): the
+  runner mounts the volumes, then remounts the root read-only and checks
+  it with a write before the payload starts. A write to the root, `/tmp`
+  included, fails with `EROFS`; a `-v` directory stays writable unless it
+  has `:ro`, and `/dev` and `/dev/shm` stay writable. Where the VM does not
+  make the root read-only, the run ends with one line and exit 125, and the
+  payload does not run.
   The ladder never selects the tier.
 - Each container has its own rootfs (T-1709): `run` and `create` copy
   the extracted image into `<store>/trees/<id>/`, and completion and the

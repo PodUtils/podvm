@@ -27,9 +27,8 @@ import {
   filterLoopbackProxyEnv,
   payloadLines,
   resolveRootfs,
-  tmpfsLines,
+  rootLines,
   runViaDaemon,
-  shQuote,
 } from "./daemon.mjs";
 
 function readJson(p) {
@@ -99,48 +98,28 @@ async function executeAarch64Direct({
   let exitCode = 1;
 
   try {
-    const setupLines = [
-      "set -e",
-      "mkdir -p /run/ctr/root /run/ctr/upper /run/ctr/work",
-    ];
-    if (readOnlyRoot) {
-      setupLines.push(
-        "mount -t overlay overlay -o lowerdir=/ctr-root,upperdir=/run/ctr/upper,workdir=/run/ctr/work /run/ctr/root",
-      );
-    } else {
-      setupLines.push("mount --bind /ctr-root /run/ctr/root");
-    }
-
-    setupLines.push(
-      "mkdir -p /run/ctr/root/proc /run/ctr/root/sys /run/ctr/root/dev /run/ctr/root/dev/pts /run/ctr/root/dev/shm /run/ctr/root/etc",
-      "mount -t proc proc /run/ctr/root/proc",
-      "mount -t sysfs sysfs /run/ctr/root/sys 2>/dev/null || true",
-      "mount --bind /dev /run/ctr/root/dev",
-      "mount --bind /dev/pts /run/ctr/root/dev/pts 2>/dev/null || true",
-      "mount --bind /dev/shm /run/ctr/root/dev/shm 2>/dev/null || true",
-      "cp /etc/resolv.conf /run/ctr/root/etc/resolv.conf 2>/dev/null || true",
-      `hostname ${shQuote(hostname)} 2>/dev/null || true`,
-    );
-
-    setupLines.push(...tmpfsLines(spec, "/run/ctr/root"));
-
-    for (const dm of dirMounts) {
-      const target = path.posix.join("/run/ctr/root", dm.dest.replace(/^\/+/, ""));
-      setupLines.push(
-        `mkdir -p ${shQuote(target)} && mount --bind ${shQuote(`/ctr-m${dm.idx}`)} ${shQuote(target)}`,
-      );
-    }
-
-    for (const fc of fileCopies) {
-      const target = path.posix.join("/run/ctr/root", fc.dest.replace(/^\/+/, ""));
-      setupLines.push(
-        `mkdir -p ${shQuote(path.posix.dirname(target))} && printf '%s' ${shQuote(fc.contentBase64)} | base64 -d > ${shQuote(target)} 2>/dev/null || true`,
-      );
-    }
+    const setupLines = rootLines({
+      spec,
+      rootfs,
+      runRoot: "/run/ctr/root",
+      runDir: "/run/ctr",
+      lower: "/ctr-root",
+      dirMountPath: (idx) => `/ctr-m${idx}`,
+      dirMounts,
+      fileCopies,
+      hostname,
+      cwd,
+    });
 
     const prep = await session.sh(setupLines.join("\n"), { timeoutMs: 60_000 });
     if (prep.exitCode !== 0) {
-      throw new Error(`guest rootfs preparation failed: ${prep.stderr}`);
+      // podvm: a refusal of the runner's own lines (exit 125: --read-only,
+      // T-2258) is its last line; each other failure keeps the error of the VM.
+      const own = prep.exitCode === 125 && String(prep.stderr || "")
+        .split("\n")
+        .filter((l) => l.startsWith("unkernel-oci: "))
+        .pop();
+      throw new Error(own ? own.slice("unkernel-oci: ".length) : `guest rootfs preparation failed: ${prep.stderr}`);
     }
     // podvm: the lines of the runner (an optional tmpfs that the VM refused).
     for (const line of String(prep.stderr || "").split("\n")) {

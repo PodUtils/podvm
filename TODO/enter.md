@@ -6830,7 +6830,7 @@ The image's files in `/tmp` win over the tmpfs (docker semantics): such an image
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6846,9 +6846,12 @@ Make the root of the guest read-only for `--read-only` (a read-only remount afte
 
 ## Decision
 
--
+The root is sealed, not refused: the overlay stays, as the setup needs mount points and the file volumes in it, and a bind remount makes only the mount of the root read-only. A seal that the VM refuses or that a write passes ends the run with 125 before the payload.
 
 ## Prove
 
 `podvm run --rm --podvm-tier=unkernel --read-only IMAGE sh -c 'touch /x'` exits non-zero with "Read-only file system", and a `-v DIR:/data` stays writable; or the run refuses `--read-only` by name with 125.
 
+## Done
+
+**Done (2026-12-05).** `tools/unkernel-oci/src/daemon.mjs` has `rootLines`, the setup of the root of a container for the warm daemon and the direct VM (`supervisor.mjs`); before, each one had its own copy. With `--read-only` the lines make the working directory, then remount the root `ro,bind` after the last tmpfs, volume and file copy, and check it with a write of a unique name. A remount that fails or a write that passes ends the setup with exit 125 and one line `unkernel-oci: --read-only: the VM did not make the root read-only, so the payload does not run: ...`. The banner names the root ("read-only (--read-only)" or "writable"). On the session's host (x86_64, 4 vCPUs, no KVM; the pinned bundle `podos-20261203-ac8389b`, the static Node.js 26.14.0), with `public.ecr.aws/docker/library/alpine:3.21` (linux/arm64). Before (the release binary of `main`, the runner of `main`): with `--read-only`, `touch /x`, `mkfifo /tmp/f` and a write to `-v DIR:/data` each gave 0. After, on the direct VM and on the warm daemon (two runs on one daemon): `touch /x` gave `touch: /x: Read-only file system` and exit 1; `mkfifo /tmp/f` gave "Read-only file system"; the root is `overlay / overlay ro`; a write to `-v DIR:/data` reached DIR; `-v DIR:/cfg:ro` gave "Read-only file system"; `/dev/null` and `/dev/shm` stayed writable; `-w /newdir` gave `/newdir`. A run with no `--read-only` on the same daemon after those runs wrote `/x` (exit 0). The daemon was stopped after the runs, and no runner process stayed. Test: `tools/unkernel-oci/test/root-lines.test.mjs`, one table of 4 rows run under a stand-in `mount`: no seal with no `--read-only`; the seal is the last mount, after each volume, tmpfs and file; a refused remount and a root that stays writable each give 125 and one line, and the payload does not run. `node --test` in `tools/unkernel-oci` runs it; `scripts/dev/checks.sh` (where node exists) and the job `lint` of `gate.yml` run it too. Out of scope: `--tmpfs` is still refused on this tier.

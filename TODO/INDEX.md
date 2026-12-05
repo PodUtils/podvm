@@ -809,12 +809,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2255](cli.md) | P3 | S | none | cli | blocked | `doctor` reads a directory of `PATH` that the user cannot search as a failure of QEMU |
 | [T-2256](enter.md) | P2 | S | none | enter | done | `mkfifo` in `/tmp` fails on the unkernel tier |
 | [T-2257](machine.md) | P2 | S | none | machine | done | A deep `TMPDIR` gives a socket path of a machine that `bind` refuses |
-| [T-2258](enter.md) | P2 | S | none | enter | open | `--read-only` on the unkernel tier gives a writable root |
+| [T-2258](enter.md) | P2 | S | none | enter | done | `--read-only` on the unkernel tier gives a writable root |
 | [T-2264](machine.md) | P1 | M | none | machine | partial | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
 
 ## Counts
 
-745 entries: 30 open, 43 partial, 11 blocked, 661 done.
+745 entries: 29 open, 43 partial, 11 blocked, 662 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -825,9 +825,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 20 | 0 | 295 | 315 |
-| P2 | 23 | 19 | 6 | 238 | 286 |
+| P2 | 22 | 19 | 6 | 239 | 286 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 30 | 43 | 11 | 661 | 745 |
+| **All** | 29 | 43 | 11 | 662 | 745 |
 
 ## Work order
 

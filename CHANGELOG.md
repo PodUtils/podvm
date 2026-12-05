@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `--read-only` on the unkernel tier, 2026-12-05
+
+Record: T-2258.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `--podvm-tier=unkernel --read-only` makes the root of the container
+  read-only, as docker does: `touch /x` and `mkfifo /tmp/f` fail with
+  "Read-only file system". A `-v` directory stays writable unless it has
+  `:ro`. Before, the runner put a writable layer over the image, and each
+  write to the root gave 0. A root that stays writable stops the run with
+  exit 125 before the payload starts ([Limits](docs/limits.md)).
+
 ### Fixed: `mkfifo` in `/tmp` on the unkernel tier, 2026-12-05
 
 Record: T-2256.

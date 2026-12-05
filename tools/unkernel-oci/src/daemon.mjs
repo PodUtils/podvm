@@ -113,6 +113,74 @@ export function tmpfsLines(spec, runRoot) {
   return lines;
 }
 
+/** podvm: the shell lines of the VM that make the root of the container
+ * in `runRoot` (shared by the warm daemon and the direct VM). `lower` is
+ * the 9p mount of the image; `dirMountPath(idx)` is the 9p mount of the
+ * volume `idx`; `runDir` holds the upper layer of a read-only root.
+ *
+ * With `readOnly` (docker's `--read-only`, podvm T-2258) the image mount
+ * of the VM is read-only, so an overlay with an upper layer in the VM
+ * gives the setup a place for its mount points and for the file volumes.
+ * After the last mount, the lines make the mount of the root read-only
+ * (a bind remount: the tmpfs mounts, the volumes, /proc and /dev under it
+ * keep their own flags) and check it with a write. Where the VM does not
+ * make the root read-only, the run ends with 125 and one line: the
+ * payload never runs on a writable root that it asked to be read-only. */
+export function rootLines({
+  spec,
+  rootfs,
+  runRoot,
+  runDir,
+  lower,
+  dirMountPath,
+  dirMounts,
+  fileCopies,
+  hostname,
+  cwd,
+}) {
+  const readOnly = Boolean(spec?.root?.readonly);
+  const q = (p) => shQuote(p);
+  const under = (dest) => path.posix.join(runRoot, String(dest).replace(/^\/+/, ""));
+  const lines = [
+    "set -e",
+    `mkdir -p ${q(runRoot)} ${q(`${runDir}/upper`)} ${q(`${runDir}/work`)}`,
+    readOnly
+      ? `mount -t overlay overlay -o lowerdir=${q(lower)},upperdir=${q(`${runDir}/upper`)},workdir=${q(`${runDir}/work`)} ${q(runRoot)}`
+      : `mount --bind ${q(lower)} ${q(runRoot)}`,
+    `mkdir -p ${q(`${runRoot}/proc`)} ${q(`${runRoot}/sys`)} ${q(`${runRoot}/dev`)} ${q(`${runRoot}/dev/pts`)} ${q(`${runRoot}/dev/shm`)} ${q(`${runRoot}/etc`)}`,
+    `mount -t proc proc ${q(`${runRoot}/proc`)}`,
+    `mount -t sysfs sysfs ${q(`${runRoot}/sys`)} 2>/dev/null || true`,
+    `mount --bind /dev ${q(`${runRoot}/dev`)}`,
+    `mount --bind /dev/pts ${q(`${runRoot}/dev/pts`)} 2>/dev/null || true`,
+    `mount --bind /dev/shm ${q(`${runRoot}/dev/shm`)} 2>/dev/null || true`,
+    `cp /etc/resolv.conf ${q(`${runRoot}/etc/resolv.conf`)} 2>/dev/null || true`,
+    `hostname ${q(hostname)} 2>/dev/null || true`,
+    ...tmpfsLines(spec, runRoot),
+  ];
+  for (const dm of dirMounts) {
+    const target = q(under(dm.dest));
+    lines.push(`mkdir -p ${target} && mount --bind ${q(dirMountPath(dm.idx))} ${target}`);
+  }
+  for (const fc of fileCopies) {
+    const target = under(fc.dest);
+    lines.push(
+      `mkdir -p ${q(path.posix.dirname(target))} && printf '%s' ${q(fc.contentBase64)} | base64 -d > ${q(target)} 2>/dev/null || true`,
+    );
+  }
+  if (readOnly) {
+    // The working directory is made before the seal, as docker makes it.
+    const at = q(path.posix.join(runRoot, guestDir(rootfs, cwd)));
+    const probe = q(`${runRoot}/.unkernel-oci-ro-${createHash("sha256").update(`${runDir}\0${process.pid}\0${Date.now()}\0${Math.random()}`).digest("hex").slice(0, 16)}`);
+    const said = shQuote("unkernel-oci: --read-only: the VM did not make the root read-only, so the payload does not run: ");
+    lines.push(
+      `mkdir -p ${at} 2>/dev/null || true`,
+      `if ! e=$(mount -o remount,ro,bind ${q(runRoot)} 2>&1); then printf '%s%s\n' ${said} "$(printf '%s' "$e" | head -n 1)" >&2; exit 125; fi`,
+      `if ( : > ${probe} ) 2>/dev/null; then rm -f ${probe}; printf '%s%s\n' ${said} 'a write to the root still works' >&2; exit 125; fi`,
+    );
+  }
+  return lines;
+}
+
 /** podvm: the shell lines of the VM that start the payload in `runRoot`
  * with no program of the image (TODO/enter.md T-2119): the shell of the
  * VM enters the working directory, then busybox `nsenter --root` of the VM
@@ -644,44 +712,18 @@ async function startDaemonServer() {
         dynamicMounts.push(m);
       }
 
-      const setupLines = [
-        "set -e",
-        `mkdir -p ${shQuote(runRoot)} ${shQuote(`${runDir}/upper`)} ${shQuote(`${runDir}/work`)}`,
-      ];
-      if (readOnlyRoot) {
-        setupLines.push(
-          `mount -t overlay overlay -o lowerdir=${shQuote(guestRootMount)},upperdir=${shQuote(`${runDir}/upper`)},workdir=${shQuote(`${runDir}/work`)} ${shQuote(runRoot)}`,
-        );
-      } else {
-        setupLines.push(`mount --bind ${shQuote(guestRootMount)} ${shQuote(runRoot)}`);
-      }
-
-      setupLines.push(
-        `mkdir -p ${shQuote(`${runRoot}/proc`)} ${shQuote(`${runRoot}/sys`)} ${shQuote(`${runRoot}/dev`)} ${shQuote(`${runRoot}/dev/pts`)} ${shQuote(`${runRoot}/dev/shm`)} ${shQuote(`${runRoot}/etc`)}`,
-        `mount -t proc proc ${shQuote(`${runRoot}/proc`)}`,
-        `mount -t sysfs sysfs ${shQuote(`${runRoot}/sys`)} 2>/dev/null || true`,
-        `mount --bind /dev ${shQuote(`${runRoot}/dev`)}`,
-        `mount --bind /dev/pts ${shQuote(`${runRoot}/dev/pts`)} 2>/dev/null || true`,
-        `mount --bind /dev/shm ${shQuote(`${runRoot}/dev/shm`)} 2>/dev/null || true`,
-        `cp /etc/resolv.conf ${shQuote(`${runRoot}/etc/resolv.conf`)} 2>/dev/null || true`,
-        `hostname ${shQuote(hostname)} 2>/dev/null || true`,
-      );
-
-      setupLines.push(...tmpfsLines(spec, runRoot));
-
-      for (const dm of dirMounts) {
-        const target = path.posix.join(runRoot, dm.dest.replace(/^\/+/, ""));
-        setupLines.push(
-          `mkdir -p ${shQuote(target)} && mount --bind ${shQuote(`${guestCtrDir}/m${dm.idx}`)} ${shQuote(target)}`,
-        );
-      }
-
-      for (const fc of fileCopies) {
-        const target = path.posix.join(runRoot, fc.dest.replace(/^\/+/, ""));
-        setupLines.push(
-          `mkdir -p ${shQuote(path.posix.dirname(target))} && printf '%s' ${shQuote(fc.contentBase64)} | base64 -d > ${shQuote(target)} 2>/dev/null || true`,
-        );
-      }
+      const setupLines = rootLines({
+        spec,
+        rootfs,
+        runRoot,
+        runDir,
+        lower: guestRootMount,
+        dirMountPath: (idx) => `${guestCtrDir}/m${idx}`,
+        dirMounts,
+        fileCopies,
+        hostname,
+        cwd,
+      });
 
       setupLines.push(...payloadLines({ rootfs, runRoot, args, cwd, envList }));
 

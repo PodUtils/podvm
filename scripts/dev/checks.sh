@@ -37,6 +37,11 @@ if [ "${PODVM_CHECKS_QUICK:-0}" != 1 ]; then
 	step unit-tests lock cargo test --release -p podvm --bin podvm
 	step cli-contract lock cargo test --release -p podvm --test cli_contract
 fi
+# The tests of the runner of the unkernel tier, where this host has node
+# (CI runs them in gate.yml, job lint).
+if command -v node >/dev/null 2>&1; then
+	step unkernel-oci sh -c 'cd tools/unkernel-oci && node --test'
+fi
 step gate ./target/x86_64-unknown-linux-musl/release/podvm-gate
 step check-gate sh scripts/common/check-gate.sh
 [ "$fail" -eq 0 ] && echo "all checks pass" || echo "a check failed: do not push"

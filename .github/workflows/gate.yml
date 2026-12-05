@@ -215,6 +215,12 @@ jobs:
           done
           exit "$rc"
 
+      # The runner of the unkernel tier is JavaScript: its own tests use
+      # only the modules of Node.js (T-2258, the seal of --read-only).
+      - name: unkernel-oci tests
+        working-directory: tools/unkernel-oci
+        run: node --test
+
       # The two count scripts are Python. Named as such so the step above does
       # not try to parse them as shell, which it did while they were `.sh`.
       - name: count scripts compile
