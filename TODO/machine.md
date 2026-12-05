@@ -9241,3 +9241,37 @@ The table test `a_runtime_path_fits_a_socket_for_each_directory_and_name` (`podv
 ## Done
 
 **Done (2026-12-05).** `crates/podvm-windows/src/machines.rs`: `runtime_path_in` and `SOCKET_PATH_MAX`; `crates/podvm/src/machine/guest/link.rs` takes the bound from it. The table test passes; the run of `scripts/dev/uid1000-tests.sh` after the change is in the commit message.
+
+# T-2264: An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB
+
+**Source:** `kvm.yml` run 47392222352 (job "Windows install under KVM (experiment 452, ubuntu-qemu-8g)", on `bd401725`, 2026-12-04)
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+`podvm pull windows:2025` printed "booting the setup ISO (..., 0.09 GiB on the disk)" for 2 h and then "the install did not end within 2h00m00s". The row: Ubuntu's QEMU 10.2.1 and OVMF `2025.11-3ubuntu7.4`, the Hyper-V flags, the root on NVMe, 8 GiB and 4 CPUs. WinPE started Setup at 18:21:07 (`SetupPrep.exe /boot`, then `SetupHost.exe /Install /Boot`). Setup found `F:\Sources\Install.wim` and partitioned the root disk (300 MiB EFI, 16 MiB MSR, 63.7 GiB). The log stick has only pass 1 (18:21:12) of its loop of 30 s, so WinPE ended within some 30 s after it. The guest then restarted with no image applied. The setup ISO timed out at "Press any key to boot from CD or DVD", and from 320 s to the end the screen shows "BdsDxe: No bootable option or device was found". podvm did not see this dead end and waited to the deadline.
+
+## Premise
+
+Two defects. (a) The firmware writes its dead end on COM1, and podvm reads COM1 each 2 s, but only for the markers of the answer file. (b) Something stops WinPE between the format of the root disk and the apply of the image on this row. The code of the install did not change between the last pass (run 44126060517, 2026-11-17) and this run: the answer file, the sticks, the options and the argv of `pod-guest` are the same. The runner changed: Setup's log names an AMD EPYC 9V45 (family 26, model 2) and OVMF `7.4`; the logs of run 43898543916 (2026-11-16) name an EPYC 9V74 (family 25) and OVMF `7.3`.
+
+## Approach
+
+(a) Read the dead ends of the firmware from the serial log, and end the install at once with one line and exit 125. Keep the serial log with the other evidence of a failed install. (b) Run the same row on another KVM host. Record the CPU of the host in experiment 452, and run the row again on `kvm.yml`.
+
+## Decision
+
+-
+
+## Prove
+
+(a) `cargo test -p podvm-windows install_plan` and `cargo test -p podvm --bin podvm install_dead_end` exit 0. An install whose setup ISO cannot boot ends in seconds with exit 125 and the line of the firmware. (b) `kvm.yml` with `only=install` passes on the row `ubuntu-qemu-8g`, or fails with the line of the dead end, the CPU of the host and the kept serial log.
+
+## Done
+
+**Partial (2026-12-05).** (a) is done. `podvm_windows::install::dead_end` finds a line of `DEAD_ENDS` ("No bootable option or device was found", or the start of the UEFI shell of the firmware) in the serial log, after it removes the escape sequences of the terminal. The watch of the install ends at it with one line, for example "the firmware found no bootable device (phase "booting the setup ISO", 0.09 GiB on the disk), and it waits for input; the install cannot go on, and the emulator is stopped", and exit 125. `PODVM_WINDOWS_KEEP_FAILED` also keeps `serial.log`, and `kvm.yml` puts it into the artifact. A table test pins the rule with the bytes of OVMF on COM1 (Ubuntu's firmware with no shell, and with the shell), a good boot and the markers, an escape inside the line, bytes that are not UTF-8, and a cut line. Proof on a KVM host of the fleet (`eph-12042355-767a`, released): with an empty file in place of the setup ISO (a wrapper of `PODVM_QEMU`), `podvm pull windows:2025` printed the line of the UEFI shell and exited 125 in 21 s, kept `serial.log`, and no emulator stayed.
+(b) is not proved. On the same host (AMD EPYC 7663, Debian QEMU 10.0.13, OVMF `2025.02`), the row of the run (the Hyper-V flags, NVMe, 8G, 4 CPUs, the binary of this change) installed `windows:2025` in 29m46s (copying files at 1m56s, ready at 27m04s), rc 0, no emulator left. So the code and the row install on another host, and the fault follows the runner (probable: the new CPU, EPYC 9V45, under nested KVM; not proved). Experiment 452 now prints the CPU of the host. Remaining: a `kvm.yml` run with `only=install`; if the row fails on an EPYC 9V45 again, a leg with `PODVM_WINDOWS_HYPERV=0` on such a host.

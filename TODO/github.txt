@@ -655,7 +655,7 @@
 763 issue open
 764 issue open
 765 issue closed
-766 issue open
+766 issue closed
 767 issue open
 768 issue open
 769 issue open

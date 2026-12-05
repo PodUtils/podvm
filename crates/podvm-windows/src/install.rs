@@ -104,6 +104,56 @@ pub fn phase_of(serial: &[u8], root_bytes: u64) -> Phase {
     }
 }
 
+/// TODO/machine.md T-2264: the lines of the firmware (OVMF) on COM1 that
+/// end a boot with nothing to start, and the words of each for the line of
+/// the failure. The firmware then waits for a key, which no one sends, so
+/// the install can never go on. Run 47392222352 waited 2 h at the first
+/// one: Setup partitioned the root disk, the guest restarted with no
+/// image applied (0.09 GiB on the disk), and the setup ISO timed out at
+/// "Press any key to boot from CD or DVD".
+pub const DEAD_ENDS: &[(&str, &str)] = &[
+    (
+        "No bootable option or device was found",
+        "the firmware found no bootable device",
+    ),
+    (
+        "\"EFI Internal Shell\"",
+        "the firmware found no bootable device and started its UEFI shell",
+    ),
+];
+
+/// The words of the first line of [`DEAD_ENDS`] in `serial`, after the
+/// escape sequences of the terminal are removed, or `None`. A good install
+/// never prints one: the firmware starts the setup ISO, then the Windows
+/// Boot Manager of the root disk.
+pub fn dead_end(serial: &[u8]) -> Option<&'static str> {
+    let text = without_escapes(serial);
+    DEAD_ENDS
+        .iter()
+        .find(|(line, _)| holds(&text, line))
+        .map(|(_, words)| *words)
+}
+
+/// `bytes` with each CSI sequence of a terminal (`ESC [`, parameters, one
+/// final byte) removed: OVMF draws its console on COM1 with them.
+fn without_escapes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1b && bytes.get(i + 1) == Some(&b'[') {
+            i += 2;
+            while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
+                i += 1;
+            }
+            i += 1;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// `1h02m05s`, `3m07s` or `12s`.
 pub fn elapsed(d: Duration) -> String {
     let s = d.as_secs();
@@ -208,6 +258,66 @@ mod tests {
         let ready = format!("{logon}{}\r\n", answer::READY);
         assert_eq!(phase_of(ready.as_bytes(), 0), Phase::Ready);
         assert!(Phase::Booting < Phase::CopyingFiles && Phase::FirstLogon < Phase::Ready);
+    }
+
+    /// TODO/machine.md T-2264: one rule for each serial log: a line of
+    /// [`DEAD_ENDS`] is a dead end, with the escapes of the terminal in it
+    /// or around it; each line of a good boot is not. The first two rows
+    /// are the bytes of OVMF of Debian 13 on COM1 (a blank NVMe root, and
+    /// the same with the UEFI shell in the firmware).
+    #[test]
+    fn install_plan_dead_end_of_the_firmware_is_read_from_the_serial_log() {
+        const CLS: &str = "\x1b[2J\x1b[01;01H\x1b[=3h\x1b[2J\x1b[01;01H";
+        let none_found = format!(
+            "{CLS}BdsDxe: failed to load Boot0001 \"UEFI QEMU NVMe Ctrl wqroot 1\" from \
+             PciRoot(0x0)/Pci(0x2,0x0)/NVMe(0x1,00-00-00-00-00-00-00-00): Not Found\r\n\
+             BdsDxe: No bootable option or device was found.\r\n\
+             BdsDxe: Press any key to enter the Boot Manager Menu.\r\n"
+        );
+        let shell = format!(
+            "{CLS}BdsDxe: loading Boot0002 \"EFI Internal Shell\" from Fv(7CB8BDC9)/FvFile(7C04A583)\r\n\
+             BdsDxe: starting Boot0002 \"EFI Internal Shell\" from Fv(7CB8BDC9)/FvFile(7C04A583)\r\n\
+             \x1b[2J\x1b[01;01HUEFI Interactive Shell v2.2\r\n\x1b[1m\x1b[33m\x1b[40mShell> "
+        );
+        let good = format!(
+            "{CLS}BdsDxe: loading Boot0001 \"UEFI QEMU DVD-ROM QM00001 \" from PciRoot(0x0)/Pci(0x1F,0x2)\r\n\
+             BdsDxe: starting Boot0001 \"UEFI QEMU DVD-ROM QM00001 \" from PciRoot(0x0)/Pci(0x1F,0x2)\r\n\
+             BdsDxe: failed to load Boot0001 \"UEFI QEMU DVD-ROM QM00001 \": Time out\r\n\
+             BdsDxe: loading Boot0004 \"Windows Boot Manager\" from HD(1,GPT)\r\n\
+             {}\r\n{}\r\n{}\r\n",
+            answer::SPECIALIZE,
+            answer::LOGON,
+            answer::READY
+        );
+        let none = Some(DEAD_ENDS[0].1);
+        let rows: &[(&str, &[u8], Option<&str>)] = &[
+            ("no bootable device", none_found.as_bytes(), none),
+            ("the UEFI shell", shell.as_bytes(), Some(DEAD_ENDS[1].1)),
+            ("a good install", good.as_bytes(), None),
+            ("an empty log", b"", None),
+            (
+                "an escape inside the line",
+                b"BdsDxe: No bootable \x1b[0m\x1b[37m\x1b[40moption or device was found.",
+                none,
+            ),
+            (
+                "bytes that are not UTF-8 around it",
+                b"\xff\xfe\x00No bootable option or device was found\x80",
+                none,
+            ),
+            ("a cut escape at the end", b"BdsDxe: loading\x1b[01;0", None),
+            (
+                "half of the line",
+                b"BdsDxe: No bootable option or dev",
+                None,
+            ),
+        ];
+        for (what, serial, want) in rows {
+            assert_eq!(dead_end(serial), *want, "{what}");
+        }
+        for (line, words) in DEAD_ENDS {
+            assert!(!line.is_empty() && !words.is_empty() && !words.contains('\n'));
+        }
     }
 
     /// The progress lines name the image, the phase and the elapsed time.

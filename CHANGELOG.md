@@ -8,6 +8,19 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a Windows install that stops at the firmware ends at once, 2026-12-05
+
+Record: T-2264.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `podvm pull windows:NAME` ends with exit 125 when the firmware of the
+  guest finds no bootable device ("BdsDxe: No bootable option or device
+  was found", or its UEFI shell), with one line that names it, the phase
+  and the bytes on the disk. Before, the install waited to its deadline
+  (2 h under KVM) at a screen that waits for a key.
+- `PODVM_WINDOWS_KEEP_FAILED=DIR` also keeps the serial log of the guest
+  as `DIR/serial.log`.
+
 ### Fixed: a deep `TMPDIR` and the sockets of a machine, 2026-12-05
 
 Record: T-2257.
