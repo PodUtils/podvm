@@ -100,6 +100,22 @@ pub struct Hardening {
     /// `PODVM_BINDS` and `PODVM_TMPFS` of its env.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounts: Option<Vec<Mount>>,
+    /// docker's `Config.Entrypoint` and `Config.Cmd` of the run
+    /// (TODO/cli.md T-2260, QA-B44-10). `None` for a record of an older
+    /// podvm: `inspect` then gives the whole argv as `Cmd`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<RunCommand>,
+}
+
+/// The entrypoint and the command of a run as docker records them: the
+/// `--entrypoint` or the image's, and the words of the caller or the image's
+/// `Cmd`. `None` where the run has none, as docker's null.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RunCommand {
+    #[serde(default)]
+    pub entrypoint: Option<Vec<String>>,
+    #[serde(default)]
+    pub cmd: Option<Vec<String>>,
 }
 
 /// The parts of `/etc/hosts` of a run (OR-B38-03 of the seventh outside

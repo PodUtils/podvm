@@ -38,6 +38,7 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "Config",
     "Config.Env",
     "Config.Cmd",
+    "Config.Entrypoint",
     "Config.Image",
     "Config.WorkingDir",
     "Config.Labels",
@@ -118,11 +119,23 @@ fn visible_env(c: &Container) -> Vec<String> {
         .collect()
 }
 
+/// docker's `Config.Entrypoint` and `Config.Cmd` of `c`, null where the run
+/// has none (TODO/cli.md T-2260, QA-B44-10). A record of an older podvm has
+/// no split: its whole argv is the `Cmd`.
+pub(super) fn entrypoint_cmd(c: &Container) -> (Value, Value) {
+    match &c.hardening.command {
+        Some(rc) => (json!(rc.entrypoint), json!(rc.cmd)),
+        None => (Value::Null, json!(podvm_enter::envvar::lossy(&c.argv))),
+    }
+}
+
 /// docker's `Config` of a container.
 fn config(c: &Container) -> Value {
+    let (entrypoint, cmd) = entrypoint_cmd(c);
     json!({
         "Env": visible_env(c),
-        "Cmd": podvm_enter::envvar::lossy(&c.argv),
+        "Cmd": cmd,
+        "Entrypoint": entrypoint,
         "Image": c.image,
         "WorkingDir": c.working_dir,
         "Labels": labels(c),
@@ -140,7 +153,8 @@ pub(super) fn fields(text: &[(&'static str, String)], c: &Container) -> Vec<(&'s
                 "Labels" | "Config.Labels" => labels(c),
                 "Config" => config(c),
                 "Config.Env" => json!(visible_env(c)),
-                "Config.Cmd" => json!(podvm_enter::envvar::lossy(&c.argv)),
+                "Config.Cmd" => entrypoint_cmd(c).1,
+                "Config.Entrypoint" => entrypoint_cmd(c).0,
                 "Tmpfs" => json!(crate::run::tmpfs::words(&c.env)), // T-1968
                 // TODO/cli.md T-2108: docker's mounts of the record.
                 "Mounts" => super::mounts::mounts_json(&mounts),
@@ -168,6 +182,14 @@ pub(super) fn plain(c: &Container) -> Vec<(&'static str, String)> {
     }
     if super::mounts::tmpfs_json(&mounts).is_null() {
         out.push(("HostConfig.Tmpfs", "map[]".to_string()));
+    }
+    // TODO/cli.md T-2260 (QA-B44-10): a null list is Go's empty list.
+    let (entrypoint, cmd) = entrypoint_cmd(c);
+    if entrypoint.is_null() {
+        out.push(("Config.Entrypoint", "[]".to_string()));
+    }
+    if cmd.is_null() {
+        out.push(("Config.Cmd", "[]".to_string()));
     }
     out
 }
@@ -269,7 +291,9 @@ mod tests {
             ),
             ("Complete.Degraded", json!(0), "0"),
             ("End.RunMs", Value::Null, "-"),
-            ("Name", json!("n"), "n"),
+            // TODO/cli.md T-2260 (QA-B44-10): docker's leading `/`.
+            ("Name", json!("/n"), "/n"),
+            ("Config.Entrypoint", Value::Null, "[]"),
             ("State", json!("running"), "running"),
         ];
         let plain = plain(&c);

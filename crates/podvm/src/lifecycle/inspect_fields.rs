@@ -86,9 +86,18 @@ pub(super) fn container_fields(
     // `typed::fields` gives their JSON.
     let mounts = super::mounts::of(c);
     let go = |v: serde_json::Value| format::go_text(&v);
+    // TODO/cli.md T-2260 (QA-B44-10): the words of a list, empty for null.
+    let (entrypoint, cmd) = super::typed::entrypoint_cmd(c);
+    let words = |v: &serde_json::Value| {
+        let list = v.as_array().map(Vec::as_slice).unwrap_or_default();
+        let text: Vec<&str> = list.iter().filter_map(|w| w.as_str()).collect();
+        text.join(" ")
+    };
     vec![
         ("Id", c.id.clone()),
-        ("Name", c.name.clone()),
+        // TODO/cli.md T-2260 (QA-B44-10): docker's `.Name` has a leading
+        // `/`; `ps` gives `.Names` without it (`ps_view`).
+        ("Name", format!("/{}", c.name)),
         ("Image", c.image.clone()),
         ("State", c.state.word().to_string()),
         // TODO/cli.md T-2001 OP-06: docker's `.State.*` names. `.State`
@@ -172,7 +181,8 @@ pub(super) fn container_fields(
         // typed values come from `typed::fields`.
         ("Config", String::new()),
         ("Config.Env", podvm_enter::envvar::lossy(&c.env).join(" ")),
-        ("Config.Cmd", podvm_enter::envvar::lossy(&c.argv).join(" ")),
+        ("Config.Cmd", words(&cmd)),
+        ("Config.Entrypoint", words(&entrypoint)),
         ("Config.Image", c.image.clone()),
         ("Config.WorkingDir", c.working_dir.clone()),
         ("Config.Labels", c.hardening.labels.join(",")),
