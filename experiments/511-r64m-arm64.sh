@@ -20,8 +20,10 @@
 # that holds a static r64m), PODVM_511_IMAGE (default
 # mirror.gcr.io/library/alpine:3.22), PODVM_511_ROUNDS (default 3),
 # PODVM_511_FILES (default 24).
-# Exit: 0 measured, the same output, and r64m faster (medians); 1 an output
-# differs, a run failed or r64m is not faster; 2 COULD NOT RUN (an input is
+# Last, one run with no PODVM_EMULATOR must go through r64m (the default
+# of T-2126 on an arm64 host).
+# Exit: 0 measured, the same output, r64m faster (medians) and the default;
+# 1 an output differs, a run failed, r64m is not faster or not the default; 2 COULD NOT RUN (an input is
 # missing, the host is not arm64).
 set -u
 BIN=${PODVM_511_BIN:-}
@@ -92,6 +94,21 @@ while [ "$r" -le "$ROUNDS" ]; do
   r=$((r + 1))
 done
 grep -h 'running it through' "$WORK"/qemu-1.err "$WORK"/r64m-1.err 2>/dev/null | cut -c1-240
+
+# The default (T-2126): with no PODVM_EMULATOR and r64m on PATH, an amd64
+# image on this host runs through r64m, and the line of the run says so.
+rc=0
+env -u PODVM_EMULATOR PATH="$R64M_DIR:$PATH" PODVM_STORE="$WORK/store" \
+  timeout 5m "$BIN" run --rm --platform linux/amd64 "$IMAGE" uname -m \
+  >"$WORK/default.out" 2>"$WORK/default.err" || rc=$?
+if [ "$rc" = 0 ] && [ "$(cat "$WORK/default.out")" = x86_64 ] &&
+  grep -q 'running it through r64m' "$WORK/default.err"; then
+  echo "default: r64m serves an amd64 image with no PODVM_EMULATOR"
+else
+  echo "default: exit $rc, $(cat "$WORK/default.out"); r64m is not the default"
+  grep -h 'running it through' "$WORK/default.err" | cut -c1-240
+  fail=1
+fi
 
 median() { sed -n 's/^ms //p' "$WORK"/"$1"-*.txt | sort -n | awk '{a[NR]=$1} END {if (NR) print a[int((NR+1)/2)]}'; }
 mq=$(median qemu)
