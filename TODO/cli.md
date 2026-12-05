@@ -8075,7 +8075,7 @@ Tests: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (14 rows), 
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8096,3 +8096,19 @@ Three worker branches before the beta: `save` (QA-B46-01, 02, 10, 11), the recor
 ## Prove
 
 Each finding has a disposition in this entry; each fixed one has its test and its before and after as uid 1000; the lead checks each P1 fix again on the test machine of the pass; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Partial (2026-12-05).** Two worker branches are merged behind `sh scripts/dev/checks.sh`.
+
+- QA-B46-01, fixed: `std::io::stdout` of Rust reports EBADF as a success, and the runtime of Rust opens `/dev/null` on a closed fd 1 before `main`. `save` now writes fd 1 through `names::stdout::fd1()` and checks the last flush (a read-only stdout: exit 1, `stdout: Bad file descriptor`), and a constructor in `.init_array` records a closed fd 1 before the runtime starts (`closed_at_start`): `save` with no `-o` then refuses with exit 1, `stdout is closed; give -o FILE`. `cp CTR:PATH -` takes the same two rules. Before: exit 0 and "saved" for both. Test: `each_state_of_stdout_gives_the_code_and_the_line_of_the_manual` (7 rows).
+- QA-B46-02, fixed for SIGTERM, SIGHUP and SIGINT: a handler of `save -o` (`save_load/interrupt.rs`) removes the temporary file, then ends by the signal (128 + the signal); a signal that the caller ignored stays ignored. SIGKILL leaves the file `.podvm-save-HEX.partial` (documented). Test: `a_signal_of_save_removes_its_temporary_file_and_keeps_the_output`.
+- QA-B46-10, documented in the help of `save` and in [Limits](../docs/limits.md): the new F has mode 0600, as docker's; a hard link keeps the old bytes; a link at F becomes a file.
+- QA-B46-11, fixed: `-o -` writes to stdout (docker writes a file named `-`: documented).
+- QA-B46-03, fixed: `host_plan` refused the range in each user namespace but the initial one. A namespace now takes a range that lies inside its own maps, with uid 0 and gid 0 mapped (`userns/range/fits.rs`); a range of any size serves. Where a range is not used, the notice of `-u` and a line of `--verbose` give the reason. In a namespace with the map `0 1000000 65536` and `20000:10000`: `0 0 1` before, `0 0 1` and `1 1 10000` after, and `-u 1000` cannot write `/etc`. Test: `a_range_is_taken_where_the_map_of_the_namespace_holds_it` (11 rows).
+- QA-B46-06, fixed: `--user` follows runc's `GetExecUser`: an empty user is uid 0, an empty group is the group of the entry, an id over 2147483647 is refused; a user or group that the image does not have gives runc's words, with 126 for `exec` and 125 for `run` and `create`, as docker. Test: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (21 rows).
+- QA-B46-04, no change: the call of T-2261 (QA-B45-11) stays.
+- QA-B46-07 and QA-B46-13, no change: documented refusals with a reason.
+- QA-B46-08: `printf` waits on COORD-315 (#775); the fields of a container stay as T-2261 gave them.
+
+Remaining: QA-B46-05, 09 and 12 (a worker branch), and the check of the P1 fixes on the test machine of the pass.
