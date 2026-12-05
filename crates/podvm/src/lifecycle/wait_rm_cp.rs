@@ -380,7 +380,8 @@ fn copy_named(
                 }
             }
         }
-        return copy_one(&root, &inside, &outside, out_of, recursive);
+        let of = format!("the container {name}");
+        return copy_one(&root, &of, &inside, &outside, out_of, recursive);
     }
     let (image, inside) = match arg.rsplit_once(':') {
         Some((image, inside)) if !image.is_empty() && !inside.is_empty() => (image, inside),
@@ -427,7 +428,8 @@ fn copy_named(
         return c;
     }
     let (rootfs, _) = podvm_extract::paths(s, &record.manifest_digest);
-    copy_one(&rootfs, inside, outside, out_of, recursive)
+    let of = format!("the image {image}");
+    copy_one(&rootfs, &of, inside, outside, out_of, recursive)
 }
 
 /// `name:/path` where the name is not a Windows drive letter or a bare path.

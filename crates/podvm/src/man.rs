@@ -201,17 +201,17 @@ fn short_h_text() -> String {
 fn global(out: &mut String) {
     out.push_str(&format!(
         "GLOBAL\n\
-         Every verb prints its own usage with --help and exits 0, and with \
-         -h as well, except {} (TODO/cli.md T-2070).\n\
-         Installed as docker or podman, this binary takes the same \
-         verbs under either of those names.\n\
-         A refusal from a verb's flag parser exits {}; a refusal after the \
-         flags parsed exits {}; a payload's exit code is its own, 128+N \
-         for a signal. The full table is data: podvm system info \
-         --format '{{{{json .ExitCodes}}}}'.\n\
-         podvm never prompts: a missing input is a refusal naming what is \
-         missing.\n\
-         Answers go to stdout; progress and diagnostics go to stderr.\n\n",
+         Every verb prints its own usage with --help and exits 0, and with -h as well, except {} \
+         (TODO/cli.md T-2070).\n\
+         Installed as docker or podman, this binary takes the same verbs under either of those \
+         names.\n\
+         A refusal from a verb's flag parser exits {}; a refusal after the flags parsed exits {}; \
+         a payload's exit code is its own, 128+N for a signal. The full table is data: podvm \
+         system info --format '{{{{json .ExitCodes}}}}'.\n\
+         podvm never prompts: a missing input is a refusal naming what is missing.\n\
+         Answers go to stdout; diagnostics go to stderr. The progress lines of pull go to \
+         stdout, as docker's do (-q drops them); the pull that run starts writes its progress \
+         to stderr, so stdout stays the payload's (TODO/cli.md T-2260).\n\n",
         short_h_text(),
         podvm_probe::exit::EXIT_FLAG_ERROR,
         podvm_probe::exit::EXIT_CLI_ERROR,

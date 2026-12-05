@@ -132,10 +132,26 @@ fn missing(
     Ok(host)
 }
 
+/// The line of a source that does not stat: `of` names the container or
+/// the image that holds it ("the container k"), or is `None` for a source
+/// of the host. TODO/cli.md T-2260 (QA-B44-04): docker names the container
+/// ("Could not find the file /etc/hostname in container k"); the line has
+/// no ` (os error N)`.
+pub(super) fn source_line(src: &str, of: Option<&str>, e: &std::io::Error) -> String {
+    let place = of.map_or_else(|| "on the host".to_string(), |o| format!("in {o}"));
+    if e.kind() == std::io::ErrorKind::NotFound {
+        format!("podvm cp: {src}: no such file or directory {place}")
+    } else {
+        format!("podvm cp: {src} {place}: {}", pod_core::text::io_words(e))
+    }
+}
+
 /// Copy one path between the host and the root `root` of a container or
-/// an image, in the direction `out_of`.
+/// an image, in the direction `out_of`. `of` names that container or
+/// image in a line ("the container k", "the image alpine:3.20").
 pub(super) fn copy_one(
     root: &std::path::Path,
+    of: &str,
     inside: &str,
     outside: &std::path::Path,
     out_of: bool,
@@ -182,6 +198,12 @@ pub(super) fn copy_one(
     };
     // TODO/cli.md T-2108 (OR-B42-06): `-` is the tar stream, as docker has it.
     if outside == Path::new(super::cp_tar::STREAM) {
+        // T-2260 (QA-B44-04): a missing source of the stream gets the line
+        // of each other copy, before a byte goes to stdout.
+        if out_of && let Err(e) = std::fs::symlink_metadata(&target) {
+            eprintln!("{}", source_line(inside, Some(of), &e));
+            return EXIT_CLI_ERROR;
+        }
         return super::cp_tar::stream(root, &target, inside, out_of);
     }
     let (src, dst) = if out_of {
@@ -199,7 +221,7 @@ pub(super) fn copy_one(
     let kind = match std::fs::symlink_metadata(&src).map(|m| m.file_type()) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("podvm cp: {src_named}: {e}");
+            eprintln!("{}", source_line(&src_named, out_of.then_some(of), &e));
             return EXIT_CLI_ERROR; // T-2062
         }
     };

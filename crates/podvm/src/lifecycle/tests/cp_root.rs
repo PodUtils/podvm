@@ -2,7 +2,7 @@
 //! resolves in the root of the container, in both directions.
 
 use super::*;
-use crate::lifecycle::cp_root::in_root;
+use crate::lifecycle::cp_root::{in_root, source_line};
 
 /// What a row of the table expects.
 enum Want {
@@ -130,7 +130,14 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
         ),
     ];
     for (inside, out_of, host, want) in rows {
-        let code = copy_one(&root, inside, &base.join(host), out_of, false);
+        let code = copy_one(
+            &root,
+            "the container c",
+            inside,
+            &base.join(host),
+            out_of,
+            false,
+        );
         match want {
             Want::Lands(at, text) => {
                 assert_eq!(code, 0, "{inside}");
@@ -163,4 +170,45 @@ fn a_container_path_resolves_in_the_root_of_the_container() {
         ["a", "b", "c", "d", "e", "got", "outside", "rootfs"]
     );
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// TODO/cli.md T-2260 (QA-B44-04): one rule for the line of a source that
+/// does not stat, in both directions and for an image: the line names the
+/// container or the image that holds the source (docker: "Could not find
+/// the file /etc/hostname in container k"), or the host, and has no
+/// ` (os error N)`.
+#[test]
+fn a_source_that_does_not_stat_names_where_it_is_not() {
+    use std::io::{Error, ErrorKind};
+    let rows: [(&str, Option<&str>, Error, &str); 4] = [
+        (
+            "/etc/hostname",
+            Some("the container k"),
+            Error::from_raw_os_error(2),
+            "podvm cp: /etc/hostname: no such file or directory in the container k",
+        ),
+        (
+            "/etc/x",
+            Some("the image alpine:3.20"),
+            Error::from(ErrorKind::NotFound),
+            "podvm cp: /etc/x: no such file or directory in the image alpine:3.20",
+        ),
+        (
+            "./nofile",
+            None,
+            Error::from_raw_os_error(2),
+            "podvm cp: ./nofile: no such file or directory on the host",
+        ),
+        (
+            "/root/x",
+            Some("the container k"),
+            Error::from_raw_os_error(13),
+            "podvm cp: /root/x in the container k: Permission denied",
+        ),
+    ];
+    for (src, of, e, want) in rows {
+        let line = source_line(src, of, &e);
+        assert_eq!(line, want);
+        assert!(!line.contains("os error"), "{line}");
+    }
 }

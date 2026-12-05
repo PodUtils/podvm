@@ -39,11 +39,15 @@ usage: podvm cp [-r|--recursive] <container|image>:<path> <dest>
     SRC a file, DEST a file or missing written as DEST; DEST/ must exist
   A missing DEST needs its parent directory: podvm makes no parent. A
   directory onto a file is refused. The container path resolves in the
-  root of the container, as docker resolves it: a link on the way, also
-  one with an absolute target, and a `..` stay in that root; a `..` above
-  the root is refused (TODO/cli.md T-2087). The last name of a source
-  that is a link copies as a link; a destination that is a link to a
-  directory takes that directory. Symlinks in a tree are replicated as
+  root of the container, as docker resolves it (TODO/cli.md T-2087): a
+  `..` at the root stays at the root (/../../etc/passwd is /etc/passwd of
+  the container); a link on the way resolves in that root, a link with an
+  absolute target starts again at the root, and a relative link that
+  climbs above the root stays at the root. No path of the host is read or
+  written. A loop of links (more than 40) and a link to a path that the
+  container does not have are refused by name (exit 1). The last name of
+  a source that is a link copies as a link; a destination that is a link
+  to a directory takes that directory. Symlinks in a tree are replicated as
   symlinks, never followed, and every rootfs-side path passes the same
   containment gate as a single file; special files are refused by name
   rather than recreated (TODO/cli.md T-1323).
