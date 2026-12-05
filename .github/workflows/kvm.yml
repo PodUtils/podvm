@@ -1168,6 +1168,9 @@ jobs:
         run: |
           set -u
           mkdir -p "$RUNNER_TEMP/install-shots/panther" "$RUNNER_TEMP/install-shots/winpe"
+          # TODO/machine.md T-2264: COM1 of the guest (the firmware and the
+          # markers of the answer file).
+          cp /mnt/w/failed/serial.log "$RUNNER_TEMP/install-shots/serial.log" 2>/dev/null || echo "no kept serial log"
           if [ -f /mnt/w/failed/pelogs.img ]; then
             cp /mnt/w/failed/pelogs.img "$RUNNER_TEMP/install-shots/winpe/pelogs.img"
             sudo mkdir -p /mnt/pelogs

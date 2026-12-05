@@ -61,6 +61,10 @@ say "date     $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 say "podvm    $("$BIN" version 2>/dev/null)"
 say "accel    $([ -r /dev/kvm ] && [ -w /dev/kvm ] && echo kvm || echo tcg)"
 say "disk     $(df -h "$HOME" | tail -1)"
+# TODO/machine.md T-2264: the CPU of the host. Run 47392222352 failed on an
+# AMD EPYC 9V45 (family 26); the logs of Setup of run 43898543916 name an
+# EPYC 9V74 (family 25).
+say "cpu      $(grep -m1 '^model name' /proc/cpuinfo | sed 's/.*: //')"
 
 for name in $NAMES; do
 	t0=$(date +%s)
