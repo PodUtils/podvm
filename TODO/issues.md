@@ -669,6 +669,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #770 | [gh action] requested | closed | the candidate `405cd95c`: the gate, `kvm.yml` `only=install` (T-2264) and `arm.yml` (experiment 511, T-2126) on the branch `claude/elegant-wozniak-oif1dh` |
 | #771 | [test machine] requested: Blind QA of the podvm candidate 405cd95c as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12050132-23b9) | T-2260 |
 | #772 | [gh action] requested | open | the gate of the next beta on the candidate `b77fce73`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true`, `arm.yml` (experiment 511 with the default of r64m, T-2126) and `kvm.yml` (each job) |
+| #773 | [test machine] requested | open | the outside pass of the candidate `b77fce73` (the fixes of T-2260) as uid 1000 on a host with no checkout |
 
 ## Messages whose title does not start with COORD-NNN
 
