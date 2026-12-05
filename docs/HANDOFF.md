@@ -37,6 +37,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * `main` is green at `92d6e589` (gate 47507296834, 2026-12-05), the head
   of the release of `v0.2.0-beta.43`. Read the gate of the head of `main`
   first.
+* Branches on 2026-12-05: keep `main`, `archive/podbox-worktree` (never
+  delete it), `claude/elegant-wozniak-oif1dh` (the ref of each
+  `[gh action] requested` block) and `wip/qemu-patches` (5 commits of
+  patches that are not on `main`). Each other `wip/*` branch has no commit
+  that `main` needs, and the owner removes them.
 * The session of 2026-12-04 (account `AvalynSouvlaki`) cannot dispatch a
   workflow: the probe answered "Actions has been disabled for this user"
   (HTTP 422), and its pushes start no workflow. Each run goes through an
