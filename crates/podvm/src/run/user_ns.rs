@@ -29,6 +29,14 @@ pub(super) fn push(
     if crate::userns::host_root() {
         return Ok(());
     }
+    // TODO/cli.md T-2263 (QA-B46-03): `--verbose` with no `--user` names a
+    // range of the caller that the run does not use (`-u` says it below).
+    if o.ask.verbose
+        && o.user.is_none()
+        && let Some(line) = unused_line(verb, crate::userns::range::why_not().as_deref())
+    {
+        eprintln!("{line}");
+    }
     if userland.is_some() || rung != podvm_probe::select::Rung::Namespace {
         // The interposer of the loader family says its own line of T-0711;
         // a rung with no interposer says nothing of its own.
@@ -78,7 +86,10 @@ pub(super) fn push(
         env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
     }
     if let (true, Some(spec)) = (route.kept, o.user.as_deref()) {
-        say_kept(o.ask.quiet, verb, spec, uid, Kept::OneId);
+        // TODO/cli.md T-2263 (QA-B46-03): with the reason of a range that
+        // the run does not use.
+        let why = crate::userns::range::why_not();
+        say_kept(o.ask.quiet, verb, spec, uid, Kept::OneId(why));
     }
     Ok(())
 }
@@ -131,10 +142,10 @@ impl Route {
 }
 
 /// How a run keeps the caller's access under `--user`.
-#[derive(Clone, Copy)]
 pub(super) enum Kept {
-    /// A user namespace that maps one id, the caller's, to the uid.
-    OneId,
+    /// A user namespace that maps one id, the caller's, to the uid; why the
+    /// range of the caller is not used, where the caller has one.
+    OneId(Option<String>),
     /// The caller's uid, on a rung with no interposer (the syscall tier).
     Caller,
 }
@@ -143,16 +154,25 @@ pub(super) enum Kept {
 /// does not drop the caller's access, as `exec -u` says it (T-0711). docker
 /// drops to the uid; a script that gives `-u` to lower the privileges of
 /// the payload learns that it did not.
-pub(super) fn kept_line(verb: &str, spec: &str, uid: u32, how: Kept) -> Option<String> {
+pub(super) fn kept_line(verb: &str, spec: &str, uid: u32, how: &Kept) -> Option<String> {
     let head = format!("podvm {verb}: --user {spec}");
     match how {
         _ if uid == 0 => None,
-        Kept::OneId => Some(format!(
+        Kept::OneId(why) => Some(format!(
             "{head}: the payload runs as uid {uid} of a user namespace that maps one id, the \
              caller's, so it keeps the caller's access and owns each file of the tree; a write \
-             that uid {uid} could not make in docker works here. A subordinate range of the \
-             caller (/etc/subuid, /etc/subgid), newuidmap and newgidmap let a run drop to the \
-             ids (TODO/probe.md T-1911)"
+             that uid {uid} could not make in docker works here. {} (TODO/probe.md T-1911)",
+            match why {
+                Some(w) => {
+                    let mut c = w.chars();
+                    c.next()
+                        .map(|f| f.to_uppercase().chain(c).collect())
+                        .unwrap_or_default()
+                }
+                None => "A subordinate range of the caller (/etc/subuid, /etc/subgid), newuidmap \
+                         and newgidmap let a run drop to the ids"
+                    .to_string(),
+            }
         )),
         Kept::Caller => Some(format!(
             "{head}: the payload keeps the caller's uid and access to each file of the tree; \
@@ -161,9 +181,20 @@ pub(super) fn kept_line(verb: &str, spec: &str, uid: u32, how: Kept) -> Option<S
     }
 }
 
+/// TODO/cli.md T-2263 (QA-B46-03): the `--verbose` line of a run with no
+/// `--user` whose caller has a range that the run does not use.
+fn unused_line(verb: &str, why: Option<&str>) -> Option<String> {
+    why.map(|w| {
+        format!(
+            "podvm {verb}: {w}; the user namespace of the run maps one id, the caller's \
+             (TODO/probe.md T-1911)"
+        )
+    })
+}
+
 /// TODO/cli.md T-2108 (OR-B42-08): `-q` silences the line, as it silences
 /// the rest of the notes of a run that succeeds.
-fn kept_note(quiet: bool, verb: &str, spec: &str, uid: u32, how: Kept) -> Option<String> {
+fn kept_note(quiet: bool, verb: &str, spec: &str, uid: u32, how: &Kept) -> Option<String> {
     if quiet {
         return None;
     }
@@ -171,7 +202,7 @@ fn kept_note(quiet: bool, verb: &str, spec: &str, uid: u32, how: Kept) -> Option
 }
 
 fn say_kept(quiet: bool, verb: &str, spec: &str, uid: u32, how: Kept) {
-    if let Some(line) = kept_note(quiet, verb, spec, uid, how) {
+    if let Some(line) = kept_note(quiet, verb, spec, uid, &how) {
         eprintln!("{line}");
     }
 }
@@ -190,18 +221,31 @@ pub(super) fn applied(env: &[String]) -> bool {
 #[cfg(test)]
 #[test]
 fn a_user_that_keeps_the_callers_access_is_named() {
-    // (uid, how, the words of the line, or none)
+    // (uid, how, the words of the line, or none). T-2263 (QA-B46-03): a
+    // caller with a range that the run does not use gets the reason.
+    let why = || Some("the subordinate id range of uid 1000 is not used: X".to_string());
     let rows = [
-        (0, Kept::OneId, None),
+        (0, Kept::OneId(None), None),
+        (0, Kept::OneId(why()), None),
         (0, Kept::Caller, None),
-        (65534, Kept::OneId, Some("maps one id")),
+        (65534, Kept::OneId(None), Some("maps one id")),
+        (
+            65534,
+            Kept::OneId(None),
+            Some("A subordinate range of the caller"),
+        ),
+        (
+            1000,
+            Kept::OneId(why()),
+            Some("here. The subordinate id range of uid 1000 is not used: X ("),
+        ),
         (1000, Kept::Caller, Some("keeps the caller's uid")),
     ];
     for (uid, how, words) in rows {
-        let line = kept_line("run", "u", uid, how);
+        let line = kept_line("run", "u", uid, &how);
         assert_eq!(line.is_some(), words.is_some(), "{uid}");
-        assert_eq!(kept_note(false, "run", "u", uid, how), line);
-        assert_eq!(kept_note(true, "run", "u", uid, how), None, "-q, {uid}");
+        assert_eq!(kept_note(false, "run", "u", uid, &how), line);
+        assert_eq!(kept_note(true, "run", "u", uid, &how), None, "-q, {uid}");
         if let (Some(l), Some(w)) = (line, words) {
             assert!(
                 l.contains(w) && l.starts_with("podvm run: --user u: "),

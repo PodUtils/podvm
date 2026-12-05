@@ -25,6 +25,9 @@
 use std::path::Path;
 use std::process::Command;
 
+mod fits; // TODO/cli.md T-2263 (QA-B46-03)
+use fits::outside;
+
 /// The variable that asks for the range.
 pub const VAR: &str = "PODVM_USERNS_RANGE";
 
@@ -113,24 +116,94 @@ pub fn available() -> bool {
 }
 
 /// The plan where the host has the tools and the ranges of the caller.
-/// None for a host root, which holds each id already (its own range of
-/// `/etc/subuid` would hide the ids of the host: a `cp` of root lost the
-/// right to a directory of uid 1234), and for a process in a user
-/// namespace, where `newuidmap` cannot map ids of the initial one.
 fn host_plan() -> Option<Plan> {
+    host_check().ok()
+}
+
+/// Why the host gives no plan.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The caller is uid 0, or has no range: podvm says nothing.
+    Silent,
+    /// The caller has a range, and podvm does not use it: the reason.
+    Said(String),
+}
+
+/// The plan, or why there is none. [`Refusal::Silent`] for a uid 0 (a host
+/// root holds each id already: its own range of `/etc/subuid` would hide
+/// the ids of the host, and a `cp` of root lost the right to a directory
+/// of uid 1234) and for a caller with no range.
+///
+/// TODO/cli.md T-2263 (QA-B46-03): a process in a user namespace that a
+/// runtime made (an incus container, map `0 1000000 65536`) takes the range
+/// where the map of its namespace holds the range and uid 0: there
+/// `/etc/subuid` names ids of that namespace, and `newuidmap` maps them. A
+/// range outside the map gets a [`Refusal::Said`].
+fn host_check() -> Result<Plan, Refusal> {
     // SAFETY: getuid cannot fail.
     let uid = unsafe { super::getuid() };
-    if uid == 0 || !in_initial_namespace() {
-        return None;
+    if uid == 0 {
+        return Err(Refusal::Silent);
     }
     let name = user_name(uid);
-    let read = |p: &str| std::fs::read_to_string(p).ok();
-    Some(Plan {
-        uidmap: tool("newuidmap")?,
-        gidmap: tool("newgidmap")?,
-        uids: range_in(&read("/etc/subuid")?, uid, name.as_deref())?,
-        gids: range_in(&read("/etc/subgid")?, uid, name.as_deref())?,
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let uids = range_in(&read("/etc/subuid"), uid, name.as_deref());
+    let gids = range_in(&read("/etc/subgid"), uid, name.as_deref());
+    let (uids, gids) = match (uids, gids) {
+        (Some(u), Some(g)) => (u, g),
+        (None, None) => return Err(Refusal::Silent),
+        (None, Some(_)) => {
+            return Err(said(
+                uid,
+                "/etc/subgid has a range and /etc/subuid has none",
+            ))
+        }
+        (Some(_), None) => {
+            return Err(said(
+                uid,
+                "/etc/subuid has a range and /etc/subgid has none",
+            ))
+        }
+    };
+    let found = |t: &str| tool(t).ok_or_else(|| said(uid, &format!("{t} is not on PATH")));
+    let (uidmap, gidmap) = (found("newuidmap")?, found("newgidmap")?);
+    let maps = (read("/proc/self/uid_map"), read("/proc/self/gid_map"));
+    if let Some(why) = outside(&maps.0, &maps.1, uids, gids) {
+        return Err(said(uid, &why));
+    }
+    Ok(Plan {
+        uidmap,
+        gidmap,
+        uids,
+        gids,
     })
+}
+
+fn said(uid: u32, why: &str) -> Refusal {
+    Refusal::Said(format!(
+        "the subordinate id range of uid {uid} is not used: {why}"
+    ))
+}
+
+/// The line of a caller whose range podvm does not use, or `None`. A
+/// foreground run computes it before it enters podvm's own namespace
+/// ([`remember`]), where the caller is uid 0.
+pub fn why_not() -> Option<String> {
+    REFUSAL.get().cloned().unwrap_or_else(said_now)
+}
+
+fn said_now() -> Option<String> {
+    match host_check() {
+        Err(Refusal::Said(w)) => Some(w),
+        _ => None,
+    }
+}
+
+static REFUSAL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+/// Keep [`why_not`] of this process before it enters a namespace.
+pub fn remember() {
+    let _ = REFUSAL.set(said_now());
 }
 
 impl Plan {
@@ -273,14 +346,6 @@ pub fn enter_alone() -> bool {
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
     host_plan().is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
         && super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0
-}
-
-/// True where this process is in the initial user namespace: a launcher
-/// in a user namespace (a podvm under another runtime) cannot map the range
-/// of `/etc/subuid`, which names ids of the initial one.
-fn in_initial_namespace() -> bool {
-    std::fs::read_to_string("/proc/self/uid_map")
-        .is_ok_and(|m| pod_hostprobe::userns::is_initial_map(&m))
 }
 
 /// [`podvm_supervise::launcher::RANGE_ENTRY`]: the launcher of `run -d`,

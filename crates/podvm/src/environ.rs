@@ -95,7 +95,12 @@ pub const USER: &[Group] = &[
                  the subordinate id range of the caller (/etc/subuid and /etc/subgid); it then \
                  maps one id, the caller's. By default a run maps the range where newuidmap, \
                  newgidmap and a range for the caller exist, also for run -d, create and start, \
-                 so that -u UID and the image's USER drop for real. Any other value leaves it on.",
+                 so that -u UID and the image's USER drop for real. A range of any size serves; a \
+                 uid or gid above it keeps the caller's access. In a user namespace that a runtime \
+                 made (an incus container), the range must lie inside the ids of its own map, and \
+                 the map must hold uid 0 and gid 0. A caller with a range that podvm does not use \
+                 gets the reason in one line, with -u UID or --verbose. Any other value leaves it \
+                 on.",
             ),
             v(
                 "PODVM_MODE",

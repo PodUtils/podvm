@@ -9,6 +9,11 @@ use super::*;
 /// group of its entry, and gid 0 where no entry (or no passwd file) has
 /// it, as docker. One table: (the image's passwd, `--user`) to the ids, or
 /// a refusal. Before, `-u 1000` gave gid 1000 and `-u 4242` gid 4242.
+/// TODO/cli.md T-2263 (QA-B46-06): runc's rule for an empty part: an empty
+/// user is uid 0 with its entry's group (`:5` is `0:5`), an empty group is
+/// no group (`5:` is `5`); an id above 2147483647 refuses. Before, `:5`
+/// and `405:` refused with 125. The exit code of a refusal: 126 for
+/// `exec`, 125 for `run`, as docker.
 #[test]
 fn a_user_without_a_group_takes_the_primary_group_of_its_entry() {
     const PW: &str = "root:x:0:0:root:/root:/bin/sh\n\
@@ -17,7 +22,7 @@ fn a_user_without_a_group_takes_the_primary_group_of_its_entry() {
         guest:x:405:100:guest:/dev/null:/sbin/nologin\n";
     // (the passwd file or none, `--user`, the ids or a refusal)
     type Row<'a> = (Option<&'a str>, &'a str, Option<(u32, u32)>);
-    let rows: [Row; 14] = [
+    let rows: [Row; 21] = [
         (Some(PW), "app", Some((1000, 100))),
         (Some(PW), "1000", Some((1000, 100))),
         (Some(PW), "405", Some((405, 100))),
@@ -31,7 +36,14 @@ fn a_user_without_a_group_takes_the_primary_group_of_its_entry() {
         (None, "1000", Some((1000, 0))),
         (Some(PW), "nobody", None),
         (Some(PW), "app:nogroup", None),
-        (Some(PW), "405:", None),
+        (Some(PW), "405:", Some((405, 100))),
+        (Some(PW), "guest:", Some((405, 100))),
+        (Some(PW), ":5", Some((0, 5))),
+        (Some(PW), ":wheel", Some((0, 10))),
+        (Some(PW), ":", Some((0, 0))),
+        (Some(PW), "2147483647", Some((2147483647, 0))),
+        (Some(PW), "2147483648", None),
+        (Some(PW), "0:99999999999999999999", None),
     ];
     let d = std::env::temp_dir().join(format!("podvm-user-{}", std::process::id()));
     for (passwd, spec, want) in rows {
@@ -47,8 +59,14 @@ fn a_user_without_a_group_takes_the_primary_group_of_its_entry() {
             "root:x:0:\nusers:x:100:app:\nwheel:x:10:app\n",
         )
         .unwrap();
-        let got = resolve_user("run", &d.to_string_lossy(), spec).ok();
-        assert_eq!(got, want, "{spec:?} {}", passwd.is_some());
+        let got = resolve_user("run", &d.to_string_lossy(), spec);
+        assert_eq!(got.ok(), want, "{spec:?} {}", passwd.is_some());
+        if want.is_none() {
+            for (verb, code) in [("run", 125), ("create", 125), ("exec", 126)] {
+                let got = resolve_user(verb, &d.to_string_lossy(), spec);
+                assert_eq!(got, Err(code), "{verb} {spec:?}");
+            }
+        }
     }
     let _ = std::fs::remove_dir_all(&d);
 }
