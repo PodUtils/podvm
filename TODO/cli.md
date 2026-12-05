@@ -8075,7 +8075,7 @@ Tests: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (14 rows), 
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8099,7 +8099,13 @@ Each finding has a disposition in this entry; each fixed one has its test and it
 
 ## Done
 
-**Partial (2026-12-05).** Three worker branches are merged behind `sh scripts/dev/checks.sh`.
+**Done (2026-12-05).** Three worker branches are merged behind `sh scripts/dev/checks.sh` (the last at `c5fe8b01`), and the lead checked each P1 fix again as uid 1000 on the test machine of the pass (#777) with the release binary of `768ac227`:
+
+- QA-B46-01: `save IMG >&-` gives exit 1 and `stdout is closed; give -o FILE`; `save IMG 1</etc/hostname` gives exit 1 and `stdout: Bad file descriptor`.
+- QA-B46-02: `save -o x.tar` of a 390 MiB image, ended by SIGTERM, SIGHUP and SIGINT (with the default action) after 0.3 s, exits 143, 129 and by the signal; `x.tar` keeps its old bytes, and no `.podvm-save-HEX.partial` stays. SIGKILL leaves one, as documented.
+- QA-B46-03: with `qa:20000:10000` in `/etc/subuid` and `/etc/subgid`, `run --rm alpine cat /proc/self/uid_map` gives `0 0 1` and `1 1 10000`, and `run -u 1000` cannot write `/etc`.
+
+The dispositions:
 
 - QA-B46-01, fixed: `std::io::stdout` of Rust reports EBADF as a success, and the runtime of Rust opens `/dev/null` on a closed fd 1 before `main`. `save` now writes fd 1 through `names::stdout::fd1()` and checks the last flush (a read-only stdout: exit 1, `stdout: Bad file descriptor`), and a constructor in `.init_array` records a closed fd 1 before the runtime starts (`closed_at_start`): `save` with no `-o` then refuses with exit 1, `stdout is closed; give -o FILE`. `cp CTR:PATH -` takes the same two rules. Before: exit 0 and "saved" for both. Test: `each_state_of_stdout_gives_the_code_and_the_line_of_the_manual` (7 rows).
 - QA-B46-02, fixed for SIGTERM, SIGHUP and SIGINT: a handler of `save -o` (`save_load/interrupt.rs`) removes the temporary file, then ends by the signal (128 + the signal); a signal that the caller ignored stays ignored. SIGKILL leaves the file `.podvm-save-HEX.partial` (documented). Test: `a_signal_of_save_removes_its_temporary_file_and_keeps_the_output`.
@@ -8113,5 +8119,3 @@ Each finding has a disposition in this entry; each fixed one has its test and it
 - QA-B46-04, no change: the call of T-2261 (QA-B45-11) stays.
 - QA-B46-07 and QA-B46-13, no change: documented refusals with a reason.
 - QA-B46-08: `printf` waits on COORD-315 (#775); the fields of a container stay as T-2261 gave them.
-
-Remaining: the check of the P1 fixes on the test machine of the pass.

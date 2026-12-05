@@ -7,7 +7,7 @@ start.
 
 ## State
 
-751 entries: 30 open, 43 partial, 11 blocked, 667 done.
+751 entries: 30 open, 42 partial, 11 blocked, 668 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -40,8 +40,8 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First the findings of the sixteenth outside pass, [T-2263](cli.md), and
-   the gate of the next beta; then the rest of the thirteenth outside
+1. First the gate of the next beta (the findings of the sixteenth outside
+   pass are done); then the rest of the thirteenth outside
    pass, [T-2250](cli.md) (QA-B43-02 and
    QA-B43-12 wait on podcrates, [T-2255](cli.md); QA-B43-03 not
    reproduced). Then the cross-architecture plan (the owner's direction of 2026-12-02;
