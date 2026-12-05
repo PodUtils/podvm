@@ -800,7 +800,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 | [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
 | [T-2221](machine.md) | P2 | S | none | machine | done | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
-| [T-2222](enter.md) | P1 | S | none | enter | partial | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
+| [T-2222](enter.md) | P1 | S | none | enter | done | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
 | [T-2235](deps.md) | P2 | S | none | deps | done | Use the shipped v0.87.0 items |
 | [T-2236](deps.md) | P2 | M | none | deps | partial | Take podcrates `v0.89.0` |
 | [T-2246](enter.md) | P2 | S | none | enter | done | a descriptor of the caller reaches the payload |
@@ -811,7 +811,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-742 entries: 29 open, 44 partial, 11 blocked, 658 done.
+742 entries: 29 open, 43 partial, 11 blocked, 659 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -821,10 +821,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 0 | 21 | 0 | 293 | 314 |
+| P1 | 0 | 20 | 0 | 294 | 314 |
 | P2 | 22 | 19 | 6 | 237 | 284 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 29 | 44 | 11 | 658 | 742 |
+| **All** | 29 | 43 | 11 | 659 | 742 |
 
 ## Work order
 
