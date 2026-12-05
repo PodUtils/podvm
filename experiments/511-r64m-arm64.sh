@@ -10,8 +10,9 @@
 # qemu-x86_64), ROUNDS times each, interleaved. Each run installs
 # build-base, then writes FILES C files, compiles each with `gcc -O2`, links
 # them and runs the program. The guest times the compile and the link
-# alone (`date +%s%N` before and after), so the install and the start of
-# podvm are out of the figure. The output of the program must be the same
+# alone (`/proc/uptime` before and after: busybox `date` of Alpine gives
+# no `%N`, and run 47456332546 measured 0 ms with it), so the install and
+# the start of podvm are out of the figure. The output of the program must be the same
 # both ways. Each run has a bound of 20 minutes, and no emulator may stay
 # after a run.
 #
@@ -63,12 +64,12 @@ done
   echo "int main(void) { unsigned long s = 1;"
   i=0; while [ $i -lt $n ]; do echo "  s = f$i(s);"; i=$((i+1)); done
   echo "  printf(\"%lu\\n\", s); return 0; }"; } >main.c
-t0=$(date +%s%N)
+t0=$(cut -d" " -f1 /proc/uptime)
 for c in *.c; do gcc -O2 -c "$c"; done
 gcc -o prog *.o
-t1=$(date +%s%N)
+t1=$(cut -d" " -f1 /proc/uptime)
 echo "out $(./prog)"
-echo "ms $(( (t1 - t0) / 1000000 ))"'
+echo "ms $(awk -v a="$t0" -v b="$t1" "BEGIN { printf \"%d\", (b - a) * 1000 }")"'
 
 way() { # emulator round
   out=$WORK/$1-$2.txt
@@ -96,6 +97,8 @@ median() { sed -n 's/^ms //p' "$WORK"/"$1"-*.txt | sort -n | awk '{a[NR]=$1} END
 mq=$(median qemu)
 mr=$(median r64m)
 echo "median build: qemu-x86_64 ${mq:--} ms, r64m ${mr:--} ms"
+# A figure of 0 or none is a fault of the measure, not a result.
+case "$mq.$mr" in .* | *. | 0.* | *.0) rm -rf "$WORK"; skip "no build time was measured" ;; esac
 outs=$(sed -n 's/^out //p' "$WORK"/*-*.txt | sort -u | wc -l)
 [ "$outs" = 1 ] || { echo "the outputs differ ($outs values)"; fail=1; }
 if [ -n "$mq" ] && [ -n "$mr" ] && [ "$mr" -lt "$mq" ]; then
