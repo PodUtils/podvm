@@ -6664,7 +6664,7 @@ Only after T-1740 gives the share of the SIGSYS path in a real workload: rewrite
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6685,6 +6685,12 @@ Trace `timeout 2 sleep 10` on the tier and on the host, and compare the calls (`
 ## Prove
 
 On the syscall tier, `timeout 2 sleep 10` in the payload exits 124 within 3 s, and a table test of `podvm-dispatch` passes for `timeout`, `kill -TERM` of a child and `alarm`.
+
+## Done
+
+**Done (2026-12-05).** The cause: the handler of the tier makes the payload's `rt_sigsuspend` itself. The SIGALRM that the empty mask of the call lets through stops podvm's own code, and `signals::defer` blocks it and queues it again. The SIGSYS frame then restores the mask of the payload from before the call, which blocks SIGALRM: the call returns EINTR, but the handler of `timeout` never runs, and each new `sigsuspend` of its loop takes the same signal again until the child ends. `ppoll`, `pselect6`, `epoll_pwait`, `epoll_pwait2` and `io_pgetevents` had the same fault. The fix (`crates/podvm-dispatch/src/swap.rs`, called from `on_sigsys` and `wrap`): where such a call returns EINTR and a signal that its mask lets through is pending, the SIGSYS frame takes the mask of the call, so the kernel delivers the signal in the payload's code at the return; the mask from before the call waits in a table keyed by tid, RIP and RSP, and the first frame of the handler at that return gets it, so the return of the handler restores it, as in a native run. The handler reads the sigset of the payload with `process_vm_readv`.
+
+As uid 1000 with the release binary, `--podvm-tier syscall`, debian `timeout 2 sleep 10`: exit 0 in 11.47 s before, 124 in 2.03 s after (the namespace tier gives 124 in 2.18 s); `timeout -s INT 1 sleep 10`: 0 in 10.07 s before, 124 in 1.03 s after. busybox `timeout` and `kill -TERM` of a child had no fault. Test: `a_child_bounded_by_a_signal_ends_at_the_bound_on_the_syscall_tier` (`crates/podvm-dispatch/tests/bound.rs`, 6 rows: `sigsuspend` with `timer_create`, `ppoll`, `pselect` and `epoll` with `alarm`, `kill -TERM` of a child, `alarm` with the default action; each with a bound of time, and the 4 rows that wait under a mask also check the mask after the loop). With the hook removed, 4 rows exit 0 after 10 s. Open (small): `defer` queues a signal of the process again to the whole process, so another thread can take it first; a slot whose handler ends with `siglongjmp` stays until that thread makes another such call.
 
 # T-2196: A volume at `/dev` gets the empty device files of pod-enter
 

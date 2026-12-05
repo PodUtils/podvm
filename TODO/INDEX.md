@@ -785,7 +785,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2180](cli.md) | P1 | M | none | cli | partial | The findings of the twelfth outside pass (2026-12-03, the candidate of 0.2.0-beta.42) |
 | [T-2181](cli.md) | P1 | S | none | cli | done | `run -t`: the slave of the pty is in another devpts instance than the `/dev/pts` of the payload |
 | [T-2183](cli.md) | P1 | S | none | cli | done | `rmi` untags the name that a created container was made from |
-| [T-2195](enter.md) | P2 | M | none | enter | open | On the syscall tier, `timeout` does not end its command |
+| [T-2195](enter.md) | P2 | M | none | enter | done | On the syscall tier, `timeout` does not end its command |
 | [T-2196](enter.md) | P1 | S | none | enter | done | A volume at `/dev` gets the empty device files of pod-enter |
 | [T-2197](machine.md) | P2 | M | none | machine | partial | The machine tier takes its guest kernels from podos releases |
 | [T-2198](net.md) | P2 | M | none | net | done | A stream from the host into a guest, found by the name of the box, for `podssh -J HOST podvm://BOX` |
@@ -812,13 +812,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2258](enter.md) | P2 | S | none | enter | done | `--read-only` on the unkernel tier gives a writable root |
 | [T-2259](enter.md) | P2 | S | none | enter | done | With no `XDG_RUNTIME_DIR`, the unkernel tier never uses its warm daemon |
 | [T-2260](cli.md) | P2 | M | none | cli | done | The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`) |
-| [T-2261](cli.md) | P2 | M | none | cli | open | The findings of the fifteenth outside pass (2026-12-05, the candidate `b77fce73`) |
+| [T-2261](cli.md) | P2 | M | none | cli | partial | The findings of the fifteenth outside pass (2026-12-05, the candidate `b77fce73`) |
 | [T-2262](machine.md) | P2 | M | none | machine | open | A run of the ValidationOS guest through the mailbox waits 600 s at times, and the agent writes no WQREADY.TXT |
 | [T-2264](machine.md) | P1 | M | none | machine | done | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
 
 ## Counts
 
-749 entries: 31 open, 42 partial, 11 blocked, 665 done.
+749 entries: 29 open, 43 partial, 11 blocked, 666 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -829,9 +829,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 19 | 0 | 296 | 315 |
-| P2 | 24 | 19 | 6 | 241 | 290 |
+| P2 | 22 | 20 | 6 | 242 | 290 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 31 | 42 | 11 | 665 | 749 |
+| **All** | 29 | 43 | 11 | 666 | 749 |
 
 ## Work order
 

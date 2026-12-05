@@ -8,6 +8,38 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a failed `save -o` no longer removes the file; `-u` as docker; `rmi ID` of one platform; `timeout` on the syscall tier, 2026-12-05
+
+Record: T-2261, T-2195.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A failed `save -o F` removed F. A save that failed over a tarball of
+  the user deleted that file, and as root `save -o /dev/full` deleted the
+  device. `save -o F` now writes a new file beside F and renames it at the
+  end; a failure removes only that new file (QA-B45-04).
+- `save` exits 1 where its output cannot be written or the image or a
+  blob is missing, as the manual says and as `load` does; 125 stays for a
+  store that cannot be read and for a flag. Before, each gave 125 with
+  "(os error N)". `save >/dev/full` exits 1 (QA-B45-04).
+- `-u UID` with no group takes the primary group of the entry of UID in
+  the image's `/etc/passwd`, and gid 0 for a uid with no entry, as docker
+  does: `-u 405` of alpine gives `gid=100(users)`, `-u 1000` `gid=0`.
+  Before, the gid was the uid (QA-B45-02).
+- `exec -u USER` gives `HOME` the home of the entry of USER, where the
+  image and `-e` of the run gave none; `exec -t` sets `TERM=xterm` where
+  the environment has none (QA-B45-01, QA-B45-05).
+- `rmi ID` of one platform of a tag that the store holds for two removes
+  that record only; the tag stays on the other platform. Each blob that no
+  image reaches goes at once. Before, the tag went for both, and the blobs
+  of the other platform stayed (QA-B45-03).
+- `load` of a tarball that it refuses leaves the store as it was
+  (QA-B45-08). `verify TAG` checks each platform of the tag once, and a
+  line names the platform where the tag has more than one (QA-B45-10).
+- On the syscall tier, `timeout` ends its command at the bound with 124.
+  Before, a signal that a waiting call (`sigsuspend`, `ppoll`, `pselect6`,
+  `epoll_pwait`) let through was blocked again at its return, and the
+  command ran to its end (T-2195).
+
 ### Fixed: the findings of the fourteenth outside pass, 2026-12-05
 
 Record: T-2260.

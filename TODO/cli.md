@@ -8021,7 +8021,7 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8042,3 +8042,17 @@ The beta after 0.2.0-beta.42 ships with QA-B45-01 to QA-B45-04 in its "Known gap
 ## Prove
 
 Each finding has a disposition in this entry; each fixed one has its test and its before and after as uid 1000; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Partial (2026-12-05).** Two worker branches, merged behind `sh scripts/dev/checks.sh`, fix seven findings before the beta, because `save` had a fault of data loss (below).
+
+- QA-B45-01, fixed: the record keeps whether the image or `-e` gave `HOME` (`Hardening.home_given`); `exec -u USER` then gives the home of the entry of USER (`run::home::exec_env`), `exec -e HOME=` wins, and a record of an older podvm keeps the `HOME` of the run. `exec -u 405` of alpine: `/root` before, `/dev/null` after; `-u daemon` `/sbin`; `-u 1000` `/`.
+- QA-B45-02, fixed: `lifecycle::resolve_user` gives a uid with no group the primary group of its entry, else gid 0, as runc does, for `run`, `create`, `start` and `exec`: `-u 405` `gid=405` before, `gid=100(users)` after; `-u 1000` `gid=1000` before, `gid=0(root)` after. The files `passwd` and `group` are read with a cap of 16 MiB and bytes that are not UTF-8.
+- QA-B45-05, fixed: `exec -t` sets `TERM=xterm` where the environment has none.
+- QA-B45-03, fixed: a record matches on its platform and its manifest too (`same_record`); `rmi ID` removes the record of that ID only, the tag stays on the other platform, and each blob that no record reaches goes at once. `rmi TAG` and `rmi REPO@INDEX` remove each platform. The usage of `rmi` and [Limits](../docs/limits.md) give the shape (one record and one ID for each platform).
+- QA-B45-04, fixed: `save` exits 1 where its output cannot be written or a blob or the image is missing, and 125 for a store that cannot be read or a flag, with no "(os error N)". `save -o F` writes a new file beside F and renames it at the end. Before, a failed `save -o F` removed F: a failed save over a tarball of the user deleted it, and as root `save -o /dev/full` deleted the device. Now only the new file of podvm goes.
+- QA-B45-08, fixed: `load` removes each blob that it added when it refuses the tarball; a blob that was in the store before stays. A missing blob names the tarball and the digest.
+- QA-B45-10, fixed: `verify TAG` checks each record of the reference with one block of provenance for each, and a line names the platform where the name has more than one.
+
+Tests: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (14 rows), `exec_gives_the_home_of_its_user_and_term_of_a_tty` (13 rows), `a_removal_untags_each_name_once` (3 rows more), `a_refused_load_leaves_the_blobs_of_the_store_as_they_were`, `each_failure_of_the_image_has_the_code_of_the_manual`, `each_output_path_has_its_kind`, `each_output_of_save_gives_the_code_of_the_manual_and_leaves_no_part` (8 rows through the binary), `a_line_names_the_platform_where_the_name_has_more_than_one`, `a_record_has_the_block_of_its_last_pull_once`. Remaining: QA-B45-09 and QA-B45-13 (a worker branch), the documents or decisions of QA-B45-06, 07, 11, 12, 14, 15, 16 and 17, and `exec` with no `-u` into a container of `run -u USER` on the namespace rung with a range (it runs as root).
