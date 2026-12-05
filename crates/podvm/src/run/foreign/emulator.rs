@@ -5,7 +5,8 @@
 //!   binfmt_misc (the host's, or one in a user namespace) or the emulate
 //!   tier (syscall user dispatch).
 //! * r64m serves an amd64 image on an arm64 host, through the same
-//!   registration as qemu-user. It finds that the kernel started it by the
+//!   registration as qemu-user. It is the default there where podvm finds
+//!   it on `PATH` (experiment 511: 2.42 times as fast as qemu-x86_64). It finds that the kernel started it by the
 //!   name of its file, `r64m-binfmt` ([`R64M_BINFMT`]), so podvm registers a
 //!   link of that name to it.
 //! * arm64emu-user (`arm64chroot`) serves an arm64 image on an x86_64 host.
@@ -113,11 +114,21 @@ impl Have {
 }
 
 /// The emulator of an image of `guest` on a host of `host`. With no
-/// [`VAR`], qemu-user where a step can serve it, else arm64emu-user where
-/// it is there and serves the pair: qemu-user is faster on the start of a
-/// process (experiment 505), and r64m is not measured by podvm yet. `None`
-/// leaves the steps of qemu-user to give their own refusal. With [`VAR`],
-/// that emulator or a refusal that names the cause.
+/// [`VAR`]:
+///
+/// * a registration of the host with flag F, or the kernel, serves it first
+///   (`None`);
+/// * r64m where it is there, serves the pair (amd64 on an arm64 host) and a
+///   registration in a user namespace can run it: r64m built an x86_64
+///   workload 2.42 times as fast as qemu-x86_64 on an arm64 runner
+///   (experiment 511, `arm.yml` run 47461084560, medians 6030 against
+///   14579 ms);
+/// * qemu-user where a step can serve it;
+/// * else arm64emu-user where it is there and serves the pair: qemu-user is
+///   faster on the start of a process (experiment 505).
+///
+/// `None` leaves the steps of qemu-user to give their own refusal. With
+/// [`VAR`], that emulator or a refusal that names the cause.
 pub fn choose(
     (host, guest): (&str, &str),
     h: Host,
@@ -125,9 +136,13 @@ pub fn choose(
     want: Option<Emulator>,
 ) -> Result<Option<Emulator>, String> {
     let Some(e) = want else {
+        let first = h.host_fixed || h.compat;
+        if !first && have.r64m && h.userns && Emulator::R64m.serves(host, guest) {
+            return Ok(Some(Emulator::R64m));
+        }
         let qemu = have.qemu && (h.userns || h.dispatch);
         let own = have.arm64emu && Emulator::Arm64emu.serves(host, guest);
-        return Ok(if h.host_fixed || h.compat || qemu || !own {
+        return Ok(if first || qemu || !own {
             None
         } else {
             Some(Emulator::Arm64emu)

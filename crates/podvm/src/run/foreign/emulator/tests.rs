@@ -4,6 +4,8 @@ use super::*;
 /// and an image, what the host gives, the emulators that are there and
 /// the value of `PODVM_EMULATOR`; then the emulator that podvm takes, or
 /// `None` (the steps of qemu-user decide), or the words of the refusal.
+/// r64m is the default for an amd64 image on an arm64 host where it is
+/// there and a user namespace can register it (experiment 511).
 #[test]
 fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
     use Emulator::*;
@@ -26,6 +28,11 @@ fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
         arm64emu: true,
     };
     let no_qemu = Have { qemu: false, ..all };
+    let no_r64m = Have { r64m: false, ..all };
+    let only_r64m = Have {
+        r64m: true,
+        ..Have::default()
+    };
     let only_qemu = Have {
         qemu: true,
         ..Have::default()
@@ -40,7 +47,7 @@ fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
         Option<Emulator>,
         Result<Option<Emulator>, &'a str>,
     );
-    let rows: [Row; 18] = [
+    let rows: [Row; 25] = [
         ("userns: qemu first", x86, userns, all, None, Ok(None)),
         ("dispatch: qemu first", x86, sud, all, None, Ok(None)),
         ("host F: the host's qemu", x86, fixed, all, None, Ok(None)),
@@ -77,12 +84,68 @@ fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
             Ok(None),
         ),
         (
-            "arm64 host: r64m is not the default",
+            "arm64 host, userns, r64m: r64m by default",
             arm,
             userns,
             all,
             None,
+            Ok(Some(R64m)),
+        ),
+        (
+            "arm64 host, userns, only r64m: r64m",
+            arm,
+            userns,
+            only_r64m,
+            None,
+            Ok(Some(R64m)),
+        ),
+        (
+            "arm64 host, no r64m: qemu",
+            arm,
+            userns,
+            no_r64m,
+            None,
             Ok(None),
+        ),
+        (
+            "arm64 host, dispatch only: qemu, not r64m",
+            arm,
+            sud,
+            all,
+            None,
+            Ok(None),
+        ),
+        (
+            "arm64 host, host F: the host's",
+            arm,
+            fixed,
+            all,
+            None,
+            Ok(None),
+        ),
+        (
+            "arm64 host, asked qemu: qemu",
+            arm,
+            userns,
+            all,
+            Some(Qemu),
+            Ok(Some(Qemu)),
+        ),
+        (
+            "arm64 host, riscv64: no r64m",
+            ("aarch64", "riscv64"),
+            userns,
+            all,
+            None,
+            Ok(None),
+        ),
+        (
+            "arm64 host, asked r64m for riscv64",
+            ("aarch64", "riscv64"),
+            userns,
+            all,
+            Some(R64m),
+            Err("does not run riscv64 programs"),
         ),
         (
             "asked arm64emu-user",
