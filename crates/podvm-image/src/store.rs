@@ -424,6 +424,7 @@ impl Store {
 
 mod blobs;
 mod files;
+mod record_keys; // TODO/cli.md T-2261 (QA-B45-03)
 mod records;
 mod root; // TODO/cli.md T-2180: where the store lives
 mod strays;

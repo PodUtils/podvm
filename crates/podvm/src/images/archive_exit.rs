@@ -13,6 +13,9 @@ pub(super) const STDIN_ARCHIVE: &str = "the archive on stdin";
 pub(super) struct Watched<W> {
     inner: W,
     pub(super) failed: bool,
+    /// The words of the first error of a write, with no "(os error N)"
+    /// (TODO/cli.md T-2261, QA-B45-04).
+    pub(super) words: Option<String>,
 }
 
 impl<W> Watched<W> {
@@ -20,20 +23,33 @@ impl<W> Watched<W> {
         Watched {
             inner,
             failed: false,
+            words: None,
         }
+    }
+
+    pub(super) fn into_inner(self) -> W {
+        self.inner
+    }
+
+    fn keep<T>(&mut self, r: std::io::Result<T>) -> std::io::Result<T> {
+        if let Err(e) = &r {
+            self.failed = true;
+            if self.words.is_none() {
+                self.words = Some(pod_core::text::io_words(e));
+            }
+        }
+        r
     }
 }
 
 impl<W: std::io::Write> std::io::Write for Watched<W> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         let r = self.inner.write(b);
-        self.failed |= r.is_err();
-        r
+        self.keep(r)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         let r = self.inner.flush();
-        self.failed |= r.is_err();
-        r
+        self.keep(r)
     }
 }
 

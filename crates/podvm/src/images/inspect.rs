@@ -2,31 +2,49 @@ use super::*;
 
 /// The provenance half of `verify <image>`: how this record's bytes got
 /// here, or the honest absence where no pull recorded one.
+/// The provenance block of `record`: the line of its last pull.
+/// TODO/cli.md T-2261 (QA-B45-10): each pull of the manifest adds a line
+/// to the sidecar, and the block came once for each pull. One record has
+/// one block, from the newest line of its repository and manifest.
 pub(super) fn print_provenance(store: &Store, record: &podvm_image::Record) {
     match store.read_provenance() {
-        Ok(lines) => {
-            let mut shown = 0;
-            for p in lines
-                .iter()
-                .filter(|p| p.manifest_digest == record.manifest_digest)
-            {
+        Ok(lines) => match last_pull(&lines, record) {
+            Some(p) => {
                 println!("registry: {}", p.registry);
                 println!("repository: {}", p.repository);
                 println!("tag: {}", p.tag.as_deref().unwrap_or("(untagged)"));
                 println!("manifest: {}", p.manifest_digest);
                 println!("pulled-at: {}", p.pulled_at);
                 println!("podvm-version: {}", p.podvm_version);
-                shown += 1;
             }
-            if shown == 0 {
-                println!(
-                    "no provenance line for {} (recorded before T-1321, imported, or loaded)",
-                    record.manifest_digest
-                );
-            }
-        }
+            None => println!(
+                "no provenance line for {} (recorded before T-1321, imported, or loaded)",
+                record.manifest_digest
+            ),
+        },
         Err(e) => eprintln!("podvm verify: {e}"),
     }
+}
+
+/// The newest line of `lines` for the manifest of `record`, of its own
+/// repository where one is (a `tag` to another repository keeps the line
+/// of the pull). TODO/cli.md T-2261 (QA-B45-10).
+pub(super) fn last_pull<'a>(
+    lines: &'a [podvm_image::health::Provenance],
+    record: &podvm_image::Record,
+) -> Option<&'a podvm_image::health::Provenance> {
+    let of_manifest = || {
+        lines
+            .iter()
+            .filter(|p| p.manifest_digest == record.manifest_digest)
+    };
+    let newest = |a: &&podvm_image::health::Provenance, b: &&podvm_image::health::Provenance| {
+        a.pulled_at.cmp(&b.pulled_at)
+    };
+    of_manifest()
+        .filter(|p| p.repository == record.repository)
+        .max_by(newest)
+        .or_else(|| of_manifest().max_by(newest))
 }
 
 pub fn inspect(verb: &str, args: &[String]) -> i32 {

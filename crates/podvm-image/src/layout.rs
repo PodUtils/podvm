@@ -137,8 +137,9 @@ struct LoadedBlob {
 /// before the record is safe as the blob of a pull is: the sweep of the
 /// strays removes none while [`Store::writing`] is held, and the record
 /// is written only where each blob that it names is in the store
-/// ([`Store::put_written`]). A blob that the manifest does not name stays
-/// a stray, which `image prune` removes.
+/// ([`Store::put_written`]). TODO/cli.md T-2261 (QA-B45-08): where the
+/// load refuses the tarball, each blob that it added goes again
+/// ([`drop_added`]); a blob that was in the store before stays.
 ///
 /// `shown` is the name of the archive in each message: `src` where the
 /// caller gave a file, and words of stdin where `src` is the spool of the
@@ -148,13 +149,53 @@ pub fn load(store: &Store, src: &Path, shown: &Path) -> Result<Record> {
     let _writing = store.writing()?;
     let file = std::fs::File::open(src).map_err(|e| Error::io(src.display().to_string(), e))?;
     let mut archive = tar::Archive::new(file);
-    load_inner(store, shown, &mut archive)
+    let mut added: Vec<Digest> = Vec::new();
+    let loaded = load_inner(store, shown, &mut archive, &mut added);
+    if loaded.is_err() {
+        drop_added(store, &added);
+    }
+    loaded
+}
+
+/// TODO/cli.md T-2261 (QA-B45-08): a refused tarball leaves no blob in the
+/// store. Each blob in `added` was not in the store before this load
+/// committed it; it goes, under the index lock, unless a record names it
+/// (a pull of the same bytes that wrote its record in between). A blob that
+/// was in the store before the load is not in `added`, and stays. Best
+/// effort: the refusal is the failure that the caller sees, and a blob that
+/// does not go is a stray that `image prune` removes.
+fn drop_added(store: &Store, added: &[Digest]) {
+    if added.is_empty() {
+        return;
+    }
+    let Ok(_guard) = store.lock() else {
+        return;
+    };
+    // An index that does not read names no blob that podvm can trust:
+    // each blob stays.
+    let Ok(records) = store.list() else {
+        return;
+    };
+    let named: Vec<String> = records
+        .iter()
+        .flat_map(|r| r.blobs().into_iter().map(str::to_string))
+        .collect();
+    for d in added {
+        if named.iter().any(|n| *n == d.to_string()) {
+            continue;
+        }
+        let path = store.blob_path(d);
+        if let Ok(resolved) = crate::contain::within(store.root(), &path) {
+            let _ = std::fs::remove_file(resolved);
+        }
+    }
 }
 
 fn load_inner(
     store: &Store,
     src: &Path,
     archive: &mut tar::Archive<std::fs::File>,
+    added: &mut Vec<Digest>,
 ) -> Result<Record> {
     let mut index_bytes: Option<Vec<u8>> = None;
     let mut loaded: Vec<LoadedBlob> = Vec::new();
@@ -200,7 +241,7 @@ fn load_inner(
         }
         // ⛔ T-2068: committed at once, so the staging lock goes before
         // the next entry.
-        let digest = commit_entry(store, src, &mut entry)?;
+        let digest = commit_entry(store, src, &mut entry, added)?;
         loaded.push(LoadedBlob {
             digest,
             entry: name,
@@ -266,7 +307,7 @@ fn load_inner(
     if extras != 0 {
         return Err(Error::Oci(format!(
             "{} carries {} blob(s) the manifest does not name; refusing rather than \
-             recording bytes no record points at. `podvm image prune` removes them",
+             recording bytes no record points at",
             src.display(),
             extras
         )));
@@ -346,11 +387,25 @@ fn stage_entry(store: &Store, src: &Path, entry: &mut dyn Read) -> Result<Staged
 /// (`pod_oci::pull::Blobs`): the flush, the sync and the rename, under the
 /// staging lock, so a crash leaves a whole blob or a `*.partial` that the
 /// sweep removes. The lock goes when this returns.
-fn commit_entry(store: &Store, src: &Path, entry: &mut dyn Read) -> Result<Digest> {
+///
+/// A blob that was not in the store before the commit goes into `added`
+/// (TODO/cli.md T-2261, QA-B45-08).
+fn commit_entry(
+    store: &Store,
+    src: &Path,
+    entry: &mut dyn Read,
+    added: &mut Vec<Digest>,
+) -> Result<Digest> {
     let blob = stage_entry(store, src, entry)?;
     let path = blob.path.clone();
+    let new = !store.has_blob(&blob.digest);
     match pod_oci::pull::Blobs::commit(store, &blob.path, blob.file, &blob.digest) {
-        Ok(()) => Ok(blob.digest),
+        Ok(()) => {
+            if new && !added.contains(&blob.digest) {
+                added.push(blob.digest.clone());
+            }
+            Ok(blob.digest)
+        }
         Err(e) => {
             let _ = std::fs::remove_file(&path);
             Err(e)
@@ -378,13 +433,18 @@ fn take_loaded(loaded: &mut [LoadedBlob], want: &Digest, src: &Path) -> Result<(
     if mismatched.is_none() && loaded.iter().any(|b| b.referenced && b.digest == *want) {
         return Ok(());
     }
-    let got = mismatched
-        .map(|b| format!("{} for the entry {}", b.digest, b.entry))
-        .unwrap_or_else(|| "no entry of the tarball".to_string());
+    // TODO/cli.md T-2261 (QA-B45-08): no entry has the bytes of the
+    // digest. That is a missing blob, not a computed digest.
+    let Some(b) = mismatched else {
+        return Err(Error::Oci(format!(
+            "{} has no blob {want}, which its index or manifest names",
+            src.display()
+        )));
+    };
     Err(Error::DigestMismatch {
         what: format!("tarball {}", src.display()),
         want: want.to_string(),
-        got,
+        got: format!("{} for the entry {}", b.digest, b.entry),
     })
 }
 

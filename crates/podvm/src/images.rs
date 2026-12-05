@@ -125,6 +125,14 @@ usage: podvm rmi [-f|--force] <image> [image...]
 
   Remove images and every blob no remaining image reaches. An image that a
   container references or holds stays, also with -f, and the line names it.
+
+  The store keeps one record for each platform of a tag. A tag or the
+  digest of its index removes each platform of it. An image ID (the ID of
+  `images`) removes the record of that platform only: the tag stays on
+  the other platforms, so no `Untagged:` line comes, and a `Deleted:` line
+  names each blob that goes (TODO/cli.md T-2261). docker with the
+  containerd store has one ID for each tag and untags it; docker's classic
+  store keeps one platform for each tag.
 ";
 
 pub const TAG_USAGE: &str = "\

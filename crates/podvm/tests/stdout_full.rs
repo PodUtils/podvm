@@ -2,6 +2,9 @@
 //! names the error on stderr: no SIGABRT (134), and no exit 0 with its
 //! answer lost. TODO/cli.md T-2100 (OR-B41-17): one failure gives one
 //! line, also for a verb that writes through its own writer (`save`).
+//! TODO/cli.md T-2261 (QA-B45-04): the stdout of `save` is the tarball,
+//! its output: one that cannot be written is a refusal after the flags
+//! parsed, 1, as `save -o` and as docker's `save`.
 
 use std::process::{Command, Stdio};
 
@@ -40,17 +43,17 @@ fn stdout_full_is_125_with_the_errno_named() {
         .output()
         .unwrap();
     assert!(i.status.success(), "{}", String::from_utf8_lossy(&i.stderr));
-    for args in [
-        &["version"][..],
-        &["ps", "-a"],
+    for (args, code) in [
+        (&["version"][..], 125),
+        (&["ps", "-a"], 125),
         // The table of the store, with its header.
-        &["images"],
-        &["probe"],
-        &["save", "full:1"],
+        (&["images"], 125),
+        (&["probe"], 125),
+        (&["save", "full:1"], 1),
     ] {
         let o = full(args, &store);
         let err = String::from_utf8_lossy(&o.stderr);
-        assert_eq!(o.status.code(), Some(125), "{args:?}: {err}");
+        assert_eq!(o.status.code(), Some(code), "{args:?}: {err}");
         let lines: Vec<&str> = err
             .lines()
             .filter(|l| l.contains("No space left on device"))
