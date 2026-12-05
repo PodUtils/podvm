@@ -364,6 +364,12 @@ pub fn apply_user(
 /// missing group means the user's own, as docker resolves it. Anything else
 /// is the caller's mistake and refuses as a flag error, naming what was
 /// asked for rather than running as somebody unintended.
+///
+/// TODO/cli.md T-2261 (QA-B45-02): a decimal uid with no group takes the
+/// primary group of its entry in the image's passwd file, and gid 0 where
+/// no entry has that uid, as runc's `GetExecUser` does (`-u 405` on
+/// alpine gives `gid=100(users)`, `-u 1000` gives `gid=0(root)`). Before,
+/// the uid stood for the gid.
 pub fn resolve_user(verb: &str, rootfs: &str, spec: &str) -> Result<(u32, u32), i32> {
     fn num(s: &str) -> Option<u32> {
         if s.is_empty() || s.len() > 10 || !s.bytes().all(|c| c.is_ascii_digit()) {
@@ -371,31 +377,50 @@ pub fn resolve_user(verb: &str, rootfs: &str, spec: &str) -> Result<(u32, u32), 
         }
         s.parse().ok()
     }
-    /// The `UID` and primary `GID` for `want` in the image's own passwd
-    /// file: fields 2 and 3 past the name. A name that is not there is
-    /// `None`, not zero.
-    fn passwd(rootfs: &str, want: &str) -> Option<(u32, u32)> {
-        let text = std::fs::read_to_string(format!("{rootfs}/etc/passwd")).ok()?;
+    /// The text of `name` in the tree: at most 16 MiB, with each byte that
+    /// is not UTF-8 replaced, so that one bad line does not hide the rest.
+    fn text(rootfs: &str, name: &str) -> Option<String> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(format!("{rootfs}/{name}"))
+            .ok()?
+            .take(16 << 20)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+    /// The `UID` and primary `GID` of the first entry of the image's own
+    /// passwd file whose name is `want`, or whose uid is `want` where
+    /// `by_uid`: fields 2 and 3 past the name. An entry that is not there
+    /// is `None`, not zero.
+    fn passwd(rootfs: &str, want: &str, by_uid: Option<u32>) -> Option<(u32, u32)> {
+        let text = text(rootfs, "etc/passwd")?;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             let mut fields = line.split(':');
-            if fields.next() != Some(want) {
-                continue;
+            let name = fields.next();
+            fields.next();
+            let ids = fields
+                .next()
+                .and_then(|u| u.trim().parse::<u32>().ok())
+                .zip(fields.next().and_then(|g| g.trim().parse::<u32>().ok()));
+            let hit = match by_uid {
+                Some(u) => ids.is_some_and(|(x, _)| x == u),
+                None => name == Some(want),
+            };
+            if hit {
+                return ids;
             }
-            fields.next()?;
-            let uid: u32 = fields.next()?.trim().parse().ok()?;
-            let gid: u32 = fields.next()?.trim().parse().ok()?;
-            return Some((uid, gid));
         }
         None
     }
     /// The id for `want` in the image's own group file: field 2 past the
     /// name. A name that is not there is `None`, not zero.
     fn lookup(rootfs: &str, want: &str) -> Option<u32> {
-        let text = std::fs::read_to_string(format!("{rootfs}/etc/group")).ok()?;
+        let text = text(rootfs, "etc/group")?;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -417,20 +442,23 @@ pub fn resolve_user(verb: &str, rootfs: &str, spec: &str) -> Result<(u32, u32), 
     // ⭐ A bare name means that user's own primary group from the image's
     // passwd file, not the uid repeated: the two agree on most images and
     // differ exactly where inventing one would run as somebody unintended.
+    // T-2261 (QA-B45-02): a decimal uid takes its entry's group, else 0.
     let (uid, primary) = match num(user) {
-        Some(u) => (Some(u), None),
-        None => match passwd(rootfs, user) {
+        Some(u) => (
+            Some(u),
+            Some(passwd(rootfs, user, Some(u)).map_or(0, |(_, g)| g)),
+        ),
+        None => match passwd(rootfs, user, None) {
             Some((u, g)) => (Some(u), Some(g)),
             None => (None, None),
         },
     };
     let gid = match group {
         Some(g) => num(g).or_else(|| lookup(rootfs, g)),
-        None => primary.or(uid),
+        None => primary,
     };
-    match (uid, gid, group) {
-        (Some(u), _, None) => Ok((u, gid.unwrap_or(u))),
-        (Some(u), Some(g), _) => Ok((u, g)),
+    match (uid, gid) {
+        (Some(u), Some(g)) => Ok((u, g)),
         _ => {
             eprintln!(
                 "podvm {verb}: --user takes uid[:gid] with decimal ids or names \

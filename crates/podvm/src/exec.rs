@@ -44,7 +44,10 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    a value can hold a newline (TODO/cli.md T-1971)
   -w, --workdir D  working directory inside the container
   -u, --user U:G   as in run: fake the identity through the interposer memo
-                   (TODO/interpose.md T-0711)
+                   (TODO/interpose.md T-0711). HOME is the home of the
+                   user's entry, as in run, unless the image, -e of the
+                   run or -e of exec sets HOME; a container of an older
+                   podvm keeps the HOME of the run (TODO/cli.md T-2261)
   --platform P     which platform of a multi-platform image to enter
   --add-host N:IP  add a name to the container's /etc/hosts. Repeatable
   --no-source-fixup
@@ -67,7 +70,8 @@ usage: podvm exec [options] <container|image> <command> [arg...]
   --verbose        as in run: print the banner; long-only, because -v is
                    docker's --volume (TODO/cli.md T-1416)
   -t, --tty        give the command a pty as its 0, 1 and 2, as run -t does
-                   (TODO/cli.md T-2043). REFUSED BY NAME where /dev/ptmx is
+                   (TODO/cli.md T-2043), and TERM=xterm where the
+                   environment has no TERM (TODO/cli.md T-2261). REFUSED BY NAME where /dev/ptmx is
                    unusable, and in a guest of the machine or incus tier,
                    rather than silently degraded (TODO/enter.md T-0503)
   --podvm-tier T  `exec NAME` enters a running guest of `run -d

@@ -105,6 +105,12 @@ pub struct Hardening {
     /// podvm: `inspect` then gives the whole argv as `Cmd`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<RunCommand>,
+    /// Whether the image's `Env` or a `-e` of the run gave `HOME`
+    /// (TODO/cli.md T-2261, QA-B45-01). Where neither did, `exec -u` gives
+    /// the home of the entry of its user, as docker. `None` for a record of
+    /// an older podvm: `exec` then keeps the `HOME` of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_given: Option<bool>,
 }
 
 /// The entrypoint and the command of a run as docker records them: the

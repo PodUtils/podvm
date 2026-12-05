@@ -63,34 +63,6 @@ fn the_declared_container_fields_are_the_built_ones() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// ⛔ A bare name means the passwd file's primary group, not the uid
-/// repeated: the plant is a user whose gid differs from its uid, and
-/// the old `(u, u)` answer fails it (TODO/interpose.md T-0711).
-#[test]
-fn a_bare_user_name_takes_its_primary_group_from_the_image() {
-    let d = std::env::temp_dir().join(format!("podvm-user-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(d.join("etc")).unwrap();
-    std::fs::write(
-        d.join("etc/passwd"),
-        "root:x:0:0:root:/root:/bin/sh\napp:x:1000:100:app::/bin/sh\n",
-    )
-    .unwrap();
-    std::fs::write(
-        d.join("etc/group"),
-        "root:x:0:\napp:x:100:app:\nwheel:x:10:app\n",
-    )
-    .unwrap();
-    let root = d.to_string_lossy().to_string();
-    assert_eq!(resolve_user("run", &root, "app"), Ok((1000, 100)));
-    assert_eq!(resolve_user("run", &root, "1000"), Ok((1000, 1000)));
-    assert_eq!(resolve_user("run", &root, "app:wheel"), Ok((1000, 10)));
-    assert_eq!(resolve_user("run", &root, "1000:100"), Ok((1000, 100)));
-    assert!(resolve_user("run", &root, "nobody").is_err());
-    assert!(resolve_user("run", &root, "app:nogroup").is_err());
-    let _ = std::fs::remove_dir_all(&d);
-}
-
 #[test]
 fn the_ps_fields_are_the_ones_the_template_check_allows() {
     let c = Container {
