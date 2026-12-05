@@ -7976,7 +7976,7 @@ The probe of the emulator is pod-hostprobe's (podcrates `v0.89.0`, `probes/machi
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7997,3 +7997,19 @@ Fix QA-B44-01, 02, 04, 05, 08, 09, 10 and 11; document QA-B44-03 (save and load 
 ## Prove
 
 Each finding has a disposition in this entry; each fixed one has its test; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Done (2026-12-05).** Each finding has a disposition; four worker branches did the work, and the lead merged them behind `sh scripts/dev/checks.sh`.
+
+- QA-B44-01, fixed. `Store::default_root` mapped `geteuid()` through `/proc/self/uid_map` (`outer_uid` of T-2251), which inside an incus container gives the uid of the host. `main` now records `getuid()` before `userns::enter_if` (`podvm_image::store::pin_caller_uid`), and the lookup and its refusal use it. In a user namespace with the map `0 1065536 65536`: uid 1000 named uid 1066536 before and finds its entry after; uid 4242 named 1069778 before and 4242 after. The case of T-2251 holds: as uid 1000 with `HOME` unset, `run --rm busybox echo hi` exits 0 with the store of the entry, and `probe --cached` exits 0. Test: `the_home_of_the_callers_uid_gives_the_store_or_one_true_refusal`; `tests/no_home.rs` passes.
+- QA-B44-05, fixed. `run/home.rs` (`run_env`, `docker_home`) gives docker's `HOME` on the namespace, chroot, userland and syscall tiers: `-u 1000` of busybox `/root` before, `/` after; `-u nobody` `/home`; `-e HOME=/x` wins. The machine tier uses the entry of root (the guest runs the payload as root). Test: `home_is_the_users_entry_else_slash_and_a_given_value_wins` (15 rows). Open: `exec -u` keeps the `HOME` of the run.
+- QA-B44-11, fixed. `podvm_enter::check_container_workdir` names the container; the exit code stays 125. Test: `the_refusal_of_exec_w_names_the_container_and_keeps_the_cause`. The text of the frozen `pod-enter` is replaced by words; a context parameter of `check_workdir_as` in podcrates would remove that step (-).
+- QA-B44-02, fixed in the help of `cp` (the source of the manual): a `..` stays at the root; a link resolves in the root; a loop and a dangling link are refused by name, exit 1.
+- QA-B44-03, documented in the help of `save` and `load` and in [Limits](../docs/limits.md): one image in an OCI layout; `load` refuses `manifest.json` by name. A candidate (not done): `load` of the archive of docker 25 and later, which is already an OCI layout.
+- QA-B44-04, fixed: a missing source of `cp` names the container, the image or the host, with no "(os error 2)", exit 1. podvm writes `/etc/hostname` only with `--hostname`; [Limits](../docs/limits.md) says so. Test: `a_source_that_does_not_stat_names_where_it_is_not`.
+- QA-B44-06, documented in [Limits](../docs/limits.md): the next command of podvm removes the container, its record and its tree; the memo of the staging goes when it is 10 s old (T-2063).
+- QA-B44-07, fixed in the manual: `pull` writes its progress to stdout, as docker; the pull of `run` writes it to stderr.
+- QA-B44-08, fixed: `untagged_names` gives each name once. Test: `a_removal_untags_each_name_once`.
+- QA-B44-09: `images` keeps the row with a missing blob and names it on stderr at this head (not reproduced). `verify` keeps 125 for a missing or damaged blob, as experiment 373 clause 4 pins it; the help now gives each code (the call of the lead: the contract of 125 stays). A missing blob prints `MISSING`. Test: `each_state_of_a_store_keeps_the_row_and_verify_names_the_blob`.
+- QA-B44-10, fixed: `.Name` is `/NAME`, `.Config.Entrypoint` and `.Config.Cmd` follow docker's split (`argv_of`); `ps {{.Names}}` keeps no slash. Tests: `the_fields_of_a_container_have_dockers_types`, `each_verb_reads_dockers_templates_or_refuses_with_one_line`.

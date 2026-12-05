@@ -65,15 +65,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. The fourteenth outside pass (T-2260, candidate `405cd95c`,
+0. The fourteenth outside pass (T-2260, done; candidate `405cd95c`,
    [the report](history/outside-pass-2026-12-05.md)) found no P0 and no
-   P1. Four worker branches of 2026-12-05 hold its fixes and the default
-   of r64m on arm64 hosts (T-2126; experiment 511 in `arm.yml` run
-   47461084560: 2.42 times as fast as qemu-x86_64): `work/qa-b44-id`
-   (QA-B44-01, 05, 11), `work/qa-b44-docs` (02, 03, 04, 06, 07),
-   `work/qa-b44-image` (08, 09, 10) and `work/r64m-default`. Merge each
-   behind `sh scripts/dev/checks.sh`, and write the dispositions in
-   T-2260.
+   P1; each finding is fixed or documented on `main`. r64m is the default
+   emulator of an amd64 image on an arm64 host (T-2126; experiment 511 in
+   `arm.yml` run 47461084560: 2.42 times as fast as qemu-x86_64); the next
+   `arm.yml` run checks the default with experiment 511.
 1. The gate of the next beta (`docs/maintenance.md`, "Releases"): the
    gate of the head, `workloads.yml`, `nightly.yml` with `trial=true` and
    `arm.yml` (one request; `kvm.yml` has one concurrency group, so one

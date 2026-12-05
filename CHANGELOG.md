@@ -8,6 +8,34 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the findings of the fourteenth outside pass, 2026-12-05
+
+Record: T-2260.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With `HOME` unset, the store is the home of the caller's entry in
+  `/etc/passwd`, for the uid that `getuid()` gives. Before, on a host in a
+  user namespace (an incus container), podvm looked up the uid of the
+  parent namespace (1066536 for uid 1000), and refused (QA-B44-01).
+- `HOME` of a run is docker's: the home of the entry of the user in the
+  image's `/etc/passwd` (`--user`, else the image's `USER`, else root), and
+  `/` for a uid with no entry. A `HOME` of the image's `Env` or of `-e`
+  wins. Before, each user got `/root` (QA-B44-05).
+- `exec -w DIR` where DIR is not a directory names the container:
+  `the working directory "/nonexist" in container "e1" (image "...") is
+  not a directory in the container` (QA-B44-11).
+- `image rm` of a tag that the store holds for two platforms prints its
+  `Untagged:` line once (QA-B44-08).
+- `verify` names a blob that has no file with `MISSING IMAGE DIGEST`, in
+  place of `MISMATCH ... computed absent`. Its help gives each exit code:
+  0 good, 1 an image that is not in the store or a bad operand, 125 a
+  missing or damaged blob, a store that cannot be read or a bad flag
+  (QA-B44-09).
+- `inspect` of a container gives `.Name` with a leading `/` and
+  `.Config.Entrypoint`, as docker does; `.Config.Cmd` is the command
+  without the entrypoint. A container of an older podvm has no
+  entrypoint and the whole command in `.Config.Cmd` (QA-B44-10).
+
 ### Changed: r64m is the default emulator of an amd64 image on an arm64 host, 2026-12-05
 
 Record: T-2126.

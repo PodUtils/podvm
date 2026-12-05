@@ -811,12 +811,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2257](machine.md) | P2 | S | none | machine | done | A deep `TMPDIR` gives a socket path of a machine that `bind` refuses |
 | [T-2258](enter.md) | P2 | S | none | enter | done | `--read-only` on the unkernel tier gives a writable root |
 | [T-2259](enter.md) | P2 | S | none | enter | done | With no `XDG_RUNTIME_DIR`, the unkernel tier never uses its warm daemon |
-| [T-2260](cli.md) | P2 | M | none | cli | open | The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`) |
+| [T-2260](cli.md) | P2 | M | none | cli | done | The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`) |
 | [T-2264](machine.md) | P1 | M | none | machine | done | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
 
 ## Counts
 
-747 entries: 30 open, 42 partial, 11 blocked, 664 done.
+747 entries: 29 open, 42 partial, 11 blocked, 665 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -827,9 +827,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 19 | 0 | 296 | 315 |
-| P2 | 23 | 19 | 6 | 240 | 288 |
+| P2 | 22 | 19 | 6 | 241 | 288 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 30 | 42 | 11 | 664 | 747 |
+| **All** | 29 | 42 | 11 | 665 | 747 |
 
 ## Work order
 
