@@ -441,5 +441,6 @@ mod unpacked; // TODO/image.md T-2104
 
 // TODO/supervise.md T-1715: the store root keeps the container table.
 mod modes;
+mod one_record;
 mod root_file; // TODO/cli.md T-2100
-mod untag_once; // TODO/cli.md T-2260 (QA-B44-08)
+mod untag_once; // TODO/cli.md T-2260 (QA-B44-08) // TODO/cli.md T-2263 (QA-B46-05)

@@ -62,7 +62,7 @@ pub(crate) fn extract_lined(
     if loud || done.is_err() {
         let _ = err.write_all(&layers);
     }
-    let done = done.map_err(|e| (e.to_string(), podvm_image::error::EXIT_RUNTIME_ERROR))?;
+    let done = done.map_err(|e| extract_failure(store, record, &manifest, &e))?;
     // TODO/probe.md T-1909: in the user namespace of a run, an id that the
     // map does not hold stays the caller's, as outside it; the sidecar
     // keeps the intended ids, and a quiet run says nothing.
@@ -71,6 +71,54 @@ pub(crate) fn extract_lined(
     }
     crate::diagnose::report_skipped(&mut err, &done); // TODO/image.md T-1883
     Ok(())
+}
+
+/// The line and the code of a failed extraction of `record`, for `run`,
+/// `create` and `extract`. TODO/cli.md T-2263 (QA-B46-12): `pod_extract`
+/// has removed the partial tree; its base directory goes too, and a layer
+/// blob that is missing or damaged is named ([`damaged_layer`]).
+pub(crate) fn extract_failure(
+    store: &podvm_image::Store,
+    record: &podvm_image::Record,
+    manifest: &podvm_image::oci::Manifest,
+    e: &podvm_extract::Error,
+) -> (String, i32) {
+    let _ = podvm_extract::remove_extracted(store, &record.manifest_digest);
+    damaged_layer(store, record, manifest)
+        .unwrap_or_else(|| (e.to_string(), podvm_image::error::EXIT_RUNTIME_ERROR))
+}
+
+/// TODO/cli.md T-2263 (QA-B46-12): the true line of a failed extraction
+/// where a layer blob is missing or damaged. `pod_extract` hashes each
+/// blob while it reads it, and finds a change that still inflates; a change
+/// that breaks the compressed stream stops the read first, and its line
+/// (`corrupt deflate stream`) did not name the blob. Only a failed
+/// extraction hashes the layers again, so a good one costs nothing more.
+/// The line is the line of `save` (the image, the blob, the expected and
+/// the computed digest); the code is 125, as `run` gives for each failure
+/// of the store before the payload starts.
+fn damaged_layer(
+    store: &podvm_image::Store,
+    record: &podvm_image::Record,
+    manifest: &podvm_image::oci::Manifest,
+) -> Option<(String, i32)> {
+    let layers: Vec<String> = manifest.layers.iter().map(|l| l.digest.clone()).collect();
+    let bad = store.verify_blobs(&layers).ok()?.into_iter().next()?;
+    let d = podvm_image::digest::Digest::parse(&bad.want).ok()?;
+    let e = if bad.got == "absent" {
+        podvm_image::Error::io(
+            store.blob_path(&d).display().to_string(),
+            std::io::Error::from(std::io::ErrorKind::NotFound),
+        )
+    } else {
+        podvm_image::Error::DigestMismatch {
+            what: format!("stored blob {}", store.blob_path(&d).display()),
+            want: bad.want,
+            got: bad.got,
+        }
+    };
+    let (line, _) = crate::images::image_failure(&record.name(), &e);
+    Some((line, podvm_image::error::EXIT_RUNTIME_ERROR))
 }
 
 /// The image's config blob.

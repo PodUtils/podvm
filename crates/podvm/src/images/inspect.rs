@@ -141,6 +141,7 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
                 eprintln!("podvm inspect: {want}: --verbose has no effect on a container");
             }
             match d {
+                Ok(d) if template.is_some() => println!("{d}"),
                 Ok(d) => docs.push(d),
                 Err(c) => code = c,
             }
@@ -148,6 +149,14 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
         }
         let r = match store.find_one(want) {
             Ok(r) => r,
+            // TODO/cli.md T-2263 (QA-B46-09): inspect takes an image or a
+            // container, and the name is neither; docker says "No such
+            // object". The code stays 1.
+            Err(Error::NoSuchImage(n)) if n == *want => {
+                eprintln!("podvm inspect: no such image or container: {want}");
+                code = EXIT_CLI_ERROR;
+                continue;
+            }
             Err(e) => {
                 eprintln!("podvm inspect: {e}");
                 code = e.exit_code();
@@ -173,7 +182,10 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
                 let data = format::Data::typed(&inspect_fields(&r, &store), &[]);
                 t.render(&data.with_root(inspect_doc(&r, &store)))
             }) {
-                Ok(line) => docs.push(line),
+                // TODO/cli.md T-2263 (QA-B46-09): a line of a template goes
+                // out when its operand resolves, so the lines of a mixed
+                // list and its error lines keep the order of the operands.
+                Ok(line) => println!("{line}"),
                 Err(bad) => {
                     eprintln!("podvm inspect: {bad}");
                     code = EXIT_CLI_ERROR;
@@ -182,11 +194,7 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
             None => docs.push(inspect_json(&r, &store)),
         }
     }
-    if template.is_some() {
-        for line in &docs {
-            println!("{line}");
-        }
-    } else {
+    if template.is_none() {
         println!("[{}]", docs.join(","));
     }
     code

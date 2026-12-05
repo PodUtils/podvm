@@ -89,7 +89,8 @@ fn save_platform_selects_that_record() {
     assert_eq!(o.platform.as_deref(), Some("linux/arm64"));
     let p = podvm_image::platform::wanted(o.platform.as_deref()).unwrap();
     let r = s.find_one_for(&o.want, Some(&p)).unwrap();
-    assert_eq!(r.platform, "linux/arm64");
+    // TODO/cli.md T-2263 (QA-B46-05): the store keeps the normal form.
+    assert_eq!(r.platform, "linux/arm64/v8");
     let _ = std::fs::remove_dir_all(s.root());
 }
 

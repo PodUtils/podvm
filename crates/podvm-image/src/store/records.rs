@@ -1,6 +1,8 @@
 use super::*;
 
-use super::record_keys::{fits, one_per_manifest, same_record, untagged_names};
+use super::record_keys::{
+    fits, normal_platform, once_each, one_per_manifest, same_record, untagged_names,
+};
 
 impl Store {
     // ----------------------------------------------------------- the queries
@@ -14,7 +16,9 @@ impl Store {
                 .then(a.repository.cmp(&b.repository))
                 .then(a.tag.cmp(&b.tag))
         });
-        Ok(images)
+        // TODO/cli.md T-2263 (QA-B46-05): one record for each name of one
+        // image, the newest, with the platform in its normal form.
+        Ok(once_each(images))
     }
 
     /// Records a reference names. A tag or digest names at most one; a bare
@@ -137,7 +141,7 @@ impl Store {
         // `Platform::matches` takes (a missing variant on either side).
         let exact: Vec<Record> = hits
             .iter()
-            .filter(|r| r.platform == prefer.to_string())
+            .filter(|r| r.platform == normal_platform(&prefer.to_string()))
             .cloned()
             .collect();
         let narrowed: Vec<Record> = if exact.is_empty() {
@@ -242,15 +246,30 @@ impl Store {
     }
 
     /// The write of [`Store::put_record`], under the index lock `_guard`.
-    fn put_record_locked(&self, record: Record, _guard: &Lock) -> Result<()> {
+    /// TODO/cli.md T-2263 (QA-B46-05): the platform in its normal form,
+    /// and the replacement by [`same_record`], so a load of an image that a
+    /// pull wrote (or the reverse) replaces its record and adds none.
+    /// Where the record that it replaces names the same manifest, a record
+    /// that knows only its manifest (a load) keeps the digest of the index
+    /// (`RepoDigests` stays true), and a platform with no variant keeps
+    /// the variant of the index (`linux/arm` of a config, `v7` of a pull).
+    fn put_record_locked(&self, mut record: Record, _guard: &Lock) -> Result<()> {
+        record.platform = normal_platform(&record.platform);
         let mut index = self.read_index()?;
         index.podvm_store = INDEX_VERSION;
-        index.images.retain(|r| {
-            !(r.repository == record.repository
-                && r.tag == record.tag
-                && r.platform == record.platform
-                && (record.tag.is_some() || r.digest == record.digest))
-        });
+        let same =
+            |r: &&Record| same_record(r, &record) && r.manifest_digest == record.manifest_digest;
+        if let Some(old) = index.images.iter().find(same).cloned() {
+            if record.digest == record.manifest_digest {
+                record.digest = old.digest;
+                record.digest_media_type = old.digest_media_type;
+            }
+            if crate::platform::Platform::parse(&record.platform).is_ok_and(|p| p.variant.is_none())
+            {
+                record.platform = normal_platform(&old.platform);
+            }
+        }
+        index.images.retain(|r| !same_record(r, &record));
         index.images.push(record);
         self.write_index(&index)
     }

@@ -557,6 +557,31 @@ store keeps one platform for each tag. `verify TAG` sweeps each record of
 the tag and prints the provenance of its last pull once; a line names the
 platform where the tag has more than one record.
 
+The store writes a platform in one normal form: `arm64` with no variant
+is `arm64/v8`, as the OCI image index gives it, and `aarch64` is
+`arm64`. An `arm` with no variant stays with none, as `v6` and `v7` are
+two platforms. One name of one image is one record: a `load` of an image
+that a pull wrote (or a pull of an image that a load wrote) replaces its
+record and adds none. The record keeps the digest of the index of the
+pull and the variant of the index (T-2263, QA-B46-05). A store of an
+older podvm can hold such an image twice (`linux/arm64` and
+`linux/arm64/v8`). `images` and each reference show it once, `rmi`
+removes both records, and the next write of the name replaces both. The
+index is not changed by a read.
+
+An extraction (`run`, `create`, `extract`) hashes each layer blob while
+it reads it, and compares the digest before a byte of the layer goes into
+the tree. A layer blob that changed in the store refuses the run with
+one line that names the image, the blob, the expected digest and the
+computed one, and exit 125, also where the change breaks the compressed
+stream first. No part of the tree stays (T-2263, QA-B46-12).
+
+`inspect NAME` takes an image or a container. A name that is neither
+gives `no such image or container: NAME` and exit 1; docker says `No
+such object`. With `--format`, the line of each operand goes out when it
+resolves, so the output lines and the error lines of a list keep the
+order of the operands (T-2263, QA-B46-09).
+
 A SIGKILL of the foreground podvm of `run --rm` (`timeout -s KILL 2 podvm
 run --rm ...`) stops podvm before the cleanup of `--rm`, and the kernel
 ends the payload with the PID namespace of the run (T-2260, QA-B44-06).

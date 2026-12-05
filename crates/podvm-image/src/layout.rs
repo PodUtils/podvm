@@ -322,7 +322,21 @@ fn load_inner(
         // fallback, and the record says exactly that.
         crate::platform::Platform::host().to_string()
     } else {
-        format!("{}/{}", config.os, config.architecture)
+        // TODO/cli.md T-2263 (QA-B46-05): the variant of the config where it
+        // has one (`pod_oci::spec::Config` does not keep it); the store
+        // gives the platform its normal form.
+        let variant = serde_json::from_slice::<serde_json::Value>(&config_bytes)
+            .ok()
+            .and_then(|v| {
+                v.get("variant")
+                    .and_then(|x| x.as_str())
+                    .map(str::to_string)
+            })
+            .filter(|v| !v.is_empty() && !v.contains('/'));
+        match variant {
+            Some(v) => format!("{}/{}/{v}", config.os, config.architecture),
+            None => format!("{}/{}", config.os, config.architecture),
+        }
     };
     let record = crate::store::record_of(
         &reference,
