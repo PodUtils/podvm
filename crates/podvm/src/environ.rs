@@ -121,6 +121,19 @@ pub const USER: &[Group] = &[
                  --podvm-volume-base turns it off. Any other value leaves it on.",
             ),
             v(
+                "PODVM_EMULATOR",
+                "qemu, r64m, arm64emu-user",
+                "Names the emulator of a foreign image (T-2126). With no value, a static \
+                 qemu-user serves it where a binfmt_misc registration or the emulate tier can \
+                 run it, else arm64chroot of arm64emu-user on PATH serves a foreground run of a \
+                 linux/arm64 image on an x86_64 host, with no namespace and no syscall user \
+                 dispatch. qemu takes qemu-user only. r64m registers r64m of PATH in place of \
+                 qemu-user for a linux/amd64 image on an arm64 host (a user namespace is \
+                 needed). arm64emu-user runs each linux/arm64 image through arm64chroot. An \
+                 emulator that is not on PATH, or that does not serve the image on this host, \
+                 exits 125 with one line. Another value exits 125.",
+            ),
+            v(
                 "PODVM_RUNSC",
                 "a program",
                 "Names the runsc program of the gVisor tier. With no value, podvm uses runsc on \

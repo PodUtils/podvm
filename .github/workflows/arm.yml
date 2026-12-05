@@ -20,7 +20,7 @@ jobs:
   prove:
     name: the aarch64 interposer on arm64 (experiment 356)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -109,6 +109,27 @@ jobs:
           ls -l "$PODVM_STORE"/machine/root-*.img || ok=0
           if pgrep -a qemu-system; then echo "an emulator stayed after the run"; pkill -9 qemu-system || true; ok=0; fi
           [ "$ok" = 1 ]
+
+      # TODO/machine.md T-2126: r64m of the podos release against
+      # qemu-x86_64 for an amd64 C build (experiment 511). The step checks
+      # the SHA-256 of the asset against the release's SHA256SUMS; exit 2 of
+      # the experiment (COULD NOT RUN) fails the step.
+      - name: r64m against qemu-x86_64 (experiment 511, T-2126)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL: podos-20261204-30d303b
+          ASSET: r64m-0.2.0-alpha.1-linux-arm64.tar.gz
+        run: |
+          d="$RUNNER_TEMP/r64m"
+          mkdir -p "$d"
+          timeout 5m gh release download "$REL" -R PodUtils/podos -p "$ASSET" -p SHA256SUMS -D "$d"
+          (cd "$d" && grep " $ASSET\$" SHA256SUMS | sha256sum -c -)
+          tar -C "$d" -xzf "$d/$ASSET" ./bin/r64m
+          rc=0
+          PODVM_511_BIN="$GITHUB_WORKSPACE/target/aarch64-unknown-linux-musl/release/podvm" \
+            PODVM_511_R64M="$d/bin" timeout 60m sh experiments/511-r64m-arm64.sh || rc=$?
+          exit "$rc"
 
       - name: experiment 356 on arm64
         env:

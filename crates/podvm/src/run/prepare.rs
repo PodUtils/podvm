@@ -204,7 +204,7 @@ pub(crate) fn prepare(
         o.tmpfs.push("/tmp".to_string());
     }
     let tmp_cap = o.tmp_size.unwrap_or(crate::lifecycle::syscall::TMP_CAP);
-    let tiers = (syscall, foreign.emulate, ladder.is_some(), detached); // T-1968, T-1952
+    let tiers = (syscall, foreign.emulated(), ladder.is_some(), detached); // T-1968, T-1952, T-2126
     let sized = super::tmpfs::plan(verb, tiers, (store, rootfs.as_str(), &findings), &mut o)?;
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
     let qemu = foreign.to_env(&mut env); // T-2118: `PODVM_QEMU` for pod-enter
@@ -249,14 +249,14 @@ pub(crate) fn prepare(
             &env,
             tmp_cap,
         )?)
-    } else if foreign.emulate {
-        Some(crate::lifecycle::emulate::decide(
+    } else if foreign.emulated() {
+        let run = (&argv[..], &working_dir[..], &env[..]); // T-1651, T-2126
+        Some(super::foreign::emulated_entry(
             verb,
-            &maps,
-            &argv,
-            &working_dir,
-            &env,
-            (&record.architecture, store.root()),
+            &foreign,
+            (&o, &maps),
+            run,
+            (&record, store),
         )?)
     } else {
         // T-1761, T-1920, T-2108: the loader family where no bind or mount of podvm holds it.

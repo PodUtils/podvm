@@ -459,6 +459,7 @@ mod script;
 
 mod native;
 
+pub mod arm64emu; // TODO/machine.md T-2126
 /// The confine layer of `--podvm-confine` (TODO/enter.md T-1658).
 pub mod confine;
 pub mod emulate;
