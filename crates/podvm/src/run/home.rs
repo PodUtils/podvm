@@ -53,12 +53,14 @@ pub(super) fn passwd_home(passwd: Option<&str>, spec: &str) -> String {
 
 /// The environment of a run: `env_for` of the image's `Env` and `-e`, with
 /// docker's `HOME` for `--user`, else the image's `USER` (TODO/cli.md
-/// T-2260, QA-B44-05).
+/// T-2260, QA-B44-05). The record of the run keeps whether the image or
+/// `-e` gave `HOME`, for `exec -u` (TODO/cli.md T-2261, QA-B45-01).
 pub(super) fn run_env(
     config: &podvm_image::oci::RunConfig,
-    o: &super::Opts,
+    o: &mut super::Opts,
     rootfs: &str,
 ) -> Vec<String> {
+    o.hardening.home_given = Some(home_given(&config.env, &o.env));
     let mut env = podvm_enter::env_for(&config.env, &o.env);
     let spec = o.user.as_deref().unwrap_or(&config.user);
     docker_home(&mut env, (&config.env, &o.env), rootfs, Some(spec));
@@ -84,7 +86,7 @@ pub(super) fn home_given(image: &[String], caller: &[String]) -> bool {
 /// the image and `-e` give none: the home of `spec`'s entry in the image's
 /// `/etc/passwd` (resolved in the tree `rootfs`), else `/`. Before,
 /// pod-enter's default `/root` stood for each user.
-pub(super) fn docker_home(
+pub(crate) fn docker_home(
     env: &mut Vec<String>,
     (image, caller): (&[String], &[String]),
     rootfs: &str,
@@ -103,6 +105,28 @@ pub(super) fn docker_home(
     let home = passwd_home(text.as_deref(), spec.unwrap_or(""));
     env.retain(|e| e != "HOME" && !e.starts_with("HOME="));
     env.push(format!("HOME={home}"));
+}
+
+/// TODO/cli.md T-2261 (QA-B45-01, QA-B45-05): the `HOME` and the `TERM`
+/// of an `exec` into a container. `env` holds the environment of the run
+/// and the `-e` of the exec (`caller`). Where `--user` of the exec names a
+/// user and the record says that neither the image nor the run gave
+/// `HOME` (`recorded` is `Some(false)`), the exec gets the home of that
+/// user's entry, as [`docker_home`] gives it for a run. A `HOME` of the
+/// exec's `-e` wins. A record of an older podvm (`None`) keeps the `HOME`
+/// of the run. `-t` gives `TERM=xterm` where `env` has no `TERM`, as
+/// docker's `exec -t`.
+pub(crate) fn exec_env(
+    env: &mut Vec<String>,
+    (recorded, caller): (Option<bool>, &[String]),
+    rootfs: &str,
+    user: Option<&str>,
+    tty: bool,
+) {
+    if let (Some(false), Some(spec)) = (recorded, user) {
+        docker_home(env, (&[], caller), rootfs, Some(spec));
+    }
+    tty_term(tty, env);
 }
 
 /// TODO/cli.md T-2061: docker gives `-t` the word `xterm` for `TERM` where
@@ -240,6 +264,125 @@ mod tests {
                 format!("HOME={want}")
             };
             assert_eq!(homes, [&want], "{user:?} {passwd:?} {image:?} {caller:?}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// TODO/cli.md T-2261 (QA-B45-01, QA-B45-05): the `HOME` and the
+    /// `TERM` of an `exec`. One table: (whether the record says the image
+    /// or the run gave `HOME`, the environment of the run, `-e` of the
+    /// exec, `-u` of the exec, `-t`) to the `HOME` and the `TERM` of the
+    /// command. Before, each `exec -u` kept `HOME=/root` and `exec -t`
+    /// gave no `TERM`.
+    #[test]
+    fn exec_gives_the_home_of_its_user_and_term_of_a_tty() {
+        const PW: &str = "root:x:0:0:root:/root:/bin/sh\n\
+            daemon:x:2:2:daemon:/sbin:/sbin/nologin\n\
+            guest:x:405:100:guest:/dev/null:/sbin/nologin\n";
+        type Row<'a> = (
+            Option<bool>,
+            &'a [&'a str],
+            &'a [&'a str],
+            Option<&'a str>,
+            bool,
+            &'a str,
+            Option<&'a str>,
+        );
+        let root: &[&str] = &["HOME=/root"];
+        let rows: [Row; 13] = [
+            (
+                Some(false),
+                root,
+                &[],
+                Some("405"),
+                false,
+                "/dev/null",
+                None,
+            ),
+            (Some(false), root, &[], Some("daemon"), false, "/sbin", None),
+            (Some(false), root, &[], Some("4242:4242"), false, "/", None),
+            (Some(false), root, &[], Some("1000"), false, "/", None),
+            (Some(false), root, &[], Some("0"), false, "/root", None),
+            (
+                Some(false),
+                &["HOME=/dev/null"],
+                &[],
+                None,
+                false,
+                "/dev/null",
+                None,
+            ),
+            (
+                Some(false),
+                root,
+                &["HOME=/x"],
+                Some("405"),
+                false,
+                "/x",
+                None,
+            ),
+            (
+                Some(false),
+                root,
+                &["HOME="],
+                Some("405"),
+                false,
+                "/dev/null",
+                None,
+            ),
+            (
+                Some(true),
+                &["HOME=/given"],
+                &[],
+                Some("405"),
+                false,
+                "/given",
+                None,
+            ),
+            (None, root, &[], Some("405"), false, "/root", None),
+            (Some(false), root, &[], None, true, "/root", Some("xterm")),
+            (
+                Some(false),
+                root,
+                &["TERM=vt100"],
+                None,
+                true,
+                "/root",
+                Some("vt100"),
+            ),
+            (
+                Some(false),
+                &["HOME=/root", "TERM=dumb"],
+                &[],
+                None,
+                true,
+                "/root",
+                Some("dumb"),
+            ),
+        ];
+        let d = std::env::temp_dir().join(format!("podvm-t2261-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("etc")).unwrap();
+        std::fs::write(d.join("etc/passwd"), PW).unwrap();
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        for (recorded, run, caller, user, tty, home, term) in rows {
+            let caller = v(caller);
+            let mut env = podvm_enter::env_for(&v(run), &caller);
+            exec_env(
+                &mut env,
+                (recorded, &caller),
+                &d.to_string_lossy(),
+                user,
+                tty,
+            );
+            let last = |k: &str| {
+                env.iter()
+                    .rev()
+                    .find_map(|e| e.strip_prefix(k).map(str::to_string))
+            };
+            let what = format!("{recorded:?} {run:?} {caller:?} {user:?} {tty}");
+            assert_eq!(last("HOME=").as_deref(), Some(home), "{what}");
+            assert_eq!(last("TERM=").as_deref(), term, "{what}");
         }
         let _ = std::fs::remove_dir_all(&d);
     }

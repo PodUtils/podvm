@@ -206,7 +206,7 @@ pub(crate) fn prepare(
     let tmp_cap = o.tmp_size.unwrap_or(crate::lifecycle::syscall::TMP_CAP);
     let tiers = (syscall, foreign.emulated(), ladder.is_some(), detached); // T-1968, T-1952, T-2126
     let sized = super::tmpfs::plan(verb, tiers, (store, rootfs.as_str(), &findings), &mut o)?;
-    let mut env = super::home::run_env(&cfg.config, &o, &rootfs); // T-2260: docker's HOME
+    let mut env = super::home::run_env(&cfg.config, &mut o, &rootfs); // T-2260, T-2261
     let qemu = foreign.to_env(&mut env); // T-2118: `PODVM_QEMU` for pod-enter
     super::pcache::attach(verb, store.root(), qemu, &record, &mut o, &mut env); // T-2127
     let maps = crate::lifecycle::volume::maps(verb, &rootfs, &o.volumes)?;

@@ -54,6 +54,8 @@ pub(super) fn enter(
     if let Err(code) = crate::lifecycle::apply_user("exec", rootfs, o.user.as_ref(), &mut env) {
         return code;
     }
+    let given = (container.hardening.home_given, &o.env[..]); // T-2261: HOME, TERM
+    crate::run::home::exec_env(&mut env, given, rootfs, o.user.as_deref(), o.tty);
     // ⭐ T-0710: the container's host memo, re-handed on this fresh re-entry.
     // A fresh chroot shares only the filesystem; without the same descriptor
     // a second process answers `stat` with the real uid and contradicts the

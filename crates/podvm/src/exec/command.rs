@@ -185,6 +185,12 @@ pub fn exec(args: &[String]) -> i32 {
     if let Err(code) = crate::lifecycle::apply_user("exec", &rootfs, o.user.as_ref(), &mut env) {
         return code;
     }
+    // TODO/cli.md T-2261 (QA-B45-01, QA-B45-05): docker's `HOME` for the
+    // user, as a run of the image gives it, and `TERM=xterm` for `-t`.
+    let user = o.user.as_deref().unwrap_or(&cfg.config.user);
+    let given = (&cfg.config.env[..], &o.env[..]);
+    crate::run::home::docker_home(&mut env, given, &rootfs, Some(user));
+    crate::run::home::exec_env(&mut env, (None, &o.env), &rootfs, None, o.tty);
     // ⭐ T-0710: an ephemeral host memo, as foreground `run` holds. No
     // container record exists on this path, but the payload still cannot reach
     // the file by path; it is handed the descriptor at spawn and deleted on

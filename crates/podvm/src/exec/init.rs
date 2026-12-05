@@ -34,7 +34,11 @@ pub(super) fn exec_if(
     }
     // The environment of the container, then each `-e` of `exec`, as
     // docker's `exec` (TODO/cli.md T-1765).
-    let env = podvm_enter::env_for(&c.env, &o.env);
+    let mut env = podvm_enter::env_for(&c.env, &o.env);
+    // TODO/cli.md T-2261 (QA-B45-01, QA-B45-05): `HOME` of `exec -u`,
+    // `TERM` of `exec -t`.
+    let given = (c.hardening.home_given, &o.env[..]);
+    crate::run::home::exec_env(&mut env, given, rootfs, o.user.as_deref(), o.tty);
     let ids = match o.user.as_deref() {
         Some(spec) => match crate::lifecycle::resolve_user("exec", rootfs, spec) {
             Ok(ids) => Some(ids),

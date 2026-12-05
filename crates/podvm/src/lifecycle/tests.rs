@@ -305,6 +305,7 @@ mod cp_root; // TODO/cli.md T-2087
 mod native;
 mod residual;
 mod script;
+mod user_ids; // TODO/cli.md T-2261
 
 /// T-1691 (issue 215, call C12): `stop -t` takes whole seconds; zero is a
 /// valid grace, and an overflow or a non-number is refused.
