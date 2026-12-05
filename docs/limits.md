@@ -529,6 +529,26 @@ oci-archive:p.tar docker-archive:d.tar:NAME:TAG` for `docker load` (not
 run on the cloud host: it has no skopeo). A registry is the other path:
 `docker push`, then `podvm pull`.
 
+`save` exits 1 where its output (the file of `-o` or stdout) cannot be
+written, the image is not in the store, or a blob of the image is
+missing or damaged; 125 stays for a store that cannot be read and for a
+flag (T-2261, QA-B45-04). `save -o F` writes a new file beside F and
+renames it to F at the end, as `docker save -o` does, so a failed save
+leaves no part of a tarball; the file has mode 0600, as docker's. A
+device or a pipe at F is written directly. A tar that `load` refuses
+leaves no blob in the store: each blob that the load added goes, and
+each blob that was there before stays (T-2261, QA-B45-08).
+
+The store keeps one record for each platform of a tag. `rmi TAG` and
+`rmi REPO@DIGEST` (the digest of the index) remove each platform;
+`rmi ID` removes the record of that image ID only, and the tag stays on
+the other platforms (T-2261, QA-B45-03). Each blob that no remaining
+record reaches goes at once. docker with the containerd store has one ID
+for each tag (the index) and untags all its platforms; docker's classic
+store keeps one platform for each tag. `verify TAG` sweeps each record of
+the tag and prints the provenance of its last pull once; a line names the
+platform where the tag has more than one record.
+
 A SIGKILL of the foreground podvm of `run --rm` (`timeout -s KILL 2 podvm
 run --rm ...`) stops podvm before the cleanup of `--rm`, and the kernel
 ends the payload with the PID namespace of the run (T-2260, QA-B44-06).

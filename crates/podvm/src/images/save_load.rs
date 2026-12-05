@@ -4,6 +4,7 @@ use super::archive_exit::archive_exit;
 
 // The usages of `save`, `load` and `import`, out of this file for the
 // limit of 500 lines of a source file (TODO/gate.md T-1674).
+mod save_out; // TODO/cli.md T-2261 (QA-B45-04)
 mod usage;
 pub use usage::{IMPORT_USAGE, LOAD_USAGE, SAVE_USAGE};
 
@@ -179,45 +180,11 @@ pub fn save(verb: &str, args: &[String]) -> i32 {
     };
     // ⛔ stdout carries the tarball and nothing else where no file was
     // given, so the stream composes. T-0110 settled that channel contract.
-    if let Some(path) = o.output {
-        let mut file = match std::fs::File::create(&path) {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("podvm save: {path}: {e}");
-                return EXIT_RUNTIME_ERROR;
-            }
-        };
-        match podvm_image::layout::save_for(&store, &o.want, platform.as_ref(), &mut file) {
-            Ok(done) => {
-                // PodUtils/podvm#522: stdout is the tarball's where no -o is
-                // given, and empty with -o, as docker's; the line names it.
-                eprintln!("{}", saved_line(&o.want, &done));
-                0
-            }
-            Err(e) => {
-                eprintln!("podvm save: {e}");
-                // ⚠ A half-written tarball is a trap for the next load, so a
-                // failed save removes what it started.
-                let _ = std::fs::remove_file(&path);
-                e.exit_code() // T-1842, issue 356: a missing image is 1
-            }
-        }
-    } else {
-        let mut out = super::archive_exit::Watched::new(std::io::stdout().lock());
-        match podvm_image::layout::save_for(&store, &o.want, platform.as_ref(), &mut out) {
-            Ok(done) => {
-                eprintln!("{}", saved_line(&o.want, &done));
-                0
-            }
-            // TODO/cli.md T-2100: one line for a write that failed.
-            Err(e) if out.failed => {
-                crate::names::stdout::failed_line(&format!("podvm save: stdout: {e}"))
-            }
-            Err(e) => {
-                eprintln!("podvm save: {e}");
-                e.exit_code() // T-1842, issue 356: a missing image is 1
-            }
-        }
+    // TODO/cli.md T-2261 (QA-B45-04): the codes and the lines of each
+    // failure are `save_out`'s.
+    match o.output {
+        Some(path) => save_out::save_to_file(&store, &o.want, platform.as_ref(), &path),
+        None => save_out::save_to_stdout(&store, &o.want, platform.as_ref()),
     }
 }
 

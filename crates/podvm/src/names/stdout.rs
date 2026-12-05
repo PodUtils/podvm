@@ -52,12 +52,22 @@ pub fn failed_line(line: &str) -> i32 {
     EXIT
 }
 
-/// `code`, or [`EXIT`] where the last flush of stdout fails.
+/// `code`, or [`EXIT`] where the last flush of stdout fails. A failure
+/// that the verb reported already keeps the code of the verb: `save`
+/// gives 1 for a tarball that stdout does not take (TODO/cli.md T-2261,
+/// QA-B45-04), and the bytes that stay in the buffer fail again here.
 pub fn flushed(code: i32) -> i32 {
     match std::io::stdout().flush() {
         Ok(()) => code,
+        Err(_) if REPORTED.load(std::sync::atomic::Ordering::Relaxed) => code,
         Err(e) => failed(&e),
     }
+}
+
+/// Note that the verb reported a failed write to stdout in its own line,
+/// with its own exit code (TODO/cli.md T-2261, QA-B45-04).
+pub fn reported(line: &str) {
+    let _ = failed_line(line);
 }
 
 /// While it lives, a write of podvm to a pipe that no process reads gives

@@ -476,3 +476,4 @@ fn a_record_is_written_only_where_each_blob_that_it_names_is_there() {
 }
 
 mod diff_ids; // TODO/cli.md T-2100 (OR-B41-09)
+mod refused_load; // TODO/cli.md T-2261 (QA-B45-08)

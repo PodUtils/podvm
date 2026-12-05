@@ -14,6 +14,16 @@ usage: podvm save [--output FILE] [--platform P] <image>
   (TODO/image.md T-1320). One image for each tarball, where docker save
   takes more. `docker load` refuses this tarball: it is not docker's
   archive (no manifest.json; TODO/cli.md T-2260).
+
+  With -o, the tarball is written to a new file beside F and renamed to F
+  at the end, so a failed save leaves no part of a tarball at F; a device
+  or a pipe at F is written directly (TODO/cli.md T-2261).
+
+  Exit codes:
+    0    the tarball is written
+    1    the image is not in the store, a blob of it is missing or
+         damaged, or the output (F or stdout) cannot be written
+    125  the store cannot be read, or a flag is not valid
 ";
 
 pub const LOAD_USAGE: &str = "\
@@ -25,11 +35,18 @@ usage: podvm load [--input FILE]
   against its descriptor before it is committed, and the record is
   registered under the tarball's own ref-name annotation. A tarball whose
   bytes changed in transit is refused the way a bad pull is
-  (TODO/image.md T-1320). One image for each tarball, and only the OCI
+  (TODO/image.md T-1320), and a refused tarball leaves no blob in the
+  store: the blobs that the load added go again (TODO/cli.md T-2261).
+  One image for each tarball, and only the OCI
   layout: the archive of `docker save` (manifest.json, repositories) is
   refused by its first entry that is not of the layout. A tool that
   converts the formats (skopeo copy docker-archive:... oci-archive:...)
   or a registry moves such an image (TODO/cli.md T-2260).
+
+  Exit codes:
+    0    the image is loaded
+    1    the tarball cannot be read, or it is refused
+    125  the store cannot be read or written, or a flag is not valid
 ";
 
 pub const IMPORT_USAGE: &str = "\

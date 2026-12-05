@@ -1,5 +1,7 @@
 use super::*;
 
+use super::record_keys::{fits, one_per_manifest, same_record, untagged_names};
+
 impl Store {
     // ----------------------------------------------------------- the queries
 
@@ -332,17 +334,16 @@ impl Store {
         let mut skipped = Vec::new();
         let mut kept = Vec::new();
         let before = self.read_index()?;
-        let same = |x: &Record, y: &Record| {
-            x.repository == y.repository && x.tag == y.tag && x.digest == y.digest
-        };
         for r in doomed {
             // TODO/cli.md T-2087 (OR-B40-01): a name of an image that another
             // record keeps goes as docker's untag does: the hold of a
-            // container is on the image (its digest), and that stays.
-            let other_name = before
-                .images
-                .iter()
-                .any(|o| o.digest == r.digest && !doomed.iter().any(|d| same(d, o)));
+            // container is on the image, and that stays. TODO/cli.md T-2261
+            // (QA-B45-03): the image is the manifest of one platform. The
+            // other platform of the tag has the digest of the index too, and
+            // is not another name of this image.
+            let other_name = before.images.iter().any(|o| {
+                o.manifest_digest == r.manifest_digest && !doomed.iter().any(|d| same_record(d, o))
+            });
             if !other_name && self.in_use(r)? {
                 match on_held {
                     Held::Refuse => {
@@ -365,15 +366,11 @@ impl Store {
         }
         let doomed: &[Record] = &kept;
         let mut index = self.read_index()?;
-        let doomed_keys: Vec<(String, Option<String>, String)> = doomed
-            .iter()
-            .map(|r| (r.repository.clone(), r.tag.clone(), r.digest.clone()))
-            .collect();
-        index.images.retain(|r| {
-            !doomed_keys
-                .iter()
-                .any(|(repo, tag, dig)| r.repository == *repo && r.tag == *tag && r.digest == *dig)
-        });
+        // TODO/cli.md T-2261 (QA-B45-03): by the whole identity of a
+        // record, so the other platform of the tag stays.
+        index
+            .images
+            .retain(|r| !doomed.iter().any(|d| same_record(d, r)));
 
         // ⭐ Reachability over what SURVIVES, not over what was deleted. A blob
         // several tags share is kept while any of them remains, and computing
@@ -439,53 +436,10 @@ impl Store {
         }
         self.write_index(&index)?;
         Ok(Removed {
-            untagged: untagged_names(doomed),
+            untagged: untagged_names(doomed, &index.images),
             deleted: freed,
             freed_bytes,
             skipped,
         })
     }
-}
-
-/// The names that a removal untags, each one once, in the order of the
-/// records. TODO/cli.md T-2260 (QA-B44-08): two platforms of one tag are two
-/// records with one name, and docker prints one `Untagged:` line for each
-/// name that it removes, not one for each record.
-pub(crate) fn untagged_names(doomed: &[Record]) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for r in doomed {
-        let name = r.name();
-        if !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    names
-}
-
-/// PodUtils/podrunner#104: a pull by tag and a pull by digest of one
-/// manifest give two records of one image, and a reference by the digest
-/// finds both. They are one image, not an ambiguity: keep one record for
-/// each manifest and platform, the one with no tag first (it is the record
-/// of the digest reference), then the least tag. The choice is by content,
-/// never by position.
-pub(crate) fn one_per_manifest(mut hits: Vec<Record>) -> Vec<Record> {
-    hits.sort_by(|a, b| {
-        (&a.manifest_digest, &a.platform, a.tag.is_some(), &a.tag).cmp(&(
-            &b.manifest_digest,
-            &b.platform,
-            b.tag.is_some(),
-            &b.tag,
-        ))
-    });
-    hits.dedup_by(|b, a| a.manifest_digest == b.manifest_digest && a.platform == b.platform);
-    hits
-}
-
-/// PodUtils/podvm#528, #544: a record of the platform `recorded` serves a
-/// request of `want`: the same text, or the same OS and architecture where
-/// one side names no variant.
-pub(crate) fn fits(want: &crate::platform::Platform, recorded: &str) -> bool {
-    recorded == want.to_string()
-        || crate::platform::Platform::parse(recorded)
-            .is_ok_and(|p| want.matches(&p.os, &p.arch, p.variant.as_deref()))
 }
