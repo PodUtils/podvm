@@ -583,8 +583,8 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #680 | COORD-260: pod-guest: take podvm's ext4 writer (an empty disk and a whole tree) beside fat16 and squashfs (to podcrates) | closed (2026-12-03: podvm takes `pod_guest::ext4` of `v0.88.0`, `58a21c2c`) | T-1968, T-1994 |
 | #681 | [gh action] requested | closed (on `930bc0e`: kvm `guest` 45812353746 and `mem` 45812389330 passed; `init` cancelled by the concurrency group, run by #682; gate 45812348716 failed on a unit test as a user with no root, fixed in `c287ca7`, #685) | the gate and the KVM jobs `guest`, `init` and `mem` after the disk root of T-1994 and the sized disk of T-1968 |
 | #682 | [gh action] requested | closed (kvm `init` 45815838261 passed on `2db078e`) | the `init` job of `kvm.yml` that the concurrency group cancelled in #681 |
-| #683 | COORD-261: a shared reader of the extended attributes of a path, with no silent loss (to podcrates) | open | T-1999, T-2235 |
-| #684 | COORD-262: pod-enter: a walk in a root that keeps `..` at the root, as the kernel and docker do (to podcrates) | open | T-2087, T-2235 |
+| #683 | COORD-261: a shared reader of the extended attributes of a path, with no silent loss (to podcrates) | closed (taken in T-2235; in podvm `v0.2.0-beta.43`) | T-1999, T-2235 |
+| #684 | COORD-262: pod-enter: a walk in a root that keeps `..` at the root, as the kernel and docker do (to podcrates) | closed (taken in T-2235; in podvm `v0.2.0-beta.43`) | T-2087, T-2235 |
 | #685 | [gh action] requested | closed (gate 45824118327 passed on `4afcb38`) | the gate again after the fix of the root-disk test as a user with no root (`c287ca7`) |
 | #686 | [gh action] requested | closed (gate 45843797814 passed on `f9ffcaa`) | the gate after the fix of the syscall tier's `brk` (T-1991) and the native-tier fixes |
 | #687 | COORD-263: the answer to PodUtils/podcrates#273: podvm's copy of ext.rs records 65535 past group 65535 (846e733); podvm takes pod_guest::ext4 at the next tag (to podcrates) | closed (PodUtils/podcrates#273 is closed; the take of pod_guest::ext4 stays with COORD-260, #680) | T-1968, T-1994 |
@@ -677,6 +677,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #778 | [gh action] requested | closed (on `43ef9b43`: workloads 47501402245 and arm 47501407888 passed; gate 47501399785 failed on T-2267, fixed in `e6be4d51`; nightly 47501404796 and kvm 47501410444 still ran at the close, and the record reads them) | the gate of 0.2.0-beta.43 on the final candidate `43ef9b43`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true`, `arm.yml` and `kvm.yml` (experiment 509 again) | T-2266, T-2267 |
 | #779 | [gh action] requested | closed (on `46413e58`: gate 47503684171, workloads 47503687752, nightly 47503692054 and arm 47503695586 passed) | the gate of 0.2.0-beta.43 on the final candidate `46413e58`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true` and `arm.yml` | T-2267 |
 | #780 | [gh action] requested | closed (the gate 47505287932 on the version commit `ff609e5a` failed on a race of two tests, T-2268; `release.yml` did not start) | the gate on the version commit of 0.2.0-beta.43, then `release.yml` | T-2268 |
+| #781 | [gh action] requested | closed (on `92d6e589`: gate 47507296834, release 47508551686 and its nightly 47508577854 passed; `v0.2.0-beta.43` is out) | the gate on the head of 0.2.0-beta.43, then `release.yml` | T-2263, T-2266, T-2267, T-2268 |
 
 ## Messages whose title does not start with COORD-NNN
 

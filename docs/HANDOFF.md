@@ -8,10 +8,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## State
 
-* `v0.2.0-beta.42` is the newest release (2026-12-03, release run
-  47110210670 on `88c0222`). Each change after it is in the
-  `## Unreleased` sections of `CHANGELOG.md`. COORD-291 (#738) tells
-  podrunner what it delivers.
+* `v0.2.0-beta.43` is the newest release (2026-12-05, request #781 on
+  `92d6e589`; the version commit is `ff609e5a`). Each change after it is in
+  the `## Unreleased` sections of `CHANGELOG.md`. COORD-200 (#596) and
+  COORD-203 (#599) tell podrunner that T-1994 is in it.
 * T-2017 Prove: experiment 465 clause 12 needs a host whose user has a
   subordinate id range. Clauses 2 and 3 (cgroup2 limits, the runsc and
   machine tiers) are open.
@@ -19,9 +19,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   `pod-tls` and the repin of `podos-kernels` to `podos-20261204-36fdae2`
   with `native-arm64` stay). The machine tier now boots the guest kernels
   of `podos-20261203-ac8389b`. The release `podvm` was about 24 KB under
-  the size ceiling (estimate). T-2235 (the `v0.87.0` items: the xattr
-  reader, `cp` with `..`) is done: #683 and #684 can close when the
-  next beta ships it.
+  the size ceiling (estimate). T-2235 (the `v0.87.0` items) is done and in
+  `v0.2.0-beta.43`; #683 and #684 are closed.
 * Open asks to podcrates and podrunner are the open issues `COORD-NNN` of
   this repository; `TODO/issues.md` maps each one to its entries.
 * The cross-architecture program of 2026-12-02 ([cross-arch](cross-arch.md)):
@@ -35,17 +34,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   ([hosted sessions](hosted-sessions.md#test-machines-of-the-fleet)). Read
   <https://eph.ajam.dev/llms.txt> before each request: a VM is at most `m`.
 
-* `main` was green at `1ebd5694` (gate 47308699744, 2026-12-04), with
-  T-1911 (the subordinate range is the default). After it, `main` took
-  the lanes `machine-kvm` (`234685d6`: `exec -t` and `exec -i` of a Linux
-  guest, T-2043; the `kvm.yml` job `disk`; the root disk of a native
-  arm64 guest) and `windows` (T-1861 done; T-1869, T-1870, T-1872 and
-  T-1877 partial; call C36), and the fix of `arm.yml` (`69a3e74c`:
-  install `qemu-system-arm`). Read the gate of the head of `main` first.
-* `wip/machine-state` (T-1994 steps a to d, the saved state of the kernel
-  of the image) is merged on `main` (2026-12-04). Experiment 491 (8 of 8)
-  and experiment 486 (7 of 7) passed under TCG as uid 1000. The KVM
-  proof is the jobs `disk` and `init` of `kvm.yml`.
+* `main` is green at `92d6e589` (gate 47507296834, 2026-12-05), the head
+  of the release of `v0.2.0-beta.43`. Read the gate of the head of `main`
+  first.
 * The session of 2026-12-04 (account `AvalynSouvlaki`) cannot dispatch a
   workflow: the probe answered "Actions has been disabled for this user"
   (HTTP 422), and its pushes start no workflow. Each run goes through an
@@ -65,22 +56,15 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. The fourteenth outside pass (T-2260, done; candidate `405cd95c`,
-   [the report](history/outside-pass-2026-12-05.md)) found no P0 and no
-   P1; each finding is fixed or documented on `main`. r64m is the default
-   emulator of an amd64 image on an arm64 host (T-2126; experiment 511 in
-   `arm.yml` run 47461084560: 2.42 times as fast as qemu-x86_64); the next
-   `arm.yml` run checks the default with experiment 511.
-1. The gate of the next beta (`docs/maintenance.md`, "Releases"): the
-   gate of the head, `workloads.yml`, `nightly.yml` with `trial=true` and
-   `arm.yml` (one request; `kvm.yml` has one concurrency group, so one
-   `kvm.yml` dispatch for each request), `sh scripts/dev/uid1000-tests.sh`,
-   the "Known gaps" of the CHANGELOG, the bump, then `release.yml`. Request
-   #770 gave a green gate and both Windows install rows on `405cd95c`
-   (T-2264 done).
-2. Post the podrunner replies of the hosted snapshot
-   (PodUtils/podrunner#277, #189, #296, #313, #316): T-1994, T-1996 and
-   T-1999 are done.
+0. The release run of `v0.2.0-beta.43` passed (47508551686: the binaries,
+   their signatures and the image). Next: T-2262 (the mailbox of
+   ValidationOS misses its agent at times) and T-2265 (an install that
+   stops in "copying files" waits 2 h), both of `kvm.yml`.
+1. The sixteenth outside pass (T-2263) and its fixes are in the beta; the
+   suite as uid 1000 found T-2267 and the gate of the version commit found
+   T-2268, both fixed. A seventeenth blind pass takes the next candidate.
+2. podrunner takes T-1994 (#596, #599); close each when podrunner lists
+   the take.
 3. Cross-architecture: T-2120 waits on Q14 of the decisions (no tuning
    lever closes the build clause; experiments 516 to 518). T-2124,
    T-2117, then T-2125 (call C32: T-2140 first). The repin to `podos-20261203-ac8389b` waits on COORD-295 (#742);
