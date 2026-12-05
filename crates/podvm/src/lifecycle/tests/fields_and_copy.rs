@@ -469,7 +469,7 @@ fn copy_one_replicates_a_symlink_with_an_absolute_target() {
     std::fs::create_dir_all(&out).unwrap();
     std::os::unix::fs::symlink("/proc/self/mounts", root.join("etc").join("mtab")).unwrap();
     assert_eq!(
-        copy_one(&root, "/etc/mtab", &out.join("mtab"), true, false),
+        copy_one(&root, "c", "/etc/mtab", &out.join("mtab"), true, false),
         0
     );
     let got = out.join("mtab");
@@ -493,7 +493,7 @@ fn copy_one_refuses_an_escape() {
     let out = base.join("out");
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&root).unwrap();
-    assert_ne!(copy_one(&root, "../../evil", &out, true, false), 0);
+    assert_ne!(copy_one(&root, "c", "../../evil", &out, true, false), 0);
     assert!(!base.join("evil").exists());
     let _ = std::fs::remove_dir_all(&base);
 }

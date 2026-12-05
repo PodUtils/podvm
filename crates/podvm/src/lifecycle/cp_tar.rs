@@ -82,7 +82,10 @@ pub(super) fn stream(root: &Path, target: &Path, inside: &str, out_of: bool) -> 
             return EXIT_CLI_ERROR;
         }
         Err(e) => {
-            eprintln!("podvm cp: {inside}: {e}; a tar stream unpacks into a directory that exists");
+            eprintln!(
+                "podvm cp: {inside}: {}; a tar stream unpacks into a directory that exists",
+                pod_core::text::io_words(&e)
+            );
             return EXIT_CLI_ERROR;
         }
     }

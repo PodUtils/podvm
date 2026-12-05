@@ -377,7 +377,12 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `/proc/sys/kernel/hostname` give the host's name. `/etc/hostname`,
   `HOSTNAME` and `/etc/hosts` hold NAME on each entry. An entry with none
   of these, the machine tier and the incus tier refuse the flag with exit
-  125.
+  125. podvm writes `/etc/hostname` only with `--hostname` (T-2260,
+  QA-B44-04): with no flag, the file of the image stays as it is, and a
+  tree whose image has none has none, where docker writes the short id
+  of the container there. With no flag, the payload sees the name of the
+  host (T-2061), and podvm does not write that name into the tree, as
+  `commit` and `export` would keep it.
 - The namespace rung of an unprivileged caller (T-1909): a foreground
   `run` opens a user, a PID and a UTS namespace where a trial of the
   entry works, and the payload is uid 0 of that namespace. `run -d` and
@@ -507,6 +512,32 @@ A letter that is not ASCII in an action is refused. `index` of a key
 that a map does not have gives an empty string, as docker gives for a
 label. A key that a map does not have in `.A.B` is refused with the keys
 that it has, where docker prints `<no value>`.
+
+`podvm save` writes one image as a tar of an OCI image layout:
+`oci-layout`, `index.json` with one manifest (its
+`org.opencontainers.image.ref.name` is the name of the image, for example
+`mirror.gcr.io/library/alpine:3.20`), and `blobs/sha256/`. It takes one
+image for each tar. `podvm load` reads only this format, with one image
+for each tar (T-2260, QA-B44-03). `docker save` writes the docker-archive
+format (`manifest.json` and `repositories`, beside an OCI layout from
+docker 25), and `load` refuses it with one line that names the first
+entry that is not of the layout; `docker load` refuses the tar of `podvm
+save`, as it has no `manifest.json`. A tool that converts the two
+formats moves an image across: `skopeo copy docker-archive:d.tar
+oci-archive:p.tar:NAME:TAG` for `podvm load`, and `skopeo copy
+oci-archive:p.tar docker-archive:d.tar:NAME:TAG` for `docker load` (not
+run on the cloud host: it has no skopeo). A registry is the other path:
+`docker push`, then `podvm pull`.
+
+A SIGKILL of the foreground podvm of `run --rm` (`timeout -s KILL 2 podvm
+run --rm ...`) stops podvm before the cleanup of `--rm`, and the kernel
+ends the payload with the PID namespace of the run (T-2260, QA-B44-06).
+The record of the container, its directory `containers/ID` and its tree
+`trees/ID` stay until the next command of podvm, which removes them (`ps
+-a` does). The memo of the staging (`staging/memo-PID-N.tmp`) stays until
+the first command 10 s or more after the kill, or until `container
+prune`, which removes it at once (T-2063). Measured as uid 1000 on
+0.2.0-beta.42, 2026-12-05.
 
 `inspect` of a container gives docker's `.Mounts`, `.HostConfig.Binds`
 and `.HostConfig.Tmpfs` from the list of mounts in its record (T-2108).
