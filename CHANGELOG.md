@@ -47,6 +47,11 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   that record only; the tag stays on the other platform. Each blob that no
   image reaches goes at once. Before, the tag went for both, and the blobs
   of the other platform stayed (QA-B45-03).
+- `exec` with no `-u` runs as the user of the run, as docker does.
+  Before, on the namespace rung with a subordinate range and on the
+  userland rung, it ran as root or as the caller. `exec -u` into a guest
+  of the machine tier is refused by name with 125; before, the guest ran
+  the command as root with no word (T-2261).
 - `load` of a tarball that it refuses leaves the store as it was
   (QA-B45-08). `verify TAG` checks each platform of the tag once, and a
   line names the platform where the tag has more than one (QA-B45-10).

@@ -8021,7 +8021,7 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8045,7 +8045,7 @@ Each finding has a disposition in this entry; each fixed one has its test and it
 
 ## Done
 
-**Partial (2026-12-05).** Two worker branches, merged behind `sh scripts/dev/checks.sh`, fix seven findings before the beta, because `save` had a fault of data loss (below).
+**Done (2026-12-05).** Each finding has a disposition. Worker branches, merged behind `sh scripts/dev/checks.sh`, fix eleven findings and one more fault before the beta, because `save` had a fault of data loss (below); `printf` waits on podcrates (COORD-315).
 
 - QA-B45-01, fixed: the record keeps whether the image or `-e` gave `HOME` (`Hardening.home_given`); `exec -u USER` then gives the home of the entry of USER (`run::home::exec_env`), `exec -e HOME=` wins, and a record of an older podvm keeps the `HOME` of the run. `exec -u 405` of alpine: `/root` before, `/dev/null` after; `-u daemon` `/sbin`; `-u 1000` `/`.
 - QA-B45-02, fixed: `lifecycle::resolve_user` gives a uid with no group the primary group of its entry, else gid 0, as runc does, for `run`, `create`, `start` and `exec`: `-u 405` `gid=405` before, `gid=100(users)` after; `-u 1000` `gid=1000` before, `gid=0(root)` after. The files `passwd` and `group` are read with a cap of 16 MiB and bytes that are not UTF-8.
@@ -8066,4 +8066,4 @@ Tests: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (14 rows), 
 - QA-B45-16, documented in [Limits](../docs/limits.md): the payload is not PID 1 where `podvm-init` is.
 - QA-B45-17, no change: a missing operand is docker's 1 (T-2250).
 
-Remaining: `exec` with no `-u` into a container of `run -u USER` on the namespace rung with a range runs as root, not as USER.
+- The fault that the worker of QA-B45-01 found, fixed: `exec` with no `-u` runs as the user of the run (`lifecycle::exec_user`): the `-u` of the exec, else the ids of the record of the run (`PODVM_IDENTITY`, else `PODVM_USERNS_IDS`), which go on through `apply_user` with no other variable of the record (T-2054). As uid 1000 on the namespace rung with a range, `run -d -u 405` then `exec c1 id`: `uid=0(root)` before, `uid=405(guest) gid=100(users)` after, and a write to `/etc` is refused; the same on the userland rung (`uid=1000` before) and as root. Test: `an_exec_with_no_user_runs_as_the_user_of_the_run` (12 rows). `exec -u` into a guest of the machine tier, which the agent ran as root with no word, is now refused by name with 125. Open, not of this pass: as root, a run of an image with `USER` keeps uid 0 and only reports the `USER`.

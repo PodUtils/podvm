@@ -64,6 +64,15 @@ pub(super) fn machine(r: &podvm_windows::machines::Record, o: &super::Opts) -> i
         eprintln!("{text}");
         return podvm_enter::EXIT_RUNTIME_ERROR;
     }
+    // TODO/cli.md T-2261: the agent of the guest runs each command as root,
+    // so a --user is refused by name, not dropped with no word.
+    if let Some(user) = o.user.as_deref() {
+        eprintln!(
+            "podvm exec: --user {user}: a guest of the machine tier runs the command as root, \
+             and the machine tier does not take --user"
+        );
+        return podvm_enter::EXIT_RUNTIME_ERROR;
+    }
     let mode = crate::machine::guest::exec::Mode {
         tty: o.tty,
         stdin: o.interactive,
