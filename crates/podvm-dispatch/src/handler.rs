@@ -43,6 +43,7 @@ pub mod reg {
     pub const RSI: usize = 9;
     pub const RDX: usize = 12;
     pub const RAX: usize = 13;
+    pub const RSP: usize = 15;
     pub const RIP: usize = 16;
     pub const EFL: usize = 17;
     /// The offset of `gregs` in `ucontext_t`.
@@ -431,6 +432,9 @@ pub unsafe extern "C" fn on_sigsys(_sig: i32, info: *mut u8, uc: *mut u8) {
         *g.add(reg::RAX) = r;
         if r >= 0 {
             keep_thread_state(n, a, uc);
+        } else {
+            // TODO/enter.md T-2195: a call of a mask of its own.
+            crate::swap::after_call(n, a, r, uc);
         }
     }
 }

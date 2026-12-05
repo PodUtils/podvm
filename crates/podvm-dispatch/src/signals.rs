@@ -88,6 +88,8 @@ unsafe extern "C" fn wrap(sig: i32, info: *mut u8, uc: *mut u8) {
         unsafe { defer(sig, info, uc, fl) };
         return;
     }
+    // SAFETY: as above (TODO/enter.md T-2195).
+    unsafe { crate::swap::at_delivery(uc) };
     if fl & SA_RESETHAND != 0 {
         HANDLER[s].store(0, Ordering::Relaxed);
     }
@@ -140,7 +142,9 @@ unsafe fn in_podvm(uc: *mut u8) -> bool {
 /// process. The handler's own `rt_sigreturn` restores the payload's mask,
 /// and the kernel delivers it in the payload's code. A blocking call that
 /// it stopped returns EINTR or restarts as the payload's `SA_RESTART`
-/// says, before the payload's handler runs, as in a native run.
+/// says, before the payload's handler runs, as in a native run. A call that
+/// waits under a mask of its own gives the frame that mask (`swap`,
+/// TODO/enter.md T-2195).
 ///
 /// # Safety
 /// The kernel's `info` and `uc` of this signal.

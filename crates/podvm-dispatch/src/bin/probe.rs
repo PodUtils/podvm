@@ -1,6 +1,9 @@
 //! A static test payload of the native-static rung. Each verb prints one
 //! answer; the tests of `podvm-dispatch` read it.
 
+#[cfg(target_arch = "x86_64")]
+#[path = "probe/bound.rs"]
+mod bound;
 #[path = "probe/deny.rs"]
 mod deny;
 
@@ -340,6 +343,9 @@ fn main() {
         }
         // T-1991 (PodUtils/podrunner#308): the steps of `brk_steps`.
         "brk" => println!("brk {}", brk_steps()),
+        // T-2195: a child bounded by a signal, as `timeout` bounds it.
+        #[cfg(target_arch = "x86_64")]
+        "bound" => bound::bound(&arg(2)),
         _ => {
             eprintln!("podvm-dispatch-probe: no verb {verb:?}");
             std::process::exit(2);
