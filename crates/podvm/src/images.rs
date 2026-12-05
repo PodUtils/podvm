@@ -330,10 +330,14 @@ pub use verify::*;
 
 mod inspect;
 pub use inspect::*;
+mod config_blob; // TODO/cli.md T-2261
+use config_blob::*;
 mod table_more; // TODO/image.md T-1840
 #[cfg(test)]
 mod table_tests;
 
+#[cfg(test)]
+mod config_tests;
 #[cfg(test)]
 mod exit_tests;
 #[cfg(test)]
@@ -343,7 +347,7 @@ mod tests; // TODO/image.md T-1842 // TODO/image.md T-1836
 #[cfg(test)]
 mod types_tests; // TODO/cli.md T-2060
 #[cfg(test)]
-mod unpacked_tests; // T-2104
+mod unpacked_tests; // T-2104 // TODO/cli.md T-2261
 
 /// docker's `image` sub-command group.
 pub fn group(args: &[String]) -> i32 {

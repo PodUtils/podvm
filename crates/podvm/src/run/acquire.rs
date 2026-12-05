@@ -89,7 +89,17 @@ pub(super) fn with_opened(
     o: &Opts,
     opened: podvm_probe::isolation::Opened,
     command: podvm_supervise::table::RunCommand,
+    image_user: &str,
 ) -> podvm_supervise::table::Hardening {
+    // TODO/cli.md T-2261 (QA-B45-13): docker's `Config.User` (the `-u` as
+    // given, else the image's `User`) and `Config.Tty`.
+    let user = o.user.clone();
+    let user = user.or_else(|| (!image_user.is_empty()).then(|| image_user.to_string()));
+    let command = podvm_supervise::table::RunCommand {
+        user,
+        tty: o.tty,
+        ..command
+    };
     podvm_supervise::table::Hardening {
         opened: opened.words(),
         command: Some(command), // TODO/cli.md T-2260 (QA-B44-10)
@@ -124,7 +134,12 @@ pub(super) fn argv_of(
         (true, Some(_)) => None,
         (true, None) => cmd.map(<[String]>::to_vec).and_then(some),
     };
-    (argv, podvm_supervise::table::RunCommand { entrypoint, cmd })
+    let command = podvm_supervise::table::RunCommand {
+        entrypoint,
+        cmd,
+        ..Default::default()
+    };
+    (argv, command)
 }
 
 /// Make sure the store holds the image, honouring `--pull`.

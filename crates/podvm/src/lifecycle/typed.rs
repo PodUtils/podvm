@@ -25,6 +25,9 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "LauncherPid",
     "ExitCode",
     "Created",
+    // TODO/cli.md T-2261 (QA-B45-13): docker's `Path` and `Args`.
+    "Path",
+    "Args",
     "StartedAt",
     "FinishedAt",
     "RootfsPath",
@@ -42,6 +45,10 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "Config.Image",
     "Config.WorkingDir",
     "Config.Labels",
+    // TODO/cli.md T-2261 (QA-B45-13).
+    "Config.User",
+    "Config.Tty",
+    "Config.Hostname",
     "Mounts",
     "HostConfig",
     "HostConfig.Binds",
@@ -129,6 +136,55 @@ pub(super) fn entrypoint_cmd(c: &Container) -> (Value, Value) {
     }
 }
 
+/// docker's `Path` and `Args` of `c` (TODO/cli.md T-2261, QA-B45-13): the
+/// first word of the entrypoint and the command, and the rest. A record of
+/// an older podvm has no split: its argv gives both.
+pub(super) fn path_args(c: &Container) -> (String, Vec<String>) {
+    let words: Vec<String> = match &c.hardening.command {
+        Some(rc) => rc
+            .entrypoint
+            .iter()
+            .flatten()
+            .chain(rc.cmd.iter().flatten())
+            .cloned()
+            .collect(),
+        None => podvm_enter::envvar::lossy(&c.argv),
+    };
+    let mut it = words.into_iter();
+    (it.next().unwrap_or_default(), it.collect())
+}
+
+/// docker's `Config.User` of `c`: the `-u` value as given, else the image's
+/// `User`, else the empty string (also for a record of an older podvm).
+pub(super) fn user(c: &Container) -> String {
+    let rc = c.hardening.command.as_ref();
+    rc.and_then(|rc| rc.user.clone()).unwrap_or_default()
+}
+
+/// docker's `Config.Tty` of `c`: `-t` of the run.
+pub(super) fn tty(c: &Container) -> bool {
+    c.hardening.command.as_ref().is_some_and(|rc| rc.tty)
+}
+
+/// docker's `Config.Hostname` of `c`: the name that its payload sees. That
+/// is the `--hostname` of the run (`PODVM_HOSTNAME` of its env, also in a
+/// record of an older podvm). With no `--hostname`, podvm opens no UTS
+/// namespace and the payload sees the name of the host, not docker's short
+/// container id (TODO/cli.md T-2061): `inspect` gives that name, and the
+/// empty string where the host does not tell it.
+pub(super) fn hostname(c: &Container) -> String {
+    let env = podvm_enter::envvar::lossy(&c.env);
+    let given = env
+        .iter()
+        .find_map(|e| e.strip_prefix("PODVM_HOSTNAME="))
+        .map(str::to_string);
+    given.unwrap_or_else(|| {
+        std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .map(|n| n.trim().to_string())
+            .unwrap_or_default()
+    })
+}
+
 /// docker's `Config` of a container.
 fn config(c: &Container) -> Value {
     let (entrypoint, cmd) = entrypoint_cmd(c);
@@ -139,6 +195,9 @@ fn config(c: &Container) -> Value {
         "Image": c.image,
         "WorkingDir": c.working_dir,
         "Labels": labels(c),
+        "User": user(c),
+        "Tty": tty(c),
+        "Hostname": hostname(c),
     })
 }
 
@@ -155,6 +214,10 @@ pub(super) fn fields(text: &[(&'static str, String)], c: &Container) -> Vec<(&'s
                 "Config.Env" => json!(visible_env(c)),
                 "Config.Cmd" => entrypoint_cmd(c).1,
                 "Config.Entrypoint" => entrypoint_cmd(c).0,
+                // TODO/cli.md T-2261 (QA-B45-13): `Args` is a list, `[]`
+                // for none; `Config.Tty` is a boolean.
+                "Args" => json!(path_args(c).1),
+                "Config.Tty" => Value::Bool(tty(c)),
                 "Tmpfs" => json!(crate::run::tmpfs::words(&c.env)), // T-1968
                 // TODO/cli.md T-2108: docker's mounts of the record.
                 "Mounts" => super::mounts::mounts_json(&mounts),

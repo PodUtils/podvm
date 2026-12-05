@@ -157,6 +157,7 @@ pub fn images(verb: &str, args: &[String]) -> i32 {
                 r.name(),
             );
         }
+        mark_wrong_config(&store, r); // TODO/cli.md T-2261 (QA-B45-09)
     }
     // T-1861; PodUtils/podvm#476 (TODO/image.md T-1940): the rows of
     // Windows take the operand and each filter, in the table, `--format`

@@ -7,7 +7,8 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
           .Platform .Size .UnpackedBytes .Store .Layers .RootfsPath .Extracted
           .Exec.Mode .Exec.Shares
           .Config.Env .Config.Cmd .Config.Entrypoint .Config.WorkingDir
-          .Config.User .Config.Labels .Config
+          .Config.User .Config.Labels .Config.ExposedPorts
+          .Config.StopSignal .Config
 
   note: a field has docker's type. A list, a map, a number and a boolean
     are those in `{{json .X}}`, and `{{.X}}` prints them as Go does:
@@ -25,7 +26,15 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
   note: .Config.* is what the image DECLARES, read through the stored
     config digest with docker's key names and null where the image omits
     a field. It sits beside what podvm applied; the two are never
-    merged silently (TODO/cli.md T-1417).
+    merged silently (TODO/cli.md T-1417). docker prints an empty string
+    or map[] for an omitted .Config.User, .Config.StopSignal and
+    .Config.ExposedPorts; podvm prints a dash, so that an empty value and
+    an omitted one stay apart (T-2261).
+
+  note: inspect checks the config blob against its digest, as run does.
+    A blob that is gone or that holds other bytes gives one line and exit
+    125; `podvm verify` names each blob, and `images` marks the image on
+    stderr (T-2261).
 
   note: .RootfsPath is where the rootfs WOULD be. .Extracted says whether it is
     there; `podvm extract` is what puts it there.
@@ -36,9 +45,10 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
     docker's namespace entry.
 
   A container: .Id .Name .Image .State .Status .Pid .ExitCode .Created
-    .StartedAt .FinishedAt .Rung .Tier .Labels .Command .Config (with
-    .Config.Env .Config.Cmd .Config.Entrypoint .Config.Image
-    .Config.WorkingDir .Config.Labels), and docker's .State.Status
+    .Path .Args .StartedAt .FinishedAt .Rung .Tier .Labels .Command
+    .Config (with .Config.Env .Config.Cmd .Config.Entrypoint .Config.Image
+    .Config.WorkingDir .Config.Labels .Config.User .Config.Tty
+    .Config.Hostname), and docker's .State.Status
     .State.Running .State.ExitCode .State.Pid .State.StartedAt
     .State.FinishedAt .Mounts (each -v; [] for none) .HostConfig.Binds
     .HostConfig.Tmpfs (T-2108). .State alone is the word (created, running,
@@ -47,6 +57,13 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
     (ps --format {{.Names}} has none). .Config.Entrypoint is the
     --entrypoint or the image's, .Config.Cmd the command or the image's
     Cmd, as docker splits them; null where there is none (T-2260).
+    .Path is the first word of the entrypoint and the command, .Args the
+    rest ([] for none). .Config.User is the -u value as given, else the
+    image's User, else the empty string. .Config.Tty is -t. .Config.Hostname
+    is the --hostname of the run; with none, the payload sees the name of
+    the host, and inspect gives that name, not docker's short container id
+    (T-2261). A container of an older podvm gives docker's empty values.
+    The template function printf is not read (refused by name).
 
   An instance of the incus tier: .Id .Name .Image .State .State.Status
     .State.Running .State.ExitCode .Status .Running .ExitCode .Created
