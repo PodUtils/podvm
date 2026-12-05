@@ -59,6 +59,8 @@ mod stacks; // TODO/enter.md T-1976
 #[cfg(target_arch = "x86_64")]
 mod state;
 #[cfg(target_arch = "x86_64")]
+mod swap; // TODO/enter.md T-2195
+#[cfg(target_arch = "x86_64")]
 mod sys;
 #[cfg(target_arch = "x86_64")]
 pub mod tier;
