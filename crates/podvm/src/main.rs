@@ -81,6 +81,7 @@ fn main() -> std::process::ExitCode {
     };
     let argv: Vec<String> = names::help_verb(names::store::take(argv)); // T-1913, #505, OR-B38-18
     names::store::absolute(); // TODO/cli.md T-2180 (QA-B42-18)
+    podvm_image::store::pin_caller_uid(); // T-2260 (QA-B44-01): before the user namespace
     if let Some(code) = names::bytes::gate(&argv) {
         return exit(code); // TODO/cli.md T-2087
     }

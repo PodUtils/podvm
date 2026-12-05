@@ -96,7 +96,12 @@ pub(super) fn prepare_image(
     } else {
         workdir
     };
-    let env = podvm_enter::env_for(&cfg.config.env, &o.env);
+    let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
+    // TODO/cli.md T-2260 (QA-B44-05): the guest runs the payload as root.
+    if tier != "incus" {
+        let tree = rootfs.to_string_lossy();
+        super::home::docker_home(&mut env, (&cfg.config.env, &o.env), &tree, None);
+    }
     // TODO/machine.md T-1885: with -t the guest's terminal takes stdin
     // live (`machine/guest/tty.rs`); a read here left the pump nothing but
     // the end of input.

@@ -22,6 +22,89 @@ pub(super) fn home_of(env: &[String]) -> String {
         .to_string()
 }
 
+/// TODO/cli.md T-2260 (QA-B44-05): docker's `HOME` for the user `spec`
+/// (`--user`, else the image's `USER`, else uid 0) in the text of the
+/// image's `/etc/passwd`: the home of the entry, else `/`. runc's
+/// `setupUser` gives it so. A numeric user is found by its uid, a name by
+/// its name; the part after `:` (the group) does not change it. An entry
+/// with an empty or relative home gives `/`.
+pub(super) fn passwd_home(passwd: Option<&str>, spec: &str) -> String {
+    let user = spec.split(':').next().unwrap_or("").trim();
+    let user = if user.is_empty() { "0" } else { user };
+    let numeric = user.bytes().all(|b| b.is_ascii_digit());
+    passwd
+        .unwrap_or("")
+        .lines()
+        .filter(|l| !l.starts_with(['#', '+', '-']))
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .filter(|f| f.len() >= 7)
+        .find(|f| {
+            if numeric {
+                f[2].parse::<u32>().ok() == user.parse::<u32>().ok()
+            } else {
+                f[0] == user
+            }
+        })
+        .map(|f| f[5])
+        .filter(|h| h.starts_with('/'))
+        .unwrap_or("/")
+        .to_string()
+}
+
+/// The environment of a run: `env_for` of the image's `Env` and `-e`, with
+/// docker's `HOME` for `--user`, else the image's `USER` (TODO/cli.md
+/// T-2260, QA-B44-05).
+pub(super) fn run_env(
+    config: &podvm_image::oci::RunConfig,
+    o: &super::Opts,
+    rootfs: &str,
+) -> Vec<String> {
+    let mut env = podvm_enter::env_for(&config.env, &o.env);
+    let spec = o.user.as_deref().unwrap_or(&config.user);
+    docker_home(&mut env, (&config.env, &o.env), rootfs, Some(spec));
+    env
+}
+
+/// The most bytes of the image's `/etc/passwd` that podvm reads for `HOME`.
+const PASSWD_MOST: u64 = 16 << 20;
+
+/// True where the image's `Env` (`image`) or `-e` (`caller`) gives `HOME`:
+/// the last entry of that name decides, as in `env_for`. An empty value is
+/// not a value (runc then takes the home of the entry); a bare `HOME` (no
+/// `=`) is the caller's, and stays.
+pub(super) fn home_given(image: &[String], caller: &[String]) -> bool {
+    image
+        .iter()
+        .chain(caller)
+        .rfind(|e| *e == "HOME" || e.starts_with("HOME="))
+        .is_some_and(|e| e != "HOME=")
+}
+
+/// TODO/cli.md T-2260 (QA-B44-05): set `HOME` in `env` as docker does where
+/// the image and `-e` give none: the home of `spec`'s entry in the image's
+/// `/etc/passwd` (resolved in the tree `rootfs`), else `/`. Before,
+/// pod-enter's default `/root` stood for each user.
+pub(super) fn docker_home(
+    env: &mut Vec<String>,
+    (image, caller): (&[String], &[String]),
+    rootfs: &str,
+    spec: Option<&str>,
+) {
+    use std::io::Read;
+    if home_given(image, caller) {
+        return;
+    }
+    let maps = podvm_enter::userland::Maps::of_root(rootfs);
+    let mut bytes = Vec::new();
+    let read = podvm_enter::confine::host_resolved(&maps, "/etc/passwd")
+        .and_then(|p| std::fs::File::open(p).ok())
+        .and_then(|f| f.take(PASSWD_MOST).read_to_end(&mut bytes).ok());
+    let text = read.map(|_| String::from_utf8_lossy(&bytes).into_owned());
+    let home = passwd_home(text.as_deref(), spec.unwrap_or(""));
+    env.retain(|e| e != "HOME" && !e.starts_with("HOME="));
+    env.push(format!("HOME={home}"));
+}
+
 /// TODO/cli.md T-2061: docker gives `-t` the word `xterm` for `TERM` where
 /// neither the image nor `-e` sets one.
 pub(super) fn tty_term(tty: bool, env: &mut Vec<String>) {
@@ -95,6 +178,68 @@ mod tests {
         assert_eq!(home_of(&["HOME=rel".into()]), "/root");
         for p in ["root", "home/u", "etc"] {
             set(p, 0o755);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// TODO/cli.md T-2260 (QA-B44-05): docker's `HOME`. One table: (the
+    /// user, the image's `/etc/passwd` or none, the image's `Env`, `-e`) to
+    /// the `HOME` of the payload. Before, each user got `/root`.
+    #[test]
+    fn home_is_the_users_entry_else_slash_and_a_given_value_wins() {
+        const PW: &str = "root:x:0:0:root:/root:/bin/sh\n\
+            # c:x:1000:1000::/no:/bin/sh\n\
+            app:x:1001:1001:App:/home/app:/bin/sh\n\
+            rel:x:1002:1002::home/rel:/bin/sh\n\
+            short:x:1003:1003\n";
+        type Row<'a> = (
+            Option<&'a str>,
+            Option<&'a str>,
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a str,
+        );
+        let rows: [Row; 15] = [
+            (Some("1000"), Some(PW), &[], &[], "/"),
+            (Some("1001"), Some(PW), &[], &[], "/home/app"),
+            (Some("app"), Some(PW), &[], &[], "/home/app"),
+            (Some("app:0"), Some(PW), &[], &[], "/home/app"),
+            (Some("1001:1001"), Some(PW), &[], &[], "/home/app"),
+            (Some("nobody"), Some(PW), &[], &[], "/"),
+            (Some("1002"), Some(PW), &[], &[], "/"),
+            (Some("1003"), Some(PW), &[], &[], "/"),
+            (None, Some(PW), &[], &[], "/root"),
+            (Some(""), Some(PW), &[], &[], "/root"),
+            (None, None, &[], &[], "/"),
+            (Some("1000"), Some(PW), &[], &["HOME=/x"], "/x"),
+            (Some("1001"), Some(PW), &["HOME=/img"], &[], "/img"),
+            (
+                Some("1001"),
+                Some(PW),
+                &["HOME=/img"],
+                &["HOME="],
+                "/home/app",
+            ),
+            (Some("1001"), Some(PW), &[], &["HOME"], "HOME"),
+        ];
+        let d = std::env::temp_dir().join(format!("podvm-t2260-{}", std::process::id()));
+        for (user, passwd, image, caller, want) in rows {
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("etc")).unwrap();
+            if let Some(text) = passwd {
+                std::fs::write(d.join("etc/passwd"), text).unwrap();
+            }
+            let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+            let (image, caller) = (v(image), v(caller));
+            let mut env = podvm_enter::env_for(&image, &caller);
+            docker_home(&mut env, (&image, &caller), &d.to_string_lossy(), user);
+            let homes: Vec<_> = env.iter().filter(|e| e.starts_with("HOME")).collect();
+            let want = if want == "HOME" {
+                want.to_string()
+            } else {
+                format!("HOME={want}")
+            };
+            assert_eq!(homes, [&want], "{user:?} {passwd:?} {image:?} {caller:?}");
         }
         let _ = std::fs::remove_dir_all(&d);
     }

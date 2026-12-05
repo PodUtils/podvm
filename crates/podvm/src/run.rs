@@ -100,7 +100,10 @@ pub const RUN_OPTIONS: &str = "\
                    the image's own passwd and group files. The requested id
                    is answered through the interposer identity memo for a
                    reachable payload, which the banner names and --strict
-                   refuses (TODO/interpose.md T-0711)
+                   refuses (TODO/interpose.md T-0711). HOME is the home
+                   of the user's entry in the image's passwd file, else
+                   /, as docker gives it, unless the image or -e sets
+                   HOME (TODO/cli.md T-2260)
   --entrypoint P   replace the image's entrypoint.
                    note: As docker: this also
                    drops the image's Cmd, because those were that
