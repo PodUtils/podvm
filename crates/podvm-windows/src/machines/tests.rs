@@ -145,3 +145,28 @@ fn windows_lifecycle_list_reads_each_record() {
     assert_eq!(names, ["a", "b"]);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Each runtime path fits `sun_path`, also with a deep directory or a long
+/// name, and two names or two roots give two paths.
+#[test]
+fn a_runtime_path_fits_a_socket_for_each_directory_and_name() {
+    let deep = format!("/var/tmp/{}", "d".repeat(60));
+    let deeper = format!("/{}", "x".repeat(120));
+    let long = "n".repeat(64);
+    for dir in ["/run/user/1000", "/tmp", deep.as_str(), deeper.as_str()] {
+        for name in ["b", long.as_str()] {
+            for ext in ["qmp", "link", "linkport"] {
+                let p = runtime_path_in(Path::new(dir), Path::new("/r"), name, ext);
+                assert!(p.as_os_str().len() <= SOCKET_PATH_MAX, "{p:?}");
+                assert!(p.to_string_lossy().ends_with(ext), "{p:?}");
+                let other = runtime_path_in(Path::new(dir), Path::new("/r"), "other", ext);
+                assert_ne!(p, other);
+                let root2 = runtime_path_in(Path::new(dir), Path::new("/s"), name, ext);
+                assert_ne!(p, root2);
+            }
+        }
+    }
+    // A short path keeps the name, so a person can read it.
+    let p = runtime_path_in(Path::new("/tmp"), Path::new("/r"), "b", "qmp");
+    assert!(p.to_string_lossy().contains("-b.qmp"), "{p:?}");
+}

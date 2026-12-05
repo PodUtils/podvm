@@ -69,6 +69,9 @@ fn a_missing_operand_and_a_global_flag_get_one_short_answer() {
     for (argv, code, word) in rows {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_podvm"))
             .args(*argv)
+            // TODO/gate.md T-1859: no detached spare-tree fill writes into
+            // the store after the test removed it.
+            .env("PODVM_SPARE_TREE", "0")
             .env("PODVM_STORE", store.join("store"))
             .env("HOME", &store)
             .stdin(std::process::Stdio::null())

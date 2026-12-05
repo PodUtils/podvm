@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a deep `TMPDIR` and the sockets of a machine, 2026-12-05
+
+Record: T-2257.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A socket of a machine (QMP, exec, VNC, the guest agent, the link of a
+  box) that does not fit in its directory goes to the runtime directory.
+  Where `XDG_RUNTIME_DIR` or `TMPDIR` is deep, its path was longer than
+  the 107 bytes of a Unix socket, and the machine could not bind it. The
+  path now takes a digest of the name, else `/tmp`, and always fits.
+
 ### Fixed: a user with no home, and the scratch nodes of the probe, 2026-12-04
 
 Record: T-2251, T-2250.

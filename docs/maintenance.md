@@ -38,6 +38,8 @@ and 5). Do each step on the commit that the release takes:
    1000 --clear-groups`, `HOME` and `TMPDIR` in a new directory of mode 777
    under `/var/tmp`, and `CARGO_MANIFEST_DIR=$PWD/crates/podvm`. Each
    failure has a cause in the record that is a fault of the host.
+   `sh scripts/dev/uid1000-tests.sh` does this step and names each binary
+   that fails.
 4. Run [blind QA](methodology/quality.md#blind-qa) on the release candidate.
    Its findings and dispositions must be in the record before publication.
    Run the tester as uid 1000 on a host that holds no checkout: a tester

@@ -126,18 +126,45 @@ pub fn qga_socket(root: &Path, name: &str) -> PathBuf {
     runtime_path(root, name, "qga")
 }
 
+/// The longest path of a Unix socket: `sun_path` holds 108 bytes with
+/// the NUL.
+pub const SOCKET_PATH_MAX: usize = 107;
+
+/// FNV-1a: short, stable, and no crate.
+fn fnv(bytes: &[u8]) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in bytes {
+        h = (h ^ u32::from(*b)).wrapping_mul(0x0100_0193);
+    }
+    h
+}
+
 /// A file of the machine `name` in the runtime directory, with the
 /// extension `ext`: a short path for a Unix socket.
 pub fn runtime_path(root: &Path, name: &str, ext: &str) -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    // FNV-1a of the root: short, stable, and no crate.
-    let mut h: u32 = 0x811c_9dc5;
-    for b in root.as_os_str().as_encoded_bytes() {
-        h = (h ^ u32::from(*b)).wrapping_mul(0x0100_0193);
+    runtime_path_in(&dir, root, name, ext)
+}
+
+/// [`runtime_path`] in `dir`. A long `dir` (a deep `TMPDIR`) or a long
+/// `name` must not give a path that `bind` and `connect` refuse: the name
+/// goes to its digest first, then the directory goes to `/tmp`. A digest
+/// of `root` keeps two stores apart, and a digest of `name` two machines.
+pub fn runtime_path_in(dir: &Path, root: &Path, name: &str, ext: &str) -> PathBuf {
+    let h = fnv(root.as_os_str().as_encoded_bytes());
+    let n = fnv(name.as_bytes());
+    let full = dir.join(format!("podvm-m-{h:08x}-{name}.{ext}"));
+    if full.as_os_str().len() <= SOCKET_PATH_MAX {
+        return full;
     }
-    dir.join(format!("podvm-m-{h:08x}-{name}.{ext}"))
+    let short = format!("podvm-m-{h:08x}-{n:08x}.{ext}");
+    let p = dir.join(&short);
+    if p.as_os_str().len() <= SOCKET_PATH_MAX {
+        return p;
+    }
+    Path::new("/tmp").join(short)
 }
 
 /// True when `pid` runs and started at `start`: the process of the record.

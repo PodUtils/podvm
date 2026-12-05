@@ -38,7 +38,7 @@ pub const DEFAULT_PORT: u16 = 22;
 const SOCKET: &str = "link.sock";
 const PORT_SOCKET: &str = "link-port.sock";
 /// The longest path that a client can connect to (`sun_path` with its NUL).
-const MAX_PATH: usize = 107;
+const MAX_PATH: usize = machines::SOCKET_PATH_MAX;
 /// The longest line of a request (`tcp 65535`, `65535`).
 const LINE_MAX: usize = 32;
 /// The longest answer of the guest.
