@@ -668,7 +668,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #769 | [gh action] requested | closed (ran; the gate and hosted passed; experiment 511 measured 0 ms, fixed) | the gate, `kvm.yml` `only=hosted` (T-1994, experiment 507) and `arm.yml` (experiment 511, T-2126) at `f1a3f730` on the branch `claude/elegant-wozniak-oif1dh` |
 | #770 | [gh action] requested | closed | the candidate `405cd95c`: the gate, `kvm.yml` `only=install` (T-2264) and `arm.yml` (experiment 511, T-2126) on the branch `claude/elegant-wozniak-oif1dh` |
 | #771 | [test machine] requested: Blind QA of the podvm candidate 405cd95c as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12050132-23b9) | T-2260 |
-| #772 | [gh action] requested | open | the gate of the next beta on the candidate `b77fce73`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true`, `arm.yml` (experiment 511 with the default of r64m, T-2126) and `kvm.yml` (each job) |
+| #772 | [gh action] requested | closed | the gate of the next beta on the candidate `b77fce73`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true`, `arm.yml` (experiment 511 with the default of r64m, T-2126) and `kvm.yml` (each job) |
 | #773 | [test machine] requested | closed (released; Destroyed: eph-12050349-7325) | the fifteenth outside pass, of the candidate `b77fce73`, as uid 1000 on a host with no checkout | T-2261 |
 | #774 | [gh action] requested | closed | `arm.yml` again on `acc9feea` (experiment 356 takes an image that one registry refuses from the other) |
 | #775 | COORD-315: pod-gotmpl: the function printf of text/template (to podcrates) | open | T-2261 |

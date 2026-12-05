@@ -9314,3 +9314,32 @@ Get the screen and the serial log of a run that misses (keep them with the evide
 ## Prove
 
 Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a run that misses ends within 60 s with one line that names the cause and keeps its evidence.
+
+# T-2265: A Windows install that stops in "copying files" waits to its deadline of 2 h
+
+**Source:** `kvm.yml` run 47475067942 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", on `b77fce73`, 2026-12-05)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podvm pull windows:2025` on the row `ubuntu-qemu` (Ubuntu's QEMU 10.2.1, 4 GiB, 2 CPUs) on an AMD EPYC 9V74 printed "copying files (10m32s, 15.73 GiB on the disk)", and then the same size each 5 minutes until "the install did not end within 2h00m00s (phase "copying files")", exit 125 after 7638 s. The disk did not grow for 110 minutes: the guest stopped, and podvm waited to the deadline. The same row passed on `405cd95c` (run 47461080118, 10m16s) and the row with 8 GiB passed in the same run, on the same code. The fault of T-2264 (a WinPE that ends after the format) was on an EPYC 9V45, so neither fault follows the CPU.
+
+## Premise
+
+Two defects. (a) The watch of the install sees the size of the disk, but no rule ends an install whose disk does not grow for a long time in a phase that writes. (b) Something stops the guest in the copy of the files on this row at times (unknown cause; the artifact `kvm-install-transcript-ubuntu-qemu` of the run holds the logs of WinPE).
+
+## Approach
+
+(a) End an install whose disk does not grow for 20 minutes (an estimate: the copy writes some GiB in 10 minutes) in "copying files", with one line that names the phase, the size and the time, exit 125, and the screen and the serial log kept with the evidence (`PODVM_WINDOWS_KEEP_FAILED`). A table test of the rule (the phase and the sizes in time, to go on or to end). (b) Read the logs of WinPE in the artifact of the run (`setupact.log`, `setuperr.log`) for the last step, and record it here.
+
+## Decision
+
+-
+
+## Prove
+
+(a) The table test passes, and an install whose guest stops (a wrapper of `PODVM_QEMU` that stops the vCPUs with `stop` on the monitor after the copy starts) ends within 25 minutes with the line and exit 125, on a KVM host of the fleet. (b) The last step of the logs is in this entry.
