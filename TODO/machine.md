@@ -9285,3 +9285,32 @@ Two defects. (a) The firmware writes its dead end on COM1, and podvm reads COM1 
 
 Partial first (2026-12-05): (a) is done. `podvm_windows::install::dead_end` finds a line of `DEAD_ENDS` ("No bootable option or device was found", or the start of the UEFI shell of the firmware) in the serial log, after it removes the escape sequences of the terminal. The watch of the install ends at it with one line, for example "the firmware found no bootable device (phase "booting the setup ISO", 0.09 GiB on the disk), and it waits for input; the install cannot go on, and the emulator is stopped", and exit 125. `PODVM_WINDOWS_KEEP_FAILED` also keeps `serial.log`, and `kvm.yml` puts it into the artifact. A table test pins the rule with the bytes of OVMF on COM1 (Ubuntu's firmware with no shell, and with the shell), a good boot and the markers, an escape inside the line, bytes that are not UTF-8, and a cut line. Proof on a KVM host of the fleet (`eph-12042355-767a`, released): with an empty file in place of the setup ISO (a wrapper of `PODVM_QEMU`), `podvm pull windows:2025` printed the line of the UEFI shell and exited 125 in 21 s, kept `serial.log`, and no emulator stayed.
 (b) is not proved. On the same host (AMD EPYC 7663, Debian QEMU 10.0.13, OVMF `2025.02`), the row of the run (the Hyper-V flags, NVMe, 8G, 4 CPUs, the binary of this change) installed `windows:2025` in 29m46s (copying files at 1m56s, ready at 27m04s), rc 0, no emulator left. So the code and the row install on another host, and the fault follows the runner (probable: the new CPU, EPYC 9V45, under nested KVM; not proved). Experiment 452 now prints the CPU of the host. Remaining: a `kvm.yml` run with `only=install`; if the row fails on an EPYC 9V45 again, a leg with `PODVM_WINDOWS_HYPERV=0` on such a host.
+
+# T-2262: A run of the ValidationOS guest through the mailbox waits 600 s at times, and the agent writes no WQREADY.TXT
+
+**Source:** `kvm.yml` run 47475067942 (job "ValidationOS guest under KVM (experiment 392, the Linux half)", on `b77fce73`, 2026-12-05)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+In one job, 2 of 6 runs of the ValidationOS guest (4096 MiB, 2 CPUs) through the mailbox exited 125 after the bound: `podvm run windows ... "ver >nul & cmd /c exit 42"` of experiment 392 ("the guest did not power off within 540s ... the agent did not write WQREADY.TXT: it did not run, or it did not find the mailbox") and `exit 42` of experiment 450 (601 s). The run before each and the runs after each passed in about 8 s on the same image. The same job passed on `bd401725` (run 47392222352).
+
+## Premise
+
+The fault of T-1940 (2026-11-17) has the same shape: on 2 CPUs, the agent of the mailbox sometimes does not find its volume and writes no line before it finds it. The cause is not known (-).
+
+## Approach
+
+Get the screen and the serial log of a run that misses (keep them with the evidence of a failed run, as T-2264 does for an install), and make the agent write a line to the log stick before it probes for the mailbox. Then find why it does not find the volume (the order of the disks, the letter of the volume, the time of the start of the agent), and fix it, or give the run a second boot where the first one misses.
+
+## Decision
+
+-
+
+## Prove
+
+Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a run that misses ends within 60 s with one line that names the cause and keeps its evidence.
