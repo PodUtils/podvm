@@ -288,12 +288,29 @@ step() {
 }
 
 # The pulls happen outside the fixture. Either failing is the lane,
-# not the binary.
-for img in "$ALPINE" "$DEBIAN" "$GOLANG" "$GCC" "$PYTHON" "$NODE"; do
-	if ! timeout 600 "$PB" pull "$img" >>"$REPORT" 2>&1; then
-		echo "pull $img FAILED: COULD NOT RUN" | tee -a "$REPORT"
-		exit 2
+# not the binary. Where one registry refuses an image (mirror.gcr.io
+# answered gcc with HTTP 429 in arm.yml runs 47461084560 and 47475064867),
+# the pull takes the same Docker-library image from the other registry once,
+# and the conditions name the source and the digest of each image.
+other_source() { # image -> the same image of the other registry, or nothing
+	case $1 in
+	mirror.gcr.io/library/debian:*) echo "public.ecr.aws/debian/debian:${1#mirror.gcr.io/library/debian:}" ;;
+	public.ecr.aws/debian/debian:*) echo "mirror.gcr.io/library/debian:${1#public.ecr.aws/debian/debian:}" ;;
+	mirror.gcr.io/library/*) echo "public.ecr.aws/docker/library/${1#mirror.gcr.io/library/}" ;;
+	public.ecr.aws/docker/library/*) echo "mirror.gcr.io/library/${1#public.ecr.aws/docker/library/}" ;;
+	esac
+}
+for var in ALPINE DEBIAN GOLANG GCC PYTHON NODE; do
+	eval "img=\$$var"
+	timeout 600 "$PB" pull "$img" >>"$REPORT" 2>&1 && continue
+	alt=$(other_source "$img")
+	if [ -n "$alt" ] && timeout 600 "$PB" pull "$alt" >>"$REPORT" 2>&1; then
+		echo "pull $img failed; $alt served it" | tee -a "$REPORT"
+		eval "$var=\$alt"
+		continue
 	fi
+	echo "pull $img FAILED: COULD NOT RUN" | tee -a "$REPORT"
+	exit 2
 done
 if [ "${PODVM_356_MIRROR:-0}" = 1 ]; then
 	echo "image source      mirror.gcr.io (PODVM_356_MIRROR=1)" >>"$REPORT"
