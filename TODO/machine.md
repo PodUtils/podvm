@@ -4577,6 +4577,13 @@ the line of the emulator, and the median of each leg. It runs on
 `kvm.yml` (job `install`, after experiment 508). The clauses that remain:
 the run of experiment 509 and the decision from its medians.
 
+**Partial, the first run (2026-12-05).** `kvm.yml` run 47486539945 on
+`4230e6a8`, Intel Xeon 6975P-C, 4 CPUs: leg A 15/15, 15/15 and 15/15 s
+(the RDP confirm and the agent), leg B 22/53 (`exec` exit 125, T-2266),
+15/16 and 15/15 s. Median of A: 15 and 15 s; of B: 15 and 15 s (2
+rounds). The flags give no measured gain on this host. The decision waits
+on a run with each round green, after the fix of T-2266.
+
 
 # T-1878: `podvm run -it windows:11 -- powershell`, streamed logs, a web viewer and Windows ARM64 are not planned in detail
 
@@ -9343,3 +9350,36 @@ Two defects. (a) The watch of the install sees the size of the disk, but no rule
 ## Prove
 
 (a) The table test passes, and an install whose guest stops (a wrapper of `PODVM_QEMU` that stops the vCPUs with `stop` on the monitor after the copy starts) ends within 25 minutes with the line and exit 125, on a KVM host of the fleet. (b) The last step of the logs is in this entry.
+
+# T-2266: `exec` of a Windows machine says "no answer within 300 s" after 31 s
+
+**Source:** `kvm.yml` run 47486539945 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", step of experiment 509, on `4230e6a8`, 2026-12-05)
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+In round 1, leg B (no Hyper-V flags) of experiment 509, on an Intel Xeon 6975P-C, `podvm exec pv509 ver` exited 125 at 53 s after `run -d`, 31 s after the RDP confirm, with the line "the guest agent gave no answer within 300 s: guest-sync-delimited: the guest agent gave no answer within 30000 ms". The five other rounds passed at 15 to 16 s. The line was not true, and `exec` gave up before its bound.
+
+## Premise
+
+`qga::ready_with` probes the agent with connect, sync and `guest-ping`, and after the probe it opens a second connection with the bound of a call (30 s). The sync of that second connection got no answer, and `ready_with` gave its error at once, with 269 s of the wait left. The caller then printed the whole wait. The cause in the guest is unknown (the first boot of the golden image with no Hyper-V flags is slower; the agent can restart its service in the first minute).
+
+## Approach
+
+The second connection is a step of the probe: where its sync gets no answer and the wait has time left, the probe starts again. The line of the caller is then true. A table test with the stand-in agent: mute syncs of the probe, mute syncs after the first ping, and both.
+
+## Decision
+
+-
+
+## Prove
+
+`qga_ready_starts_again_where_a_sync_gets_no_answer` passes and fails on the old code; `sh scripts/dev/checks.sh` passes; the next run of experiment 509 on `kvm.yml` passes each round.
+
+## Done
+
+**Partial (2026-12-05).** `ready_with` (`crates/podvm-windows/src/qga.rs`) now takes the second connection as a step of the probe: a sync with no answer starts the probe again while the wait has time left, and the error comes only at the end of the wait. The table test `qga_ready_starts_again_where_a_sync_gets_no_answer` (4 rows) passes, and on the old code the row with a mute sync after the ping fails. Remaining: the next run of experiment 509 on `kvm.yml`, with the CI request of the next candidate; T-1877 records its medians.

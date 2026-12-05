@@ -32,6 +32,9 @@ struct Guest {
     shutdown: Option<String>,
     /// The syncs that get no answer: an agent that does not run yet.
     mute: usize,
+    /// The syncs after the first `guest-ping` that get no answer: an agent
+    /// that answered the probe and not the next connection (T-2266).
+    mute_after_ping: usize,
     next: i64,
 }
 
@@ -113,6 +116,12 @@ impl Guest {
         match call.as_str() {
             "guest-sync-delimited" if self.mute > 0 => {
                 self.mute -= 1;
+                None
+            }
+            "guest-sync-delimited"
+                if self.mute_after_ping > 0 && self.calls.iter().any(|c| c == "guest-ping") =>
+            {
+                self.mute_after_ping -= 1;
                 None
             }
             "guest-sync-delimited" => {
@@ -272,6 +281,37 @@ fn qga_ready_waits_for_the_agent_and_gives_up_at_the_bound() {
         Err(e) => e,
     };
     assert!(matches!(e.kind(), ErrorKind::NoAgent { .. }), "{e}");
+}
+
+/// TODO/machine.md T-2266: one rule for each place where a sync gets no
+/// answer: the probe starts again while the wait has time left, and the
+/// client comes from a connection whose sync answered. Before, a mute
+/// sync of the second connection ended the wait at once.
+#[test]
+fn qga_ready_starts_again_where_a_sync_gets_no_answer() {
+    // (mute syncs of the probe, mute syncs after the first ping)
+    for (mute, after) in [(0, 0), (1, 0), (0, 1), (2, 2)] {
+        let a = start(Guest {
+            mute,
+            mute_after_ping: after,
+            ..Guest::default()
+        });
+        let mut c = ready_with(
+            &a.path,
+            Duration::from_secs(20),
+            Duration::from_millis(200),
+            Duration::from_millis(500),
+        )
+        .unwrap_or_else(|e| panic!("mute {mute}, after {after}: {e}"));
+        c.ping()
+            .unwrap_or_else(|e| panic!("mute {mute}, after {after}: {e}"));
+        let g = a.guest.lock().unwrap();
+        assert_eq!(
+            (g.mute, g.mute_after_ping),
+            (0, 0),
+            "mute {mute}, after {after}"
+        );
+    }
 }
 
 /// `exec` runs `cmd.exe /d /c ARGV` (with `cd /d DIR &&` for a working

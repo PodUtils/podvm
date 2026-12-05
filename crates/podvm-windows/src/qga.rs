@@ -66,6 +66,12 @@ pub fn settings(socket: &Path, call: Duration) -> Settings {
 /// The readiness probe: connect, sync and `guest-ping`, again each second
 /// until `wait`. Gives a client with the bound [`CALL`], or the last
 /// error.
+///
+/// TODO/machine.md T-2266: the client is a second connection after the
+/// probe, and its sync can get no answer where the first one did (the
+/// first boot of a guest with no Hyper-V flags, kvm run 47486539945). The
+/// probe then starts again while `wait` has time left, so the caller's
+/// line "no answer within `wait`" stays true.
 pub fn ready(socket: &Path, wait: Duration) -> pod_qga::Result<Client> {
     ready_with(socket, wait, PROBE_CALL, CALL)
 }
@@ -81,9 +87,12 @@ pub fn ready_with(
     loop {
         let left = wait.saturating_sub(t0.elapsed());
         let s = settings(socket, probe.min(left).max(Duration::from_millis(100)));
-        match Client::connect(s).and_then(|mut c| c.ping()) {
-            // The probe passed: a new connection with the bound of a call.
-            Ok(()) => return Client::connect(settings(socket, call)),
+        // The probe, then a new connection with the bound of a call.
+        let got = Client::connect(s)
+            .and_then(|mut c| c.ping())
+            .and_then(|()| Client::connect(settings(socket, call)));
+        match got {
+            Ok(c) => return Ok(c),
             Err(e) if t0.elapsed() + Duration::from_secs(1) >= wait => return Err(e),
             Err(_) => std::thread::sleep(Duration::from_secs(1)),
         }

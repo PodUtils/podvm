@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `exec` and `cp` of a Windows machine wait for the guest agent to the end of their bound, 2026-12-05
+
+Record: T-2266.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- Where the guest agent answered the probe and not the next connection,
+  `exec` gave up at once with "no answer within 300 s", 31 s after the
+  start. The probe now starts again while the wait has time left, and
+  the line is true.
+
 ### Fixed: `save` to a closed stdout; a signal during `save -o`; `-u` and a user namespace; one record for each platform; a damaged layer named, 2026-12-05
 
 Record: T-2263.
