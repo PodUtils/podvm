@@ -475,7 +475,7 @@ pub(crate) fn prepare(
         tty: o.tty,
         interactive: o.interactive,
         wall_ms: o.timeout.map(|s| s * 1000),
-        hardening: super::acquire::with_opened(&o, opened, command), // T-2053
+        hardening: super::acquire::with_opened(&o, opened, command, &cfg.config.user), // T-2053
         memo_host_path,
         ladder,
         findings,

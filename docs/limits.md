@@ -571,6 +571,17 @@ from the env of the record, which holds only the mounts of the namespace
 rung. A guest of the machine tier keeps no list, and its `.Mounts` is
 empty.
 
+`inspect` of a container gives docker's `.Path`, `.Args`, `.Config.User`,
+`.Config.Tty` and `.Config.Hostname` (T-2261, QA-B45-13). With no
+`--hostname`, the payload sees the name of the host, and
+`.Config.Hostname` gives that name, not docker's short container id
+(T-2061). A record of an older podvm gives an empty `.Config.User`, a
+false `.Config.Tty`, and `.Path` and `.Args` from its argv. `inspect` of
+an image gives a dash (null in JSON) for a `.Config.User`,
+`.Config.StopSignal` or `.Config.ExposedPorts` that the image omits;
+docker gives an empty string or `map[]` (T-1417). The template function
+`printf` is not read: podvm refuses it by name with exit 1.
+
 ## SSH
 
 The source build produces separate `node`, `operator`, `proxy`, and `shell` executables.

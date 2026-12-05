@@ -122,6 +122,16 @@ pub struct RunCommand {
     pub entrypoint: Option<Vec<String>>,
     #[serde(default)]
     pub cmd: Option<Vec<String>>,
+    /// docker's `Config.User` of the run (TODO/cli.md T-2261, QA-B45-13):
+    /// the `-u` value as the caller wrote it, else the image's `User`.
+    /// `None` where neither gives one, and for a record of an older podvm:
+    /// `inspect` then gives docker's empty string.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// docker's `Config.Tty` of the run: `-t` (TODO/cli.md T-2261,
+    /// QA-B45-13). `false` for a record of an older podvm.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tty: bool,
 }
 
 /// The parts of `/etc/hosts` of a run (OR-B38-03 of the seventh outside

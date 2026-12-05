@@ -88,6 +88,8 @@ pub(super) fn container_fields(
     let go = |v: serde_json::Value| format::go_text(&v);
     // TODO/cli.md T-2260 (QA-B44-10): the words of a list, empty for null.
     let (entrypoint, cmd) = super::typed::entrypoint_cmd(c);
+    let (path, args) = super::typed::path_args(c);
+    let tty = super::typed::tty(c);
     let words = |v: &serde_json::Value| {
         let list = v.as_array().map(Vec::as_slice).unwrap_or_default();
         let text: Vec<&str> = list.iter().filter_map(|w| w.as_str()).collect();
@@ -145,6 +147,9 @@ pub(super) fn container_fields(
                 .unwrap_or_else(|| "-".into()),
         ),
         ("Created", c.created_at.clone()),
+        // TODO/cli.md T-2261 (QA-B45-13): docker's `Path` and `Args`.
+        ("Path", path),
+        ("Args", go(serde_json::json!(args))),
         (
             "StartedAt",
             c.started_at.clone().unwrap_or_else(|| "-".into()),
@@ -186,6 +191,10 @@ pub(super) fn container_fields(
         ("Config.Image", c.image.clone()),
         ("Config.WorkingDir", c.working_dir.clone()),
         ("Config.Labels", c.hardening.labels.join(",")),
+        // TODO/cli.md T-2261 (QA-B45-13): docker's strings and boolean.
+        ("Config.User", super::typed::user(c)),
+        ("Config.Tty", tty.to_string()),
+        ("Config.Hostname", super::typed::hostname(c)),
         ("Mounts", go(super::mounts::mounts_json(&mounts))),
         ("HostConfig", String::new()),
         ("HostConfig.Binds", go(super::mounts::binds_json(&mounts))),

@@ -154,6 +154,15 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
                 continue;
             }
         };
+        // TODO/cli.md T-2261 (QA-B45-09): the config blob is checked
+        // against its digest, as `run` checks it. A blob that is gone or
+        // that holds other bytes is a damaged store, not an image with no
+        // config: one line and 125, and `verify` names each blob.
+        if let Err(e) = config_blob(&store, &r) {
+            eprintln!("podvm inspect: {want}: {e}. `podvm verify {want}` reports each blob");
+            code = e.exit_code();
+            continue;
+        }
         // T-2104: the unpacked bytes, from the record or from its layers.
         let (r, why) = podvm_image::unpacked::complete(&store, r);
         if let (true, Some(why)) = (verbose, why) {
@@ -243,6 +252,10 @@ pub const INSPECT_FIELDS: &[&str] = &[
     "Config.WorkingDir",
     "Config.User",
     "Config.Labels",
+    // TODO/cli.md T-2261 (QA-B45-13): docker's names, null where the image
+    // omits them.
+    "Config.ExposedPorts",
+    "Config.StopSignal",
     // T-2060: the whole object, as `{{json .Config}}` reads it in docker.
     "Config",
 ];
@@ -315,9 +328,10 @@ pub(super) fn inspect_fields(r: &Record, store: &Store) -> Vec<(&'static str, se
 /// TODO/cli.md T-1417. The image's declared `Config`, read through the
 /// stored config digest.
 ///
-/// `None` where the blob is missing or does not parse: `inspect` is a
-/// reader, and a broken store is `verify`'s to report (T-1321), so the
-/// Config half renders null rather than failing the whole document.
+/// `None` where the blob is missing or does not parse: the Config half of
+/// the document then renders null. The verb `inspect` refuses such a blob
+/// first (`config_blob`, TODO/cli.md T-2261, QA-B45-09), so a null Config
+/// there is an image that declares none.
 pub(super) fn run_config_of(store: &Store, r: &Record) -> Option<podvm_image::oci::RunConfig> {
     let d = podvm_image::digest::Digest::parse(&r.config_digest).ok()?;
     let bytes = store.read_blob(&d).ok()?;
@@ -356,6 +370,8 @@ fn inspect_doc(r: &Record, store: &Store) -> serde_json::Value {
     // TODO/image.md T-1840: `.Config.Labels` beside the run config.
     let mut config = config_json(&run_config_of(store, r));
     config["Labels"] = super::table_more::labels_json(store, r);
+    config["ExposedPorts"] = declared(store, r, "ExposedPorts", serde_json::Value::is_object);
+    config["StopSignal"] = declared(store, r, "StopSignal", serde_json::Value::is_string);
     // ⚠ Built through serde_json rather than by concatenation, so a repository
     // or a tag carrying a quote cannot break the document.
     serde_json::json!({

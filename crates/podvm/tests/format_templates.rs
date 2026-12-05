@@ -325,6 +325,55 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
             ));
         }
     }
+    // TODO/cli.md T-2261 (QA-B45-13): docker's `.Path` and `.Args` (the
+    // first word of the entrypoint and the command, and the rest),
+    // `.Config.User` ("" with no `-u` and no `User` of the image) and
+    // `.Config.Tty` (`create` refuses `-t`, so false here). `-u` and `-t`
+    // are in the unit test `the_config_of_a_run_has_dockers_values`: `-u`
+    // refuses the static `/hello` of this image (T-1757). `printf` stays
+    // refused by name: pod-gotmpl has no `printf`.
+    let (rc, _, err) = podvm(
+        &store,
+        &["create", "--name", "us", "lab/fmt:1", "/hello", "b"],
+    );
+    if rc != 0 {
+        bad.push(format!("create us: exit {rc}, stderr {err:?}"));
+    }
+    let docker: [(&[&str], &str); 9] = [
+        (&["inspect", "--format", "{{.Path}}", "fmt"], "/hello\n"),
+        (
+            &["inspect", "--format", "{{json .Args}}", "fmt"],
+            "[\"--list\"]\n",
+        ),
+        (&["inspect", "--format", "{{.Path}}", "ep"], "/hello\n"),
+        (&["inspect", "--format", "{{.Args}}", "ep"], "[--list]\n"),
+        (&["inspect", "--format", "{{.Config.User}}", "fmt"], "\n"),
+        (
+            &["inspect", "--format", "{{json .Config.Tty}}", "fmt"],
+            "false\n",
+        ),
+        (&["inspect", "--format", "{{.Path}}", "us"], "/hello\n"),
+        (
+            &["inspect", "--format", "{{json .Args}}", "us"],
+            "[\"b\"]\n",
+        ),
+        (&["inspect", "--format", "{{.Config.Tty}}", "us"], "false\n"),
+    ];
+    for (args, want) in docker {
+        let (rc, out, err) = podvm(&store, args);
+        if rc != 0 || out != want {
+            bad.push(format!(
+                "{args:?}: exit {rc}, stdout {out:?}, stderr {err:?}"
+            ));
+        }
+    }
+    let (rc, out, err) = podvm(
+        &store,
+        &["inspect", "--format", "{{printf \"%s\" .Name}}", "us"],
+    );
+    if rc != 1 || !out.is_empty() || err.lines().count() != 1 || !err.contains("printf") {
+        bad.push(format!("printf: exit {rc}, stdout {out:?}, stderr {err:?}"));
+    }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(bad.is_empty(), "{bad:#?}");
 }
