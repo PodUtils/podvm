@@ -25,6 +25,14 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   same umask. The machine
   tier gives the umask of the guest.
 - A userland entry retains the host root and shared host resources.
+- On the userland rung the payload runs with the caller's uid, not
+  uid 0: an image that names no user prints `uid=1000 gid=0(root)` for
+  `id` there, where docker gives `uid=0(root)` (T-2261, QA-B45-07). The
+  namespace rung gives uid 0 of its user namespace.
+- Where `podvm-init` is PID 1 of the run, the payload is not PID 1. A
+  signal that the payload has no handler for (`kill -s USR1`) then takes
+  its default action and can end the run, where docker's PID 1 ignores it
+  (T-2261, QA-B45-16).
 - A static x86_64 payload on a host that denies chroot runs on the
   native-static rung (T-1652): Syscall User Dispatch (Linux 5.11) gives
   each of its system calls to podvm, which resolves each path in the

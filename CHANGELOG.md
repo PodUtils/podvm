@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: more of docker's fields in `inspect`; a damaged config blob is refused, 2026-12-05
+
+Record: T-2261.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `inspect` of a container gives `.Path`, `.Args`, `.Config.User`,
+  `.Config.Tty` and `.Config.Hostname`; of an image, `.Config.ExposedPorts`
+  and `.Config.StopSignal`. A container of an older podvm gives docker's
+  empty values (QA-B45-13). `printf` in a template is still refused by
+  name.
+- `inspect IMG` checks the config blob against its digest, as `run`
+  does, and refuses a damaged one with 125; `images` marks it on stderr.
+  Before, `inspect` printed a record with a null config and exit 0
+  (QA-B45-09).
+
 ### Fixed: a failed `save -o` no longer removes the file; `-u` as docker; `rmi ID` of one platform; `timeout` on the syscall tier, 2026-12-05
 
 Record: T-2261, T-2195.
