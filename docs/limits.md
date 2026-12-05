@@ -323,7 +323,16 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   a foreground `run` only, with no terminal,
   a numeric `--user`, and no `--timeout`, `--tmpfs`, `--network broker`,
   `--podvm-confine` or `--podvm-init`. A `-v` directory is a 9p mount; a
-  `-v` file is a copy of at most 2 MiB. The ladder never selects the tier.
+  `-v` file is a copy of at most 2 MiB. The root of the container is a
+  9p share, and its server makes no FIFO and no socket node
+  (PodUtils/podos#18). Thus `/tmp` is a tmpfs of the VM (mode 1777, at
+  most half of the memory of the VM) where the image's `/tmp` is absent or
+  empty, no `-v` names `/tmp` and no `--read-only` is given (T-2256): `mkfifo` and the jobserver of
+  `make` work there. Where the image has files in `/tmp`, podvm keeps them
+  as docker does: `/tmp` stays on 9p, one line says so, and a FIFO there
+  fails ("Not supported"). A FIFO or a socket node in another directory
+  of the root, or in a `-v` directory (also 9p), fails too.
+  The ladder never selects the tier.
 - Each container has its own rootfs (T-1709): `run` and `create` copy
   the extracted image into `<store>/trees/<id>/`, and completion and the
   payload write only in that copy. A write in one container is not read

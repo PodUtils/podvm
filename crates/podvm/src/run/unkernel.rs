@@ -106,6 +106,7 @@ pub(super) fn unkernel_tier(
             user,
             init: None,
         },
+        &o.tmpfs,
         mem,
         o.cpus,
     )

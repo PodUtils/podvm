@@ -27,6 +27,7 @@ import {
   filterLoopbackProxyEnv,
   payloadLines,
   resolveRootfs,
+  tmpfsLines,
   runViaDaemon,
   shQuote,
 } from "./daemon.mjs";
@@ -121,6 +122,8 @@ async function executeAarch64Direct({
       `hostname ${shQuote(hostname)} 2>/dev/null || true`,
     );
 
+    setupLines.push(...tmpfsLines(spec, "/run/ctr/root"));
+
     for (const dm of dirMounts) {
       const target = path.posix.join("/run/ctr/root", dm.dest.replace(/^\/+/, ""));
       setupLines.push(
@@ -138,6 +141,10 @@ async function executeAarch64Direct({
     const prep = await session.sh(setupLines.join("\n"), { timeoutMs: 60_000 });
     if (prep.exitCode !== 0) {
       throw new Error(`guest rootfs preparation failed: ${prep.stderr}`);
+    }
+    // podvm: the lines of the runner (an optional tmpfs that the VM refused).
+    for (const line of String(prep.stderr || "").split("\n")) {
+      if (line.startsWith("unkernel-oci: ")) process.stderr.write(line + "\n");
     }
 
     // podvm: the shell of the VM starts the payload with no program of the
