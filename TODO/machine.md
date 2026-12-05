@@ -8698,6 +8698,8 @@ On an arm64 runner, `podvm run --rm --platform linux/amd64 IMAGE` under r64m bui
 
 Amended (2026-12-05): `arm.yml` run 47456332546 (request #769, on `f1a3f730`) ran experiment 511 on an arm64 runner (Linux 7.0, 4 CPUs): each of the 6 runs exited 0, through `qemu-x86_64` and through `r64m-binfmt`, but each build measured 0 ms, as busybox `date` of Alpine gives no `%N`, and the script said "r64m is not faster". No result. The guest now times the build with `/proc/uptime`, and a figure of 0 or none is COULD NOT RUN (exit 2). The next `arm.yml` run gives the figures.
 
+Amended (2026-12-05): `arm.yml` run 47461084560 (request #770, on `405cd95c`) ran experiment 511 on an arm64 runner (Linux 7.0, 4 CPUs): each of the 6 runs exited 0. The build of the guest, 3 interleaved rounds: qemu-x86_64 14460, 14579 and 14609 ms; r64m 5960, 6030 and 6099 ms. Medians 14579 against 6030 ms: r64m is 2.42 times as fast as qemu-x86_64 for an x86_64 image on this arm64 host. The r64m clause of the Prove holds. The step after it in the job (experiment 356) failed on an HTTP 429 of `mirror.gcr.io`, which is not of this entry. Remaining: r64m as the default on an arm64 host where it is present, and the pins of COORD-313 (#767) and COORD-314 (#768).
+
 # T-2127: qemu-user: translations kept warm across processes
 
 **Source:** the owner's session of 2026-12-02 (the ruling "Translator criteria"; experiment 501)
@@ -9253,7 +9255,7 @@ The table test `a_runtime_path_fits_a_socket_for_each_directory_and_name` (`podv
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9277,5 +9279,7 @@ Two defects. (a) The firmware writes its dead end on COM1, and podvm reads COM1 
 
 ## Done
 
-**Partial (2026-12-05).** (a) is done. `podvm_windows::install::dead_end` finds a line of `DEAD_ENDS` ("No bootable option or device was found", or the start of the UEFI shell of the firmware) in the serial log, after it removes the escape sequences of the terminal. The watch of the install ends at it with one line, for example "the firmware found no bootable device (phase "booting the setup ISO", 0.09 GiB on the disk), and it waits for input; the install cannot go on, and the emulator is stopped", and exit 125. `PODVM_WINDOWS_KEEP_FAILED` also keeps `serial.log`, and `kvm.yml` puts it into the artifact. A table test pins the rule with the bytes of OVMF on COM1 (Ubuntu's firmware with no shell, and with the shell), a good boot and the markers, an escape inside the line, bytes that are not UTF-8, and a cut line. Proof on a KVM host of the fleet (`eph-12042355-767a`, released): with an empty file in place of the setup ISO (a wrapper of `PODVM_QEMU`), `podvm pull windows:2025` printed the line of the UEFI shell and exited 125 in 21 s, kept `serial.log`, and no emulator stayed.
+**Done (2026-12-05).** (b): `kvm.yml` run 47461080118 (request #770, `only=install`, on `405cd95c`) passed both rows on an AMD EPYC 9V45 with Ubuntu's QEMU 10.2.1: `ubuntu-qemu-8g` (the Hyper-V flags, NVMe, 8 GiB) installed `windows:2025` in 10m08s (the pull 934 s, rc 0) and `ubuntu-qemu` in 10m16s (760 s). The same CPU, QEMU and row that failed in run 47392222352 pass now, so the CPU is not the cause. The fault of that run is not reproduced (a single failure of WinPE on that runner; unknown cause). If it comes again, (a) ends the install at the firmware in seconds, and the kept `serial.log` of the artifact gives its evidence.
+
+Partial first (2026-12-05): (a) is done. `podvm_windows::install::dead_end` finds a line of `DEAD_ENDS` ("No bootable option or device was found", or the start of the UEFI shell of the firmware) in the serial log, after it removes the escape sequences of the terminal. The watch of the install ends at it with one line, for example "the firmware found no bootable device (phase "booting the setup ISO", 0.09 GiB on the disk), and it waits for input; the install cannot go on, and the emulator is stopped", and exit 125. `PODVM_WINDOWS_KEEP_FAILED` also keeps `serial.log`, and `kvm.yml` puts it into the artifact. A table test pins the rule with the bytes of OVMF on COM1 (Ubuntu's firmware with no shell, and with the shell), a good boot and the markers, an escape inside the line, bytes that are not UTF-8, and a cut line. Proof on a KVM host of the fleet (`eph-12042355-767a`, released): with an empty file in place of the setup ISO (a wrapper of `PODVM_QEMU`), `podvm pull windows:2025` printed the line of the UEFI shell and exited 125 in 21 s, kept `serial.log`, and no emulator stayed.
 (b) is not proved. On the same host (AMD EPYC 7663, Debian QEMU 10.0.13, OVMF `2025.02`), the row of the run (the Hyper-V flags, NVMe, 8G, 4 CPUs, the binary of this change) installed `windows:2025` in 29m46s (copying files at 1m56s, ready at 27m04s), rc 0, no emulator left. So the code and the row install on another host, and the fault follows the runner (probable: the new CPU, EPYC 9V45, under nested KVM; not proved). Experiment 452 now prints the CPU of the host. Remaining: a `kvm.yml` run with `only=install`; if the row fails on an EPYC 9V45 again, a leg with `PODVM_WINDOWS_HYPERV=0` on such a host.
