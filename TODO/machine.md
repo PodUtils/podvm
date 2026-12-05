@@ -8700,6 +8700,8 @@ Amended (2026-12-05): `arm.yml` run 47456332546 (request #769, on `f1a3f730`) ra
 
 Amended (2026-12-05): `arm.yml` run 47461084560 (request #770, on `405cd95c`) ran experiment 511 on an arm64 runner (Linux 7.0, 4 CPUs): each of the 6 runs exited 0. The build of the guest, 3 interleaved rounds: qemu-x86_64 14460, 14579 and 14609 ms; r64m 5960, 6030 and 6099 ms. Medians 14579 against 6030 ms: r64m is 2.42 times as fast as qemu-x86_64 for an x86_64 image on this arm64 host. The r64m clause of the Prove holds. The step after it in the job (experiment 356) failed on an HTTP 429 of `mirror.gcr.io`, which is not of this entry. Remaining: r64m as the default on an arm64 host where it is present, and the pins of COORD-313 (#767) and COORD-314 (#768).
 
+Amended (2026-12-05, the default): `choose` of `run/foreign/emulator.rs` now takes r64m with no `PODVM_EMULATOR` for an amd64 image on an aarch64 host where `find` gives a static r64m and a user namespace can register it; a host registration with the flag F comes first, `PODVM_EMULATOR=qemu` keeps qemu-user, and a failed registration of r64m falls back to qemu-user. The line of the run names the emulator and the reason. The table test `the_emulator_of_a_foreign_image_follows_the_host_and_the_variable` has 25 rows (the new default, no r64m, dispatch only, an F registration of the host, `=qemu`, a riscv64 image). Experiment 511 now ends with a run with no `PODVM_EMULATOR` that must go through r64m. Remaining: that clause on the next `arm.yml` run, and the pins of COORD-313 (#767) and COORD-314 (#768).
+
 # T-2127: qemu-user: translations kept warm across processes
 
 **Source:** the owner's session of 2026-12-02 (the ruling "Translator criteria"; experiment 501)

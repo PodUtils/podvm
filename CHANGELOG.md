@@ -8,6 +8,47 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: r64m is the default emulator of an amd64 image on an arm64 host, 2026-12-05
+
+Record: T-2126.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- On an arm64 host with no `PODVM_EMULATOR`, a linux/amd64 image runs
+  through r64m where podvm finds a static r64m of this machine on PATH and
+  a user namespace can register it. Experiment 511 (`arm.yml` run
+  47461084560) built a C program in such an image 2.42 times as fast as
+  through qemu-x86_64 (medians 6030 and 14579 ms). A registration of the
+  host with the flag F still comes first. `PODVM_EMULATOR=qemu` keeps
+  qemu-user. Where the registration of r64m fails, podvm registers
+  qemu-user in its place. x86_64 hosts and images of other architectures
+  do not change.
+- The line of a foreign run names the emulator by word (`r64m`,
+  `qemu-user`) and why podvm chose it.
+- With `PODVM_EMULATOR=r64m`, a failed registration no longer falls
+  through to the emulate tier, which ran qemu-user under the name of r64m.
+
+### Fixed: the words of `cp` for a missing source; the manual of `cp`, `pull`, `save` and `load`, 2026-12-05
+
+Record: T-2260.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- A source of `cp` that does not exist gives one line that names the
+  container, the image or the host, with no "(os error 2)":
+  `podvm cp: /etc/hostname: no such file or directory in the container k`.
+  The exit code stays 1 (QA-B44-04).
+- The manual of `cp` gives the rule of T-2235: a `..` above the root stays
+  at the root of the container, as in docker. Before, it said that podvm
+  refuses it (QA-B44-02).
+- The manual says that the progress lines of `pull` go to stdout, as
+  docker's do; the pull that `run` starts writes them to stderr
+  (QA-B44-07).
+- The help of `save` and `load` and [Limits](docs/limits.md) give the
+  format: a tar of one OCI layout with one image; `load` refuses the
+  archive of `docker save` by the name of its first other entry
+  (QA-B44-03). [Limits](docs/limits.md) also says what a SIGKILL of
+  `run --rm` leaves, and when the next command of podvm removes it
+  (QA-B44-06), and when podvm writes `/etc/hostname`.
+
 ### Fixed: the warm daemon of the unkernel tier with no `XDG_RUNTIME_DIR`, 2026-12-05
 
 Record: T-2259.
