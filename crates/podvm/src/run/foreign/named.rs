@@ -149,3 +149,27 @@ pub(super) fn r64m_for(
     })?;
     emulator::r64m_link(store_root, &r).map_err(|why| format!("the link r64m-binfmt: {why}"))
 }
+
+/// The word of the emulator of a registration in the line of the run.
+pub(super) fn emulator_word(r64m: bool) -> &'static str {
+    if r64m {
+        Emulator::R64m.word()
+    } else {
+        "qemu-user"
+    }
+}
+
+/// Why r64m serves the run, for the line of the run (TODO/machine.md
+/// T-2126); empty for qemu-user.
+pub(super) fn r64m_why(r64m: bool, named: bool) -> String {
+    match (r64m, named) {
+        (false, _) => String::new(),
+        (true, true) => format!(", because {}=r64m names it", emulator::VAR),
+        (true, false) => format!(
+            ", because r64m is the default for an amd64 image on an arm64 host where it is on \
+             PATH (it built an x86_64 workload 2.42 times as fast as qemu-x86_64, experiment \
+             511; {}=qemu selects qemu-user)",
+            emulator::VAR
+        ),
+    }
+}

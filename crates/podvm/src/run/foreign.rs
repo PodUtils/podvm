@@ -21,17 +21,23 @@
 //! pinned one of PodUtils/static-pkgs (`lifecycle::emulate::qemu_for`).
 //! `PODVM_EMULATOR` names the emulator ([`emulator::VAR`]): `r64m` takes
 //! the place of qemu-user in the registration, and `arm64emu-user` runs
-//! the image with no other step.
+//! the image with no other step. With no value, r64m takes the place of
+//! qemu-user in step 3 for an amd64 image on an arm64 host where a static
+//! r64m is on `PATH` (experiment 511); a failed registration of r64m
+//! gives qemu-user.
 
 use super::*;
 use crate::tier::Tier;
 
 pub(crate) mod compat;
 pub(crate) mod emulator;
+mod legacy;
 mod named; // TODO/machine.md T-2126
 
+use legacy::legacy;
+
 pub(in crate::run) use named::emulated_entry;
-use named::{named_own_root, own_root, r64m_for, refuse_line, want_of};
+use named::{emulator_word, named_own_root, own_root, r64m_for, r64m_why, refuse_line, want_of};
 
 use emulator::Emulator;
 
@@ -245,8 +251,8 @@ pub(super) fn support(
     };
     // No fetch of a qemu-user where a step before it serves the run. A
     // named r64m takes the place of the host's registration too (T-2126).
-    let r64m = want == Some(Emulator::R64m);
-    let found = found.filter(|_| !r64m);
+    let named_r64m = want == Some(Emulator::R64m);
+    let found = found.filter(|_| !named_r64m);
     let first = compat || found.as_ref().is_some_and(|r| r.fix_binary);
     let rung = podvm_probe::select::Selection::choose(findings).rung
         == podvm_probe::select::Rung::Namespace;
@@ -262,23 +268,35 @@ pub(super) fn support(
     // T-2126: no fetch of a qemu-user that no step can run, where
     // arm64emu-user serves the run.
     let idle = !h.userns && !h.dispatch && matches!(chroot, Some(Ok(_)));
+    // T-2126: r64m where it is named, or as the default where a
+    // registration in a user namespace can run it.
+    let ask_r64m = named_r64m || (want.is_none() && h.userns);
+    let r64m_at = if first || idle || !ask_r64m {
+        Err("-".to_string())
+    } else {
+        r64m_for(arch, &path, store_root)
+    };
+    let pair = (std::env::consts::ARCH, arch.as_str());
+    let mut have = emulator::Have {
+        qemu: false,
+        // A named r64m is there where only its link failed: the steps name
+        // that. The default takes r64m only where its link is there.
+        r64m: r64m_at.is_ok()
+            || (named_r64m && r64m_at.as_ref().is_err_and(|w| w.starts_with("the link"))),
+        arm64emu: matches!(chroot, Some(Ok(_))),
+    };
+    let r64m = named_r64m || emulator::choose(pair, h, have, want) == Ok(Some(Emulator::R64m));
     let qemu = if first || idle {
         Err("-".to_string())
     } else if r64m {
-        r64m_for(arch, &path, store_root)
+        r64m_at
     } else {
         qemu_for(arch)
     };
-    let have = emulator::Have {
-        qemu: qemu.is_ok() && !r64m,
-        // r64m is there where only its link failed: the steps name that.
-        r64m: r64m
-            && qemu
-                .as_ref()
-                .map_or_else(|w| w.starts_with("the link"), |_| true),
-        arm64emu: matches!(chroot, Some(Ok(_))),
-    };
-    let pair = (std::env::consts::ARCH, arch.as_str());
+    have.qemu = qemu.is_ok() && !r64m;
+    // The second path of a default r64m: qemu-user, where the registration
+    // of r64m fails.
+    let fallback = || qemu_for(arch);
     match emulator::choose(pair, h, have, want) {
         Ok(Some(Emulator::Arm64emu)) => {
             if let Some(Ok(p)) = chroot.clone() {
@@ -332,21 +350,37 @@ pub(super) fn support(
             }
             Step::OwnNow => {
                 let q = qemu.as_ref().expect("the step reads it");
-                match binfmt::register::register(row, q, BINFMT_PREFIX, true) {
-                    Ok(name) => {
-                        eprintln!(
-                            "{head}: running it through {}, registered as binfmt_misc entry {name} \
-                             (flags {}) in podvm's own user namespace; the host's registrations \
-                             are not changed, and each exec in the image goes to qemu-user",
-                            q.display(),
-                            binfmt::register::FLAGS
-                        );
-                        return Ok(Support {
-                            qemu: pcache.then(|| q.clone()),
-                            ..Support::default()
-                        });
+                let mut next = Some((q.clone(), r64m));
+                while let Some((q, is_r64m)) = next.take() {
+                    let word = emulator_word(is_r64m);
+                    match binfmt::register::register(row, &q, BINFMT_PREFIX, true) {
+                        Ok(name) => {
+                            eprintln!(
+                                "{head}: running it through {word} ({}), registered as binfmt_misc \
+                                 entry {name} (flags {}) in podvm's own user namespace{}; the \
+                                 host's registrations are not changed, and each exec in the image \
+                                 goes to {word}",
+                                q.display(),
+                                binfmt::register::FLAGS,
+                                r64m_why(is_r64m, named_r64m),
+                            );
+                            return Ok(Support {
+                                qemu: (!is_r64m).then_some(q),
+                                ..Support::default()
+                            });
+                        }
+                        Err(why) => {
+                            tried.push(format!("podvm's own registration of {word}: {why}"));
+                            // A default r64m that does not register gives
+                            // qemu-user (T-2126).
+                            if is_r64m && !named_r64m {
+                                match fallback() {
+                                    Ok(f) => next = Some((f, false)),
+                                    Err(why) => tried.push(why),
+                                }
+                            }
+                        }
                     }
-                    Err(why) => tried.push(format!("podvm's own registration: {why}")),
                 }
             }
             Step::OwnPlan => {
@@ -361,13 +395,16 @@ pub(super) fn support(
                             ""
                         };
                         eprintln!(
-                            "{head}: running it through {}, which the namespace rung registers as \
-                             binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the user namespace \
-                             of the run; the host's registrations are not changed. The tree holds \
-                             a read-only bind of that instance at {}{root} (TODO/enter.md T-2219)",
+                            "{head}: running it through {} ({}), which the namespace rung \
+                             registers as binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the \
+                             user namespace of the run{}; the host's registrations are not \
+                             changed. The tree holds a read-only bind of that instance at \
+                             {}{root} (TODO/enter.md T-2219)",
+                            emulator_word(r64m),
                             q.display(),
                             row.qemu,
                             binfmt::register::FLAGS,
+                            r64m_why(r64m, named_r64m),
                             podvm_supervise::launcher::qemu::KEEP,
                         );
                         return Ok(Support {
@@ -387,8 +424,16 @@ pub(super) fn support(
                     ..Support::default()
                 });
             }
+            // A named r64m runs through a registration only (T-2126).
+            Step::Emulate if named_r64m => tried.push(format!(
+                "{}=r64m: the emulate tier runs qemu-user, not r64m",
+                emulator::VAR
+            )),
             Step::Emulate => match podvm_dispatch::available() {
                 Ok(()) => {
+                    // The emulate tier finds its own qemu-user; the cache
+                    // is of that qemu-user, not of r64m.
+                    let qemu = if r64m { fallback() } else { qemu };
                     eprintln!(
                         "{head}: running it on the emulate tier, because {} (TODO/enter.md T-1651)",
                         tried.join("; ")
@@ -432,54 +477,6 @@ pub(super) fn check_plan(verb: &str, s: &Support, rung: &str, userland: bool) ->
         return Err(podvm_enter::EXIT_RUNTIME_ERROR);
     }
     Ok(())
-}
-
-/// The steps of a registration of the host, for an architecture with no
-/// row in `binfmt::arch`, and the copy of an interpreter with no `F`.
-fn legacy(verb: &str, head: &str, rootfs: &str, support: binfmt::Support) -> Result<bool, i32> {
-    match support {
-        binfmt::Support::Native => Ok(true),
-        binfmt::Support::Interpreter(r) => {
-            eprintln!(
-                "{head}: running it through the registered interpreter {} (binfmt flag F, \
-                 so it is reachable inside the chroot)",
-                r.interpreter
-            );
-            Ok(false)
-        }
-        binfmt::Support::InterpreterNeedsCopyIn(r) => {
-            // ⛔ podvm is about to WRITE A FILE INTO SOMEBODY ELSE'S IMAGE.
-            // T-0506: the honesty rules have no exception for a helpful edit,
-            // and the payload can see this file.
-            match binfmt::copy_interpreter_in(rootfs, &r) {
-                Ok(dest) => {
-                    eprintln!(
-                        "{head}. Its interpreter {} is registered WITHOUT the binfmt F flag, \
-                         so the kernel opens it by path at exec time and that path is \
-                         inside the container. refused: podvm has COPIED it to {} inside \
-                         the container's own rootfs; the payload can see that file.",
-                        r.interpreter,
-                        dest.display()
-                    );
-                    Ok(false)
-                }
-                Err(e) => {
-                    eprintln!(
-                        "{head}. Its interpreter {} lacks the binfmt F flag and could not be \
-                         copied into the rootfs: {e}",
-                        r.interpreter
-                    );
-                    Err(podvm_enter::EXIT_RUNTIME_ERROR)
-                }
-            }
-        }
-        binfmt::Support::None { why } => {
-            // ⛔ Refused with everything a caller needs, never an `Exec format
-            // error` from the kernel with nothing attached to it.
-            eprintln!("{head}. podvm {verb} cannot execute it: {why}");
-            Err(podvm_enter::EXIT_RUNTIME_ERROR)
-        }
-    }
 }
 
 #[cfg(test)]
