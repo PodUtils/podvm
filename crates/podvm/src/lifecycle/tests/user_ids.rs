@@ -52,3 +52,57 @@ fn a_user_without_a_group_takes_the_primary_group_of_its_entry() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// TODO/cli.md T-2261: `exec` with no `-u` runs as the user of the run, as
+/// docker. One table: the `-u` of the exec and the ids that the record of
+/// the run holds, to the uid and gid of the exec. `None` keeps the identity
+/// of the caller (today's behaviour for a run that applied no ids, and for a
+/// damaged record). Before, each exec with no `-u` dropped the ids of the
+/// record and ran as uid 0 on the namespace rung with a range and as root.
+#[test]
+fn an_exec_with_no_user_runs_as_the_user_of_the_run() {
+    const PW: &str = "root:x:0:0:root:/root:/bin/sh\n\
+        guest:x:405:100:guest:/dev/null:/sbin/nologin\n\
+        memcache:x:11211:11211::/home/memcache:/sbin/nologin\n";
+    const ID: &str = "PODVM_IDENTITY";
+    const NS: &str = "PODVM_USERNS_IDS";
+    // (the `-u` of the exec, the variables of the record, the ids or none)
+    type Row<'a> = (
+        Option<&'a str>,
+        &'a [(&'a str, &'a str)],
+        Option<(u32, u32)>,
+    );
+    let rows: [Row; 12] = [
+        // `run -u 405`: each rung records PODVM_IDENTITY.
+        (None, &[(ID, "405:100"), (NS, "405:100")], Some((405, 100))),
+        (None, &[(ID, "405:100")], Some((405, 100))),
+        // The image's USER where the interposer drops to it.
+        (None, &[(ID, "11211:11211")], Some((11211, 11211))),
+        // The image's USER in a user namespace of one id.
+        (None, &[(NS, "11211:11211")], Some((11211, 11211))),
+        // A bare uid takes the group of its entry.
+        (None, &[(ID, "405")], Some((405, 100))),
+        // `exec -u` wins over the run.
+        (Some("0"), &[(ID, "405:100")], Some((0, 0))),
+        (Some("memcache"), &[(ID, "405:100")], Some((11211, 11211))),
+        (Some("guest"), &[], Some((405, 100))),
+        // A run that applied no ids, or an older record with none.
+        (None, &[], None),
+        (None, &[("HOME", "/root")], None),
+        // A damaged record gives the old behaviour, not a refusal.
+        (None, &[(ID, "guest"), (NS, "")], None),
+        (None, &[(ID, "-1:0"), (NS, "405:100")], Some((405, 100))),
+    ];
+    let d = std::env::temp_dir().join(format!("podvm-exec-user-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("etc")).unwrap();
+    std::fs::write(d.join("etc/passwd"), PW).unwrap();
+    std::fs::write(d.join("etc/group"), "root:x:0:\nusers:x:100:\n").unwrap();
+    let root = d.to_string_lossy().into_owned();
+    for (asked, vars, want) in rows {
+        let env: Vec<String> = vars.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let got = exec_user(asked, &env).map(|spec| resolve_user("exec", &root, &spec).ok());
+        assert_eq!(got, want.map(Some), "{asked:?} {vars:?}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

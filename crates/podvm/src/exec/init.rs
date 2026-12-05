@@ -39,14 +39,13 @@ pub(super) fn exec_if(
     // `TERM` of `exec -t`.
     let given = (c.hardening.home_given, &o.env[..]);
     crate::run::home::exec_env(&mut env, given, rootfs, o.user.as_deref(), o.tty);
-    let ids = match o.user.as_deref() {
-        Some(spec) => match crate::lifecycle::resolve_user("exec", rootfs, spec) {
+    // TODO/cli.md T-2261: with no `-u`, the ids of the run, as docker.
+    let ids = match crate::lifecycle::exec_user(o.user.as_deref(), &c.env) {
+        Some(spec) => match crate::lifecycle::resolve_user("exec", rootfs, &spec) {
             Ok(ids) => Some(ids),
             Err(code) => return Some(code),
         },
-        None => podvm_enter::envvar::first(&c.env, crate::interpose::IDENTITY_VAR)
-            .and_then(|v| v.split_once(':'))
-            .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?))),
+        None => None,
     };
     let workdir = (o.workdir.clone()).unwrap_or_else(|| super::workdir_of(&c.working_dir));
     let state =

@@ -47,7 +47,10 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    (TODO/interpose.md T-0711). HOME is the home of the
                    user's entry, as in run, unless the image, -e of the
                    run or -e of exec sets HOME; a container of an older
-                   podvm keeps the HOME of the run (TODO/cli.md T-2261)
+                   podvm keeps the HOME of the run (TODO/cli.md T-2261).
+                   With no -u, the command runs as the user that the run
+                   gave its payload (the -u of the run, or the image's
+                   USER where the run applied it), as docker
   --platform P     which platform of a multi-platform image to enter
   --add-host N:IP  add a name to the container's /etc/hosts. Repeatable
   --no-source-fixup

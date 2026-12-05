@@ -49,9 +49,10 @@ pub(super) fn enter(
         .cloned()
         .collect();
     let mut env = podvm_enter::env_for(&inherited, &o.env);
-    // ⭐ T-0711: the requested identity, resolved against the re-entered
-    // rootfs exactly as `run` resolves it against the extracted one.
-    if let Err(code) = crate::lifecycle::apply_user("exec", rootfs, o.user.as_ref(), &mut env) {
+    // ⭐ T-0711: the identity of `-u`, else the ids of the run (TODO/cli.md
+    // T-2261), resolved against the re-entered rootfs as `run` resolves it.
+    let user = crate::lifecycle::exec_user(o.user.as_deref(), &container_env);
+    if let Err(code) = crate::lifecycle::apply_user("exec", rootfs, user.as_ref(), &mut env) {
         return code;
     }
     let given = (container.hardening.home_given, &o.env[..]); // T-2261: HOME, TERM
@@ -496,5 +497,4 @@ pub(super) fn enter(
     super::tty::finish(relay, &mut err);
     code
 }
-
 pub(crate) use super::ns::joins_the_run;
