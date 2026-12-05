@@ -665,5 +665,5 @@
 773 issue closed
 774 issue closed
 775 issue open
-776 issue open
+776 issue closed
 777 issue closed
