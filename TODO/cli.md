@@ -8067,3 +8067,32 @@ Tests: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (14 rows), 
 - QA-B45-17, no change: a missing operand is docker's 1 (T-2250).
 
 - The fault that the worker of QA-B45-01 found, fixed: `exec` with no `-u` runs as the user of the run (`lifecycle::exec_user`): the `-u` of the exec, else the ids of the record of the run (`PODVM_IDENTITY`, else `PODVM_USERNS_IDS`), which go on through `apply_user` with no other variable of the record (T-2054). As uid 1000 on the namespace rung with a range, `run -d -u 405` then `exec c1 id`: `uid=0(root)` before, `uid=405(guest) gid=100(users)` after, and a write to `/etc` is refused; the same on the userland rung (`uid=1000` before) and as root. Test: `an_exec_with_no_user_runs_as_the_user_of_the_run` (12 rows). `exec -u` into a guest of the machine tier, which the agent ran as root with no word, is now refused by name with 125. Open, not of this pass: as root, a run of an image with `USER` keeps uid 0 and only reports the `USER`.
+
+# T-2263: The findings of the sixteenth outside pass (2026-12-05, the candidate `4230e6a8`)
+
+**Source:** the sixteenth outside pass ([report](../docs/history/outside-pass-2026-12-05c.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The pass found no P0, three P1 findings, five P2 findings and five P3 findings (QA-B46-01 to QA-B46-13, the report). QA-B46-01 hides a lost output behind exit 0: `save` to a closed or read-only stdout writes no tarball and says that it saved it.
+
+## Premise
+
+QA-B46-01 and QA-B46-02 are in the code of `save` that T-2261 changed. QA-B46-03 is a range that podvm refuses with no word, on a host whose own map gives 65536 ids. QA-B46-05 is two forms of one platform. QA-B46-12 asks whether the extraction checks the digest of a layer.
+
+## Approach
+
+Three worker branches before the beta: `save` (QA-B46-01, 02, 10, 11), the records and the layers (QA-B46-05, 09, 12), the range and `-u` (QA-B46-03, 06). QA-B46-04 keeps the call of T-2261 (QA-B45-11); QA-B46-07 and QA-B46-13 are documented refusals; QA-B46-08 waits on COORD-315 for `printf`, and the fields of a container stay as T-2261 gave them.
+
+## Decision
+
+-
+
+## Prove
+
+Each finding has a disposition in this entry; each fixed one has its test and its before and after as uid 1000; the lead checks each P1 fix again on the test machine of the pass; `sh scripts/dev/checks.sh` passes.

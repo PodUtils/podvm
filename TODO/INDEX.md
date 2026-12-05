@@ -814,11 +814,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2260](cli.md) | P2 | M | none | cli | done | The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`) |
 | [T-2261](cli.md) | P2 | M | none | cli | done | The findings of the fifteenth outside pass (2026-12-05, the candidate `b77fce73`) |
 | [T-2262](machine.md) | P2 | M | none | machine | open | A run of the ValidationOS guest through the mailbox waits 600 s at times, and the agent writes no WQREADY.TXT |
+| [T-2263](cli.md) | P1 | M | none | cli | open | The findings of the sixteenth outside pass (2026-12-05, the candidate `4230e6a8`) |
 | [T-2264](machine.md) | P1 | M | none | machine | done | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
 
 ## Counts
 
-749 entries: 29 open, 42 partial, 11 blocked, 667 done.
+750 entries: 30 open, 42 partial, 11 blocked, 667 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -828,10 +829,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 0 | 19 | 0 | 296 | 315 |
+| P1 | 1 | 19 | 0 | 296 | 316 |
 | P2 | 22 | 19 | 6 | 243 | 290 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 29 | 42 | 11 | 667 | 749 |
+| **All** | 30 | 42 | 11 | 667 | 750 |
 
 ## Work order
 
