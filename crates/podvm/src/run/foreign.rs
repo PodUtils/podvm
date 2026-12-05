@@ -13,15 +13,27 @@
 //!    caller that is root of the host);
 //! 4. a registration of the host with no `F` and the copy of its interpreter;
 //! 5. the emulate tier (TODO/enter.md T-1651) for a foreground run;
+//! 6. arm64emu-user for a foreground run of an arm64 image on an x86_64
+//!    host (TODO/machine.md T-2126, [`emulator`]);
 //!
 //! else a refusal that names each step. One line on stderr names the step
 //! that serves the run. The qemu-user is the one on `PATH`, else the
 //! pinned one of PodUtils/static-pkgs (`lifecycle::emulate::qemu_for`).
+//! `PODVM_EMULATOR` names the emulator ([`emulator::VAR`]): `r64m` takes
+//! the place of qemu-user in the registration, and `arm64emu-user` runs
+//! the image with no other step.
 
 use super::*;
 use crate::tier::Tier;
 
 pub(crate) mod compat;
+pub(crate) mod emulator;
+mod named; // TODO/machine.md T-2126
+
+pub(in crate::run) use named::emulated_entry;
+use named::{named_own_root, own_root, r64m_for, refuse_line, want_of};
+
+use emulator::Emulator;
 
 /// The prefix of the name of each registration of podvm in its own user
 /// namespace: `podvm-qemu-riscv64`.
@@ -42,6 +54,8 @@ pub(super) enum Step {
     HostCopy,
     /// The emulate tier.
     Emulate,
+    /// arm64emu-user runs the root (TODO/machine.md T-2126).
+    OwnRoot,
 }
 
 /// What the order of the steps reads.
@@ -59,6 +73,8 @@ pub(super) struct Facts {
     pub rung: bool,
     /// `run -d` or `create`: the launcher enters the run later.
     pub detached: bool,
+    /// An emulator that runs the root itself is there (arm64emu-user).
+    pub own_root: bool,
 }
 
 /// The steps that the facts allow, in their order. A step that fails at
@@ -82,6 +98,9 @@ pub(super) fn steps(f: &Facts) -> Vec<Step> {
     if f.qemu && !f.detached {
         s.push(Step::Emulate);
     }
+    if f.own_root && !f.detached {
+        s.push(Step::OwnRoot);
+    }
     s
 }
 
@@ -99,6 +118,8 @@ pub(super) struct Support {
     /// `PODVM_QEMU=OCI:PATH` for the env of the run: pod-enter registers
     /// the qemu in the user namespace of the namespace rung.
     pub plan: Option<String>,
+    /// The `arm64chroot` that runs the image (TODO/machine.md T-2126).
+    pub own_root: Option<std::path::PathBuf>,
 }
 
 impl Support {
@@ -115,6 +136,12 @@ impl Support {
     /// detached run, and a run whose qemu it registers: such a foreground
     /// run is of root of the host, and the loader family takes no foreign
     /// payload.
+    /// Does an emulator of podvm run the payload as a host program (the
+    /// emulate tier, arm64emu-user)? Then no mount of the rung serves it.
+    pub fn emulated(&self) -> bool {
+        self.emulate || self.own_root.is_some()
+    }
+
     pub fn binds(&self, detach: bool) -> bool {
         detach || self.plan.is_some()
     }
@@ -133,14 +160,39 @@ pub(super) fn support(
     let arch = &record.architecture;
     let path = std::env::var("PATH").unwrap_or_default();
     let qemu_for = |a: &str| crate::lifecycle::emulate::qemu_for(a, &path, store_root, verb);
+    // TODO/machine.md T-2126: the emulator that the caller names.
+    let want = want_of(verb)?;
+    let head = format!(
+        "podvm {verb}: {image} is {}/{arch} and this machine is {host}",
+        record.os
+    );
+    let own = |a: &str| {
+        let serves = Emulator::Arm64emu.serves(std::env::consts::ARCH, a);
+        let named = matches!(want, None | Some(Emulator::Arm64emu));
+        (serves && named).then(|| emulator::find(emulator::ARM64CHROOT, &path))
+    };
+    if want == Some(Emulator::Arm64emu) && arch != &host.arch {
+        // arm64emu-user runs the image with no other step, on each tier
+        // that is not a guest.
+        return named_own_root(verb, &head, arch, own(arch));
+    }
     if tier == Tier::Emulate {
+        if want == Some(Emulator::R64m) {
+            return refuse_line(
+                verb,
+                format!(
+                    "{}=r64m: --podvm-tier=emulate runs qemu-user or arm64emu-user, not r64m",
+                    emulator::VAR
+                ),
+            );
+        }
         // T-1651: qemu serves the image, not binfmt.
         let qemu = qemu_for(arch).ok();
         return Ok(Support {
             native: true,
             emulate: true,
             qemu,
-            plan: None,
+            ..Support::default()
         });
     }
     let native = || {
@@ -152,10 +204,6 @@ pub(super) fn support(
     if arch == &host.arch {
         return native();
     }
-    let head = format!(
-        "podvm {verb}: {image} is {}/{arch} and this machine is {host}",
-        record.os
-    );
     let Some(row) = binfmt::by_name(arch) else {
         let support = binfmt::support_for(arch, &host.arch);
         return legacy(verb, &head, rootfs, support).map(|native| Support {
@@ -195,23 +243,71 @@ pub(super) fn support(
         }
         None => false,
     };
-    // No fetch of a qemu-user where a step before it serves the run.
+    // No fetch of a qemu-user where a step before it serves the run. A
+    // named r64m takes the place of the host's registration too (T-2126).
+    let r64m = want == Some(Emulator::R64m);
+    let found = found.filter(|_| !r64m);
     let first = compat || found.as_ref().is_some_and(|r| r.fix_binary);
-    let qemu = if first {
+    let rung = podvm_probe::select::Selection::choose(findings).rung
+        == podvm_probe::select::Rung::Namespace;
+    let own_userns = crate::userns::active();
+    let chroot_any = own(arch);
+    let chroot = chroot_any.clone().filter(|_| !detached);
+    let h = emulator::Host {
+        host_fixed: found.as_ref().is_some_and(|r| r.fix_binary),
+        compat,
+        userns: own_userns || rung,
+        dispatch: !detached && podvm_dispatch::available().is_ok(),
+    };
+    // T-2126: no fetch of a qemu-user that no step can run, where
+    // arm64emu-user serves the run.
+    let idle = !h.userns && !h.dispatch && matches!(chroot, Some(Ok(_)));
+    let qemu = if first || idle {
         Err("-".to_string())
+    } else if r64m {
+        r64m_for(arch, &path, store_root)
     } else {
         qemu_for(arch)
     };
-    let rung = podvm_probe::select::Selection::choose(findings).rung
-        == podvm_probe::select::Rung::Namespace;
+    let have = emulator::Have {
+        qemu: qemu.is_ok() && !r64m,
+        // r64m is there where only its link failed: the steps name that.
+        r64m: r64m
+            && qemu
+                .as_ref()
+                .map_or_else(|w| w.starts_with("the link"), |_| true),
+        arm64emu: matches!(chroot, Some(Ok(_))),
+    };
+    let pair = (std::env::consts::ARCH, arch.as_str());
+    match emulator::choose(pair, h, have, want) {
+        Ok(Some(Emulator::Arm64emu)) => {
+            if let Some(Ok(p)) = chroot.clone() {
+                let why = "the host gives no user namespace and no syscall user dispatch, so no \
+                           qemu-user step serves it";
+                return Ok(own_root(&head, p, why));
+            }
+        }
+        Ok(_) => {}
+        Err(why) => {
+            let more = qemu.as_ref().err().filter(|w| *w != "-");
+            let more = more.map(|w| format!(" ({w})")).unwrap_or_default();
+            return refuse_line(verb, format!("{head}: {why}{more}"));
+        }
+    }
+    // The translation cache is of qemu-user (T-2127), not of r64m.
+    let pcache = !r64m;
     let facts = Facts {
         host: found.as_ref().map(|r| r.fix_binary),
         compat,
         qemu: qemu.is_ok(),
-        own_userns: crate::userns::active(),
+        own_userns,
         rung,
         detached,
+        own_root: matches!(chroot, Some(Ok(_))),
     };
+    if let Some(Err(why)) = &chroot {
+        tried.push(format!("arm64emu-user: {why}"));
+    }
     if let (false, Err(why)) = (first, &qemu) {
         tried.push(why.clone());
     } else if !facts.own_userns && !rung {
@@ -246,7 +342,7 @@ pub(super) fn support(
                             binfmt::register::FLAGS
                         );
                         return Ok(Support {
-                            qemu: Some(q.clone()),
+                            qemu: pcache.then(|| q.clone()),
                             ..Support::default()
                         });
                     }
@@ -275,7 +371,7 @@ pub(super) fn support(
                             podvm_supervise::launcher::qemu::KEEP,
                         );
                         return Ok(Support {
-                            qemu: Some(q.clone()),
+                            qemu: pcache.then(|| q.clone()),
                             plan: Some(plan),
                             ..Support::default()
                         });
@@ -301,15 +397,23 @@ pub(super) fn support(
                         native: true,
                         emulate: true,
                         qemu: qemu.ok(),
-                        plan: None,
+                        ..Support::default()
                     });
                 }
                 Err(why) => tried.push(format!("the emulate tier: {why}")),
             },
+            Step::OwnRoot => {
+                if let Some(Ok(p)) = chroot.clone() {
+                    return Ok(own_root(&head, p, &tried.join("; ")));
+                }
+            }
         }
     }
     if detached && facts.qemu {
         tried.push("the emulate tier serves a foreground `run` only".into());
+    }
+    if detached && matches!(chroot_any, Some(Ok(_))) {
+        tried.push("arm64emu-user serves a foreground `run` only".into());
     }
     eprintln!("{head}. podvm cannot execute it: {}", tried.join("; "));
     Err(podvm_enter::EXIT_RUNTIME_ERROR)

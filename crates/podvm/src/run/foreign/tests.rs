@@ -34,7 +34,7 @@ fn the_steps_of_a_foreign_image_keep_their_order() {
     use Step::*;
     let f = Facts::default();
     let q = Facts { qemu: true, ..f };
-    let rows: [(&str, Facts, &[Step]); 14] = [
+    let rows: [(&str, Facts, &[Step]); 17] = [
         ("nothing", f, &[]),
         (
             "host F only",
@@ -141,6 +141,32 @@ fn the_steps_of_a_foreign_image_keep_their_order() {
                 ..f
             },
             &[Compat],
+        ),
+        (
+            "arm64emu-user after each qemu step (T-2126)",
+            Facts {
+                own_userns: true,
+                own_root: true,
+                ..q
+            },
+            &[OwnNow, Emulate, OwnRoot],
+        ),
+        (
+            "arm64emu-user alone",
+            Facts {
+                own_root: true,
+                ..f
+            },
+            &[OwnRoot],
+        ),
+        (
+            "arm64emu-user serves no run -d",
+            Facts {
+                own_root: true,
+                detached: true,
+                ..f
+            },
+            &[],
         ),
     ];
     for (name, facts, want) in rows {

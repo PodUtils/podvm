@@ -19,6 +19,22 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
   the 107 bytes of a Unix socket, and the machine could not bind it. The
   path now takes a digest of the name, else `/tmp`, and always fits.
 
+### Added: arm64emu-user and r64m as emulators of a foreign image, 2026-12-04
+
+Record: T-2126.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- On an x86_64 host with no user namespace and no syscall user dispatch,
+  a foreground `run` of a linux/arm64 image runs through `arm64chroot` of
+  arm64emu-user on `PATH` (the static build of the podos release
+  `podos-20261204-30d303b`). One line on stderr names it. Before, podvm
+  refused such a run with 125. qemu-user stays the first choice where a
+  step of qemu-user can serve the run.
+- `PODVM_EMULATOR` names the emulator: `qemu`, `r64m` (registered in place
+  of qemu-user for a linux/amd64 image on an arm64 host) or
+  `arm64emu-user`. An emulator that is not on `PATH`, or that does not
+  serve the image on this host, exits 125 with one line.
+
 ### Fixed: a user with no home, and the scratch nodes of the probe, 2026-12-04
 
 Record: T-2251, T-2250.
