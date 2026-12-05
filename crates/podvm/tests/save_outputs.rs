@@ -213,3 +213,226 @@ fn each_output_of_save_gives_the_code_of_the_manual_and_leaves_no_part() {
     }
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// A store under `work` with the image `outs:1` of one file of 4096 bytes.
+fn store_with_image(work: &Path) -> PathBuf {
+    let _ = std::fs::remove_dir_all(work);
+    let store = work.join("store");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut b = tar::Builder::new(Vec::new());
+    let mut h = tar::Header::new_gnu();
+    h.set_size(4096);
+    h.set_mode(0o644);
+    h.set_cksum();
+    b.append_data(&mut h, "f", &[7u8; 4096][..]).unwrap();
+    let tar = work.join("f.tar");
+    std::fs::write(&tar, b.into_inner().unwrap()).unwrap();
+    let i = podvm(
+        &["import", tar.to_str().unwrap(), "outs:1"],
+        &store,
+        Stdio::null(),
+    );
+    assert!(i.status.success(), "{}", String::from_utf8_lossy(&i.stderr));
+    store
+}
+
+/// A row of the table of the states of stdout.
+type StdoutRow = (
+    &'static str,
+    String,
+    &'static str,
+    i32,
+    &'static str,
+    Option<u64>,
+);
+
+/// TODO/cli.md T-2263 (QA-B46-01, QA-B46-11): one table of the states of
+/// stdout of `save` with no `-o` (and `-o -`). The manual: exit 1 where
+/// stdout cannot take the tarball, with one line; a stdout that was closed
+/// when podvm started is refused by name, as the runtime put `/dev/null`
+/// there; a stdout that is open for reading only gives EBADF, which the
+/// standard stream of Rust took as a success. A pipe and a file take the
+/// whole tarball.
+#[test]
+fn each_state_of_stdout_gives_the_code_and_the_line_of_the_manual() {
+    let work = std::env::temp_dir().join(format!("podvm-save-stdout-{}", std::process::id()));
+    let store = store_with_image(&work);
+    let bin = env!("CARGO_BIN_EXE_podvm");
+    let file = work.join("s.tar");
+    let ro = work.join("ro");
+    std::fs::write(&ro, b"x").unwrap();
+    // The size of the tarball, from `-o`.
+    let good = work.join("good.tar");
+    let o = podvm(
+        &["save", "-o", good.to_str().unwrap(), "outs:1"],
+        &store,
+        Stdio::null(),
+    );
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let size = std::fs::metadata(&good).unwrap().len();
+    // (the state, the redirection of sh, the arguments before the image,
+    // the code, the words of the line, the bytes that reach `s.tar` or the
+    // pipe; `None` where nothing is read)
+    let rows: [StdoutRow; 7] = [
+        (
+            "closed",
+            ">&-".into(),
+            "",
+            1,
+            "stdout is closed; give -o FILE",
+            None,
+        ),
+        (
+            "read-only",
+            format!("1<{}", ro.display()),
+            "",
+            1,
+            "stdout: Bad file descriptor",
+            None,
+        ),
+        (
+            "/dev/full",
+            ">/dev/full".into(),
+            "",
+            1,
+            "stdout: No space left",
+            None,
+        ),
+        (
+            "a pipe",
+            "| wc -c >\"$F\"".into(),
+            "",
+            0,
+            "saved outs:1",
+            Some(size),
+        ),
+        (
+            "a file",
+            ">\"$F\"".into(),
+            "",
+            0,
+            "saved outs:1",
+            Some(size),
+        ),
+        (
+            "-o - to a file",
+            ">\"$F\"".into(),
+            "-o -",
+            0,
+            "saved outs:1",
+            Some(size),
+        ),
+        (
+            "-o - closed",
+            ">&-".into(),
+            "-o -",
+            1,
+            "stdout is closed",
+            None,
+        ),
+    ];
+    for (what, redir, flags, code, words, bytes) in rows {
+        let _ = std::fs::remove_file(&file);
+        let script =
+            format!("set -o pipefail 2>/dev/null; \"$B\" save {flags} outs:1 {redir}; echo $? >&2");
+        let o = Command::new("bash")
+            .args(["-c", &script])
+            .env("B", bin)
+            .env("F", &file)
+            .env("PODVM_SPARE_TREE", "0")
+            .env("PODVM_STORE", &store)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("bash runs");
+        let err = String::from_utf8_lossy(&o.stderr);
+        let mut lines: Vec<&str> = err.lines().collect();
+        let got: i32 = lines
+            .pop()
+            .and_then(|l| l.trim().parse().ok())
+            .unwrap_or(-1);
+        assert_eq!(got, code, "{what}: {err}");
+        assert_eq!(lines.len(), 1, "{what}: one line: {err}");
+        assert!(lines[0].contains(words), "{what}: {err}");
+        assert!(!err.contains("os error"), "{what}: {err}");
+        if let Some(n) = bytes {
+            let text = std::fs::read(&file).unwrap_or_default();
+            let read = if redir.starts_with('|') {
+                String::from_utf8_lossy(&text).trim().parse().unwrap_or(0)
+            } else {
+                text.len() as u64
+            };
+            assert_eq!(read, n, "{what}: the bytes of the tarball");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+/// TODO/cli.md T-2263 (QA-B46-02): one table of the signals of `save -o F`
+/// while it writes. SIGTERM, SIGHUP and SIGINT remove the temporary file
+/// and end podvm by the signal; SIGKILL cannot be caught and leaves it, as
+/// the manual says. F keeps its old bytes in each row. A FIFO in place of
+/// the layer in the store holds the save in its read until the signal.
+#[test]
+fn a_signal_of_save_removes_its_temporary_file_and_keeps_the_output() {
+    use std::os::unix::process::ExitStatusExt;
+    let work = std::env::temp_dir().join(format!("podvm-save-signal-{}", std::process::id()));
+    let store = store_with_image(&work);
+    let layer = layer_file(&store);
+    std::fs::remove_file(&layer).unwrap();
+    let c = std::ffi::CString::new(layer.as_os_str().as_encoded_bytes()).unwrap();
+    unsafe extern "C" {
+        fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
+    }
+    // SAFETY: a C string that lives for the call.
+    assert_eq!(unsafe { mkfifo(c.as_ptr(), 0o644) }, 0, "mkfifo");
+    // (the signal, its number, a temporary file stays)
+    let rows: [(&str, i32, bool); 4] = [
+        ("SIGTERM", 15, false),
+        ("SIGHUP", 1, false),
+        ("SIGINT", 2, false),
+        ("SIGKILL", 9, true),
+    ];
+    for (what, sig, stays) in rows {
+        let dir = work.join("o");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("out.tar");
+        std::fs::write(&out, b"old").unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_podvm"))
+            .args(["save", "-o", out.to_str().unwrap(), "outs:1"])
+            .env("PODVM_SPARE_TREE", "0")
+            .env("PODVM_STORE", &store)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("podvm runs");
+        // The save waits in the open of the FIFO once its temporary file
+        // is there.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while left_in(&dir).len() < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{what}: no temporary file"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        unsafe extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        // SAFETY: the pid of our own child, which has not been reaped.
+        assert_eq!(unsafe { kill(child.id() as i32, sig) }, 0, "{what}");
+        let status = child.wait().unwrap();
+        assert_eq!(status.signal(), Some(sig), "{what}: {status:?}");
+        let temps = left_in(&dir)
+            .into_iter()
+            .filter(|n| n.starts_with(".podvm-save"))
+            .count();
+        assert_eq!(temps == 1, stays, "{what}: {:?}", left_in(&dir));
+        assert_eq!(std::fs::read(&out).unwrap(), b"old", "{what}: F stays");
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}

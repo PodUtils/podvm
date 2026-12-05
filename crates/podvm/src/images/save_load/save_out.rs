@@ -15,6 +15,11 @@ use podvm_image::Store;
 use super::super::archive_exit::Watched;
 use super::saved_line;
 
+/// The name of the temporary file of `save -o F` beside F is
+/// `PREFIX-RANDOM.SUFFIX`.
+pub(crate) const TEMP_PREFIX: &str = ".podvm-save";
+pub(crate) const TEMP_SUFFIX: &str = ".partial";
+
 /// The kind of the output path of `save -o`.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Target {
@@ -58,7 +63,7 @@ pub(crate) fn save_to_file(
                 Some(d) if !d.as_os_str().is_empty() => d,
                 _ => Path::new("."),
             };
-            match pod_core::files::new_temp_file(dir, ".podvm-save", ".partial") {
+            match pod_core::files::new_temp_file(dir, TEMP_PREFIX, TEMP_SUFFIX) {
                 Ok((p, f)) => (f, Some(p)),
                 Err(e) => return refused_output(path, &pod_core::text::file_words(target, &e)),
             }
@@ -72,6 +77,9 @@ pub(crate) fn save_to_file(
             let _ = std::fs::remove_file(t);
         }
     };
+    // TODO/cli.md T-2263 (QA-B46-02): a signal while the save writes
+    // removes the temporary file; the drop at the return ends that.
+    let _removal = temp.as_deref().map(super::interrupt::arm);
     let mut out = Watched::new(file);
     let done = podvm_image::layout::save_for(store, want, platform, &mut out);
     let (failed, words) = (out.failed, out.words.take());
@@ -99,25 +107,53 @@ pub(crate) fn save_to_file(
     0
 }
 
-/// `podvm save` to stdout.
+/// `podvm save` to stdout (no `-o`, or `-o -`).
+///
+/// TODO/cli.md T-2263 (QA-B46-01): fd 1 itself takes the tarball, so that
+/// each error of a write (EBADF of a stdout that is open for reading only
+/// included) fails the save with exit 1 and one line. Where fd 1 was
+/// closed when podvm started, the tarball would go to the `/dev/null`
+/// that the runtime put there: `save` refuses it.
 pub(crate) fn save_to_stdout(store: &Store, want: &str, platform: Option<&Platform>) -> i32 {
-    let mut out = Watched::new(std::io::stdout().lock());
-    match podvm_image::layout::save_for(store, want, platform, &mut out) {
-        Ok(done) => {
+    if crate::names::stdout::closed_at_start() {
+        return stdout_refused(CLOSED_STDOUT);
+    }
+    let mut out = Watched::new(std::io::BufWriter::with_capacity(
+        64 * 1024,
+        crate::names::stdout::fd1(),
+    ));
+    let done = podvm_image::layout::save_for(store, want, platform, &mut out);
+    let flushed = std::io::Write::flush(&mut out);
+    match done {
+        Ok(done) if flushed.is_ok() => {
             eprintln!("{}", saved_line(want, &done));
             0
         }
         // TODO/cli.md T-2100: one line for a write that failed.
-        Err(_) if out.failed => {
+        _ if out.failed => {
             let words = out
                 .words
                 .take()
                 .unwrap_or_else(|| "the write failed".into());
-            crate::names::stdout::reported(&format!("podvm save: stdout: {words}"));
-            EXIT_CLI_ERROR
+            stdout_refused(&words)
         }
+        Ok(_) => stdout_refused("the write failed"),
         Err(e) => refused_image(want, &e),
     }
+}
+
+/// The words of a stdout that was closed when podvm started.
+pub(crate) const CLOSED_STDOUT: &str = "stdout is closed; give -o FILE";
+
+/// The line and the code of a stdout that does not take the tarball.
+fn stdout_refused(words: &str) -> i32 {
+    let line = if words == CLOSED_STDOUT {
+        format!("podvm save: {words}")
+    } else {
+        format!("podvm save: stdout: {words}")
+    };
+    crate::names::stdout::reported(&line);
+    EXIT_CLI_ERROR
 }
 
 /// The line and the code of an output that does not take the tarball.

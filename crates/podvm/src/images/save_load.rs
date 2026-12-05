@@ -4,6 +4,7 @@ use super::archive_exit::archive_exit;
 
 // The usages of `save`, `load` and `import`, out of this file for the
 // limit of 500 lines of a source file (TODO/gate.md T-1674).
+mod interrupt; // TODO/cli.md T-2263 (QA-B46-02)
 mod save_out; // TODO/cli.md T-2261 (QA-B45-04)
 mod usage;
 pub use usage::{IMPORT_USAGE, LOAD_USAGE, SAVE_USAGE};
@@ -182,7 +183,9 @@ pub fn save(verb: &str, args: &[String]) -> i32 {
     // given, so the stream composes. T-0110 settled that channel contract.
     // TODO/cli.md T-2261 (QA-B45-04): the codes and the lines of each
     // failure are `save_out`'s.
-    match o.output {
+    // TODO/cli.md T-2263 (QA-B46-11): `-o -` is stdout. docker writes a
+    // file with the name `-`.
+    match o.output.filter(|p| p != "-") {
         Some(path) => save_out::save_to_file(&store, &o.want, platform.as_ref(), &path),
         None => save_out::save_to_stdout(&store, &o.want, platform.as_ref()),
     }

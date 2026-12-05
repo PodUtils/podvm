@@ -116,7 +116,8 @@ pub fn admit(verb: &str, arg: &str, usage: &str) -> Result<(), i32> {
 }
 
 /// The short flags that take a value, by verb ([`admit_all`]).
-const SHORT_VALUED: &[(&str, &str)] = &[("stop", "-t"), ("kill", "-s")];
+/// TODO/cli.md T-2263 (QA-B46-11): `save -o -` names stdout.
+const SHORT_VALUED: &[(&str, &str)] = &[("stop", "-t"), ("kill", "-s"), ("save", "-o")];
 
 /// Admit-first, one read path (T-0808): refuse every dash-arg the table
 /// does not list before any match arm runs, so an arm for a flag with no

@@ -542,8 +542,23 @@ written, the image is not in the store, or a blob of the image is
 missing or damaged; 125 stays for a store that cannot be read and for a
 flag (T-2261, QA-B45-04). `save -o F` writes a new file beside F and
 renames it to F at the end, as `docker save -o` does, so a failed save
-leaves no part of a tarball; the file has mode 0600, as docker's. A
-device or a pipe at F is written directly. A tar that `load` refuses
+leaves no part of a tarball; the file has mode 0600, as docker's. The
+rename replaces the file at F: a hard link to the old F keeps the old
+bytes, and a symbolic link at F becomes a regular file, as with `docker
+save -o`; the target of the link does not change (T-2263, QA-B46-10). A
+device or a pipe at F is written directly. A SIGTERM, a SIGHUP or a
+SIGINT while `save -o` writes removes its new file, and the signal ends
+podvm (the shell reads 128 + the signal). A SIGKILL cannot be caught: the
+file `.podvm-save-RANDOM.partial` (mode 0600) stays beside F, and the
+caller removes it (T-2263, QA-B46-02). `save -o -` writes to stdout;
+`docker save -o -` writes a file with the name `-` (T-2263, QA-B46-11).
+`save` with no `-o` refuses a stdout that was closed when podvm started
+(`>&-`) with exit 1, as the runtime puts `/dev/null` there and the
+tarball would go nowhere; a write that stdout refuses (a stdout that is
+open for reading only gives EBADF) fails the save with exit 1 and one
+line. `cp CTR:PATH -` refuses a closed stdout with exit 1 too, and a
+write that stdout refuses fails it with 125, as each failed write of its
+stream (T-2263, QA-B46-01). A tar that `load` refuses
 leaves no blob in the store: each blob that the load added goes, and
 each blob that was there before stays (T-2261, QA-B45-08).
 

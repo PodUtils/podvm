@@ -3,7 +3,8 @@
 pub const SAVE_USAGE: &str = "\
 usage: podvm save [--output FILE] [--platform P] <image>
 
-  -o, --output F  write the tarball to F instead of stdout.
+  -o, --output F  write the tarball to F instead of stdout. `-o -` is
+                  stdout (docker writes a file with the name `-`).
   --platform P    the record of platform P (OS/ARCH[/VARIANT]) where the
                   image has more than one (TODO/image.md T-1841).
 
@@ -17,12 +18,22 @@ usage: podvm save [--output FILE] [--platform P] <image>
 
   With -o, the tarball is written to a new file beside F and renamed to F
   at the end, so a failed save leaves no part of a tarball at F; a device
-  or a pipe at F is written directly (TODO/cli.md T-2261).
+  or a pipe at F is written directly (TODO/cli.md T-2261). The rename
+  replaces the file at F: F gets mode 0600 (as docker gives), a hard
+  link to the old F keeps the old bytes, and a symbolic link at F becomes
+  a regular file (the target of the link stays as it was). SIGTERM,
+  SIGHUP and SIGINT remove the new file; SIGKILL leaves it beside F, as
+  .podvm-save-RANDOM.partial (TODO/cli.md T-2263).
+
+  With no -o, stdout must be open for writing: a stdout that was closed
+  when podvm started is refused (`stdout is closed; give -o FILE`), and a
+  write that stdout refuses fails the save.
 
   Exit codes:
     0    the tarball is written
     1    the image is not in the store, a blob of it is missing or
-         damaged, or the output (F or stdout) cannot be written
+         damaged, or the output (F or stdout) cannot be written or is
+         closed
     125  the store cannot be read, or a flag is not valid
 ";
 

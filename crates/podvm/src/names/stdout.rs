@@ -70,6 +70,61 @@ pub fn reported(line: &str) {
     let _ = failed_line(line);
 }
 
+/// TODO/cli.md T-2263 (QA-B46-01): fd 1 was closed when podvm started.
+/// The runtime of Rust opens `/dev/null` on each closed descriptor of 0, 1
+/// and 2 before `main`, so a stream that a verb writes to stdout then goes
+/// nowhere with exit 0. This flag is read before that: a constructor of
+/// `.init_array` runs before the runtime of Rust starts.
+static CLOSED_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn note_closed_stdout() {
+    unsafe extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const F_GETFD: i32 = 1;
+    // SAFETY: F_GETFD reads a flag of a descriptor; -1 is a closed one.
+    if unsafe { fcntl(1, F_GETFD) } == -1 {
+        CLOSED_AT_START.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[used]
+#[unsafe(link_section = ".init_array")]
+static NOTE_CLOSED_STDOUT: extern "C" fn() = note_closed_stdout;
+
+/// True where fd 1 was closed when podvm started: the `/dev/null` there
+/// is the runtime's, not the caller's (TODO/cli.md T-2263, QA-B46-01).
+pub fn closed_at_start() -> bool {
+    CLOSED_AT_START.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The stream of a verb whose output is the bytes on stdout (`save`, `cp
+/// CTR:PATH -`): fd 1 itself. `std::io::stdout()` reports a write that
+/// gives EBADF as a success, so a tarball to a stdout that is open for
+/// reading only was lost with exit 0 (TODO/cli.md T-2263, QA-B46-01).
+/// Each error of a write comes back to the caller here.
+pub struct Fd1(std::mem::ManuallyDrop<std::fs::File>);
+
+/// The writer of fd 1. It never closes fd 1.
+pub fn fd1() -> Fd1 {
+    use std::os::fd::FromRawFd;
+    // SAFETY: fd 1 stays open for the life of the process (the runtime
+    // opens /dev/null there where it was closed), and `ManuallyDrop`
+    // never closes it.
+    Fd1(std::mem::ManuallyDrop::new(unsafe {
+        std::fs::File::from_raw_fd(1)
+    }))
+}
+
+impl Write for Fd1 {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        (&*self.0).write(b)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// While it lives, a write of podvm to a pipe that no process reads gives
 /// EPIPE, not the end of podvm by SIGPIPE (TODO/cli.md T-2100, OR-B41-06):
 /// a foreground run that wrote a line to a closed stderr ended before

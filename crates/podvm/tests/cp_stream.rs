@@ -215,6 +215,34 @@ fn cp_to_dash_writes_the_tar_that_docker_writes() {
     let names = |t: &[u8]| entries(t).into_iter().map(|e| e.0).collect::<Vec<_>>();
     assert_eq!(names(&up), names(&plain));
     assert_eq!(names(&up), vec!["os-release".to_string()]);
+
+    // TODO/cli.md T-2263 (QA-B46-01): a stdout that cannot take the stream
+    // fails with one line: one closed when podvm started is a refusal (1:
+    // the runtime put `/dev/null` there), and a write that gives EBADF (a
+    // stdout open for reading only, which the standard stream of Rust took
+    // as a success) stays the failure of a write of `cp` (125).
+    let ro = base.join("ro");
+    std::fs::write(&ro, b"x").unwrap();
+    for (redir, code, words) in [
+        (">&-".to_string(), 1, "stdout is closed"),
+        (format!("1<{}", ro.display()), 125, "did not reach stdout"),
+    ] {
+        let o = Command::new("sh")
+            .args(["-c", &format!("\"$B\" cp c1:/etc/os-release - {redir}")])
+            .env("B", env!("CARGO_BIN_EXE_podvm"))
+            .current_dir(&base)
+            .env("PODVM_SPARE_TREE", "0")
+            .env("HOME", &base)
+            .env("PODVM_STORE", base.join("store"))
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("sh runs");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(code), "{redir}: {err}");
+        assert_eq!(err.lines().count(), 1, "{redir}: {err}");
+        assert!(err.contains(words), "{redir}: {err}");
+    }
 }
 
 /// The stream coming in: a clean tar lands with its modes and times, and

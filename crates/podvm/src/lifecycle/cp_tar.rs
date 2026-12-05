@@ -66,7 +66,14 @@ pub(super) fn stream(root: &Path, target: &Path, inside: &str, out_of: bool) -> 
                 .or_else(|| target.file_name())
                 .map_or_else(|| PathBuf::from("."), PathBuf::from)
         };
-        let out = std::io::BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());
+        // TODO/cli.md T-2263 (QA-B46-01): fd 1 itself, so that a write
+        // that gives EBADF fails; and no stream to the `/dev/null` that the
+        // runtime put on a closed fd 1.
+        if crate::names::stdout::closed_at_start() {
+            eprintln!("podvm cp: stdout is closed; give a path in place of -");
+            return EXIT_CLI_ERROR;
+        }
+        let out = std::io::BufWriter::with_capacity(64 * 1024, crate::names::stdout::fd1());
         return report(write_out(&croot, &target, &name, out));
     }
     if std::io::stdin().is_terminal() {
