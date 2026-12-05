@@ -8099,7 +8099,7 @@ Each finding has a disposition in this entry; each fixed one has its test and it
 
 ## Done
 
-**Partial (2026-12-05).** Two worker branches are merged behind `sh scripts/dev/checks.sh`.
+**Partial (2026-12-05).** Three worker branches are merged behind `sh scripts/dev/checks.sh`.
 
 - QA-B46-01, fixed: `std::io::stdout` of Rust reports EBADF as a success, and the runtime of Rust opens `/dev/null` on a closed fd 1 before `main`. `save` now writes fd 1 through `names::stdout::fd1()` and checks the last flush (a read-only stdout: exit 1, `stdout: Bad file descriptor`), and a constructor in `.init_array` records a closed fd 1 before the runtime starts (`closed_at_start`): `save` with no `-o` then refuses with exit 1, `stdout is closed; give -o FILE`. `cp CTR:PATH -` takes the same two rules. Before: exit 0 and "saved" for both. Test: `each_state_of_stdout_gives_the_code_and_the_line_of_the_manual` (7 rows).
 - QA-B46-02, fixed for SIGTERM, SIGHUP and SIGINT: a handler of `save -o` (`save_load/interrupt.rs`) removes the temporary file, then ends by the signal (128 + the signal); a signal that the caller ignored stays ignored. SIGKILL leaves the file `.podvm-save-HEX.partial` (documented). Test: `a_signal_of_save_removes_its_temporary_file_and_keeps_the_output`.
@@ -8107,8 +8107,11 @@ Each finding has a disposition in this entry; each fixed one has its test and it
 - QA-B46-11, fixed: `-o -` writes to stdout (docker writes a file named `-`: documented).
 - QA-B46-03, fixed: `host_plan` refused the range in each user namespace but the initial one. A namespace now takes a range that lies inside its own maps, with uid 0 and gid 0 mapped (`userns/range/fits.rs`); a range of any size serves. Where a range is not used, the notice of `-u` and a line of `--verbose` give the reason. In a namespace with the map `0 1000000 65536` and `20000:10000`: `0 0 1` before, `0 0 1` and `1 1 10000` after, and `-u 1000` cannot write `/etc`. Test: `a_range_is_taken_where_the_map_of_the_namespace_holds_it` (11 rows).
 - QA-B46-06, fixed: `--user` follows runc's `GetExecUser`: an empty user is uid 0, an empty group is the group of the entry, an id over 2147483647 is refused; a user or group that the image does not have gives runc's words, with 126 for `exec` and 125 for `run` and `create`, as docker. Test: `a_user_without_a_group_takes_the_primary_group_of_its_entry` (21 rows).
+- QA-B46-05, fixed: the pull recorded `linux/arm64/v8` and the load `linux/arm64`, and the key of a record compared the two strings. Each writer (pull, load, import, tag, commit) now records the normal form of the platform (`normal_platform` in `store/record_keys.rs`: `aarch64` is `arm64`, `arm64` with no variant is `arm64/v8`, `arm` with no variant stays). A load that replaces the record of a pull keeps the digest of the index. An older store with two records shows one row, and `rmi` removes both. Before: 3 rows of `images` for 2 images; after: 2 rows. Test: `one_image_under_one_name_is_one_record` (6 rows).
+- QA-B46-12, fixed: the extraction already checked the digest of each layer before a write, but a change that breaks the stream first stopped the read with `corrupt deflate stream` or a tar header error. After a failed extraction, `run`, `create` and `extract` now hash the layer blobs again and give the line of `save` and `inspect` with the two digests, exit 125, and remove the empty directory of the failed tree. A good extraction does no more work (a cold `extract` of 838 MiB: 19.0 to 19.7 s after, 19.8 to 20.8 s before). Test: `run_refuses_a_damaged_layer_with_the_digests_and_leaves_no_tree`.
+- QA-B46-09, fixed: a name that is not an image and not a container gives `no such image or container: NAME`, and with `--format` each line goes out in the order of the operands. Test: `inspect_says_image_or_container_and_keeps_the_order_of_the_operands` (4 rows).
 - QA-B46-04, no change: the call of T-2261 (QA-B45-11) stays.
 - QA-B46-07 and QA-B46-13, no change: documented refusals with a reason.
 - QA-B46-08: `printf` waits on COORD-315 (#775); the fields of a container stay as T-2261 gave them.
 
-Remaining: QA-B46-05, 09 and 12 (a worker branch), and the check of the P1 fixes on the test machine of the pass.
+Remaining: the check of the P1 fixes on the test machine of the pass.

@@ -8,6 +8,37 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `save` to a closed stdout; a signal during `save -o`; `-u` and a user namespace; one record for each platform; a damaged layer named, 2026-12-05
+
+Record: T-2263.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- `save` with no `-o` and a closed or read-only stdout wrote no tarball
+  and said that it saved it, with exit 0. It now exits 1 with
+  `stdout is closed; give -o FILE` or `stdout: Bad file descriptor`;
+  `cp CTR:PATH -` takes the same rules (QA-B46-01).
+- SIGTERM, SIGHUP or SIGINT during `save -o F` removes the temporary
+  file and keeps F; SIGKILL leaves `.podvm-save-HEX.partial`
+  (QA-B46-02). `-o -` writes to stdout (QA-B46-11).
+- `-u` inside a user namespace that is not the initial one now takes a
+  range that lies inside the maps of that namespace. Before, podvm used
+  one id with no word. Where podvm does not use a range, the notice of
+  `-u` gives the reason (QA-B46-03).
+- `--user` follows the rules of runc: an empty user is uid 0, an empty
+  group is the group of the entry, an id over 2147483647 is refused, and
+  a user that the image does not have exits 126 for `exec` and 125 for
+  `run` and `create`, as docker (QA-B46-06).
+- A pull and a load of one image now give one record: each writer
+  records the normal form of the platform (`linux/arm64/v8`). An older
+  store with two records shows one row, and `rmi` removes both
+  (QA-B46-05).
+- `run`, `create` and `extract` of a damaged layer blob give the two
+  digests of the blob and exit 125, and leave no empty tree. Before, the
+  line was `corrupt deflate stream` or a tar error (QA-B46-12).
+- `inspect` of a name that is not an image and not a container says
+  `no such image or container`, and with `--format` the lines keep the
+  order of the operands (QA-B46-09).
+
 ### Added: more of docker's fields in `inspect`; a damaged config blob is refused, 2026-12-05
 
 Record: T-2261.
