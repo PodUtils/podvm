@@ -346,6 +346,7 @@ pub fn enter_if(argv: &[String]) {
     if crate::initns::decide(argv, uid) || !wanted(argv, uid, std::env::var(VAR).ok().as_deref()) {
         return;
     }
+    range::remember(); // T-2263 (QA-B46-03): before the caller becomes uid 0
     if !trial(uid, gid) {
         return;
     }

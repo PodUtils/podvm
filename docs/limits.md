@@ -423,7 +423,13 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   run in a namespace with the range where they need it. With no range, or
   with `PODVM_USERNS_RANGE=0`, `-u UID` other than 0 runs in a user
   namespace that maps one id, the caller's, and the payload keeps the
-  caller's access (one line says so). Not covered: a static payload
+  caller's access (one line says so). A range of any size serves: a uid
+  or a gid above the range keeps the caller's access, as with no range. In
+  a user namespace that a runtime made (an incus container with the map
+  `0 1000000 65536`), the range must lie inside the ids of that map, and
+  the map must hold uid 0 and gid 0, so that the setuid tools get root.
+  Where the caller has a range that podvm does not use, the line
+  of `-u UID`, and the `--verbose` line of a run, give the reason. Not covered: a static payload
   (`-u` refuses it, T-1757; the image's `USER` gets the map of one id); a
   run with an overlay volume or `--read-only` (the map of one id);
   a container that a run with the range left, started again with

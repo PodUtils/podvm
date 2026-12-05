@@ -50,7 +50,10 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    podvm keeps the HOME of the run (TODO/cli.md T-2261).
                    With no -u, the command runs as the user that the run
                    gave its payload (the -u of the run, or the image's
-                   USER where the run applied it), as docker
+                   USER where the run applied it), as docker. A name
+                   that the image does not have, or an id above
+                   2147483647, exits 126, as docker's exec (TODO/cli.md
+                   T-2263)
   --platform P     which platform of a multi-platform image to enter
   --add-host N:IP  add a name to the container's /etc/hosts. Repeatable
   --no-source-fixup

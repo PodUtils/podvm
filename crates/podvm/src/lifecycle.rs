@@ -454,6 +454,8 @@ pub use entry::*;
 
 mod userland;
 pub use userland::*;
+mod user_spec;
+pub use user_spec::*;
 mod exec_user; // TODO/cli.md T-2261
 pub use exec_user::exec_user;
 

@@ -102,8 +102,9 @@ pub const RUN_OPTIONS: &str = "\
                    reachable payload, which the banner names and --strict
                    refuses (TODO/interpose.md T-0711). HOME, and the gid
                    where U:G has no group, come from the user's entry in
-                   the image's passwd file, else / and 0, as in docker;
-                   the image or -e can set HOME (TODO/cli.md T-2260, T-2261)
+                   the image's passwd file, else / and 0, as in docker
+                   (TODO/cli.md T-2260, T-2261, T-2263); the image or -e
+                   can set HOME. -u :5 is 0:5 and -u 5: is -u 5, as runc
   --entrypoint P   replace the image's entrypoint.
                    note: As docker: this also
                    drops the image's Cmd, because those were that
