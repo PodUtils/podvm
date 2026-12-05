@@ -5873,7 +5873,7 @@ Experiment 434 (incus 6.0.0, route A), a new clause: `run -d --podvm-tier=incus 
 **Milestone:** none
 **Priority:** P1
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5985,6 +5985,8 @@ Part 2 (the kernel of the image): `python3 -I
 experiments/491-machine-image-kernel.py` as uid 1000 under TCG.
 
 ## Done
+
+**Done (2026-12-05).** `kvm.yml` run 47456327865 (`only=hosted`, on `f1a3f730`, request #769): experiment 507 passes under KVM ("THE HOSTED SLICE BOOTS ON THE MACHINE TIER"), with the notice of the root disk and the kernel on the route of a saved state (`da8bdf0f`). Run 47449363895 (`only=disk`, on `91a99fe0`) passed experiments 482, 483, 486, 487 and 491 under KVM. Each clause of the Prove holds.
 
 **Partial (2026-11-26), step 1.** `run --podvm-tier=machine` of an
 x86_64 image with the pinned kernel boots from a read-only ext4 disk of

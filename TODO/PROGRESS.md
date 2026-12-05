@@ -7,7 +7,7 @@ start.
 
 ## State
 
-743 entries: 29 open, 44 partial, 11 blocked, 659 done.
+743 entries: 29 open, 43 partial, 11 blocked, 660 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -41,8 +41,8 @@ each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
 1. First the findings of the thirteenth outside pass, [T-2250](cli.md)
-   (QA-B43-02 and QA-B43-12 wait on podcrates, [T-2255](cli.md); QA-B43-03 not reproduced; then a new candidate and its outside pass). Then the fault that `kvm.yml` found on 2026-12-04: [T-1994](machine.md) (P1, experiment 507: the
-   notice of the root disk on the route of a saved state). Then the cross-architecture plan (the owner's direction of 2026-12-02;
+   (QA-B43-02 and QA-B43-12 wait on podcrates, [T-2255](cli.md); QA-B43-03 not reproduced; then a new candidate and its outside pass). Then [T-2264](machine.md) (the Windows install row of
+   the Hyper-V flags, NVMe and 8 GiB fails on one CPU of the runners). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    (blocked on Q14 of the decisions: no tuning lever closes the build clause)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
@@ -57,8 +57,7 @@ status with `podvm-count` in the same commit as the work.
    on their merit: each is a fault or a gap of podvm that a consumer meets
    now. The open COORD issues `(to podvm)` of podrunner,
    among them PodUtils/podrunner#277, #189, #296, #313 and #316 (the hosted
-   snapshot: [T-1994](machine.md) waits for the job `hosted` of
-   `kvm.yml` under KVM), and the
+   snapshot: the replies wait to be posted), and the
    asks of githome and cfb for their CI. PodUtils/podrunner#363 and #364
    are done; COORD-294 (#741) answers both.
 3. The open findings of the outside passes: [T-2070](cli.md) (three
