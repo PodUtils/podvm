@@ -8013,3 +8013,32 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 - QA-B44-08, fixed: `untagged_names` gives each name once. Test: `a_removal_untags_each_name_once`.
 - QA-B44-09: `images` keeps the row with a missing blob and names it on stderr at this head (not reproduced). `verify` keeps 125 for a missing or damaged blob, as experiment 373 clause 4 pins it; the help now gives each code (the call of the lead: the contract of 125 stays). A missing blob prints `MISSING`. Test: `each_state_of_a_store_keeps_the_row_and_verify_names_the_blob`.
 - QA-B44-10, fixed: `.Name` is `/NAME`, `.Config.Entrypoint` and `.Config.Cmd` follow docker's split (`argv_of`); `ps {{.Names}}` keeps no slash. Tests: `the_fields_of_a_container_have_dockers_types`, `each_verb_reads_dockers_templates_or_refuses_with_one_line`.
+
+# T-2261: The findings of the fifteenth outside pass (2026-12-05, the candidate `b77fce73`)
+
+**Source:** the fifteenth outside pass ([report](../docs/history/outside-pass-2026-12-05b.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The pass found no P0 and no P1, four P2 findings and thirteen P3 findings (QA-B45-01 to QA-B45-17, the report). None is a regression of the candidate: each P2 finding is also in 0.2.0-beta.42.
+
+## Premise
+
+QA-B45-01 and QA-B45-02 are the rest of the identity of docker's `-u`: T-2260 gave `run -u` docker's `HOME`, and `exec -u` keeps the `HOME` of the run; the primary group of the entry is not taken. QA-B45-03 removes more than the record that the caller named. QA-B45-04 gives 125 where the manual gives 1.
+
+## Approach
+
+The beta after 0.2.0-beta.42 ships with QA-B45-01 to QA-B45-04 in its "Known gaps" (the call of the lead: no finding is a regression, and the fixes of T-2260 reach the testers now). Then fix QA-B45-01 (the home of the entry of the user of `exec -u`; the record keeps whether the image or `-e` gave `HOME`), QA-B45-02 (the primary group of the entry, and gid 0 for a uid with no entry, as docker), QA-B45-03 (`rmi ID` removes the record of that ID only, and each blob that no image reaches), QA-B45-04 (the codes and the words of `save`), QA-B45-05 (`TERM` of `exec -t`), QA-B45-08 (`load` removes the blobs of a refused tarball), QA-B45-10 (one block for each image; the platform in the line) and QA-B45-13 (the fields of docker's container inspect). Document or decide QA-B45-06, 07, 09, 11, 12, 14, 15, 16 and 17.
+
+## Decision
+
+-
+
+## Prove
+
+Each finding has a disposition in this entry; each fixed one has its test and its before and after as uid 1000; `sh scripts/dev/checks.sh` passes.

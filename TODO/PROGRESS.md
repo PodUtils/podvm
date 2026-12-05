@@ -7,7 +7,7 @@ start.
 
 ## State
 
-747 entries: 29 open, 42 partial, 11 blocked, 665 done.
+748 entries: 30 open, 42 partial, 11 blocked, 665 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -40,9 +40,10 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First the rest of the thirteenth outside pass, [T-2250](cli.md) (QA-B43-02 and
+1. First the gate of the next beta, then the findings of the fifteenth outside pass,
+   [T-2261](cli.md), and the rest of the thirteenth, [T-2250](cli.md) (QA-B43-02 and
    QA-B43-12 wait on podcrates, [T-2255](cli.md); QA-B43-03 not
-   reproduced). Then the gate of the next beta. Then the cross-architecture plan (the owner's direction of 2026-12-02;
+   reproduced). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    (blocked on Q14 of the decisions: no tuning lever closes the build clause)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
