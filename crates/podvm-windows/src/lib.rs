@@ -215,25 +215,29 @@ pub mod dos {
     }
 
     #[cfg(test)]
-    #[allow(unsafe_code)]
     mod tests {
         use super::*;
 
         #[test]
         fn the_dos_cache_is_not_the_windows_cache() {
-            // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
-            unsafe { std::env::set_var("PODVM_DOS_BASE", "/tmp/dos-base.img") };
-            // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
-            unsafe { std::env::set_var("PODVM_WINDOWS_BASE", "/tmp/win-base.vhdx") };
-            assert_eq!(base_cache(), PathBuf::from("/tmp/dos-base.img"));
-            assert_eq!(crate::base_cache(), PathBuf::from("/tmp/win-base.vhdx"));
-            assert_ne!(base_cache(), crate::base_cache());
-            // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
-            unsafe { std::env::remove_var("PODVM_DOS_BASE") };
-            // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
-            unsafe { std::env::remove_var("PODVM_WINDOWS_BASE") };
-            let p = base_cache();
+            // TODO/machine.md T-2268: a lookup of its own, not a change of
+            // the variables of the process: `catalog`'s tests read
+            // `PODVM_WINDOWS_BASE` on other threads at the same time.
+            let both = |k: &str| match k {
+                "PODVM_DOS_BASE" => Some("/tmp/dos-base.img".into()),
+                "PODVM_WINDOWS_BASE" => Some("/tmp/win-base.vhdx".into()),
+                "PODVM_STORE" => Some("/tmp/store".into()),
+                _ => None,
+            };
+            let dos = crate::places::dos_base_in(&both);
+            let win = crate::places::base_cache_in(&both);
+            assert_eq!(dos, PathBuf::from("/tmp/dos-base.img"));
+            assert_eq!(win, PathBuf::from("/tmp/win-base.vhdx"));
+            assert_ne!(dos, win);
+            let store = |k: &str| (k == "PODVM_STORE").then(|| "/tmp/store".into());
+            let p = crate::places::dos_base_in(&store);
             assert!(p.to_string_lossy().ends_with("freedos-base.img"), "{p:?}");
+            assert_ne!(p, crate::places::base_cache_in(&store));
         }
     }
 }

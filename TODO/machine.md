@@ -4534,7 +4534,7 @@ scripts/common/check-catalog-drift.sh` exits 0 (7 pins hold), and
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -4555,7 +4555,13 @@ drops.
 
 ## Decision
 
-The decision follows the measurement.
+2026-12-05, the lead's call: the flags stay the default under KVM. In two
+runs of experiment 509 on two CPUs, the medians of the two legs are within
+1 s (A: 15 s to the RDP confirm and 15 s to the agent; B: 14 to 15 s and
+15 s), so the flags cost no time; the one slow start of the agent (53 s,
+T-2266) was on the leg with no flags; and the set is the one of
+pod-guest. The Approach kept the flags only where the time drops; that
+rule stays open to the owner. `PODVM_WINDOWS_HYPERV=0` turns them off.
 
 ## Prove
 
@@ -4565,6 +4571,12 @@ and prints both. The proof runs on `kvm.yml` (T-1682), because a cloud session h
 T-1869.
 
 ## Done
+
+**Done (2026-12-05).** `kvm.yml` run 47501410444 on `43ef9b43`, AMD
+EPYC 9V74, 4 CPUs: each of the six rounds passed (leg A 15/15, 15/15 and
+14/15 s; leg B 14/15, 15/15 and 14/15 s); median of A: 15 s to the RDP
+confirm and 15 s to the agent; of B: 14 s and 15 s. With the first run
+below, the decision is in the Decision of this entry.
 
 **Partial 2026-12-04.** The keeper of a desktop machine reads
 `PODVM_WINDOWS_HYPERV=0`, as the install does, and boots with no Hyper-V
@@ -9358,7 +9370,7 @@ Two defects. (a) The watch of the install sees the size of the disk, but no rule
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9382,4 +9394,39 @@ The second connection is a step of the probe: where its sync gets no answer and 
 
 ## Done
 
-**Partial (2026-12-05).** `ready_with` (`crates/podvm-windows/src/qga.rs`) now takes the second connection as a step of the probe: a sync with no answer starts the probe again while the wait has time left, and the error comes only at the end of the wait. The table test `qga_ready_starts_again_where_a_sync_gets_no_answer` (4 rows) passes, and on the old code the row with a mute sync after the ping fails. Remaining: the next run of experiment 509 on `kvm.yml`, with the CI request of the next candidate; T-1877 records its medians.
+**Done (2026-12-05).** `kvm.yml` run 47501410444 on `43ef9b43` passed each job, and experiment 509 passed each of its six rounds (the agent at 15 s in each), with no line "gave no answer" in its stderr.
+
+**Partial first (2026-12-05).** `ready_with` (`crates/podvm-windows/src/qga.rs`) now takes the second connection as a step of the probe: a sync with no answer starts the probe again while the wait has time left, and the error comes only at the end of the wait. The table test `qga_ready_starts_again_where_a_sync_gets_no_answer` (4 rows) passes, and on the old code the row with a mute sync after the ping fails. Remaining: the next run of experiment 509 on `kvm.yml`, with the CI request of the next candidate; T-1877 records its medians.
+
+# T-2268: A test of the DOS cache changes `PODVM_WINDOWS_BASE` while the tests of the catalog read it
+
+**Source:** `gate.yml` run 47505287932 on the version commit `ff609e5a`, 2026-12-05: `catalog::tests::catalog_not_installed_names_the_store_path_and_the_pull` of `podvm-windows` failed with `/tmp/catalog/windows-10.golden.qcow2`
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The gate of the version commit of 0.2.0-beta.43 failed, so `release.yml` did not start. The test of the catalog compares the store path with the path of a golden image, and between the two reads the path moved under `/tmp`.
+
+## Premise
+
+`the_dos_cache_is_not_the_windows_cache` set `PODVM_DOS_BASE` and `PODVM_WINDOWS_BASE` for the whole process, and the tests of one binary run on threads at the same time. The catalog reads `PODVM_WINDOWS_BASE` for its store path. The race is old; it fails at times only.
+
+## Approach
+
+The test gives its own lookup to `places::dos_base_in` and `places::base_cache_in` and changes no variable of the process.
+
+## Decision
+
+-
+
+## Prove
+
+The tests of `podvm-windows` pass six times in a row here, `sh scripts/dev/checks.sh` passes, and the gate of the next version commit passes.
+
+## Done
+
+**Done (2026-12-05).** The test takes a lookup of its own (`crates/podvm-windows/src/lib.rs`), and its module needs no unsafe code now. The tests of `podvm-windows` passed six times in a row (50 of 50 each time); `sh scripts/dev/checks.sh` passes; the gate of the version commit is the release request.

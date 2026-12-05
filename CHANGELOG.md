@@ -17,12 +17,12 @@ Deployed: version 0.2.0-beta.43.
 
 What the checks of this beta prove: the gate, `workloads.yml`, the
 nightly trial and `arm.yml` on `46413e58` (runs 47503684171, 47503687752,
-47503692054 and 47503695586) and the gate on the version commit, with
-experiment 511 (r64m 2.37 times as
+47503692054 and 47503695586) and the gate on the head of the release,
+with experiment 511 (r64m 2.37 times as
 fast as qemu-x86_64 on arm64, and the default for an amd64 image there,
-T-2126); `kvm.yml` on `4230e6a8` (run 47486539945: each job, the install
-of both Windows rows included, but one step of experiment 509, whose fault
-T-2266 fixes; the run on `43ef9b43` still ran at the release); the integration
+T-2126); `kvm.yml` on `43ef9b43` (run 47501410444: each job, the install
+of both Windows rows and experiment 509 included; the changes since then
+are `cp` and a test); the integration
 tests as uid 1000 (57 binaries, on `e6be4d51`); the fourteenth outside
 pass on `405cd95c` (T-2260), the fifteenth on `b77fce73` (T-2261) and the
 sixteenth on `4230e6a8` (T-2263), each blind, as uid 1000 on a test

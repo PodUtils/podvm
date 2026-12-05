@@ -676,6 +676,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #777 | [test machine] requested | closed (released after the lead checked QA-B46-01, 02 and 03 again with the binary of `768ac227`) | the sixteenth outside pass, of the candidate `4230e6a8`, as uid 1000 on a host with no checkout | T-2263 |
 | #778 | [gh action] requested | closed (on `43ef9b43`: workloads 47501402245 and arm 47501407888 passed; gate 47501399785 failed on T-2267, fixed in `e6be4d51`; nightly 47501404796 and kvm 47501410444 still ran at the close, and the record reads them) | the gate of 0.2.0-beta.43 on the final candidate `43ef9b43`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true`, `arm.yml` and `kvm.yml` (experiment 509 again) | T-2266, T-2267 |
 | #779 | [gh action] requested | closed (on `46413e58`: gate 47503684171, workloads 47503687752, nightly 47503692054 and arm 47503695586 passed) | the gate of 0.2.0-beta.43 on the final candidate `46413e58`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true` and `arm.yml` | T-2267 |
+| #780 | [gh action] requested | closed (the gate 47505287932 on the version commit `ff609e5a` failed on a race of two tests, T-2268; `release.yml` did not start) | the gate on the version commit of 0.2.0-beta.43, then `release.yml` | T-2268 |
 
 ## Messages whose title does not start with COORD-NNN
 

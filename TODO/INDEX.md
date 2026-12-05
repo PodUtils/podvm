@@ -539,7 +539,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-1874](machine.md) | P2 | L | none | machine | open | Each Windows run is a full boot: there is no warm start |
 | [T-1875](machine.md) | P2 | L | none | machine | done | podvm needs `qemu-system-x86_64`, `qemu-img` and OVMF on the host |
 | [T-1876](machine.md) | P2 | S | none | machine | done | Nothing checks the catalog pins for drift |
-| [T-1877](machine.md) | P2 | M | none | machine | partial | A Windows desktop has no Hyper-V enlightenments, and no one measured its boot time |
+| [T-1877](machine.md) | P2 | M | none | machine | done | A Windows desktop has no Hyper-V enlightenments, and no one measured its boot time |
 | [T-1878](machine.md) | P3 | L | none | machine | done | `podvm run -it windows:11 -- powershell`, streamed logs, a web viewer and Windows ARM64 are not planned in detail |
 | [T-1879](machine.md) | P2 | S | none | machine | done | The messages of `dos.rs` and `doctor.rs` and the premise of T-1112 still say that podvm fetches no image |
 | [T-1880](interpose.md) | P1 | M | none | interpose | done | The glibc object needs `libdl.so.2`, so the loader family refuses a glibc 2.34 image that ships none |
@@ -817,12 +817,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2263](cli.md) | P1 | M | none | cli | done | The findings of the sixteenth outside pass (2026-12-05, the candidate `4230e6a8`) |
 | [T-2264](machine.md) | P1 | M | none | machine | done | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
 | [T-2265](machine.md) | P2 | M | none | machine | open | A Windows install that stops in "copying files" waits to its deadline of 2 h |
-| [T-2266](machine.md) | P1 | S | none | machine | partial | `exec` of a Windows machine says "no answer within 300 s" after 31 s |
+| [T-2266](machine.md) | P1 | S | none | machine | done | `exec` of a Windows machine says "no answer within 300 s" after 31 s |
 | [T-2267](cli.md) | P1 | S | none | cli | done | `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0 |
+| [T-2268](machine.md) | P1 | S | none | machine | done | A test of the DOS cache changes `PODVM_WINDOWS_BASE` while the tests of the catalog read it |
 
 ## Counts
 
-753 entries: 30 open, 43 partial, 11 blocked, 669 done.
+754 entries: 30 open, 41 partial, 11 blocked, 672 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -832,10 +833,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 0 | 20 | 0 | 298 | 318 |
-| P2 | 23 | 19 | 6 | 243 | 291 |
+| P1 | 0 | 19 | 0 | 300 | 319 |
+| P2 | 23 | 18 | 6 | 244 | 291 |
 | P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 30 | 43 | 11 | 669 | 753 |
+| **All** | 30 | 41 | 11 | 672 | 754 |
 
 ## Work order
 

@@ -7,7 +7,7 @@ start.
 
 ## State
 
-753 entries: 30 open, 43 partial, 11 blocked, 669 done.
+754 entries: 30 open, 41 partial, 11 blocked, 672 done.
 
 * The newest release is `v0.2.0-beta.42` (2026-12-03). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -77,7 +77,7 @@ status with `podvm-count` in the same commit as the work.
 6. The Windows guest plan (`podvm run windows:NAME`; the owner accepts the
    vendor terms, `docs/decisions.md`, "Windows media"). Take the open
    P2 entries [T-1869](machine.md), T-1870,
-   T-1872, T-1873, T-1874 and T-1877, then T-1898 and T-1900 (P3). No
+   T-1872, T-1873 and T-1874, then T-1898 and T-1900 (P3). No
    entry waits for podcrates, except the warm start of T-1874
    (podcrates@T-596).
 7. The scope entries that wait for a peer: [T-1662](net.md) (partial:
