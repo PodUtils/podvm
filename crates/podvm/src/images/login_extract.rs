@@ -479,8 +479,9 @@ pub fn extract(verb: &str, args: &[String]) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("podvm extract: {e}");
-            podvm_image::error::EXIT_RUNTIME_ERROR
+            let (line, code) = crate::run::extract_failure(&store, &record, &manifest, &e);
+            eprintln!("podvm extract: {line}"); // TODO/cli.md T-2263 (QA-B46-12)
+            code
         }
     }
 }

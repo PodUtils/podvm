@@ -9,12 +9,58 @@ use super::Record;
 /// Two platforms of one tag have one repository, one tag and one digest
 /// (the digest of the index), and a removal of one platform keyed by
 /// those three removed the record of the other platform too.
+///
+/// TODO/cli.md T-2263 (QA-B46-05): one name of one image is one record.
+/// A pull records the digest of the index and the platform of the index
+/// (`linux/arm64/v8`); a load of the same image records the digest of the
+/// manifest and the platform of the config (`linux/arm64`). The rule is
+/// the key of [`super::Store::put_record`]: the repository, the tag, the
+/// digest where there is no tag, and the platform in its normal form
+/// ([`normal_platform`]) or the manifest (a manifest is of one platform).
 pub(crate) fn same_record(a: &Record, b: &Record) -> bool {
     a.repository == b.repository
         && a.tag == b.tag
-        && a.digest == b.digest
-        && a.platform == b.platform
-        && a.manifest_digest == b.manifest_digest
+        && (a.tag.is_some() || a.digest == b.digest)
+        && (a.manifest_digest == b.manifest_digest
+            || normal_platform(&a.platform) == normal_platform(&b.platform))
+}
+
+/// The normal form of a platform of a record. TODO/cli.md T-2263
+/// (QA-B46-05): `pod_oci::platform::Platform::parse` gives the words of
+/// the architecture (`aarch64` is `arm64`), and `arm64` with no variant is
+/// `arm64/v8`, as the OCI image index specification gives it. An `arm`
+/// with no variant stays with none: `v6` and `v7` are two platforms, and
+/// podvm does not guess one. Text that does not parse stays as it is.
+pub(crate) fn normal_platform(s: &str) -> String {
+    match crate::platform::Platform::parse(s) {
+        Ok(mut p) => {
+            if p.variant.as_deref().is_some_and(str::is_empty) {
+                p.variant = None;
+            }
+            if p.arch == "arm64" && p.variant.is_none() {
+                p.variant = Some("v8".to_string());
+            }
+            p.to_string()
+        }
+        Err(_) => s.to_string(),
+    }
+}
+
+/// The records of `all` with each platform in its normal form and each
+/// record once (TODO/cli.md T-2263, QA-B46-05). A store of an older podvm
+/// can hold one image under one name twice (`linux/arm64` and
+/// `linux/arm64/v8`); the first of `all` stays, so the caller orders it.
+/// The index is not changed here: a removal takes each such record by
+/// [`same_record`], and the next write of the name replaces both.
+pub(crate) fn once_each(all: Vec<Record>) -> Vec<Record> {
+    let mut out: Vec<Record> = Vec::with_capacity(all.len());
+    for mut r in all {
+        r.platform = normal_platform(&r.platform);
+        if !out.iter().any(|o| same_record(o, &r)) {
+            out.push(r);
+        }
+    }
+    out
 }
 
 /// The names that a removal untags, each one once, in the order of the
@@ -52,7 +98,10 @@ pub(crate) fn one_per_manifest(mut hits: Vec<Record>) -> Vec<Record> {
             &b.tag,
         ))
     });
-    hits.dedup_by(|b, a| a.manifest_digest == b.manifest_digest && a.platform == b.platform);
+    hits.dedup_by(|b, a| {
+        a.manifest_digest == b.manifest_digest
+            && normal_platform(&a.platform) == normal_platform(&b.platform)
+    });
     hits
 }
 

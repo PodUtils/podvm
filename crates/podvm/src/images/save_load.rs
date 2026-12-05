@@ -6,6 +6,8 @@ use super::archive_exit::archive_exit;
 // limit of 500 lines of a source file (TODO/gate.md T-1674).
 mod interrupt; // TODO/cli.md T-2263 (QA-B46-02)
 mod save_out; // TODO/cli.md T-2261 (QA-B45-04)
+              // TODO/cli.md T-2263 (QA-B46-12): the line of a damaged blob, for `run` too.
+pub(crate) use save_out::image_failure;
 mod usage;
 pub use usage::{IMPORT_USAGE, LOAD_USAGE, SAVE_USAGE};
 

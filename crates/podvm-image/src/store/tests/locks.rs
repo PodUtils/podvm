@@ -264,7 +264,8 @@ fn two_platforms_of_one_tag_are_two_images_and_not_one() {
     let p = crate::platform::Platform::parse("linux/arm64").unwrap();
     let got = s.find_for("alpine:latest", Some(&p)).unwrap();
     assert_eq!(got.matched.len(), 1);
-    assert_eq!(got.matched[0].platform, "linux/arm64");
+    // TODO/cli.md T-2263 (QA-B46-05): the store keeps the normal form.
+    assert_eq!(got.matched[0].platform, "linux/arm64/v8");
 
     // ⚠ Asked for a platform the store does not hold: NOTHING matches, and
     // what it does hold is reported separately so the caller can say "held,

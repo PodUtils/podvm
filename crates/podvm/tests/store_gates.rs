@@ -456,6 +456,10 @@ fn each_state_of_a_store_keeps_the_row_and_verify_names_the_blob() {
 
 #[path = "store_gates/config_blob.rs"]
 mod config_blob; // TODO/cli.md T-2261 (QA-B45-09)
+#[path = "store_gates/damaged_layer.rs"]
+mod damaged_layer; // TODO/cli.md T-2263 (QA-B46-12)
+#[path = "store_gates/inspect_missing.rs"]
+mod inspect_missing; // TODO/cli.md T-2263 (QA-B46-09)
 
 /// Clause 5: a DNS failure names the host once in plain words. The old shape
 /// doubled the URL with ureq's capitalisation; both halves are asserted.
