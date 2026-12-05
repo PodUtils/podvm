@@ -182,7 +182,7 @@ pub(crate) fn prepare(
     // --------------------------------------------------------------- the plan
     let cfg = config_of(verb, store, &record)?;
     let (image_entry, entry) = super::entrypoints(cfg.config.entrypoint.as_deref(), &o);
-    let argv = podvm_enter::argv_for(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
+    let (argv, command) = super::argv_of(image_entry, cfg.config.cmd.as_deref(), &o.command, entry);
     let argv = super::wrapped(&o, argv); // T-1654: `fs.wrap`
     if argv.is_empty() {
         eprintln!("{}", super::nothing_to_run(verb, &image, o.init_image));
@@ -475,7 +475,7 @@ pub(crate) fn prepare(
         tty: o.tty,
         interactive: o.interactive,
         wall_ms: o.timeout.map(|s| s * 1000),
-        hardening: super::acquire::with_opened(&o, opened), // T-2053
+        hardening: super::acquire::with_opened(&o, opened, command), // T-2053
         memo_host_path,
         ladder,
         findings,

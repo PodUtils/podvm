@@ -326,6 +326,134 @@ fn missing_blob_refuses_run_marks_images_and_fails_verify() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
+/// The blob files of the record of `name` in `store`: (the manifest, a layer).
+fn manifest_and_layer(store: &Path, name: &str) -> (PathBuf, PathBuf, String, String) {
+    let index = std::fs::read(store.join("store.json")).expect("read store.json");
+    let index: serde_json::Value = serde_json::from_slice(&index).expect("parse store.json");
+    let (repo, tag) = name.split_once(':').expect("a name with a tag");
+    let record = index["images"]
+        .as_array()
+        .expect("the images of store.json")
+        .iter()
+        .find(|r| r["repository"].as_str().is_some_and(|x| x.ends_with(repo)) && r["tag"] == tag)
+        .expect("the record of the image");
+    let manifest = record["manifest_digest"]
+        .as_str()
+        .expect("a manifest")
+        .to_string();
+    let layer = record["layers"][0].as_str().expect("a layer").to_string();
+    let path = |d: &str| {
+        let (algo, hex) = d.split_once(':').expect("algo:hex");
+        store.join("blobs").join(algo).join(hex)
+    };
+    (path(&manifest), path(&layer), manifest, layer)
+}
+
+/// TODO/cli.md T-2260 (QA-B44-09): one table of the states of a store. In
+/// each state `images` keeps the row of the image; a blob with no file
+/// gives a stderr line that names the image and the blob; `verify` exits
+/// with the code its manual gives (0 good, 125 a blob missing or wrong)
+/// and prints a line that names the blob.
+#[test]
+fn each_state_of_a_store_keeps_the_row_and_verify_names_the_blob() {
+    let _lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // (the state, the blob that changes, true where the blob goes (images
+    // marks it) and false where its bytes change, the exit code of verify,
+    // the word of the line of verify)
+    #[derive(Clone, Copy)]
+    enum Blob {
+        None,
+        Manifest,
+        Layer,
+    }
+    let rows: [(&str, Blob, bool, i32, &str); 4] = [
+        ("good", Blob::None, false, 0, "OK "),
+        (
+            "a missing layer",
+            Blob::Layer,
+            true,
+            EXIT_RUNTIME_ERROR,
+            "MISSING ",
+        ),
+        (
+            "a layer with a wrong digest",
+            Blob::Layer,
+            false,
+            EXIT_RUNTIME_ERROR,
+            "MISMATCH ",
+        ),
+        (
+            "a missing manifest",
+            Blob::Manifest,
+            true,
+            EXIT_RUNTIME_ERROR,
+            "MISSING ",
+        ),
+    ];
+    let name = "states-test:latest";
+    for (state, blob, marked, code, word) in rows {
+        let work = fresh_tmp("states");
+        let store = work.join("store");
+        std::fs::create_dir_all(&store).expect("create the store");
+        let tar = work.join("rootfs.tar");
+        write_ustar(&tar, "hello.txt", b"hi\n");
+        let out = run(&["import", &tar.to_string_lossy(), name], &store, DEADLINE);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{state}: import: {}",
+            text(&out.stderr)
+        );
+        let (manifest, layer, manifest_digest, layer_digest) = manifest_and_layer(&store, name);
+        let (path, digest) = match blob {
+            Blob::None => (None, String::new()),
+            Blob::Manifest => (Some(manifest), manifest_digest),
+            Blob::Layer => (Some(layer), layer_digest),
+        };
+        if let Some(p) = &path {
+            if marked {
+                std::fs::remove_file(p).expect("remove the blob");
+            } else {
+                // The blob files are read-only; replace the file.
+                std::fs::remove_file(p).expect("remove the blob");
+                std::fs::write(p, b"not the bytes of the digest").expect("write the blob");
+            }
+        }
+        let out = run(&["images"], &store, DEADLINE);
+        let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
+        assert_eq!(out.status.code(), Some(0), "{state}: images: {stderr:?}");
+        assert!(
+            stdout.contains("states-test"),
+            "{state}: images lost the row: {stdout:?}"
+        );
+        let mark = stderr.contains("missing from the");
+        assert_eq!(mark, marked, "{state}: the mark of images: {stderr:?}");
+        if marked {
+            assert!(
+                stderr.contains(name) && stderr.contains(&digest),
+                "{state}: the mark names no image or no blob: {stderr:?}"
+            );
+        }
+        let out = run(&["verify", name], &store, DEADLINE);
+        let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{state}: verify: {stdout:?} {stderr:?}"
+        );
+        let line = stdout.lines().find(|l| l.starts_with(word));
+        assert!(
+            line.is_some(),
+            "{state}: verify printed no {word:?} line: {stdout:?}"
+        );
+        assert!(
+            line.is_some_and(|l| l.contains(&digest)),
+            "{state}: the line of verify names no blob: {stdout:?}"
+        );
+        let _ = std::fs::remove_dir_all(&work);
+    }
+}
+
 /// Clause 5: a DNS failure names the host once in plain words. The old shape
 /// doubled the URL with ureq's capitalisation; both halves are asserted.
 #[test]

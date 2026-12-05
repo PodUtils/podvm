@@ -88,9 +88,11 @@ pub(super) fn facts(o: &Opts, pid_init: bool, rootfs: &str) -> podvm_probe::isol
 pub(super) fn with_opened(
     o: &Opts,
     opened: podvm_probe::isolation::Opened,
+    command: podvm_supervise::table::RunCommand,
 ) -> podvm_supervise::table::Hardening {
     podvm_supervise::table::Hardening {
         opened: opened.words(),
+        command: Some(command), // TODO/cli.md T-2260 (QA-B44-10)
         // T-2075: `exec` writes the `/etc/hosts` of the run.
         hosts: Some(podvm_supervise::table::Hosts {
             name: o.name.clone(),
@@ -99,6 +101,30 @@ pub(super) fn with_opened(
         mounts: Some(o.hardening.mounts.clone().unwrap_or_default()), // T-2108: empty too
         ..super::report::with_detached_path(o.hardening.clone(), o.detach)
     }
+}
+
+/// The argv of a run and docker's `Config.Entrypoint` and `Config.Cmd` of
+/// it (TODO/cli.md T-2260, QA-B44-10). `image` and `entry` are what
+/// [`super::entrypoints`] gives: `--entrypoint` drops the image's `Cmd`, and
+/// the words of the caller replace it. An empty list is docker's null.
+pub(super) fn argv_of(
+    image: Option<&[String]>,
+    cmd: Option<&[String]>,
+    caller: &[String],
+    entry: Option<&str>,
+) -> (Vec<String>, podvm_supervise::table::RunCommand) {
+    let argv = podvm_enter::argv_for(image, cmd, caller, entry);
+    let some = |v: Vec<String>| (!v.is_empty()).then_some(v);
+    let entrypoint = match entry {
+        Some(e) => some(vec![e.to_string()]),
+        None => image.map(<[String]>::to_vec).and_then(some),
+    };
+    let cmd = match (caller.is_empty(), entry) {
+        (false, _) => some(caller.to_vec()),
+        (true, Some(_)) => None,
+        (true, None) => cmd.map(<[String]>::to_vec).and_then(some),
+    };
+    (argv, podvm_supervise::table::RunCommand { entrypoint, cmd })
 }
 
 /// Make sure the store holds the image, honouring `--pull`.

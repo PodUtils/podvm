@@ -439,12 +439,27 @@ impl Store {
         }
         self.write_index(&index)?;
         Ok(Removed {
-            untagged: doomed.iter().map(Record::name).collect(),
+            untagged: untagged_names(doomed),
             deleted: freed,
             freed_bytes,
             skipped,
         })
     }
+}
+
+/// The names that a removal untags, each one once, in the order of the
+/// records. TODO/cli.md T-2260 (QA-B44-08): two platforms of one tag are two
+/// records with one name, and docker prints one `Untagged:` line for each
+/// name that it removes, not one for each record.
+pub(crate) fn untagged_names(doomed: &[Record]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for r in doomed {
+        let name = r.name();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// PodUtils/podrunner#104: a pull by tag and a pull by digest of one

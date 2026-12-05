@@ -162,7 +162,7 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
         ),
         (
             vec!["inspect", "--format", "{{json .}}", "fmt"],
-            Has(r#""Name":"fmt""#),
+            Has(r#""Name":"/fmt""#),
         ),
         (
             vec!["inspect", "--format", "{{index .RepoTags 0}}", "lab/fmt:1"],
@@ -261,6 +261,65 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
             Refused(s) => rc == 1 && out.is_empty() && err.contains(s) && err.lines().count() == 1,
         };
         if !ok {
+            bad.push(format!(
+                "{args:?}: exit {rc}, stdout {out:?}, stderr {err:?}"
+            ));
+        }
+    }
+    // TODO/cli.md T-2260 (QA-B44-10): docker's `.Name` with its `/`, and
+    // `.Config.Entrypoint` and `.Config.Cmd` as docker splits them: the
+    // image has no entrypoint (`fmt`), and `--entrypoint` drops the `Cmd` of
+    // the image (`ep`). `ps` gives `.Names` without the `/`.
+    let (rc, _, err) = podvm(
+        &store,
+        &[
+            "create",
+            "--name",
+            "ep",
+            "--entrypoint",
+            "/hello",
+            "lab/fmt:1",
+            "--list",
+        ],
+    );
+    if rc != 0 {
+        bad.push(format!("create ep: exit {rc}, stderr {err:?}"));
+    }
+    let docker: [(&[&str], &str); 9] = [
+        (&["inspect", "--format", "{{.Name}}", "fmt"], "/fmt\n"),
+        (
+            &["inspect", "--format", "{{json .Config.Entrypoint}}", "fmt"],
+            "null\n",
+        ),
+        (
+            &["inspect", "--format", "{{.Config.Entrypoint}}", "fmt"],
+            "[]\n",
+        ),
+        (
+            &["inspect", "--format", "{{json .Config.Cmd}}", "fmt"],
+            "[\"/hello\",\"--list\"]\n",
+        ),
+        (
+            &["inspect", "--format", "{{json .Config.Entrypoint}}", "ep"],
+            "[\"/hello\"]\n",
+        ),
+        (
+            &["inspect", "--format", "{{.Config.Entrypoint}}", "ep"],
+            "[/hello]\n",
+        ),
+        (
+            &["inspect", "--format", "{{json .Config.Cmd}}", "ep"],
+            "[\"--list\"]\n",
+        ),
+        (&["inspect", "--format", "{{.Name}}", "ep"], "/ep\n"),
+        (
+            &["ps", "-a", "--filter", "name=ep", "--format", "{{.Names}}"],
+            "ep\n",
+        ),
+    ];
+    for (args, want) in docker {
+        let (rc, out, err) = podvm(&store, args);
+        if rc != 0 || out != want {
             bad.push(format!(
                 "{args:?}: exit {rc}, stdout {out:?}, stderr {err:?}"
             ));

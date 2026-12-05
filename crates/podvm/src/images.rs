@@ -325,6 +325,8 @@ pub use login_usage::*;
 
 mod save_load;
 pub use save_load::*;
+mod verify; // TODO/cli.md T-2260 (QA-B44-09)
+pub use verify::*;
 
 mod inspect;
 pub use inspect::*;
