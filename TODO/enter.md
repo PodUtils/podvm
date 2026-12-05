@@ -6822,3 +6822,33 @@ The image's files in `/tmp` win over the tmpfs (docker semantics): such an image
 ## Done
 
 **Done (2026-12-05).** On the session's host (x86_64, 4 vCPUs, no KVM; the pinned bundle `podos-20261203-ac8389b` and the static Node.js 26.14.0), with `alpine:3.21` (linux/arm64). Before (the release binary of `main` with no change): `mkfifo /tmp/f` gave "Not supported", the mount of `/` was `kw9p:fs1 / 9p`, and `make -j2` of two targets printed `make: jobserver mkfifo: /tmp/GMfifo353: Not supported`. After: `/tmp` is `tmpfs /tmp tmpfs rw,nosuid,nodev`, mode 1777, `mkfifo` gives `ok`, `make -j2` prints no warning, and the banner says "/tmp is a tmpfs of the VM". `-v DIR:/tmp` keeps the 9p volume (the files of DIR, `mkfifo` "Not supported", as on 9p); `-v DIR:/tmp/sub` is a 9p mount on the tmpfs, and a write in it reaches DIR; `--read-only` gets no tmpfs. A file put in `/tmp` of the extracted image (with `PODVM_SPARE_TREE=0`) gave the line "the image has files in /tmp, so /tmp stays on the 9p root of the image ...", the file was read, and `mkfifo` failed. A mount that fails (a stand-in `mount` that exits 32) gave one line `unkernel-oci: no tmpfs on /tmp, it stays on the root of the image: ...` and exit 0 of the setup. The Prove run with `public.ecr.aws/docker/library/alpine:3.20` printed `ok`, exit 0. Tests: `the_plan_of_tmp_follows_the_users_mounts_then_the_image` (14 rows) and `the_image_tmp_is_read_with_no_link_followed`. Out of scope: a FIFO in another directory of the 9p root or of a `-v` directory still fails (podos offers a patch of `9p.ts`, PodUtils/podos#18).
+
+# T-2258: `--read-only` on the unkernel tier gives a writable root
+
+**Source:** the work of T-2256 (2026-12-05): `podvm run --rm --podvm-tier=unkernel --read-only` of an arm64 Alpine image, then `mkfifo /tmp/f`, returned 0
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+docker gives `EROFS` for a write to the root of a container of `--read-only`. On the unkernel tier the runner of `tools/unkernel-oci` puts a writable overlay over the image in each run, also with `--read-only`, so the payload writes to its root and sees no error. The flag does not do what the manual says.
+
+## Premise
+
+The tier takes `--read-only` and passes it to the runner (`crates/podvm/src/unkernel.rs`); the overlay of the runner does not read it. An estimate: the guest can mount its root again read-only after the setup of the mounts, before the payload starts.
+
+## Approach
+
+Make the root of the guest read-only for `--read-only` (a read-only remount after the volumes and the tmpfs mounts, or no upper layer), or refuse `--read-only` on this tier by name with 125 until it works. A table test of the plan; a real run on the tier where the host gives it.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=unkernel --read-only IMAGE sh -c 'touch /x'` exits non-zero with "Read-only file system", and a `-v DIR:/data` stays writable; or the run refuses `--read-only` by name with 125.
+
