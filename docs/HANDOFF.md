@@ -54,6 +54,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   [the report](history/outside-pass-2026-12-04.md)) found a P0
   (T-2251, done) and 13 more; each is fixed or documented on `main`
   but QA-B43-02 and QA-B43-12 (podcrates) and QA-B43-03 (not reproduced).
+* `sh scripts/dev/uid1000-tests.sh` runs the test binaries as uid 1000
+  (step 3 of the gate of a beta). Its first run found the socket path of
+  a machine over 107 bytes under a deep `TMPDIR` (T-2257, done).
 * The lane `cross-arch` is merged (T-2123: `--podvm-balloon` in place of
   `PODVM_MACHINE_BALLOON`, refused by name on each other tier; a program
   under a volume of a machine run is not checked in the image; T-2121
@@ -62,26 +65,25 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## Next steps, in order
 
-0. Request #765 runs `gate.yml` and `kvm.yml` (`only=init`, `hosted`,
-   `disk`) on the branch `claude/elegant-wozniak-oif1dh` at `91a99fe0`.
-   Read the runs with authenticated `gh` (the forge answers 403 to
-   `runs.py`). They prove T-2222 (experiment 469, the podos kernel),
-   T-1994 (experiment 507) and the stricter experiment 491. Close #765
-   with the results. Request #759 (2026-12-04, `bd401725`) is closed: its
-   comment lists each job.
-1. The worker branches of 2026-12-04 that were not merged at the end of
-   the session: `work/emulators` (T-2126: r64m and arm64emu-user), `work/win-install` (the Windows install leg
-   `ubuntu-qemu-8g` of run 47392222352: WinPE setup ran at minute 4,
-   then the guest rebooted to "No bootable option" with no image applied,
-   and podvm waited the whole 2 h) and `work/uk-fifo`
-   (a tmpfs on `/tmp` for the 9p root of the unkernel tier, the
-   answer of PodUtils/podos#18; close COORD-311 #763 when it is on
-   `main`). Merge each behind `sh scripts/dev/checks.sh`, then a new
-   candidate, `kvm.yml -f only=install -f windows=2025`, and the
-   fourteenth outside pass (`scripts/qa-bundle.sh`).
+0. The fourteenth outside pass (T-2260, candidate `405cd95c`,
+   [the report](history/outside-pass-2026-12-05.md)) found no P0 and no
+   P1. Four worker branches of 2026-12-05 hold its fixes and the default
+   of r64m on arm64 hosts (T-2126; experiment 511 in `arm.yml` run
+   47461084560: 2.42 times as fast as qemu-x86_64): `work/qa-b44-id`
+   (QA-B44-01, 05, 11), `work/qa-b44-docs` (02, 03, 04, 06, 07),
+   `work/qa-b44-image` (08, 09, 10) and `work/r64m-default`. Merge each
+   behind `sh scripts/dev/checks.sh`, and write the dispositions in
+   T-2260.
+1. The gate of the next beta (`docs/maintenance.md`, "Releases"): the
+   gate of the head, `workloads.yml`, `nightly.yml` with `trial=true` and
+   `arm.yml` (one request; `kvm.yml` has one concurrency group, so one
+   `kvm.yml` dispatch for each request), `sh scripts/dev/uid1000-tests.sh`,
+   the "Known gaps" of the CHANGELOG, the bump, then `release.yml`. Request
+   #770 gave a green gate and both Windows install rows on `405cd95c`
+   (T-2264 done).
 2. Post the podrunner replies of the hosted snapshot
-   (PodUtils/podrunner#277, #189, #296, #313, #316) when T-1994 is done
-   (T-1996 and T-1999 are done).
+   (PodUtils/podrunner#277, #189, #296, #313, #316): T-1994, T-1996 and
+   T-1999 are done.
 3. Cross-architecture: T-2120 waits on Q14 of the decisions (no tuning
    lever closes the build clause; experiments 516 to 518). T-2124,
    T-2117, then T-2125 (call C32: T-2140 first). The repin to `podos-20261203-ac8389b` waits on COORD-295 (#742);
@@ -91,11 +93,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    probe fails, each run goes through a `[gh action] requested` issue on
    the branch `claude/elegant-wozniak-oif1dh` set to the head of `main`.
 5. Sweep the open issues (`AGENTS.md`, section 8, item 7). Open asks:
-   COORD-297 to COORD-312 (#744 to #764): COORD-309 (#760, the take of
-   `v0.89.0`), COORD-310 (#762, the census nodes of QA-B43-02) and
-   COORD-312 (#764, the PATH search of QA-B43-12, T-2255) wait on
-   podcrates. T-2203 (the catalog of
-   `pod-services`, 569 344 bytes) waits on COORD-298 (#745).
+   COORD-309 (#760, the take of `v0.89.0`), COORD-310 (#762, the census
+   nodes of QA-B43-02), COORD-312 (#764, the PATH search of QA-B43-12,
+   T-2255), COORD-313 (#767) and COORD-314 (#768, the pins of the
+   emulators) wait on podcrates. T-2203 (the catalog of `pod-services`,
+   569 344 bytes) waits on COORD-298 (#745).
 6. The rest of the work order of `TODO/PROGRESS.md`: T-2070 (OR-B38-15
    and three podcrates items), T-2108 (a ruling of the owner), the
    Windows guest plan (T-1873 part b, T-1874, T-1898, T-1900), T-2220.
