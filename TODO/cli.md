@@ -7968,3 +7968,32 @@ As uid 1000, `PATH=DIR doctor` with a directory DIR of mode 0700 of another user
 ## Blocker
 
 The probe of the emulator is pod-hostprobe's (podcrates `v0.89.0`, `probes/machine.rs`), and podvm keeps no copy of it (`AGENTS.md`, section 2a). COORD-312 (#764, to podcrates) asks that the probe search `PATH` itself and read a directory that refused the search as no emulator. Clears when a podcrates tag carries it.
+
+# T-2260: The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`)
+
+**Source:** the fourteenth outside pass ([report](../docs/history/outside-pass-2026-12-05.md))
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The pass found no P0 and no P1, two P2 findings and nine P3 findings (QA-B44-01 to QA-B44-11, the report).
+
+## Premise
+
+QA-B44-01 is the one finding that a user meets with no workaround but `HOME` or `PODVM_STORE`: on a host in a user namespace, the fallback to `/etc/passwd` reads a uid that is not the uid of the process. QA-B44-02 is a text of the manual that T-2235 made wrong.
+
+## Approach
+
+Fix QA-B44-01, 02, 04, 05, 08, 09, 10 and 11; document QA-B44-03 (save and load are OCI layout only), 06 (the next command of podvm takes what a killed run leaves) and 07 (the lines of `pull` go to stdout, as docker's do) in the manual and in [Limits](../docs/limits.md). Each fix has its before and after as uid 1000, and a table test where a family of cases has one rule.
+
+## Decision
+
+-
+
+## Prove
+
+Each finding has a disposition in this entry; each fixed one has its test; `sh scripts/dev/checks.sh` passes.

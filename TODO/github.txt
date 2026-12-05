@@ -660,4 +660,4 @@
 768 issue open
 769 issue closed
 770 issue open
-771 issue open
+771 issue closed

@@ -667,7 +667,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #768 | COORD-314: pod-enter binfmt::arch: a list of emulators for each row, with the kind Binfmt or OwnRoot (to podcrates) | open | T-2126 |
 | #769 | [gh action] requested | closed (ran; the gate and hosted passed; experiment 511 measured 0 ms, fixed) | the gate, `kvm.yml` `only=hosted` (T-1994, experiment 507) and `arm.yml` (experiment 511, T-2126) at `f1a3f730` on the branch `claude/elegant-wozniak-oif1dh` |
 | #770 | [gh action] requested | open | the candidate `405cd95c`: the gate, `kvm.yml` `only=install` (T-2264) and `arm.yml` (experiment 511, T-2126) on the branch `claude/elegant-wozniak-oif1dh` |
-| #771 | [test machine] requested: Blind QA of the podvm candidate 405cd95c as uid 1000 on a host with no checkout | open | |
+| #771 | [test machine] requested: Blind QA of the podvm candidate 405cd95c as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12050132-23b9) | T-2260 |
 
 ## Messages whose title does not start with COORD-NNN
 
