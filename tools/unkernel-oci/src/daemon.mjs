@@ -13,6 +13,7 @@
 // that a run gets the VM that it asked for.
 import { spawn } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -199,11 +200,18 @@ export function payloadLines({ rootfs, runRoot, args, cwd, envList }) {
 
 /** A directory of this user only: made 0700, or refused where another
  * user owns it or it is a link (a name in /tmp that another user made). */
-function privateDir(dir) {
+export function privateDir(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const st = lstatSync(dir);
+  let st = lstatSync(dir);
   const uid = process.getuid?.();
-  if (!st.isDirectory() || (uid !== undefined && st.uid !== uid) || (st.mode & 0o077) !== 0) {
+  const mine = st.isDirectory() && (uid === undefined || st.uid === uid);
+  // A directory of this user that an older runner made with the umask
+  // (0755): narrow it, as nobody else can own its contents.
+  if (mine && (st.mode & 0o077) !== 0) {
+    chmodSync(dir, 0o700);
+    st = lstatSync(dir);
+  }
+  if (!mine || (st.mode & 0o077) !== 0) {
     throw new Error(`${dir} is not a directory of this user with mode 0700; unkernel-oci does not use it`);
   }
   return dir;

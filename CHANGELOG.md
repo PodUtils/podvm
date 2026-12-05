@@ -8,6 +8,17 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the warm daemon of the unkernel tier with no `XDG_RUNTIME_DIR`, 2026-12-05
+
+Record: T-2259.
+Deployed: not deployed; for the next beta after 0.2.0-beta.42.
+
+- With no `XDG_RUNTIME_DIR`, the runner of the unkernel tier made its state
+  directory in `/tmp` with mode 0755, and its warm daemon refused that
+  directory. Each run then booted a VM of its own. The runner now makes the
+  directory 0700, narrows one of the same user that an older runner made,
+  and refuses a link or a directory of another user.
+
 ### Fixed: `--read-only` on the unkernel tier, 2026-12-05
 
 Record: T-2258.

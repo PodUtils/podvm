@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION } from "./config.mjs";
-import { daemonPidPath, defaultDaemonSockPath, pingDaemon, stopDaemon } from "./daemon.mjs";
+import { daemonPidPath, defaultDaemonSockPath, pingDaemon, privateDir, stopDaemon } from "./daemon.mjs";
 import { executeOciBundle } from "./supervisor.mjs";
 
 const OCI_VERSION = "1.0.2";
@@ -29,10 +29,14 @@ function signalCode(name) {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SUPERVISOR_PATH = path.join(HERE, "supervisor.mjs");
 
+/** The state directory. With no XDG_RUNTIME_DIR, the name in the temporary
+ * directory is made 0700, or refused where another user owns it or its mode
+ * is wider: the warm daemon takes the same directory and refuses a wide one
+ * (TODO/enter.md T-2259). */
 function defaultRootDir() {
-  const base = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `unkernel-oci-${process.getuid?.() ?? 0}`);
+  const base = process.env.XDG_RUNTIME_DIR || privateDir(path.join(os.tmpdir(), `unkernel-oci-${process.getuid?.() ?? 0}`));
   const dir = path.join(base, "unkernel-oci");
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
