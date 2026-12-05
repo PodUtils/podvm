@@ -20,13 +20,14 @@ Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 
 ### Fixed: `save` to a closed stdout; a signal during `save -o`; `-u` and a user namespace; one record for each platform; a damaged layer named, 2026-12-05
 
-Record: T-2263.
+Record: T-2263, T-2267.
 Deployed: not deployed; for the next beta after 0.2.0-beta.42.
 
 - `save` with no `-o` and a closed or read-only stdout wrote no tarball
   and said that it saved it, with exit 0. It now exits 1 with
   `stdout is closed; give -o FILE` or `stdout: Bad file descriptor`;
-  `cp CTR:PATH -` takes the same rules (QA-B46-01).
+  `cp CTR:PATH -` takes the same rules, also as a user that is not root
+  with a subordinate range (QA-B46-01, T-2267).
 - SIGTERM, SIGHUP or SIGINT during `save -o F` removes the temporary
   file and keeps F; SIGKILL leaves `.podvm-save-HEX.partial`
   (QA-B46-02). `-o -` writes to stdout (QA-B46-11).

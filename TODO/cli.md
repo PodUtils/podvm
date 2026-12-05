@@ -8119,3 +8119,36 @@ The dispositions:
 - QA-B46-04, no change: the call of T-2261 (QA-B45-11) stays.
 - QA-B46-07 and QA-B46-13, no change: documented refusals with a reason.
 - QA-B46-08: `printf` waits on COORD-315 (#775); the fields of a container stay as T-2261 gave them.
+
+# T-2267: `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0
+
+**Source:** the integration tests as uid 1000 (step 3 of the gate of a beta) on `833435c6`, 2026-12-05: `cp_to_dash_writes_the_tar_that_docker_writes` of `crates/podvm/tests/cp_stream.rs`
+**Category:** cli
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+As uid 1000 with a subordinate range, `podvm cp c1:/etc/os-release - >&-` exited 0 with "tar stream of /etc/os-release (1 files, 2 bytes) to stdout": the stream went to nothing. As root the same command exits 1 with "stdout is closed" (T-2263, QA-B46-01). The test passes as root and failed as uid 1000.
+
+## Premise
+
+`cp` of a container that does not run runs again in a user namespace with the range (`userns::range::again_in_range`, the internal verb `--podvm-range-again`). The child gets fd 1 of the parent, which is the `/dev/null` that the runtime of Rust opened on the closed fd 1, so the check of the child (`names::stdout::closed_at_start`) sees an open fd 1. The fix of T-2263 for QA-B46-03 takes the range on more hosts, so more callers take this path.
+
+## Approach
+
+Where fd 1 was closed at the start, the verb that runs again gets a closed fd 1 too (`close(1)` before its exec).
+
+## Decision
+
+-
+
+## Prove
+
+`cp_to_dash_writes_the_tar_that_docker_writes` passes as uid 1000 (`sh scripts/dev/uid1000-tests.sh`) and as root (`sh scripts/dev/checks.sh`).
+
+## Done
+
+**Done (2026-12-05).** `again_in_range` (`crates/podvm/src/userns/range.rs`) closes fd 1 of the child before its exec where `closed_at_start` is true. Before, as uid 1000: exit 0 and the line of a stream that reached nothing; after: the 4 tests of `cp_stream` pass as uid 1000 (`setpriv --reuid 1000`), and the full suite as uid 1000 and `sh scripts/dev/checks.sh` pass (the commit of this entry).

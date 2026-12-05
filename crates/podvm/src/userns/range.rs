@@ -309,12 +309,27 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     }
     own_plan()?;
     let me = std::env::current_exe().ok()?;
-    let st = Command::new(me)
-        .arg(AGAIN_ARG)
+    let mut cmd = Command::new(me);
+    // TODO/cli.md T-2087: the arguments go as bytes.
+    cmd.arg(AGAIN_ARG)
         .arg(verb)
-        .args(podvm_enter::envvar::os(args)) // TODO/cli.md T-2087: bytes
-        .status()
-        .ok()?;
+        .args(podvm_enter::envvar::os(args));
+
+    // TODO/cli.md T-2267: the fd 1 of this process is the `/dev/null` of
+    // the runtime where the caller closed it (`names::stdout`). The verb
+    // that runs again gets a closed fd 1 too, so that `cp CTR:PATH -`
+    // refuses there as here, not writes its stream to nothing with exit 0.
+    if crate::names::stdout::closed_at_start() {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: close is async-signal-safe; the child execs next.
+        unsafe {
+            cmd.pre_exec(|| {
+                super::close(1);
+                Ok(())
+            });
+        }
+    }
+    let st = cmd.status().ok()?;
     Some(st.code().unwrap_or(125))
 }
 
