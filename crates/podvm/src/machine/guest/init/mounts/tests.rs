@@ -14,6 +14,10 @@ struct Case {
     tmp_link: bool,
     /// Each `mount` fails.
     refuse: bool,
+    /// A volume of the run is on `/tmp` (`-v HOST:/tmp/`).
+    vol_tmp: bool,
+    /// The root of the run is on a disk (`--storage-opt size=`).
+    disk: bool,
     /// The mounts that the lines make, by their type.
     want_mounts: &'static [&'static str],
     /// `/dev/ptmx` is there after the lines.
@@ -30,6 +34,8 @@ const CASES: &[Case] = &[
         tmp_mounted: false,
         tmp_link: false,
         refuse: false,
+        vol_tmp: false,
+        disk: false,
         want_mounts: &["devpts", "tmpfs"],
         want_ptmx: true,
         want_pm: &[],
@@ -41,6 +47,8 @@ const CASES: &[Case] = &[
         tmp_mounted: false,
         tmp_link: false,
         refuse: false,
+        vol_tmp: false,
+        disk: false,
         want_mounts: &["devpts", "tmpfs"],
         want_ptmx: true,
         want_pm: &[],
@@ -52,6 +60,8 @@ const CASES: &[Case] = &[
         tmp_mounted: true,
         tmp_link: false,
         refuse: false,
+        vol_tmp: false,
+        disk: false,
         want_mounts: &[],
         want_ptmx: true,
         want_pm: &[],
@@ -63,6 +73,8 @@ const CASES: &[Case] = &[
         tmp_mounted: false,
         tmp_link: true,
         refuse: false,
+        vol_tmp: false,
+        disk: false,
         want_mounts: &[],
         want_ptmx: true,
         want_pm: &[],
@@ -74,6 +86,8 @@ const CASES: &[Case] = &[
         tmp_mounted: false,
         tmp_link: false,
         refuse: true,
+        vol_tmp: false,
+        disk: false,
         want_mounts: &["devpts", "tmpfs"],
         want_ptmx: true,
         want_pm: &[
@@ -81,7 +95,42 @@ const CASES: &[Case] = &[
             "/tmp: the mount of a tmpfs failed, so /tmp is a directory of the root: mount: refused",
         ],
     },
+    Case {
+        name: "a volume on /tmp takes its place: no tmpfs under it",
+        pts: false,
+        ptmx: true,
+        tmp_mounted: false,
+        tmp_link: false,
+        refuse: false,
+        vol_tmp: true,
+        disk: false,
+        want_mounts: &["devpts"],
+        want_ptmx: true,
+        want_pm: &[],
+    },
+    Case {
+        name: "a root on a disk keeps /tmp on the disk",
+        pts: false,
+        ptmx: true,
+        tmp_mounted: false,
+        tmp_link: false,
+        refuse: false,
+        vol_tmp: false,
+        disk: true,
+        want_mounts: &["devpts"],
+        want_ptmx: true,
+        want_pm: &[],
+    },
 ];
+
+fn vol(guest: &str) -> crate::machine::guest::vol::Vol {
+    crate::machine::guest::vol::Vol {
+        tag: "podvm0".into(),
+        guest: guest.into(),
+        ro: false,
+        mapped: false,
+    }
+}
 
 /// A stand-in for `mount`: it logs its type, makes the `ptmx` of a devpts
 /// in its target, or fails with the text of the kernel's refusal.
@@ -125,10 +174,13 @@ fn the_mounts_of_the_init_keep_what_is_there_and_report_each_failure() {
         let dir = base.join(i.to_string());
         guest(case, &dir);
         let log = base.join(format!("{i}.log"));
-        let script = format!(
-            "{STUB}{}printf '%s' \"$pm\"\n",
-            lines(dir.to_str().unwrap())
-        );
+        let vols = if case.vol_tmp {
+            vec![vol("/data"), vol("/tmp/")]
+        } else {
+            vec![vol("/data"), vol("/tmp/x")]
+        };
+        let snippet = on_disk(lines(dir.to_str().unwrap(), tmp_wanted(&vols)), case.disk);
+        let script = format!("{STUB}{snippet}printf '%s' \"$pm\"\n");
         let out = std::process::Command::new("sh")
             .arg("-c")
             .arg(&script)
@@ -167,14 +219,9 @@ fn the_mounts_of_the_init_keep_what_is_there_and_report_each_failure() {
 /// a copy), and its job reports. systemd as PID 1 mounts its own.
 #[test]
 fn each_init_of_podvm_mounts_the_devpts_and_the_tmpfs() {
-    let vol = super::super::super::vol::Vol {
-        tag: "podvm0".into(),
-        guest: "/tmp".into(),
-        ro: false,
-        mapped: false,
-    };
+    let data = vol("/data");
     let argv = vec!["true".to_string()];
-    let run = super::super::script("N1", &argv, &[], "/", false, &[vol], None, None);
+    let run = super::super::script("N1", &argv, &[], "/", false, &[data], None, None);
     let at = |s: &str, w: &str| s.find(w).unwrap_or_else(|| panic!("{w} is not in {s}"));
     let mount = at(&run, "mount -t devpts");
     assert!(mount < at(&run, "mount -t tmpfs"));

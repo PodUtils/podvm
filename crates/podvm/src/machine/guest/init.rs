@@ -119,7 +119,7 @@ pub fn template(nonce: &str, net: bool) -> String {
     s.push_str("/podvm/podvm guest-9p\n");
     // TODO/machine.md T-2270: the held init takes a copy of these mounts
     // in its mount namespace; the job reports a failure.
-    s.push_str(&mounts::lines(""));
+    s.push_str(&mounts::lines("", true));
     s.push_str(&format!(
         "/podvm/podvm {} --hold {HOLD_FILE} --cgroup auto\nh=$?\n",
         crate::initns::VERB
@@ -217,7 +217,7 @@ fn body(
     // TODO/machine.md T-2270: after the root of the run is in place and
     // before the volumes. A held init has them from its template.
     if held == Held::No {
-        s.push_str(&mounts::lines(""));
+        s.push_str(&mounts::lines("", mounts::tmp_wanted(vols)));
     }
     if !vols.is_empty() {
         let args: Vec<String> = vols.iter().map(|v| sh_quote(&super::vol::arg(v))).collect();
@@ -497,3 +497,4 @@ const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev
 use super::stderr::{sh_err_lines, ERR_MARK};
 pub use edit::{disk_fail, early_exit_with, with_image_init, with_pids};
 use edit::{early_exit, end_lines};
+pub use mounts::on_disk; // TODO/machine.md T-2270

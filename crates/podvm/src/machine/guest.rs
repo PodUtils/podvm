@@ -361,6 +361,7 @@ pub fn boot(r: &Request) -> i32 {
                 script
             };
             let script = init::with_image_init(script, init_image && pid1.is_none()); // T-2002
+            let script = init::on_disk(script, r.disk.is_some()); // T-2270: /tmp on the disk
             let script = exec::with_server_if(script, r.keeper.is_some());
             let (script, more) = match &root {
                 Some(_) => (script, Vec::new()), // `guest-root` mounts the disk

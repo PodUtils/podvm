@@ -15,7 +15,8 @@ Deployed: not deployed; no version change.
 
 - The machine tier: `/podvm-init` mounts a devpts on `/dev/pts` and a
   tmpfs on `/tmp` (mode 1777, at most half of the memory of the guest)
-  before the volumes, where nothing is mounted there. `/dev/ptmx` and
+  before the volumes, where nothing is mounted there. A `-v` on `/tmp`
+  and a root on a disk (`--storage-opt size=`) get no tmpfs. `/dev/ptmx` and
   `openpty` now work in a payload with no `--podvm-init=image`. A mount
   that fails gives one line on stderr, and the run continues
   (T-2270, PodUtils/podvm#782).
