@@ -7,7 +7,8 @@
 //! bytes that the guest wrote into the blank root disk (Setup copies the
 //! image of the ISO in its first phase), and the markers of the answer
 //! file on COM1 ([`answer::SPECIALIZE`], [`answer::LOGON`],
-//! [`answer::READY`]).
+//! [`answer::READY`]). An install whose disk does not grow for a long
+//! time in a phase that writes ends ([`stall_step`]).
 
 use std::time::Duration;
 
@@ -153,6 +154,9 @@ fn without_escapes(bytes: &[u8]) -> Vec<u8> {
     }
     out
 }
+
+mod stall;
+pub use stall::*;
 
 /// `1h02m05s`, `3m07s` or `12s`.
 pub fn elapsed(d: Duration) -> String {

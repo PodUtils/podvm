@@ -354,91 +354,11 @@ pub const USER: &[Group] = &[
             ),
         ],
     },
-    Group {
-        name: "Windows guest",
-        vars: &[
-            v(
-                "PODVM_WINDOWS_BASE",
-                "a directory",
-                "Names the cache of the base image of a Windows guest. With no value, it is \
-                 windows/base.vhdx in the store.",
-            ),
-            v(
-                "PODVM_DOS_BASE",
-                "a directory",
-                "Names the cache of the base image of a DOS guest, apart from the Windows cache.",
-            ),
-            v(
-                "PODVM_MACHINES_DIR",
-                "a directory",
-                "Names the directory of all machines. With no value, it is windows/machines in the \
-                 store.",
-            ),
-            v(
-                "PODVM_TOOLS_DIR",
-                "a directory",
-                "Names the directory of the copy of the emulator. With no value, it is \
-                 tools/qemu-VERSION in the store.",
-            ),
-            v(
-                "PODVM_WINDOWS_KEEP",
-                "any value",
-                "Keeps the per-run directory of a Windows run or install, which podvm removes \
-                 otherwise.",
-            ),
-            v(
-                "PODVM_WINDOWS_KEEP_FAILED",
-                "a directory",
-                "Copies the logs of WinPE to this directory when an install fails.",
-            ),
-            v(
-                "PODVM_WINDOWS_SHOTS",
-                "a directory",
-                "Writes a screen dump of the guest to this directory during an install.",
-            ),
-            v(
-                "PODVM_WINDOWS_HYPERV",
-                "0",
-                "0 drops the Hyper-V flags of an install and of a desktop machine of run -d \
-                 (the B leg of experiment 509).",
-            ),
-            v(
-                "PODVM_WINDOWS_INSTALL_DEADLINE",
-                "1 to 18446744073709551",
-                "Bounds the time of an install, in seconds. Another value is an error with exit 125.",
-            ),
-            v(
-                "PODVM_WINDOWS_INSTALL_MEM",
-                "a size, such as 8G, up to 9223372036854775807 bytes",
-                "Sets the memory of the guest of an install. Another value is an error with exit 125.",
-            ),
-            v(
-                "PODVM_WINDOWS_INSTALL_CPUS",
-                "1 to 64",
-                "Sets the CPU count of the guest of an install. Another value is an error with exit 125.",
-            ),
-            v(
-                "PODVM_WINDOWS_ISO_BUS",
-                "usb",
-                "usb puts the install ISO on a USB bus. It is a diagnosis only.",
-            ),
-            v(
-                "PODVM_WINDOWS_ROOT_BUS",
-                "sata",
-                "sata puts the root disk of an install on SATA. It is a diagnosis only: Windows \
-                 installed on SATA does not boot from NVMe.",
-            ),
-            v(
-                "PODVM_WINDOWS_MAILBOX",
-                "any value",
-                "Sends the command of a named Windows machine through the mailbox, not through \
-                 the guest agent.",
-            ),
-        ],
-    },
+    windows::GROUP,
 ];
 
 mod homes;
+mod windows;
 #[cfg_attr(not(test), allow(unused_imports))] // read by the unit test only
 pub use homes::{DEV, INTERNAL};
 

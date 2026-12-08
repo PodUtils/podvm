@@ -118,6 +118,15 @@ pub(crate) static INSTALL_DEADLINE: Rule = rule(
     1,
     SECONDS_MAX,
 );
+/// TODO/machine.md T-2265: the seconds with no growth of the root disk
+/// that end an install in a phase that writes.
+pub(crate) static INSTALL_STALL: Rule = rule(
+    "PODVM_WINDOWS_INSTALL_STALL",
+    "whole seconds",
+    Kind::Whole,
+    1,
+    SECONDS_MAX,
+);
 
 /// Each rule. The test (`number::tests`) walks it; a number with no row here has no bounded
 /// parser, and the test of the production parsers names it.
@@ -148,6 +157,7 @@ pub(crate) static RULES: &[&Rule] = &[
     &INSTALL_MEM,
     &INSTALL_CPUS,
     &INSTALL_DEADLINE,
+    &INSTALL_STALL,
 ];
 
 /// A size of a key of a profile (`limits.file_max`, `limits.memory`): the

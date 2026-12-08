@@ -8,6 +8,27 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a Windows install whose disk does not grow in "copying files" ends after 20 minutes, 2026-12-08
+
+Record: T-2265.
+Deployed: not deployed; no version change.
+
+- `podvm pull` of a Windows ISO ends the install when the root disk does
+  not grow by 16 MiB for 20 minutes under KVM (2h40m under TCG; both
+  estimates) in the phase "copying files". This phase holds from the
+  first write of Setup to the specialize pass, so it includes the reboot
+  of WinPE and the first boot of the root disk. podvm prints one line
+  with the time, the size on the disk, the last phase that it saw and the
+  starts of the Windows Boot Manager on COM1, for example "the root disk
+  did not grow for 20m00s (15.73 GiB on the disk since 10m32s); the last
+  phase that podvm saw is "copying files", and the firmware started the
+  Windows Boot Manager of the root disk 3 times; the emulator is
+  stopped", and exits 125. Before, it waited to the deadline of 2 h.
+  `PODVM_WINDOWS_KEEP_FAILED` keeps the log stick, the serial log and the
+  root disk, and `PODVM_WINDOWS_SHOTS` gets a last screen.
+  `PODVM_WINDOWS_INSTALL_STALL` (seconds) sets another bound. The other
+  phases do not end by this rule.
+
 ## 0.2.0-beta.43 (2026-12-05)
 
 ### Known gaps: what the checks of 0.2.0-beta.43 prove, and what stays open, 2026-12-05

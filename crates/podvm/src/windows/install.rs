@@ -394,8 +394,14 @@ fn watch(
     let deadline = crate::number::env(verb, &crate::number::INSTALL_DEADLINE)?
         .map(Duration::from_secs)
         .unwrap_or_else(|| inst::deadline(guest.plan.accel));
+    // TODO/machine.md T-2265: `PODVM_WINDOWS_INSTALL_STALL` (seconds)
+    // bounds the time with no growth of the disk in a phase that writes.
+    let stall_after = crate::number::env(verb, &crate::number::INSTALL_STALL)?
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| inst::stall_after(guest.plan.accel));
     let mut phase = Phase::Booting;
     let mut last_line = Instant::now();
+    let mut mark = None;
     loop {
         let serial = std::fs::read(&guest.plan.serial).unwrap_or_default();
         let written = std::fs::metadata(&guest.plan.root)
@@ -420,6 +426,16 @@ fn watch(
                 name,
                 super::install_fail::dead_end_line(words, phase, written),
             ));
+        }
+        // TODO/machine.md T-2265: run 47475067942 showed the same size in
+        // "copying files" from 10m32s to the deadline of 2 h.
+        match inst::stall_step(mark, phase, start.elapsed(), written, stall_after) {
+            Ok(m) => mark = Some(m),
+            Err(stall) => {
+                shot(guest.plan, start, phase);
+                let starts = inst::boot_manager_starts(&serial);
+                return Err(fail(verb, name, inst::stall_line(&stall, starts)));
+            }
         }
         if guest.exited() {
             return Err(fail(

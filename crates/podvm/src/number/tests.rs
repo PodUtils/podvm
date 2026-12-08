@@ -122,6 +122,7 @@ fn probes(flag: &str) -> Vec<Probe> {
         "PODVM_WINDOWS_INSTALL_MEM" => vec![("", |x| env_takes(&INSTALL_MEM, x))],
         "PODVM_WINDOWS_INSTALL_CPUS" => vec![("", |x| env_takes(&INSTALL_CPUS, x))],
         "PODVM_WINDOWS_INSTALL_DEADLINE" => vec![("", |x| env_takes(&INSTALL_DEADLINE, x))],
+        "PODVM_WINDOWS_INSTALL_STALL" => vec![("", |x| env_takes(&INSTALL_STALL, x))],
         other => panic!("{other}: a rule with no production parser in the table"),
     }
 }
