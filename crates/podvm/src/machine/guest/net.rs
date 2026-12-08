@@ -8,12 +8,13 @@
 //! with the address of QEMU's user-mode network (10.0.2.15/24, the gateway
 //! 10.0.2.2, which reaches the host's loopback), and writes
 //! `/etc/resolv.conf` with QEMU's resolver 10.0.2.3. Each step that fails
-//! is one line on the console; the command runs either way.
+//! is one line on the console; the command runs either way. A kernel that
+//! builds the NIC driver in needs no module: the step loads only what
+//! `/sys/bus/virtio/drivers` does not show (TODO/machine.md T-2269,
+//! [`super::drivers::NET_STEP`]).
 
 use std::os::fd::AsRawFd;
 
-/// The modules, in the order that their symbols need.
-pub const MODULES: [&str; 3] = ["failover", "net_failover", "virtio_net"];
 pub const DIR: &str = "/podvm/modules";
 pub const ADDR: [u8; 4] = [10, 0, 2, 15];
 pub const MASK: [u8; 4] = [255, 255, 255, 0];
@@ -199,36 +200,15 @@ fn load_named(names: &[String]) -> i32 {
     rc
 }
 
-/// The modules of the pin that a step of the guest loads: none where
-/// `guest-root` loaded each module of the kernel of the image
-/// (TODO/machine.md T-1994, [`super::kernel_image::MARK`]), none in a
-/// guest of the pvm tier, and none where the kernel builds each driver in
-/// (T-2197, [`super::kernel_podos::MARK`]).
-pub(crate) fn pinned<'a>(names: &'a [&'a str]) -> &'a [&'a str] {
-    // TODO/machine.md T-2112: a guest of the pvm tier boots no pinned kernel.
-    if [
-        super::kernel_image::MARK,
-        super::pvm_host::MARK,
-        super::kernel_podos::MARK,
-    ]
-    .iter()
-    .any(|m| std::path::Path::new(m).exists())
-    {
-        &[]
-    } else {
-        names
-    }
-}
-
 pub fn main(args: &[String]) -> i32 {
     if args.first().is_some_and(|a| a == "--load") {
         return load_named(&args[1..]);
     }
     let mut failed = Vec::new();
-    for m in pinned(&MODULES) {
-        if let Err(e) = load(m) {
-            failed.push(e);
-        }
+    // TODO/machine.md T-2269: only the drivers that the kernel does not have.
+    match super::drivers::to_load(&super::drivers::NET_STEP) {
+        Ok(names) => failed.extend(names.into_iter().filter_map(|m| load(m).err())),
+        Err(e) => failed.push(e),
     }
     let present = || std::path::Path::new("/sys/class/net/eth0").exists();
     for _ in 0..60 {

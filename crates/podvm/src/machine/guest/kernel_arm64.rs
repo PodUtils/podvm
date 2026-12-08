@@ -51,7 +51,7 @@ fn cached(dir: &Path) -> Option<Assets> {
         kernel,
         modules: Vec::new(),
         volume_modules,
-        built_in: false,
+        known: super::drivers::Known::Modules,
     })
 }
 

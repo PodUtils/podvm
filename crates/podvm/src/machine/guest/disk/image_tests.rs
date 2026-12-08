@@ -257,52 +257,54 @@ fn the_root_of_the_guest_is_the_disk_where_it_can_be() {
     let rv = g(Arch::Riscv64, Arch::Riscv64);
     // (the variable, the guest and its host, the drivers of the disk,
     // --podvm-engine)
-    let cases: [(Option<&str>, super::Guest, bool, bool, Want); 15] = [
-        (None, x86, true, false, Ok(true)),
-        (None, arm, true, false, Ok(true)),
-        (None, arm_on_x86, true, false, Ok(false)),
-        (None, x86_on_arm, true, false, Ok(false)),
-        (None, rv, true, false, Ok(false)),
-        (None, x86, false, false, Ok(false)),
-        (None, arm, false, false, Ok(false)),
-        (None, x86, true, true, Ok(false)),
-        (Some("initramfs"), x86, true, false, Ok(false)),
-        (Some("disk"), x86, true, false, Ok(true)),
-        (Some("disk"), arm, true, true, Ok(true)),
+    let no =
+        Some("the kernel of this guest brings no ext4, virtio disk and overlay module of podvm");
+    let cases: [(Option<&str>, super::Guest, Option<&str>, bool, Want); 15] = [
+        (None, x86, None, false, Ok(true)),
+        (None, arm, None, false, Ok(true)),
+        (None, arm_on_x86, None, false, Ok(false)),
+        (None, x86_on_arm, None, false, Ok(false)),
+        (None, rv, None, false, Ok(false)),
+        (None, x86, no, false, Ok(false)),
+        (None, arm, no, false, Ok(false)),
+        (None, x86, None, true, Ok(false)),
+        (Some("initramfs"), x86, None, false, Ok(false)),
+        (Some("disk"), x86, None, false, Ok(true)),
+        (Some("disk"), arm, None, true, Ok(true)),
         (
             Some("disk"),
             arm_on_x86,
-            true,
+            None,
             false,
             Err("linux/arm64 on a linux/amd64 host, and podvm has no binary"),
         ),
         (
             Some("disk"),
             rv,
-            true,
+            None,
             false,
             Err("takes no virtio-pci disk"),
         ),
         (
             Some("disk"),
             arm,
+            no,
             false,
-            false,
-            Err("PODVM_MACHINE_KERNEL_ARM64"),
+            Err("the kernel of this guest brings no ext4"),
         ),
         (
             Some("ram"),
             x86,
-            true,
+            None,
             false,
             Err("the values are disk and initramfs"),
         ),
     ];
     for (var, guest, drivers, engine, want) in cases {
         match (super::root_choice(var, guest, drivers, engine), want) {
-            (Ok(got), Ok(w)) => assert_eq!(got, w, "{var:?} {guest:?} {drivers}"),
+            (Ok(got), Ok(w)) => assert_eq!(got, w, "{var:?} {guest:?} {drivers:?}"),
             (Err(got), Err(w)) => assert!(got.contains(w) && got.contains("T-1994"), "{got}"),
-            (got, w) => panic!("{var:?} {guest:?} {drivers}: want {w:?}, got {got:?}"),
+            (got, w) => panic!("{var:?} {guest:?} {drivers:?}: want {w:?}, got {got:?}"),
         }
     }
     let mut argv: Vec<String> = ["-append", "console=ttyS0 rdinit=/podvm-init", "-m"]

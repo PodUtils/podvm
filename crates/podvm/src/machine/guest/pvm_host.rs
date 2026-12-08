@@ -126,7 +126,7 @@ pub fn assets(r: &super::Request) -> Result<Assets, String> {
         kernel,
         modules,
         volume_modules: Vec::new(),
-        built_in: false,
+        known: super::drivers::Known::Modules,
     })
 }
 

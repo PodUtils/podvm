@@ -74,15 +74,14 @@ pub fn modloop_sha256() -> &'static str {
 
 /// What a guest boots with: the kernel, the module files of the network,
 /// and the module files of the 9p volumes (T-1723); no module where
-/// `PODVM_MACHINE_KERNEL` names the kernel.
+/// `PODVM_MACHINE_KERNEL` names the kernel, whose drivers `known` gives.
 pub struct Assets {
     pub kernel: PathBuf,
     pub modules: Vec<(&'static str, PathBuf)>,
     pub volume_modules: Vec<(&'static str, PathBuf)>,
-    /// TODO/machine.md T-2197: the kernel has each driver of a guest built
-    /// in and no module support (a podos kernel, [`super::kernel_podos`]):
-    /// the guest loads no module, and each step that loads one skips it.
-    pub built_in: bool,
+    /// TODO/machine.md T-2197, T-2269: what podvm knows of the drivers that
+    /// the kernel builds in ([`super::drivers`]).
+    pub known: super::drivers::Known,
 }
 
 /// The module files of a run and the names of the module list of its
@@ -108,7 +107,8 @@ pub fn modules_of_run(
         modules.extend(own(&assets.volume_modules));
     }
     let mut names = Vec::new();
-    if r.engine {
+    // T-2269: a kernel of a variable builds the engine in (or is refused).
+    if r.engine && assets.known == super::drivers::Known::Modules {
         let m = super::engine::ensure(r.store_root)?;
         names = m.iter().map(|(n, _)| n.clone()).collect();
         modules.extend(m);
@@ -127,14 +127,6 @@ pub fn modules_of_run(
         }
     }
     Ok((modules, names))
-}
-
-impl Assets {
-    /// The kernel brings the drivers of the steps of a guest: the module
-    /// set of the Alpine pin, or each driver built in.
-    pub fn drivers(&self) -> bool {
-        self.built_in || !self.modules.is_empty()
-    }
 }
 
 fn cached(dir: &Path) -> Option<Assets> {
@@ -156,7 +148,7 @@ fn cached(dir: &Path) -> Option<Assets> {
         kernel,
         modules,
         volume_modules,
-        built_in: false,
+        known: super::drivers::Known::Modules,
     })
 }
 
@@ -170,11 +162,13 @@ pub fn ensure(store_root: &Path) -> Result<Assets, String> {
             // first use is recorded and a change refuses.
             crate::assets::verify(store_root, "machine-kernel", &p, None)
                 .map_err(|e| format!("PODVM_MACHINE_KERNEL: {e}"))?;
+            // TODO/machine.md T-2269: the drivers of its config.
+            let known = super::drivers::of_kernel_file(&p, "PODVM_MACHINE_KERNEL")?;
             Ok(Assets {
                 kernel: p,
                 modules: Vec::new(),
                 volume_modules: Vec::new(),
-                built_in: false,
+                known,
             })
         } else {
             Err(format!(

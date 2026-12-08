@@ -175,17 +175,16 @@ unsafe extern "C" {
 /// TODO/machine.md T-2121: `podvm guest-9p` in the guest mounts each 9p
 /// share, and podvm runs in a guest of the architecture of the host only
 /// (`in_guest`, T-1890). A foreign guest (of the OCI name `oci`) is a copy
-/// also where its kernel has the 9p driver (`has_9p`: each podos kernel
-/// builds it in, and the Alpine kernel has its modules); a guest of the
-/// host architecture is a copy only with a kernel of
-/// `PODVM_MACHINE_KERNEL`, which has no 9p module.
+/// also where its kernel has the 9p driver; a guest of the host
+/// architecture is a copy only where its kernel has no 9p (`no_9p`, the
+/// cause: TODO/machine.md T-2269, [`super::drivers::Serves::no_9p`]).
 pub fn copy_cause(
     volumes: &[(std::path::PathBuf, String, bool)],
     in_guest: bool,
-    has_9p: bool,
+    no_9p: Option<&str>,
     oci: &str,
 ) -> Option<String> {
-    if volumes.is_empty() || (in_guest && has_9p) {
+    if volumes.is_empty() || (in_guest && no_9p.is_none()) {
         None
     } else if !in_guest {
         Some(format!(
@@ -193,7 +192,7 @@ pub fn copy_cause(
              podvm in it"
         ))
     } else {
-        Some("the kernel of PODVM_MACHINE_KERNEL has no 9p module".to_string())
+        no_9p.map(str::to_string)
     }
 }
 
@@ -330,10 +329,10 @@ fn join_held(file: &str) -> Result<bool, String> {
 /// The subcommand. Exit 0 where each volume is mounted, 1 otherwise.
 pub fn main(args: &[String]) -> i32 {
     let mut failed = Vec::new();
-    for m in super::net::pinned(&MODULES) {
-        if let Err(e) = super::net::load(m) {
-            failed.push(e);
-        }
+    // TODO/machine.md T-2269: only the drivers that the kernel does not have.
+    match super::drivers::to_load(&super::drivers::NINE_STEP) {
+        Ok(names) => failed.extend(names.into_iter().filter_map(|m| super::net::load(m).err())),
+        Err(e) => failed.push(e),
     }
     let (held, args) = match args {
         [flag, file, rest @ ..] if flag == HOLD_FLAG => (Some(file), rest),

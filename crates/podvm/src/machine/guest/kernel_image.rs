@@ -400,7 +400,7 @@ pub fn of_run(r: &super::Request) -> Result<(Assets, Option<Own>), String> {
         kernel,
         modules: Vec::new(),
         volume_modules: Vec::new(),
-        built_in: false,
+        known: super::drivers::Known::Modules,
     };
     Ok((assets, Some(own)))
 }

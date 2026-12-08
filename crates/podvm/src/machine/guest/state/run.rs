@@ -120,9 +120,11 @@ pub struct Ctx<'a> {
     /// none for the pin: its archive has the mark of the release, and
     /// `guest-root` loads each module of [`RootLine::load`].
     pub image_kernel: Option<&'a str>,
-    /// The kernel builds each driver in (TODO/machine.md T-2197): the
-    /// guest has podvm and loads no module.
-    pub built_in: bool,
+    /// podvm goes into the guest with no module file (TODO/machine.md
+    /// T-2197, T-2269: a kernel that builds its drivers in).
+    pub podvm: bool,
+    /// The stderr of the guest goes over a virtio port (T-2121).
+    pub virtio_err: bool,
     /// The guest has the virtio balloon (TODO/machine.md T-2123).
     pub balloon: bool,
     /// The modules of the list of the archive: the balloon driver of the
@@ -188,7 +190,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         }
     };
     let fixed = Paths {
-        virtio_err: c.built_in,
+        virtio_err: c.virtio_err,
         balloon: c.balloon,
         ..Paths::fixed(c.root.as_ref())
     };
@@ -292,7 +294,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 slots,
                 incoming: Some(incoming),
                 root: root_line.clone(),
-                virtio_err: c.built_in,
+                virtio_err: c.virtio_err,
                 balloon: c.balloon,
             };
             let argv = line(r, c.accel, meta.mem_mib << 20, c.kernel, &paths);
@@ -307,7 +309,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         Plan::Save { .. } => {
             let script = template(&files.nonce);
             let own = c.image_kernel.map(str::to_string); // T-1994
-            let made = super::super::archive::tools(c.modules, c.engine.to_vec(), own, c.built_in)
+            let made = super::super::archive::tools(c.modules, c.engine.to_vec(), own, c.podvm)
                 .and_then(|tools| {
                     // The root disk holds the image: the initrd has podvm's
                     // files only (T-1994).
@@ -340,7 +342,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 slots,
                 incoming: None,
                 root: root_line.clone(),
-                virtio_err: c.built_in,
+                virtio_err: c.virtio_err,
                 balloon: c.balloon,
             };
             let argv = line(r, c.accel, mem, c.kernel, &paths);

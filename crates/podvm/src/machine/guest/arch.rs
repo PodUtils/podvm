@@ -357,10 +357,10 @@ pub fn kernel(store_root: &Path, arch: Arch, verb: &str, engine: bool) -> Result
         };
         crate::assets::verify(store_root, &label, &p, None).map_err(|e| format!("{var}: {e}"))?;
         return Ok(Assets {
+            known: super::drivers::of_kernel_file(&p, var)?,
             kernel: p,
             modules: Vec::new(),
             volume_modules: Vec::new(),
-            built_in: false,
         });
     }
     let alpine = |store_root: &Path| match arch {

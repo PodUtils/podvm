@@ -12,11 +12,15 @@
 //! arm64 guest under KVM boots `tcg-arm64-Image` too (PodUtils/podos#7 names
 //! both for KVM) until the repin of COORD-295 (PodUtils/podvm#742).
 //!
-//! Each kernel of the release is built with no module support
-//! (`# CONFIG_MODULES is not set` in each `TARGET-config` of the release,
-//! read 2026-12-03): each driver of a guest (virtio-net, virtio-blk, 9p,
-//! the balloon, ext4, overlayfs, vsock, the 8250 UART) is built in, so a
-//! guest of a podos kernel loads no module ([`Assets::built_in`]).
+//! Each kernel that podvm pins (`pvm-guest`, `tcg-*`) builds each driver of
+//! a guest in (virtio-net, virtio-blk, 9p, the balloon, ext4, overlayfs,
+//! vsock, the 8250 UART), so a guest of a podos pin loads no module
+//! ([`super::drivers::Known::Pin`]). These pins have no module support
+//! (`# CONFIG_MODULES is not set`, read 2026-12-03); the `native-*`
+//! kernels of podos set `CONFIG_MODULES=y` and still build each driver of
+//! a guest in. podvm does not read `CONFIG_MODULES`: the steps of the guest
+//! probe each driver before they load a module (TODO/machine.md T-2269,
+//! [`super::drivers::missing`]).
 //!
 //! The fetch is `pod_guest::fetch::store`: the bytes go to `NAME.part`
 //! under its lock, a break resumes by `Range`, more bytes than the pinned
@@ -39,11 +43,6 @@ use super::kernel::Assets;
 
 /// The service of `pod-services` that pins the kernels.
 pub const SERVICE: &str = "podos-kernels";
-
-/// The file of the run archive that tells each step of the guest that the
-/// kernel builds each driver in: no step loads a module
-/// ([`super::net::pinned`]).
-pub const MARK: &str = "/podvm/built-in";
 
 /// The longest wait for the fetch of another run.
 const LOCK_WAIT: Duration = Duration::from_secs(600);
@@ -225,7 +224,7 @@ pub fn ensure(store_root: &Path, verb: &str, endpoint: &'static str) -> Result<A
         kernel,
         modules: Vec::new(),
         volume_modules: Vec::new(),
-        built_in: true,
+        known: super::drivers::Known::Pin,
     };
     let damaged = |why: &str| {
         eprintln!(

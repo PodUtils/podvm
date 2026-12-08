@@ -107,7 +107,7 @@ fn a_saved_state_refuses_a_mapped_volume() {
 /// TODO/machine.md T-2121: the line of each `-v` tells the true cause of a
 /// copy. A foreign guest has no podvm to mount a 9p share, also where its
 /// kernel has the 9p driver; a guest of the host architecture is a copy
-/// only with a kernel of `PODVM_MACHINE_KERNEL`. A `:mapped` volume that
+/// only with a kernel with no 9p, with that cause (T-2269). A `:mapped` volume that
 /// would be a copy refuses with the same cause. Two tables: the facts of
 /// the guest and the copy; the cause, the volume and the words of the
 /// line.
@@ -115,20 +115,17 @@ fn a_saved_state_refuses_a_mapped_volume() {
 fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
     use super::{check_mapped, copy_cause, notice_lines};
     let vol = |ro| vec![(std::path::PathBuf::from("/h"), "/g".to_string(), ro)];
-    // (podvm in the guest, the kernel has 9p, a copy)
-    for (in_guest, has_9p, copy) in [
-        (true, true, false),
-        (true, false, true),
-        (false, true, true),
-    ] {
+    let no = Some("the kernel config /k/config does not build in 9p (CONFIG_9P_FS is not set)");
+    // (podvm in the guest, why the kernel has no 9p, a copy)
+    for (in_guest, no_9p, copy) in [(true, None, false), (true, no, true), (false, None, true)] {
         assert_eq!(
-            copy_cause(&vol(false), in_guest, has_9p, "loong64").is_some(),
+            copy_cause(&vol(false), in_guest, no_9p, "loong64").is_some(),
             copy
         );
-        assert_eq!(copy_cause(&[], in_guest, has_9p, "loong64"), None);
+        assert_eq!(copy_cause(&[], in_guest, no_9p, "loong64"), None);
     }
-    let foreign = copy_cause(&vol(false), false, true, "loong64").unwrap();
-    let kernel_var = copy_cause(&vol(false), true, false, "amd64").unwrap();
+    let foreign = copy_cause(&vol(false), false, None, "loong64").unwrap();
+    let kernel_var = copy_cause(&vol(false), true, no, "amd64").unwrap();
     let mapped = vec!["/g".to_string()];
     // (the cause of a copy, read-only, mapped, the words, the words it must not hold)
     type Row<'a> = (Option<&'a str>, bool, bool, &'a [&'a str], &'a [&'a str]);
@@ -144,7 +141,10 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
             Some(&kernel_var),
             false,
             false,
-            &["is a copy", "PODVM_MACHINE_KERNEL has no 9p module"],
+            &[
+                "is a copy",
+                "does not build in 9p (CONFIG_9P_FS is not set)",
+            ],
             &["linux/"],
         ),
         (

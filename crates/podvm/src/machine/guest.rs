@@ -12,7 +12,7 @@
 //!
 //! A `-v HOST:GUEST` is a 9p mount of the host directory ([`vol`],
 //! TODO/machine.md T-1723), so a write in the guest lands on the host; with
-//! a kernel of `PODVM_MACHINE_KERNEL` (no 9p module) it is a copy. `-t`
+//! a kernel with no 9p ([`drivers`], T-2269) it is a copy. `-t`
 //! runs the command on a terminal of a virtio console ([`tty`]).
 
 pub(crate) mod arch; // TODO/machine.md T-1890
@@ -21,6 +21,7 @@ pub(crate) mod channel;
 pub(crate) mod cpio;
 pub(crate) mod disk; // TODO/machine.md T-1968
 mod drive;
+pub(crate) mod drivers; // TODO/machine.md T-2269
 pub(crate) mod engine;
 pub(crate) mod exec; // TODO/machine.md T-1750
 pub(crate) mod init;
@@ -171,17 +172,12 @@ pub fn boot(r: &Request) -> i32 {
         Ok(k) => k,
         Err(e) => return fail(format!("the guest kernel: {e}")),
     };
-    // TODO/machine.md T-2197: a podos kernel builds each driver in; podvm
+    // TODO/machine.md T-2197, T-2269: what the kernel builds in; podvm
     // runs in a guest of the architecture of the host only.
-    let built_in = assets.built_in;
+    let serves = drivers::serves(&assets, own.is_some(), r.arch);
     let podvm_in_guest = r.arch == arch::Arch::host();
-    if r.engine && built_in {
-        return fail(format!(
-            "--podvm-engine needs the Alpine kernel with its engine modules, and a linux/{} \
-             guest has only the podos kernel {} (TODO/machine.md T-1780, T-2197)",
-            r.arch.oci(),
-            r.arch.spec().podos
-        ));
+    if let (true, Err(e)) = (r.engine, &serves.engine) {
+        return fail(e.clone());
     }
     // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal of
     // the Alpine kernel, which is no PVM guest kernel.
@@ -192,8 +188,12 @@ pub fn boot(r: &Request) -> i32 {
     };
     let balloon = r.balloon; // TODO/machine.md T-2110, T-2123
                              // TODO/machine.md T-1723, T-2121: a 9p mount, or a copy with its cause.
-    let has_9p = own.is_some() || !assets.volume_modules.is_empty() || built_in;
-    let copy = vol::copy_cause(&r.volumes, podvm_in_guest, has_9p, r.arch.oci());
+    let copy = vol::copy_cause(
+        &r.volumes,
+        podvm_in_guest,
+        serves.no_9p.as_deref(),
+        r.arch.oci(),
+    );
     let nine = !r.volumes.is_empty() && copy.is_none();
     if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, copy.as_deref()) {
         return fail(e); // T-2103
@@ -212,8 +212,8 @@ pub fn boot(r: &Request) -> i32 {
             Err(e) => return fail(e),
         };
     // TODO/machine.md T-1994: the root on the disk of the image.
-    let set = assets.drivers() || own.is_some();
-    let on_disk = match disk::root_wanted(r, set) {
+    let no_disk = serves.no_disk.as_deref();
+    let on_disk = match disk::root_wanted(r, no_disk) {
         Ok(b) => b && !r.pvm, // T-2112: the pvm guest keeps its root in the initramfs
         Err(e) => return fail(e),
     };
@@ -221,8 +221,8 @@ pub fn boot(r: &Request) -> i32 {
     let own_load = own
         .as_ref()
         .map(|o| o.load.as_slice())
-        .or(built_in.then_some(&[][..]));
-    let disk_load = match disk::add_modules(r, on_disk, set, own_load, &mut modules) {
+        .or(serves.disk_built_in.then_some(&[][..]));
+    let disk_load = match disk::add_modules(r, on_disk, no_disk, own_load, &mut modules) {
         Ok(names) => names, // TODO/machine.md T-1968
         Err(e) => return fail(e),
     };
@@ -230,7 +230,7 @@ pub fn boot(r: &Request) -> i32 {
         &modules,
         engine_names,
         own.as_ref().map(|o| o.release.clone()),
-        built_in && podvm_in_guest,
+        serves.podvm && podvm_in_guest,
     ) {
         Ok(t) => t.map(|t| archive::Tools { pvm: r.pvm, ..t }),
         Err(e) => return fail(e),
@@ -249,7 +249,7 @@ pub fn boot(r: &Request) -> i32 {
     // The guest of a state has podvm and 9p: the pin, or the kernel of the
     // image with 9p, whose modules `guest-root` of systemd as PID 1 loads.
     let pinned = (!assets.volume_modules.is_empty() && !assets.modules.is_empty())
-        || (built_in && podvm_in_guest)
+        || (serves.holds_state() && podvm_in_guest)
         || (own.as_ref().is_some_and(|o| o.nine) && pid1.is_some() && on_disk);
     // The saved state first where it serves the run (call C27, T-2008);
     // on the root disk its guest has systemd as PID 1 (T-1994).
@@ -268,9 +268,16 @@ pub fn boot(r: &Request) -> i32 {
         Some(Ok(d)) => Some(d),
         Some(Err(e)) => return fail(e),
     };
+    let no_podvm = match podvm_in_guest {
+        true => "the kernel of this guest brings no module set of podvm".to_string(),
+        false => format!(
+            "podvm has no binary of linux/{} for the guest",
+            r.arch.oci()
+        ),
+    };
     if let Some(why) = tools
         .is_none()
-        .then(|| archive::needs_tools(r, init_image))
+        .then(|| archive::needs_tools(r, init_image, &no_podvm))
         .flatten()
     {
         return fail(why);
@@ -308,8 +315,9 @@ pub fn boot(r: &Request) -> i32 {
             modules: &all,
             pinned_kernel: pinned,
             image_kernel: own.as_ref().map(|o| o.release.as_str()), // T-1994
-            built_in,
-            balloon, // T-2123
+            podvm: serves.podvm && podvm_in_guest,
+            virtio_err: serves.virtio_err, // T-2121, T-2269
+            balloon,                       // T-2123
             engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),
             notice: &notice,
         };
@@ -440,7 +448,7 @@ pub fn boot(r: &Request) -> i32 {
         );
     }
     argv.extend(r.keeper.iter().flat_map(exec::keeper_args));
-    arch::err_port(&mut argv, r.arch, arch::virtio_err_of_pin(r.arch, built_in)); // T-2121
+    arch::err_port(&mut argv, r.arch, serves.virtio_err); // T-2121, T-2269
     if r.net_none {
         no_nic(&mut argv);
     }

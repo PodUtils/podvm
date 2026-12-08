@@ -9,16 +9,22 @@ use super::*;
 #[test]
 fn the_size_of_a_disk_holds_or_refuses_by_name() {
     type Want = Result<u64, &'static str>;
-    let cases: [(&str, bool, bool, Want); 9] = [
-        ("67108864B", true, true, Ok(64 << 20)),
-        ("1073741824B", true, true, Ok(1 << 30)),
-        ("17592186040320B", true, true, Ok((1 << 44) - 4096)),
-        ("17592186044416B", true, true, Err("16 TiB")),
-        ("67108864B", false, true, Err("linux/arm64")),
-        ("67108864B", true, false, Err("PODVM_MACHINE_KERNEL")),
-        ("1048576B", true, true, Err("fewer than 64 MiB")),
-        ("64m", true, true, Err("not a count of bytes")),
-        ("B", true, true, Err("not a count of bytes")),
+    let no = Some("the kernel config /k/config does not build in ext4 (CONFIG_EXT4_FS=m)");
+    let cases: [(&str, bool, Option<&str>, Want); 9] = [
+        ("67108864B", true, None, Ok(64 << 20)),
+        ("1073741824B", true, None, Ok(1 << 30)),
+        ("17592186040320B", true, None, Ok((1 << 44) - 4096)),
+        ("17592186044416B", true, None, Err("16 TiB")),
+        ("67108864B", false, None, Err("linux/arm64")),
+        (
+            "67108864B",
+            true,
+            no,
+            Err("needs ext4, the virtio disk and overlay, and the kernel config"),
+        ),
+        ("1048576B", true, None, Err("fewer than 64 MiB")),
+        ("64m", true, None, Err("not a count of bytes")),
+        ("B", true, None, Err("not a count of bytes")),
     ];
     for (value, amd64, pinned, want) in cases {
         let got = match bytes_of(value) {
@@ -31,7 +37,7 @@ fn the_size_of_a_disk_holds_or_refuses_by_name() {
                 assert!(g.contains(w), "{value}: {w:?} is not in {g:?}");
                 assert!(g.starts_with("--storage-opt size="), "{value}: {g}");
             }
-            (w, g) => panic!("{value} amd64={amd64} pinned={pinned}: want {w:?}, got {g:?}"),
+            (w, g) => panic!("{value} amd64={amd64} pinned={pinned:?}: want {w:?}, got {g:?}"),
         }
     }
     assert_eq!(of_value(None, false), Ok(None), "no flag is no disk");

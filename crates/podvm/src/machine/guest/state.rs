@@ -157,8 +157,9 @@ pub fn refusal(a: &Asks) -> Option<String> {
     }
     if !a.pinned_kernel {
         return no(
-            "a kernel with no module set of podvm (PODVM_MACHINE_KERNEL), or a kernel of the \
-             image (PODVM_MACHINE_IMAGE_KERNEL) with no 9p or no systemd as PID 1 on the disk",
+            "a guest with no podvm or no 9p in it (a kernel of PODVM_MACHINE_KERNEL whose \
+             config podvm cannot read or does not build 9p in, or a kernel of the image \
+             (PODVM_MACHINE_IMAGE_KERNEL) with no 9p or no systemd as PID 1 on the disk)",
         );
     }
     if a.tty {

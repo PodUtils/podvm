@@ -140,25 +140,24 @@ pub fn of_value(value: Option<&str>, amd64: bool) -> Result<Option<u64>, String>
     let bytes = bytes_of(v).ok_or_else(|| {
         format!("--storage-opt size={v}: not a count of bytes (TODO/machine.md T-1968)")
     })?;
-    let pinned = std::env::var_os("PODVM_MACHINE_KERNEL").is_none();
-    match refusal(amd64, pinned, bytes) {
+    // TODO/machine.md T-2269: the drivers of the kernel come later
+    // ([`add_modules`]).
+    match refusal(amd64, None, bytes) {
         Some(why) => Err(why),
         None => Ok(Some(bytes)),
     }
 }
 
 /// Why a guest cannot have a disk of `bytes`, or `None`. `amd64` is a
-/// guest of the pinned x86_64 kernel; `pinned` is a kernel with the module
-/// set of the pin (no `PODVM_MACHINE_KERNEL`).
-pub fn refusal(amd64: bool, pinned: bool, bytes: u64) -> Option<String> {
+/// guest of the pinned x86_64 kernel; `no_disk` is why the kernel has no
+/// ext4, virtio disk and overlay (TODO/machine.md T-2269).
+pub fn refusal(amd64: bool, no_disk: Option<&str>, bytes: u64) -> Option<String> {
     let why = if !amd64 {
         "the guest needs podvm and the modules of the pinned x86_64 kernel, and a guest of \
          linux/arm64 has neither yet (TODO/machine.md T-1890)"
             .to_string()
-    } else if !pinned {
-        "the guest needs the ext4, virtio disk and overlay modules of the pinned kernel, and \
-         PODVM_MACHINE_KERNEL names another kernel"
-            .to_string()
+    } else if let Some(why) = no_disk {
+        format!("the guest needs ext4, the virtio disk and overlay, and {why}")
     } else {
         pod_guest::ext4::Layout::of(whole(bytes)).err()?.to_string()
     };
@@ -214,31 +213,31 @@ impl Guest {
 /// its image, for the value of [`ROOT_VAR`]. The default takes it where
 /// podvm runs in the guest ([`Guest::not_native`]: x86_64 on x86_64, arm64
 /// on arm64) and the kernel has ext4, the virtio disk and overlay
-/// (`drivers`: the modules of the pin, a podos kernel that builds them in,
-/// or the kernel of the image), and keeps the initramfs elsewhere; `disk`
+/// (`no_disk` is `None`: the modules of the pin, a kernel that builds them
+/// in, or the kernel of the image; else the cause, TODO/machine.md
+/// T-2269), and keeps the initramfs elsewhere; `disk`
 /// refuses such a guest by name. The default keeps the initramfs for
 /// `--podvm-engine` (`engine`) too: the overlay2 driver of an engine
 /// refuses a directory on overlayfs.
 pub fn root_choice(
     var: Option<&str>,
     guest: Guest,
-    drivers: bool,
+    no_disk: Option<&str>,
     engine: bool,
 ) -> Result<bool, String> {
     let foreign = guest.not_native();
-    let can = foreign.is_none() && drivers;
+    let can = foreign.is_none() && no_disk.is_none();
     match var {
         None | Some("") => Ok(can && !engine),
         Some("initramfs") => Ok(false),
         Some("disk") if can => Ok(true),
         Some("disk") => Err(format!(
             "{ROOT_VAR}=disk: the root disk needs podvm in the guest and a kernel with ext4, \
-             the virtio disk and overlay, and this guest is {} (TODO/machine.md T-1994)",
-            foreign.unwrap_or_else(|| {
-                "of a kernel with none of them (PODVM_MACHINE_KERNEL, \
-                 PODVM_MACHINE_KERNEL_ARM64, or the Alpine kernel of linux/arm64)"
-                    .to_string()
-            })
+             the virtio disk and overlay, and {} (TODO/machine.md T-1994)",
+            foreign.map_or_else(
+                || no_disk.unwrap_or("-").to_string(),
+                |f| format!("this guest is {f}")
+            )
         )),
         Some(other) => Err(format!(
             "{ROOT_VAR}={other}: the values are disk and initramfs (TODO/machine.md T-1994)"
@@ -246,16 +245,15 @@ pub fn root_choice(
     }
 }
 
-/// [`root_choice`] for the run `r`; `modules`: the kernel has the drivers
-/// of the disk (modules of the pin, built in, or of the image).
-pub fn root_wanted(r: &super::Request, modules: bool) -> Result<bool, String> {
-    let drivers = modules && std::env::var_os("PODVM_MACHINE_KERNEL").is_none();
+/// [`root_choice`] for the run `r`; `no_disk`: why the kernel has no
+/// drivers of the disk, or `None`.
+pub fn root_wanted(r: &super::Request, no_disk: Option<&str>) -> Result<bool, String> {
     let var = std::env::var(ROOT_VAR).ok();
     let guest = Guest {
         arch: r.arch,
         host: super::arch::Arch::host(),
     };
-    root_choice(var.as_deref(), guest, drivers, r.engine)
+    root_choice(var.as_deref(), guest, no_disk, r.engine)
 }
 
 /// The root disk of the run `r`, from the cache or built now; a damaged
@@ -276,19 +274,19 @@ pub fn root_of(r: &super::Request) -> Result<(PathBuf, root::Got), String> {
 /// TODO/machine.md T-1968, T-1994: where the run asks for a disk or its
 /// root is the disk of its image (`root`), the refusal of a guest that
 /// cannot have a disk, or the modules of the disk added to `modules`
-/// (each name once). `pinned`: the kernel has the module set of the pin.
+/// (each name once). `no_disk`: why the kernel has no drivers of a disk.
 /// The names of the disk's modules come back in the order of their load;
 /// none where the run has neither. `own`: the modules of the kernel of
 /// the image in place of the pinned set (T-1994, `kernel_image`).
 pub fn add_modules(
     r: &super::Request,
     root: bool,
-    pinned: bool,
+    no_disk: Option<&str>,
     own: Option<&[(String, PathBuf)]>,
     modules: &mut Vec<(String, PathBuf)>,
 ) -> Result<Vec<String>, String> {
     if let Some(bytes) = r.disk
-        && let Some(why) = refusal(r.arch == super::arch::Arch::Amd64, pinned, bytes)
+        && let Some(why) = refusal(r.arch == super::arch::Arch::Amd64, no_disk, bytes)
     {
         return Err(why);
     }
