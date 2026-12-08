@@ -66,17 +66,17 @@ ROOT="$(CDPATH= cd -- "$HERE/../.." && pwd)"
 # toolchain that changes under a measurement makes two runs incomparable.
 # The checksum is from https://ziglang.org/download/index.json for this version
 # and is verified before anything is unpacked.
-ZIG_VERSION="0.16.0"
+ZIG_VERSION="0.17.1"
 # One tarball for each host machine (TODO/interpose.md T-1721: the arm64
 # runner of arm.yml builds the aarch64 objects natively).
 case "$(uname -m)" in
 aarch64 | arm64)
 	ZIG_ARCH="aarch64"
-	ZIG_SHA256="ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"
+	ZIG_SHA256="a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795"
 	;;
 *)
 	ZIG_ARCH="x86_64"
-	ZIG_SHA256="70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00"
+	ZIG_SHA256="3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
 	;;
 esac
 ZIG_PREFIX="/opt/zig"
