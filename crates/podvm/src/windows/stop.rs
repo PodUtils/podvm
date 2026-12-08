@@ -144,20 +144,10 @@ fn watch(
 /// End each child of `parent` with SIGKILL (only `only`, where it is set);
 /// the count. A child is the emulator of the guest, or a short helper of
 /// the run: both end with it.
-fn kill_children_of(parent: i64, only: Option<i64>) -> usize {
-    let Ok(dir) = std::fs::read_dir("/proc") else {
-        return 0;
-    };
+pub(super) fn kill_children_of(parent: i64, only: Option<i64>) -> usize {
     let mut ended = 0;
-    for entry in dir.flatten() {
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|n| n.parse::<i64>().ok())
-        else {
-            continue;
-        };
-        if only.is_none_or(|o| o == pid) && parent_of(pid) == Some(parent) {
+    for pid in children_of(parent) {
+        if only.is_none_or(|o| o == pid) {
             // The emulator leads a group of its own (`pod-guest`), so the
             // group goes with it; for a child that leads none, this finds
             // no group.
@@ -168,6 +158,19 @@ fn kill_children_of(parent: i64, only: Option<i64>) -> usize {
         }
     }
     ended
+}
+
+/// The children of `parent` (TODO/machine.md T-2262: also the emulator of
+/// a run that the watch of the run samples), by `/proc`; none where
+/// `/proc` does not read.
+pub(super) fn children_of(parent: i64) -> Vec<i64> {
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    dir.flatten()
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i64>().ok()))
+        .filter(|pid| parent_of(*pid) == Some(parent))
+        .collect()
 }
 
 /// The parent of `pid` by its `stat`: the field after the command, which

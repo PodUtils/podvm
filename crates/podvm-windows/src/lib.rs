@@ -26,9 +26,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use pod_guest::{
-    accel_for, agent, argv, convert_argv, emulator, fat16, fetch, outcome, overlay_argv, plan, qmp,
-    scratch_of, stop, timeout_of, warm, Accel, Ceiling, Code, Fat16, Outcome, Plan, Request,
-    Result, Stop, Timeout,
+    accel_for, agent, argv, convert_argv, emulator, evidence, fat16, fetch, outcome, overlay_argv,
+    plan, qmp, scratch_of, stop, timeout_of, warm, Accel, Ceiling, Code, Fat16, Outcome, Plan,
+    Request, Result, Stop, Timeout,
 };
 
 /// The prefix every per-run directory carries, used both to create one and
@@ -38,7 +38,10 @@ pub const SCRATCH_PREFIX: &str = "podvm-windows-";
 /// podvm's values for `pod-guest`: the per-run directories under
 /// `$XDG_RUNTIME_DIR` (the temporary directory where it is not set), with
 /// [`SCRATCH_PREFIX`]; `PODVM_WINDOWS_KEEP` keeps them; the marker `podvm`
-/// and the OEM name `PODVM` on the mailbox.
+/// and the OEM name `PODVM` on the mailbox. TODO/machine.md T-2262:
+/// `PODVM_WINDOWS_KEEP_FAILED` is the root of the evidence of a run that
+/// fails ([`pod_guest::evidence`]: the screen, the serial log, the error
+/// stream of the emulator and the mailbox, in `DIR/timeout-TOKEN`).
 pub fn settings() -> pod_guest::Settings {
     let root = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
@@ -48,8 +51,13 @@ pub fn settings() -> pod_guest::Settings {
     s.keep = std::env::var_os("PODVM_WINDOWS_KEEP").is_some();
     s.marker = b"podvm".to_vec();
     s.oem = "PODVM".to_string();
+    s.evidence = std::env::var_os(KEEP_FAILED).map(PathBuf::from);
     s
 }
+
+/// The variable that names the directory of the evidence of a failed
+/// install or run.
+pub const KEEP_FAILED: &str = "PODVM_WINDOWS_KEEP_FAILED";
 
 /// The mailbox a run is handed: `pod_guest::mailbox` with [`settings`].
 pub fn mailbox(agent_cmd: &str, request: &Request) -> Result<Fat16> {
@@ -174,6 +182,8 @@ pub mod places; // TODO/cli.md T-2100
 #[cfg(unix)]
 pub mod qga; // TODO/machine.md T-1868
 pub mod rdp; // TODO/machine.md T-1869
+pub mod serial; // TODO/machine.md T-2262, T-2265
+pub mod silence; // TODO/machine.md T-2262
 pub mod tools; // TODO/machine.md T-1875
 pub mod udf; // TODO/machine.md T-1863
 

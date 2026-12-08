@@ -127,6 +127,15 @@ pub(crate) static INSTALL_STALL: Rule = rule(
     1,
     SECONDS_MAX,
 );
+/// TODO/machine.md T-2262: the seconds after the start of the root disk in
+/// which the agent of a run must give a sign; 0 turns the watch off.
+pub(crate) static RUN_SILENCE: Rule = rule(
+    "PODVM_WINDOWS_RUN_SILENCE",
+    "whole seconds",
+    Kind::Whole,
+    0,
+    SECONDS_MAX,
+);
 
 /// Each rule. The test (`number::tests`) walks it; a number with no row here has no bounded
 /// parser, and the test of the production parsers names it.
@@ -158,6 +167,7 @@ pub(crate) static RULES: &[&Rule] = &[
     &INSTALL_CPUS,
     &INSTALL_DEADLINE,
     &INSTALL_STALL,
+    &RUN_SILENCE,
 ];
 
 /// A size of a key of a profile (`limits.file_max`, `limits.memory`): the

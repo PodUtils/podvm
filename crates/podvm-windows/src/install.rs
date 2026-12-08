@@ -13,6 +13,7 @@
 use std::time::Duration;
 
 use crate::answer;
+use crate::serial::{holds, without_escapes};
 use crate::Accel;
 
 /// The size of the blank root disk: sparse, so the host gives only the
@@ -82,12 +83,6 @@ impl Phase {
     }
 }
 
-/// True when `hay` holds `needle`.
-fn holds(hay: &[u8], needle: &str) -> bool {
-    let n = needle.as_bytes();
-    !n.is_empty() && hay.windows(n.len()).any(|w| w == n)
-}
-
 /// The phase of a guest whose serial log holds `serial` and whose root
 /// disk holds `root_bytes` written bytes. A later marker wins over an
 /// earlier one.
@@ -133,26 +128,6 @@ pub fn dead_end(serial: &[u8]) -> Option<&'static str> {
         .iter()
         .find(|(line, _)| holds(&text, line))
         .map(|(_, words)| *words)
-}
-
-/// `bytes` with each CSI sequence of a terminal (`ESC [`, parameters, one
-/// final byte) removed: OVMF draws its console on COM1 with them.
-fn without_escapes(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == 0x1b && bytes.get(i + 1) == Some(&b'[') {
-            i += 2;
-            while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
-                i += 1;
-            }
-            i += 1;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    out
 }
 
 mod stall;

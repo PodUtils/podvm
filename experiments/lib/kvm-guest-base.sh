@@ -243,6 +243,15 @@ if [ -n "$(owned_emulators)" ]; then
 fi
 [ -z "$(owned_emulators)" ] && ok "no owned emulator remains" || miss "owned emulator still exists"
 ls "$KVM"
+# TODO/machine.md T-2262: run 47475067942 listed ver-serial.log and
+# serial-watch.log here, and the removal below took them before the
+# artifact: the step uploads PODVM_392_SHOTS, so the logs go there first.
+if [ -n "${PODVM_392_SHOTS:-}" ]; then
+  mkdir -p "$PODVM_392_SHOTS"
+  for f in ver-serial.log serial-watch.log ver.err e42.err seam.err setup.txt; do
+    [ ! -f "$KVM/$f" ] || cp "$KVM/$f" "$PODVM_392_SHOTS/$f" || miss "cannot keep $f"
+  done
+fi
 rm -rf "${KVM:?}" || miss "cannot remove owned scratch directory"
 [ ! -e "$KVM" ] && ok "owned scratch directory removed" || miss "owned scratch still exists"
 echo

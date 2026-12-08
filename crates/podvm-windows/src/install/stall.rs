@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use super::{deadline, elapsed, holds, without_escapes, Phase};
+use super::{deadline, elapsed, Phase};
 use crate::Accel;
 
 /// TODO/machine.md T-2265: the time with no growth of the root disk after
@@ -52,9 +52,9 @@ impl Phase {
 /// ISO starts as a DVD-ROM, so a start of this name tells that WinPE ended
 /// and the guest booted from the root disk.
 pub fn boot_manager_starts(serial: &[u8]) -> usize {
-    let text = without_escapes(serial);
-    text.split(|b| *b == b'\n')
-        .filter(|l| holds(l, "BdsDxe: starting Boot") && holds(l, "\"Windows Boot Manager\""))
+    crate::serial::firmware_starts(serial)
+        .iter()
+        .filter(|n| *n == "Windows Boot Manager")
         .count()
 }
 

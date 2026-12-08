@@ -42,6 +42,31 @@ Deployed: not deployed; no version change.
   that fails gives one line on stderr, and the run continues
   (T-2270, PodUtils/podvm#782).
 
+### Fixed: a Windows run whose agent gives no sign after the boot ends within a minute, with its evidence, 2026-12-08
+
+Record: T-2262.
+Deployed: not deployed; no version change.
+
+- `podvm windows run` and `podvm run` of a Windows image through the
+  mailbox end the run when the guest agent writes no line on COM1 and
+  does not write the mailbox for 45 s (an estimate; 6 min under TCG)
+  after the firmware starts the root disk. podvm stops the emulator,
+  prints one line, for example "the firmware started "UEFI QEMU NVMe Ctrl
+  wqroot 1" at 2s, and the agent gave no sign within 45s (no line
+  "wqagent" on COM1, no write to the mailbox); the root disk grew by 0.0
+  MiB in the run; the emulator is stopped", and exits 125. Before, the
+  run waited to its bound of 540 s or 600 s (`kvm.yml` run 47475067942).
+  `PODVM_WINDOWS_RUN_SILENCE` (seconds) sets another bound, and 0 turns
+  the watch off.
+- `PODVM_WINDOWS_KEEP_FAILED` now also keeps the evidence of a failed
+  run in `timeout-TOKEN`: the screen, COM1 (with its escapes), the error
+  stream of the emulator and the mailbox, and after an early end
+  `qemu-sample.txt`, the CPU ticks of each thread of the emulator in 2 s.
+- `kvm.yml`: the ValidationOS job sets `PODVM_WINDOWS_KEEP_FAILED`, and
+  its artifact now holds the serial logs of experiment 392
+  (`ver-serial.log`, `serial-watch.log`), which the removal of the scratch
+  directory took before.
+
 ### Fixed: a Windows install whose disk does not grow in "copying files" ends after 20 minutes, 2026-12-08
 
 Record: T-2265.

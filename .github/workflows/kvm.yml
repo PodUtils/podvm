@@ -233,6 +233,10 @@ jobs:
           PODVM_392_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
           PODVM_392_LIB: ${{ github.workspace }}/experiments/lib
           PODVM_392_SHOTS: ${{ runner.temp }}/shots
+          # TODO/machine.md T-2262: a run that fails keeps its screen, COM1,
+          # the error stream of the emulator, the mailbox and a CPU sample
+          # of the emulator in failed/timeout-TOKEN.
+          PODVM_WINDOWS_KEEP_FAILED: ${{ runner.temp }}/shots/failed
         run: |
           mkdir -p "$PODVM_392_SHOTS"
           {
@@ -255,6 +259,8 @@ jobs:
       # three exit cases of experiment 450 under KVM.
       - name: experiment 450 under KVM
         if: always()
+        env:
+          PODVM_WINDOWS_KEEP_FAILED: ${{ runner.temp }}/shots/failed450
         run: |
           export HOME="$RUNNER_TEMP/home450"
           mkdir -p "$HOME"
@@ -271,6 +277,20 @@ jobs:
             rc=1
           fi
           exit "$rc"
+
+      # TODO/machine.md T-2262: the evidence of each failed run, in the
+      # log of the job too (the artifact keeps the raw files).
+      - name: the evidence of a failed run
+        if: always()
+        run: |
+          ls -laR "$RUNNER_TEMP/shots" 2>/dev/null | grep -v '\.ppm$' | head -100 || true
+          for f in "$RUNNER_TEMP"/shots/failed*/*/qemu-sample.txt; do
+            [ -f "$f" ] && { echo "== $f"; cat "$f"; }
+          done
+          for f in "$RUNNER_TEMP"/shots/failed*/*/serial.log "$RUNNER_TEMP"/shots/*serial*.log; do
+            [ -f "$f" ] && { echo "== $f"; tr -d '\r' <"$f" | tail -40; }
+          done
+          true
 
       - name: keep the transcript
         if: always()

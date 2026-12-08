@@ -40,7 +40,10 @@ pub(super) const GROUP: Group = Group {
             "PODVM_WINDOWS_KEEP_FAILED",
             "a directory",
             "Copies the logs of WinPE, the serial log and the root disk to this directory \
-             when an install fails.",
+             when an install fails. When a run fails by its bound or by \
+             PODVM_WINDOWS_RUN_SILENCE, it keeps the screen, the serial log, the error stream \
+             of the emulator and the mailbox in timeout-TOKEN in this directory, and after \
+             PODVM_WINDOWS_RUN_SILENCE also qemu-sample.txt, the CPU ticks of the emulator.",
         ),
         v(
             "PODVM_WINDOWS_SHOTS",
@@ -64,6 +67,13 @@ pub(super) const GROUP: Group = Group {
             "Ends an install whose root disk does not grow for this many seconds in the \
              phase \"copying files\" (default 1200 under KVM). Another value is an error with \
              exit 125.",
+        ),
+        v(
+            "PODVM_WINDOWS_RUN_SILENCE",
+            "0 to 18446744073709551",
+            "Ends a run whose guest agent writes no line on COM1 and does not write the \
+             mailbox for this many seconds after the firmware starts the root disk (default \
+             45 under KVM). 0 turns this off. Another value is an error with exit 125.",
         ),
         v(
             "PODVM_WINDOWS_INSTALL_MEM",

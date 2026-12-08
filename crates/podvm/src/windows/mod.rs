@@ -47,6 +47,7 @@ mod plan;
 pub(crate) mod pull; // TODO/machine.md T-1861
 mod root_bus; // TODO/machine.md T-1867
 mod run;
+mod run_watch; // TODO/machine.md T-2262: the early end of a silent run
 mod settle; // TODO/machine.md T-1933: the first boot inside the install
 mod setup;
 mod stop; // TODO/enter.md T-1953

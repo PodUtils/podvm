@@ -1,6 +1,8 @@
 //! One boot, one command, and the guest's own exit code.
 //! `TODO/milestones.md` T-1112.
 
+use std::time::Duration;
+
 use podvm_image::error::{EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 use podvm_windows::{Plan, Request};
 
@@ -38,6 +40,14 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
     }
     let mut plan = match plan::build(a) {
         Ok(p) => p,
+        Err(c) => return c,
+    };
+    // TODO/machine.md T-2262: the time in which the agent must give a sign
+    // after the firmware starts the root disk; 0 turns the watch off.
+    let silence = match crate::number::env(verb, &crate::number::RUN_SILENCE) {
+        Ok(Some(0)) => None,
+        Ok(Some(s)) => Some(Duration::from_secs(s)),
+        Ok(None) => Some(podvm_windows::silence::silence_after(plan.accel)),
         Err(c) => return c,
     };
     // TODO/machine.md T-1932: the overlay of the run grows with each write
@@ -101,7 +111,13 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
     // TODO/enter.md T-1953 (PodUtils/podvm#566): a signal ends the emulator,
     // then the run directory, then podvm with the signal.
     let stop = super::stop::Stop::arm(verb);
-    let run = podvm_windows::run(&plan, &request);
+    let run = match super::run_watch::run(&plan, &request, silence) {
+        super::run_watch::Ended::Run(r) => r,
+        super::run_watch::Ended::Silent(line) => {
+            eprintln!("podvm {verb}: {line}");
+            Err(String::new())
+        }
+    };
     if let Some(signo) = stop.signal() {
         after(&plan, kept, dir.as_deref());
         drop(work); // the end of podvm runs no destructor: the root disk goes now
@@ -127,7 +143,9 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
             }
         }
         Err(e) => {
-            eprintln!("podvm {verb}: {e}");
+            if !e.is_empty() {
+                eprintln!("podvm {verb}: {e}");
+            }
             after(&plan, kept, dir.as_deref());
             EXIT_RUNTIME_ERROR
         }
