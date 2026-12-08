@@ -10,24 +10,16 @@
 //! `exec` drops it: a join of the run registers nothing, as the instance
 //! of the run holds the registration.
 //!
-//! Two steps of [`fit`] keep the registration until podcrates fixes the
-//! rung (TODO/enter.md T-2219):
-//!
-//! * The kernel removes each entry of a `binfmt_misc` instance when its
-//!   last mount goes. pod-enter mounts the instance on the host's
-//!   `/proc/sys/fs/binfmt_misc` before the pivot, and the detach of the old
-//!   root then ends it: each exec of the payload gave `ENOEXEC`. A
-//!   read-only bind of the instance at [`KEEP`] in the tree holds it.
-//! * For a host root, pod-enter maps the identity in the user namespace of
-//!   the rung, and a fork of its child writes the nested maps; that fork
-//!   closes the descriptors of `pod-hostprobe`'s shed list again, which the
-//!   child reused, and the payload did not run (`EBADF`, `EIO`). The ids
-//!   `0:0` give the map of one id, with no fork: a file of another owner of
-//!   the image shows as 65534.
+//! pod-enter holds the instance after the pivot: it mounts the instance
+//! read-only on `/proc/sys/fs/binfmt_misc` of the tree (`ns_binfmt::hold`,
+//! podcrates `v0.90.0`), and a tree with no proc stops the payload with
+//! one line. For a host root, a fork of the child writes the nested maps,
+//! and that fork keeps the descriptors of the child (podcrates T-2321).
+//! podvm adds no bind and no ids to the plan (TODO/enter.md T-2219).
 
 use std::path::{Path, PathBuf};
 
-use podvm_enter::{binfmt, Plan, Qemu, VolumeBind};
+use podvm_enter::{binfmt, Qemu};
 
 /// The variable of the record.
 pub const VAR: &str = "PODVM_QEMU";
@@ -37,51 +29,6 @@ pub const VAR: &str = "PODVM_QEMU";
 pub fn entry(oci: &str, interpreter: &Path) -> Option<String> {
     let p = interpreter.to_str()?;
     (interpreter.is_absolute() && !p.contains('\0')).then(|| format!("{VAR}={oci}:{p}"))
-}
-
-/// The guest path of the read-only bind of the `binfmt_misc` instance of
-/// the run.
-pub const KEEP: &str = "/.podvm-binfmt";
-
-unsafe extern "C" {
-    fn geteuid() -> u32;
-}
-
-/// The steps of a plan with a qemu (see the head of this file): the bind
-/// at [`KEEP`], and the ids `0:0` for a host root ([`host_root`]) with no
-/// ids of the plan. A plan with no qemu stays as it is.
-pub fn fit(plan: &mut Plan) {
-    if plan.qemu.is_none() {
-        return;
-    }
-    if !plan.volumes.iter().any(|v| v.guest == KEEP) {
-        plan.volumes.push(VolumeBind {
-            host: binfmt::BINFMT_DIR.to_string(),
-            guest: KEEP.to_string(),
-            read_only: true,
-            host_base: None,
-            overlay: None,
-        });
-    }
-    if plan.userns_ids.is_none() && host_root() {
-        plan.userns_ids = Some((0, 0));
-    }
-}
-
-/// True for uid 0 of the initial user namespace. TODO/probe.md T-1911: the
-/// launcher in a user namespace with the subordinate range is uid 0 too,
-/// and pod-enter writes the identity of each line of its maps through the
-/// parent there, with no fork: such a launcher keeps the plan's ids.
-fn host_root() -> bool {
-    let map = std::fs::read_to_string("/proc/self/uid_map").ok();
-    // SAFETY: geteuid cannot fail.
-    is_host_root(unsafe { geteuid() }, map.as_deref())
-}
-
-/// [`host_root`] of the effective uid `euid` and the text of `uid_map`. A
-/// map that cannot be read is no host root: the fit then leaves the ids.
-fn is_host_root(euid: u32, uid_map: Option<&str>) -> bool {
-    euid == 0 && uid_map.is_some_and(pod_hostprobe::userns::is_initial_map)
 }
 
 /// The qemu of a value of [`VAR`]: an OCI name of the shared table, a
@@ -116,25 +63,6 @@ pub fn take<S: AsRef<std::ffi::OsStr>>(env: &mut Vec<S>) -> Result<Option<Qemu>,
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// TODO/probe.md T-1911: one rule for each row: only uid 0 of the
-    /// initial user namespace is a host root; uid 0 of a namespace with the
-    /// subordinate range (the launcher of T-1911) and of one id is not, and
-    /// a map that cannot be read is not.
-    #[test]
-    fn only_uid_0_of_the_initial_namespace_is_a_host_root() {
-        let rows: [(u32, Option<&str>, bool); 6] = [
-            (0, Some("         0          0 4294967295\n"), true),
-            (0, Some("0 1000 1\n1 100000 65536\n"), false),
-            (0, Some("0 1000 1\n"), false),
-            (0, None, false),
-            (1000, Some("0 0 4294967295\n"), false),
-            (1000, None, false),
-        ];
-        for (euid, map, want) in rows {
-            assert_eq!(is_host_root(euid, map), want, "{euid} {map:?}");
-        }
-    }
 
     /// One table: each value of the record gives its qemu or one line that
     /// names it, and each entry of `entry` reads back as its qemu.

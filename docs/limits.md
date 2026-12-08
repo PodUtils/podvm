@@ -238,11 +238,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `qemu-ARCH-static` or `qemu-ARCH` of `PATH`, else the static qemu-user
   11.1.3 of PodUtils/podos that `pod-services` pins by SHA-256,
   fetched once into `<store>/tools/qemu-user/`.
-- A run whose qemu-user the namespace rung registers holds a read-only
-  bind of its `binfmt_misc` instance at `/.podvm-binfmt` in the tree, and
-  for root of the host its user namespace maps one id, so a file of
-  another owner of the image shows as 65534. Both are steps until
-  podcrates fixes the rung (T-2219).
+- A run whose qemu-user the namespace rung registers shows its
+  `binfmt_misc` instance read-only on `/proc/sys/fs/binfmt_misc` of the
+  tree. That mount holds the registration after the pivot, so the tree
+  needs a proc: with no proc, the run stops with one line before the
+  payload starts (T-2219).
 - A pidfd addresses a direct child. The launcher, and podvm for a foreground
   run, is the child subreaper of the payload's tree and kills each
   descendant at the end (T-1708); a process that reparents above it stays

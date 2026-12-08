@@ -387,25 +387,20 @@ pub(super) fn support(
                 let q = qemu.as_ref().expect("the step reads it");
                 match podvm_supervise::launcher::qemu::entry(row.oci, q) {
                     Some(plan) => {
-                        // TODO/enter.md T-2219: what the rung needs of the run for now.
-                        let root = if crate::userns::host_root() {
-                            ", and as root of the host the namespace maps one id, so a file of \
-                             another owner shows as 65534"
-                        } else {
-                            ""
-                        };
+                        // TODO/enter.md T-2219: pod-enter mounts the instance on
+                        // /proc/sys/fs/binfmt_misc of the tree (podcrates `v0.90.0`).
                         eprintln!(
                             "{head}: running it through {} ({}), which the namespace rung \
                              registers as binfmt_misc entry {BINFMT_PREFIX}{} (flags {}) in the \
                              user namespace of the run{}; the host's registrations are not \
-                             changed. The tree holds a read-only bind of that instance at \
-                             {}{root} (TODO/enter.md T-2219)",
+                             changed. The tree holds a read-only mount of that instance at \
+                             {} of the tree",
                             emulator_word(r64m),
                             q.display(),
                             row.qemu,
                             binfmt::register::FLAGS,
                             r64m_why(r64m, named_r64m),
-                            podvm_supervise::launcher::qemu::KEEP,
+                            binfmt::BINFMT_DIR,
                         );
                         return Ok(Support {
                             qemu: pcache.then(|| q.clone()),

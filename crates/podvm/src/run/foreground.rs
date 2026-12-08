@@ -290,14 +290,13 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
         caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
-    podvm_supervise::launcher::qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
-                                                     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
-                                                     // before the fork that leads to its exec, and to nothing else.
-                                                     // ⭐ TODO/supervise.md T-1421. The foreground record is created
-                                                     // before the entry, and the payload's stdout is teed to its log:
-                                                     // every foreground run leaves a record `ps -a` lists as `Exited`.
-                                                     // TODO/cli.md T-2100 (OR-B41-06): no SIGPIPE ends podvm while the
-                                                     // record is there; the record ends, or `--rm` removes it.
+    // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
+    // before the fork that leads to its exec, and to nothing else.
+    // ⭐ TODO/supervise.md T-1421. The foreground record is created
+    // before the entry, and the payload's stdout is teed to its log:
+    // every foreground run leaves a record `ps -a` lists as `Exited`.
+    // TODO/cli.md T-2100 (OR-B41-06): no SIGPIPE ends podvm while the
+    // record is there; the record ends, or `--rm` removes it.
     let _pipe = crate::names::stdout::catch_pipe();
     let mut fg = match fg_begin(&store, &p) {
         Ok(f) => f,

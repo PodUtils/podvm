@@ -258,8 +258,7 @@ fn enter_in_launcher(
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
         caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
-    // TODO/probe.md T-1911: the user namespace with the range, before the
-    // fit of a qemu (which reads whether this process is a host root).
+    // TODO/probe.md T-1911: the user namespace with the range.
     let range = range_route(RangeAsk {
         namespace_rung: container.rung == "namespace",
         loader: !container.userland_exec.is_empty(),
@@ -272,7 +271,6 @@ fn enter_in_launcher(
     .and_then(|entry| entry(std::path::Path::new(&container.rootfs)));
     let identity = podvm_enter::envvar::first(&env, "PODVM_IDENTITY").is_some();
     plan.userns_ids = ids_after_range(plan.userns_ids, range, identity);
-    qemu::fit(&mut plan); // TODO/enter.md T-2118, T-2219
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its

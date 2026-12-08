@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: pod-enter holds the qemu-user registration of a foreign image, 2026-12-08
+
+Record: T-2219.
+Deployed: not deployed; no version change.
+
+- A run whose qemu-user the namespace rung registers (`Plan::qemu`) no
+  longer has the read-only bind `/.podvm-binfmt` in the tree. pod-enter of
+  podcrates `v0.90.0` mounts the `binfmt_misc` instance read-only on
+  `/proc/sys/fs/binfmt_misc` of the tree, and that mount holds the
+  registration after the pivot (`ns_binfmt::hold`). A tree with no proc
+  now stops the run with one line before the payload starts.
+- For root of the host, such a run no longer maps one id (`0:0`). The
+  user namespace of the run maps the identity again, so a file of another
+  owner of the image keeps its owner; before, it showed as 65534. The fork
+  that writes the nested maps keeps the descriptors of the child
+  (podcrates T-2321).
+- The line of the step names the mount on `/proc/sys/fs/binfmt_misc` of
+  the tree, and no longer names T-2219 or the 65534 limit.
+
 ### Changed: `probe --json` reads Syscall User Dispatch from the census row, 2026-12-08
 
 Record: T-2160 (PodUtils/podvm#731).
