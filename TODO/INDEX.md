@@ -798,7 +798,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2217](machine.md) | P3 | S | none | machine | done | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
 | [T-2219](enter.md) | P2 | S | none | enter | partial | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
-| [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
+| [T-2220](probe.md) | P3 | M | none | probe | partial | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
 | [T-2221](machine.md) | P2 | S | none | machine | done | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
 | [T-2222](enter.md) | P1 | S | none | enter | done | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
 | [T-2235](deps.md) | P2 | S | none | deps | done | Use the shipped v0.87.0 items |
@@ -830,7 +830,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2276](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.90.0` |
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
 | [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
-| [T-2279](probe.md) | P1 | M | none | probe | open | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
+| [T-2279](probe.md) | P1 | M | none | probe | partial | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
 | [T-2280](enter.md) | P1 | S | none | enter | open | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
 | [T-2281](machine.md) | P2 | M | none | machine | open | The runsc tier fails with "creating process: out of memory" on a Google Colab runtime |
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
@@ -839,7 +839,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-770 entries: 37 open, 47 partial, 10 blocked, 676 done.
+770 entries: 35 open, 49 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -849,10 +849,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 3 | 20 | 0 | 302 | 325 |
+| P1 | 2 | 21 | 0 | 302 | 325 |
 | P2 | 24 | 23 | 5 | 245 | 297 |
-| P3 | 10 | 4 | 5 | 53 | 72 |
-| **All** | 37 | 47 | 10 | 676 | 770 |
+| P3 | 9 | 5 | 5 | 53 | 72 |
+| **All** | 35 | 49 | 10 | 676 | 770 |
 
 ## Work order
 

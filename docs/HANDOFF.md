@@ -30,8 +30,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * The work that podcrates `v0.90.0` opens is planned in batches B1 to B8
   (the table is in the record of T-2276 and its COORD issues). Done: B1
   (#743, #753), B2 (#755; #748 ask 1), B3 (#752), B4 (#742 asks 3 and 5,
-  #731), B5 (#730, T-2162), B6 (#749, T-2219 partial). Open: B7 (#751 ask
-  3, the capability sets of `Plan::caps`), B8 (#754, T-2220).
+  #731), B5 (#730, T-2162), B6 (#749, T-2219 partial). B8 (#754, T-2220 partial; two
+  reviews and two QA rounds; the residual is COORD-319, #794). Open: B7 (#751
+  ask 3, the capability sets of `Plan::caps`).
 * T-2265 (a): the stall rule of a Windows install is on `main` and proved
   on KVM with a bound of 300 s. T-2262: the silence watch of a mailbox run
   is on `main` (`PODVM_WINDOWS_RUN_SILENCE`). The kept evidence of `kvm.yml`
@@ -50,7 +51,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. The regression of the ValidationOS job (above): find the commit, fix it,
    and run `kvm.yml` `only=windows` until experiments 392 and 450 pass.
-2. B7 and B8 of the takes of `v0.90.0`; then close #751 and #754.
+2. B7 of the takes of `v0.90.0` (#751). The security entries T-2279
+   (COORD-319), T-2280 and T-2283 (COORD-320, COORD-321) come first.
 3. COORD-318 (#791): close it when static-pkgs lists the take of zig 0.17.1.
 4. The features of #783 to #786 (T-2272, T-2273, T-2274, T-2275), after the
    items of `TODO/PROGRESS.md` before them.

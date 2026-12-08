@@ -643,7 +643,7 @@
 751 issue open
 752 issue closed
 753 issue open
-754 issue open
+754 issue closed
 755 issue closed
 756 pull closed
 757 pull closed

@@ -2152,7 +2152,7 @@ A table test of the field for each case of `why`, and `probe --json` on a host t
 **Milestone:** none
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2174,6 +2174,10 @@ Ask podcrates by COORD-307 (#754, `(to podcrates)`): (a) the user namespace of t
 
 As uid 1000 with a range: a static payload of an image with `USER 1001` gives uid 1001 of the kernel and cannot write a file of root; `run -d -v DIR:/d:overlay -u 1234 public.ecr.aws/docker/library/alpine:3.20 sh -c 'echo x > /root/qa'` fails with "Permission denied".
 
+## Done
+
+**Partial (2026-12-08).** `5ed05767` to `74bec4c2` take `pod_hostprobe::subid` and `Maps::of_range` of podcrates `v0.90.0` (COORD-307, #754) in place of podvm's own parse of `/etc/subuid` and `/etc/subgid` and its lookup of `newuidmap` and `newgidmap` (a bounded read of 1 MiB stays in podvm, because `subid::read` cuts with no refusal). A refusal of a tool gives one line ("... newuidmap refused the map `0 1000 1 1 2000 60000` (exit status: 1)") and the run maps one id; a half refusal gives one line and exit 125. Each run on the namespace rung records `PODVM_USERNS_IDS`, and pod-enter changes the payload to them where the range holds them; the init of an image takes them where `PODVM_IDENTITY` is absent. Two reviews found a blocker each (the init of an image ran as uid 0; a read-only surface lost the lock of the mounts) and each is fixed: `--read-only`, an overlay volume and a `:ro` volume keep the nested map of one id where the ids are not 0 and the interposer drops at load, and a static payload of a user under a read-only surface is refused (exit 125) until COORD-319 (#794). QA as uid 1000 with a range on the fleet machine (request #788) at `308bc8e2`: the map of a run is `0 0 1` and `1 1 60000`; `-u 1001` gives uid 1001 and "Permission denied" on `/etc`; an overlay volume with `-u 1234` refuses the write to `/root`, in the foreground and with `run -d`; `create` and `start` with a `:ro` volume refuse the write with "Read-only file system"; a setuid-root probe gives `euid=1234` with `--read-only`, an overlay and a plain `:ro` volume; with no range, the run maps one id with its line. Remaining: a static payload of an image with `USER 1001` and no read-only surface gives uid 1001 of the kernel (not run).
+
 # T-2279: A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run
 
 **Source:** the review of the batch B8 of 2026-12-08 (`1d45c203`, PodUtils/podvm#754), finding S1
@@ -2181,7 +2185,7 @@ As uid 1000 with a range: a static payload of an image with `USER 1001` gives ui
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2204,3 +2208,7 @@ QA of 2026-12-08 (request #788, as uid 1000 with the range `qa:2000:60000`, `deb
 ## Prove
 
 `podvm run --rm -u 1234 -v DIR:/p:ro IMAGE /p/probe` (a setuid-root probe of the caller that prints its uid and euid; as uid 1000 with a range) prints `euid=1234` for a plain, a `--read-only` and an overlay run, and the old code prints `euid=0`; a table test of the plan (range, ids, volumes) against the nested lock passes.
+
+## Done
+
+**Partial (2026-12-08).** `5ed05767` to `74bec4c2` (T-2220) keep the lock where podvm can see the case: QA as uid 1000 at `308bc8e2` gave a setuid-root probe `euid=1234` with `--read-only`, an overlay volume and a plain `:ro` volume (the binary of `2e8625a6` gave `euid=0` for the plain `:ro` volume), and a static payload of a user under a read-only surface is refused with exit 125. The table tests of `range_route`, `ids_after_range`, `by_interposer` and `refusal` pin the plan. Remaining: the cases that podvm cannot see (a launcher with no range where pod-enter's `ns_subid` maps it) and the nested lock itself, in podcrates (COORD-319, #794).
