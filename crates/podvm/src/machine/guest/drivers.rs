@@ -33,7 +33,6 @@ use std::path::Path;
 use pod_guest::modloop::{Tree, Want};
 
 use super::arch::Arch;
-use super::kernel::Assets;
 
 /// The variable that names the config of the kernel of a kernel variable.
 pub const CONFIG_VAR: &str = "PODVM_MACHINE_KERNEL_CONFIG";
