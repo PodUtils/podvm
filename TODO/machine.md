@@ -9369,7 +9369,9 @@ Two defects. (a) The watch of the install sees the size of the disk, but no rule
 
 (b) The artifact `kvm-install-transcript-ubuntu-qemu` of run 47475067942 shows that the copy did not stop. Setup ended its phase. The last lines of `Windows/Panther/setupact.log` are "Setup phase change: [SetupPhaseInstall] -> [SetupPhasePostFinalize]" and "SetupManager: Requesting reboot of system" (05:14:09 to 05:14:10 UTC). `setuperr.log` also has "BCD: Failed to add system store from file ... \EFI\Microsoft\Boot\BCD Status: c000000f" and "BFSVC: Failed to check UEFI DB variable. Error code = 0xcb" (05:14:05 to 05:14:06). After the reboot, the serial log repeats "DVD-ROM ... Time out" and the start of Boot0005 "Windows Boot Manager" (`bootmgfw.efi`). Windows does not boot. The screen shows the logo of the firmware to 7200 s. `qemu-sample.txt` shows one vCPU busy at about 100 % and a disk that stays at 16888102912 bytes. podvm saw no change of phase, so its line kept the label "copying files". The cause of the stop at the first boot of the installed disk is not known (-). The run that passed (8 GiB) kept no Panther logs, so the BCD error cannot be compared.
 
-Remaining: (a) the run on a KVM host of the fleet with a wrapper of `PODVM_QEMU` that stops the vCPUs after the copy starts; (b) the cause of the stop at the first boot of the installed disk.
+KVM proof (2026-12-08, request #788): a wrapper of `PODVM_QEMU` stopped the vCPUs over QMP when `root.qcow2` passed 2 GiB (07:42:43), and `PODVM_WINDOWS_INSTALL_STALL=300 podvm pull windows:2025` exited 125 at 07:47:44 with "the root disk did not grow for 5m00s (2.02 GiB on the disk since 3m36s); the last phase that podvm saw is \"copying files\", and the firmware did not start the Windows Boot Manager of the root disk; the emulator is stopped". `PODVM_WINDOWS_KEEP_FAILED` kept `serial.log`, `root.qcow2` and `pelogs.img`; no emulator stayed. The bound of 20 minutes itself was not run.
+
+Remaining: (b) the cause of the stop at the first boot of the installed disk.
 
 # T-2266: `exec` of a Windows machine says "no answer within 300 s" after 31 s
 
@@ -9447,7 +9449,7 @@ The tests of `podvm-windows` pass six times in a row here, `sh scripts/dev/check
 **Milestone:** none
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9469,6 +9471,11 @@ The issue names the lines (`kernel.rs:166-184`, `arch.rs:344-367,441-463`, `gues
 
 The repro of COORD-167 with `native-x86_64-bzImage` under KVM prints `9p` for `findmnt -T /mnt/probe -n -o FSTYPE`; a write in the guest is on the host; `-t`, `--podvm-init=image`, `:mapped` and an ext4 root disk work with that kernel; a kernel with no companion modules passes `guest-9p` and `guest-net` where the drivers are built in; a custom PVM kernel with `qboot` passes its smoke test. The table test passes and fails on the old code.
 
+## Done
+
+**Partial (2026-12-08).** The commits from `e00bcdab` to `b7306b13`. `Assets.built_in` is `known: Known { Pin, Modules, Config(Set), Unknown(why) }`. For a kernel of `PODVM_MACHINE_KERNEL` (and `_<ARCH>`), `drivers::of_variable` reads its drivers from `PODVM_MACHINE_KERNEL_CONFIG`, else from a podos `*-artifact.json` beside the kernel that names its SHA-256 (the `kconfig` file is checked by `pod_release::manifest`), else the drivers are unknown. Each read has a bound, does not follow a link, and opens with `O_NONBLOCK`. A config of another architecture is refused. The 9p mount, the root disk, `--storage-opt size=`, `--podvm-engine` (from the one table `engine::TOP` with a config symbol for each module), the virtio console (`-t`, `run -d`, `--podvm-channel`, `--podvm-sealed`), the warm states (keyed on the SHA-256 of the kernel) and the port of stderr follow the drivers, each with one true line where the kernel does not serve. In the guest, `guest-9p`, `guest-net`, `guest-disk` and `guest-root` read `/proc/filesystems` and `/sys/bus/virtio/drivers` and load only an absent driver; `/podvm/built-in` is gone. An independent review found a blocker (the engine on the native kernel, which has `xt_nat=m` and no `ip6table_nat`) and five more items; each is fixed. The table tests `each_ask_of_a_kernel_of_the_variable_follows_its_config` and `a_config_that_does_not_serve_is_one_line` fail on the old producer.
+
+KVM proof on a fleet machine (request #788, 8 vCPU, at `1ef945a4`, before the fixes of the review) with `native-x86_64-bzImage` of `podos-20261205-1ba8863` (SHA-256 `65f204bf...e108`) and its manifest: `-v DIR:/mnt/probe` of `alpine:3.22` printed `7.3.7-podos`, `9p` and eth0 `10.0.2.15/24`, and the write was on the host; `:mapped` with `chown 1:1`, `--podvm-init=image`, `-t` (`/dev/hvc0`) and `PODVM_MACHINE_ROOT=disk --storage-opt size=1G` (a root of 1032088 KiB) exited 0; `agent-box:debian13` with `-v scripts:/mnt/probe:ro --podvm-mem=8G` printed `podvm0 9p`. With the manifest moved aside, the run exited 0 with the line that podvm cannot read the drivers, and `-v` was a copy. With the pinned kernel (`7.3.6`), `-v` was 9p. `cargo test -p podvm --bin podvm machine::` passed 149 tests. Remaining: the same rows on the head of the fixes; criterion 4 of the issue (a PVM kernel with `qboot`, on a PVM host).
 
 # T-2270: `/podvm-init` mounts no `/tmp` and no `/dev/pts`
 
@@ -9477,7 +9484,7 @@ The repro of COORD-167 with `native-x86_64-bzImage` under KVM prints `9p` for `f
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9501,7 +9508,9 @@ In a machine run of `agent-box:debian13` with no `--podvm-init=image`, `findmnt 
 
 ## Done
 
-**Partial (2026-12-08).** `d598c0f8` and `bfbc2304`. `crates/podvm/src/machine/guest/init/mounts.rs` gives the init a shell snippet that runs after the root is in place and before `guest-9p`. It mounts devpts on `/dev/pts` (`nosuid,noexec` and `podvm_enter::DEVPTS_OPTIONS` of podcrates) where `/dev/pts/ptmx` is absent, links `/dev/ptmx` to `pts/ptmx` where devtmpfs gave none, and mounts a tmpfs on `/tmp` (`nosuid,nodev,mode=1777,size=50%`) where `/tmp` is not a mount and not a symlink. The host gives no tmpfs where a volume goes on `/tmp` or the root is on a disk (`--storage-opt size=`). A held init (T-2008) keeps the tmpfs, because the volumes of its jobs are not known when the template is built. A mount that fails gives one line on stderr after the ready marker, and the run goes on. The table test `the_mounts_of_the_init_keep_what_is_there_and_report_each_failure` (7 rows) runs the snippet under `sh` with a stub of `mount`; `each_init_of_podvm_mounts_the_devpts_and_the_tmpfs` fails on the old code. Under TCG on the cloud host (QEMU 11.1.3 of the store, the podos guest kernel), `podvm run --podvm-tier=machine alpine` showed `devpts /dev/pts devpts rw,nosuid,noexec,relatime,mode=620,ptmxmode=666` and `tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=236204k`, and `exec 3<>/dev/ptmx` made pty 0; with `-v DIR:/tmp` only the 9p mount was on `/tmp`; with `--storage-opt size=1G` there was no mount on `/tmp`. No emulator stayed after each run. Remaining: the tests of `pod-enter` and `pod-lab` of the issue in an `agent-box` guest.
+**Done (2026-12-08).** On the fleet machine of request #788 (KVM), a release `podvm` with the change ran the test binaries of podcrates `v0.90.0` in `agent-box:debian13` with no `--podvm-init=image` (`--podvm-mem=8G --podvm-cpus=4`, `-v` of the podcrates tree): the guest showed `devpts on /dev/pts type devpts (rw,nosuid,noexec,relatime,mode=620,ptmxmode=666)` and `tmpfs on /tmp type tmpfs (rw,nosuid,nodev,relatime,size=4068112k)`; `overlay_root` passed (1 of 1), and `lab` (with the rows of `payload.rs` and `hosts_payload.rs`, as root and as uid 65534) passed with exit 0. With `native-x86_64-bzImage` of `podos-20261205-1ba8863`, `overlay_root` passed and `lab` failed at the row `ipv6-only` ("RTM_NEWLINK dummy lab0: EOPNOTSUPP"), with and without `--podvm-init=image`: that kernel has `# CONFIG_DUMMY is not set`, which is a gap of the kernel, not of the init (asked of podos in COORD-317).
+
+**Partial first (2026-12-08).** `d598c0f8` and `bfbc2304`. `crates/podvm/src/machine/guest/init/mounts.rs` gives the init a shell snippet that runs after the root is in place and before `guest-9p`. It mounts devpts on `/dev/pts` (`nosuid,noexec` and `podvm_enter::DEVPTS_OPTIONS` of podcrates) where `/dev/pts/ptmx` is absent, links `/dev/ptmx` to `pts/ptmx` where devtmpfs gave none, and mounts a tmpfs on `/tmp` (`nosuid,nodev,mode=1777,size=50%`) where `/tmp` is not a mount and not a symlink. The host gives no tmpfs where a volume goes on `/tmp` or the root is on a disk (`--storage-opt size=`). A held init (T-2008) keeps the tmpfs, because the volumes of its jobs are not known when the template is built. A mount that fails gives one line on stderr after the ready marker, and the run goes on. The table test `the_mounts_of_the_init_keep_what_is_there_and_report_each_failure` (7 rows) runs the snippet under `sh` with a stub of `mount`; `each_init_of_podvm_mounts_the_devpts_and_the_tmpfs` fails on the old code. Under TCG on the cloud host (QEMU 11.1.3 of the store, the podos guest kernel), `podvm run --podvm-tier=machine alpine` showed `devpts /dev/pts devpts rw,nosuid,noexec,relatime,mode=620,ptmxmode=666` and `tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=236204k`, and `exec 3<>/dev/ptmx` made pty 0; with `-v DIR:/tmp` only the 9p mount was on `/tmp`; with `--storage-opt size=1G` there was no mount on `/tmp`. No emulator stayed after each run. Remaining: the tests of `pod-enter` and `pod-lab` of the issue in an `agent-box` guest.
 
 # T-2271: The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials
 
