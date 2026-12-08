@@ -117,9 +117,13 @@ EOF
         fail "$phase: podvm inspect failed"
     [ "$running" = "Running incus" ] || fail "$phase: podvm inspect gave $running"
 
-    # The cpuset scheduler can settle after the Incus configuration changes.
+    # The cpuset scheduler can settle after the Incus configuration changes:
+    # incusd applies a count of CPUs through its balancer, which can run some
+    # seconds after the change (kvm.yml run 48018370879 saw 2 CPUs after 5 s).
     want="$memory $processes ${cpus:--}"
-    for _ in 1 2 3 4 5; do
+    tries=0
+    while [ "$tries" -lt 30 ]; do
+        tries=$((tries + 1))
         observed=$(incus_call exec "local:$name" -- sh -ec '
             read -r memory < /sys/fs/cgroup/memory.max
             read -r pids < /sys/fs/cgroup/pids.max

@@ -653,7 +653,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |
-| #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | open | T-1869, T-2121 |
+| #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | closed (2026-12-08: `599a9ed3` takes `pod_guest::rdp` and `Plan::fit_vnc` of `v0.90.0`) | T-1869, T-2121 |
 | #758 | [test machine] requested: T-2120: unkernel bundle build and A/B of kwemu levers | closed (released; Destroyed: eph-12041645-279c) | T-2120 |
 | #759 | [gh action] requested | closed (ran; results in the closing comment) | the gate, `kvm.yml` (each job) and `arm.yml` at `bd401725` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222, T-2221, T-1994, T-2123 and the Windows lane |
 | #760 | COORD-309: podvm took podcrates v0.89.0: the asks of #683, #684, #737, #742 (1, 4), #751 (1, 2) and the repin of #720 (to podcrates) | closed (2026-12-08: the asks are answered in `v0.90.0` and taken in `ba28e72e`; the rest has its own issues) | T-2236, T-2235 |

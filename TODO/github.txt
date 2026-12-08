@@ -644,7 +644,7 @@
 752 issue open
 753 issue open
 754 issue open
-755 issue open
+755 issue closed
 756 pull closed
 757 pull closed
 758 issue closed
