@@ -259,7 +259,8 @@ fn the_root_of_the_guest_is_the_disk_where_it_can_be() {
     // --podvm-engine)
     let no =
         Some("the kernel of this guest brings no ext4, virtio disk and overlay module of podvm");
-    let cases: [(Option<&str>, super::Guest, Option<&str>, bool, Want); 15] = [
+    type Case<'a> = (Option<&'a str>, super::Guest, Option<&'a str>, bool, Want);
+    let cases: [Case; 15] = [
         (None, x86, None, false, Ok(true)),
         (None, arm, None, false, Ok(true)),
         (None, arm_on_x86, None, false, Ok(false)),

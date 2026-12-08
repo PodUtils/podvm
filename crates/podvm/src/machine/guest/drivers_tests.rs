@@ -7,7 +7,7 @@ use super::*;
 use crate::machine::guest::{arch::Arch, Request};
 
 /// The lines of `native-x86_64-config` of podos-20261205-1ba8863 (SHA-256
-/// 6ced784c…) that the groups of a guest read, as the release has them.
+/// 6ced784c...) that the groups of a guest read, as the release has them.
 const NATIVE: &str = "\
 CONFIG_MODULES=y
 CONFIG_BRIDGE_NETFILTER=y
@@ -150,10 +150,9 @@ fn ask(s: &Serves, what: &str) -> Result<(), String> {
         "-t" | "--podvm-init=image" => {
             let mut r = request();
             r.tty = what == "-t";
-            let why = "the kernel of this guest brings no module set of podvm";
             match s.podvm {
                 true => Ok(()),
-                false => archive::needs_tools(&r, !r.tty, why).map_or(Ok(()), Err),
+                false => archive::needs_tools(&r, !r.tty).map_or(Ok(()), Err),
             }
         }
         "size=" => disk::refusal(true, s.no_disk.as_deref(), 64 << 20).map_or(Ok(()), Err),

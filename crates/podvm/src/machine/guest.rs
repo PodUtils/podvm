@@ -188,12 +188,8 @@ pub fn boot(r: &Request) -> i32 {
     };
     let balloon = r.balloon; // TODO/machine.md T-2110, T-2123
                              // TODO/machine.md T-1723, T-2121: a 9p mount, or a copy with its cause.
-    let copy = vol::copy_cause(
-        &r.volumes,
-        podvm_in_guest,
-        serves.no_9p.as_deref(),
-        r.arch.oci(),
-    );
+    let no_9p = serves.no_9p.as_deref();
+    let copy = vol::copy_cause(&r.volumes, podvm_in_guest, no_9p, r.arch.oci());
     let nine = !r.volumes.is_empty() && copy.is_none();
     if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, copy.as_deref()) {
         return fail(e); // T-2103
@@ -268,16 +264,9 @@ pub fn boot(r: &Request) -> i32 {
         Some(Ok(d)) => Some(d),
         Some(Err(e)) => return fail(e),
     };
-    let no_podvm = match podvm_in_guest {
-        true => "the kernel of this guest brings no module set of podvm".to_string(),
-        false => format!(
-            "podvm has no binary of linux/{} for the guest",
-            r.arch.oci()
-        ),
-    };
     if let Some(why) = tools
         .is_none()
-        .then(|| archive::needs_tools(r, init_image, &no_podvm))
+        .then(|| archive::needs_tools(r, init_image))
         .flatten()
     {
         return fail(why);

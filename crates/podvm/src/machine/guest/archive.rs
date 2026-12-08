@@ -155,9 +155,9 @@ pub fn base_archive(
     Ok((path, false))
 }
 
-/// Why the run `r` cannot boot a guest with no podvm in it, or `None`.
-/// `why` is the cause that the guest has no podvm (TODO/machine.md T-2269).
-pub(super) fn needs_tools(r: &super::Request, init_image: bool, why: &str) -> Option<String> {
+/// Why the run `r` cannot boot a guest with no podvm in it, or `None`,
+/// with the cause that the guest has no podvm (TODO/machine.md T-2269).
+pub(super) fn needs_tools(r: &super::Request, init_image: bool) -> Option<String> {
     let (what, entry) = if r.sealed.is_some() {
         ("--podvm-sealed", "TODO/machine.md T-1751")
     } else if init_image {
@@ -166,6 +166,14 @@ pub(super) fn needs_tools(r: &super::Request, init_image: bool, why: &str) -> Op
         ("-t", "TODO/machine.md T-1723")
     } else {
         return None;
+    };
+    let why = if r.arch == super::arch::Arch::host() {
+        "the kernel of this guest brings no module set of podvm".to_string()
+    } else {
+        format!(
+            "podvm has no binary of linux/{} for the guest",
+            r.arch.oci()
+        )
     };
     Some(format!(
         "{what} needs podvm in the guest, and {why} ({entry})"
