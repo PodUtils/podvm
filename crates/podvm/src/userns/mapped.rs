@@ -99,19 +99,39 @@ pub(super) fn with_range(p: &range::Plan, uid: u32, gid: u32, flags: i32) -> boo
         Outcome::Entered => true,
         Outcome::Refused => false,
         Outcome::Stop => {
-            // A tool wrote one map and refused the other: the namespace
-            // holds a part of its maps, and the map of one id no longer
-            // goes in. This process cannot leave it: it stops with 125,
-            // the exit code of a runtime error, as docker gives it.
+            // The tools refused, and the map of one id did not go in: this
+            // process cannot leave the namespace, so it stops with 125, the
+            // exit code of a runtime error, as docker gives it. In the
+            // child of a trial it exits with [`TRIAL_STOP`], and the trial
+            // stops podvm with 125 (`super::trial`).
+            let empty = |f: &str| std::fs::read_to_string(f).map_or(true, |m| m.trim().is_empty());
+            let what = if empty("/proc/self/uid_map") && empty("/proc/self/gid_map") {
+                "the user namespace has no map"
+            } else {
+                "the user namespace holds a part of its maps"
+            };
             eprintln!(
-                "podvm: {}; the user namespace holds a part of its maps, so podvm stops",
+                "podvm: {}; {what}, and the map of one id did not go in, so podvm stops",
                 refusal.unwrap_or_default()
             );
+            let code = if IN_TRIAL.load(std::sync::atomic::Ordering::Relaxed) {
+                TRIAL_STOP
+            } else {
+                125
+            };
             // SAFETY: the end of this process; nothing of it is kept.
-            unsafe { _exit(125) }
+            unsafe { _exit(code) }
         }
     }
 }
+
+/// True in the child of a trial (`super::trial`).
+pub(super) static IN_TRIAL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The exit code of the child of a trial that stopped: no other code of
+/// that child is 99 (0, 1, 125 or 128 and more).
+pub(super) const TRIAL_STOP: i32 = 99;
 
 /// What the entry gives after the maps.
 #[derive(Debug, PartialEq, Eq)]

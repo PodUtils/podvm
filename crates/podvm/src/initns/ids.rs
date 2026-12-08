@@ -5,20 +5,15 @@
 //! `PODVM_IDENTITY`. The supervisor of the init changes the command to them
 //! (`--ids`); no other entry does it there.
 
-/// The ids of `UID:GID` in decimal, or `None`.
-fn parse(v: &str) -> Option<(u32, u32)> {
-    let (u, g) = v.split_once(':')?;
-    Some((u.parse().ok()?, g.parse().ok()?))
-}
-
 /// The ids of the command of the init: `PODVM_IDENTITY` (`identity`) first,
-/// else `PODVM_USERNS_IDS` (`userns`). `0:0` and a value that does not
-/// parse give `None`: the command stays uid 0.
+/// else `PODVM_USERNS_IDS` (`userns`). A value of `0:0` and a value that
+/// does not parse count as none; with none, the command stays uid 0.
 pub(crate) fn of(identity: Option<&str>, userns: Option<&str>) -> Option<(u32, u32)> {
-    identity
-        .and_then(parse)
-        .or_else(|| userns.and_then(parse))
-        .filter(|ids| *ids != (0, 0))
+    let ids = |v: Option<&str>| {
+        v.and_then(podvm_supervise::table::ids_value)
+            .filter(|ids| *ids != (0, 0))
+    };
+    ids(identity).or_else(|| ids(userns))
 }
 
 /// [`of`] for the variables of `env` (`NAME=VALUE`).
@@ -42,6 +37,7 @@ fn the_init_takes_the_ids_of_u_else_of_the_images_user() {
         (Some("bogus"), Some("1001:1001"), Some((1001, 1001))),
         (None, None, None),
         (Some("0:0"), None, None),
+        (Some("0:0"), Some("1001:1001"), Some((1001, 1001))),
         (None, Some("0:0"), None),
         (None, Some("1001"), None),
     ];

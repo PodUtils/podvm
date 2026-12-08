@@ -31,16 +31,29 @@ Deployed: not deployed; no version change.
   runs as its uid of the kernel and cannot write a file of root. The
   interposer no longer drops at load on this path.
 - With no nested namespace, the kernel does not lock a read-only mount.
-  So a run of a user with a read-only mount keeps the lock: `run -d`,
-  `create` and `start` with an overlay volume or `--read-only` keep the
-  user namespace of one id, as before; with a `:ro` volume the
-  interposer drops at load under the lock of pod-enter, as before.
-  `--user` names the cause in its line.
+  So a run of a user with a read-only surface (`--read-only`, a `:ro`
+  volume, tmpfs or device, an overlay volume) keeps the lock:
+  `run -d`, `create` and `start` with an overlay volume or `--read-only`
+  keep the user namespace of one id, as before; elsewhere the interposer
+  drops at load under the lock of pod-enter, as before. `create` records
+  the ids for the interposer, and `start` decides again with the range
+  that it finds. `--user` names the cause in its line.
+- A payload that loads no interposer (a static payload) with such a
+  surface and ids that the range holds is refused with exit 125 and one
+  line, on the foreground run and at `start`, as before the range
+  (T-1757). It waits for pod-enter to nest the lock with the range
+  (COORD-319, PodUtils/podvm#794).
+- Residual: a launcher that enters no range on a host with a range lets
+  pod-enter map the range itself (`ns_subid`); there a static payload of
+  a user under a `:ro` volume still runs with no lock. COORD-319 covers
+  it.
 - The init of an image (`--podvm-init=image`) runs the command as the
   image's `USER` with no `-u` again: it takes the ids that the run
   recorded.
-- A tool that writes one map and refuses the other leaves the namespace
-  with a part of its maps. podvm then stops with exit 125 and one line.
+- Where the tools refuse and the map of one id then does not go in,
+  podvm stops with exit 125 and one line that says whether the namespace
+  has no map or a part of its maps. In the trial of a foreground run the
+  stop reaches podvm too.
 - A `/etc/passwd` that does not read or is larger than 1 MiB gives one
   line where a range by name could be in the files.
 - A range that is too small for the ids gives a line with its size.

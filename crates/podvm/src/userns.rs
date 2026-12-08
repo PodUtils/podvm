@@ -254,6 +254,7 @@ fn trial(uid: u32, gid: u32) -> bool {
         return false;
     }
     if pid == 0 {
+        mapped::IN_TRIAL.store(true, Ordering::Relaxed);
         let code = if open_namespaces(uid, gid) {
             // SAFETY: as above.
             let inner = unsafe { fork() };
@@ -272,7 +273,13 @@ fn trial(uid: u32, gid: u32) -> bool {
         // SAFETY: the end of the thrown-away child.
         unsafe { _exit(code) };
     }
-    wait_for(pid) == 0
+    match wait_for(pid) {
+        0 => true,
+        // The child said the line of the stop (`mapped::with_range`).
+        // SAFETY: the end of podvm, with one thread.
+        mapped::TRIAL_STOP => unsafe { _exit(125) },
+        _ => false,
+    }
 }
 
 /// Enter the namespaces where [`wanted`] says so. Returns in pid 2, or

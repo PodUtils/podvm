@@ -260,24 +260,16 @@ fn enter_in_launcher(
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
         caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
-    // TODO/probe.md T-1911: the user namespace with the range. The plan
-    // keeps its ids: pod-enter changes to the ids that the range holds
-    // (PodUtils/podvm#754, `range_route`), except under a `:ro` volume
-    // (`ids_after_range`).
-    let top = range_route(RangeAsk {
+    // TODO/probe.md T-1911: the user namespace with the range (PodUtils/podvm#754).
+    let ask = RangeAsk {
         namespace_rung: container.rung == "namespace",
         loader: !container.userland_exec.is_empty(),
         init: init_of_image(container),
         overlay: !layers.is_empty(),
         read_only: ro_root,
         user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
-    })
-    .then(|| RANGE_ENTRY.get())
-    .flatten()
-    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)));
-    let ranged = top.is_some();
-    let locked = ro_binds && range::interposer_drops(&env);
-    plan.userns_ids = ids_after_range(plan.userns_ids, top, locked);
+    };
+    let ranged = range::enter(ask, &container.rootfs, &mut plan, &env, ro_binds)?;
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -435,7 +427,9 @@ mod tests;
 
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
-pub use range::{ids_after_range, range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
+pub use range::{
+    ids_after_range, preloads, range_route, refusal, RangeAsk, RangeEntry, RANGE_ENTRY,
+};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?

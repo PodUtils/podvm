@@ -308,7 +308,12 @@ pub const USERNS_IDS_VAR: &str = "PODVM_USERNS_IDS";
 
 /// The ids of [`USERNS_IDS_VAR`] in `env`, or `None`.
 pub fn userns_ids_of<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> Option<(u32, u32)> {
-    let v = podvm_enter::envvar::last(env, USERNS_IDS_VAR)?;
+    ids_value(podvm_enter::envvar::last(env, USERNS_IDS_VAR)?)
+}
+
+/// The ids of a value `UID:GID` in decimal (`PODVM_USERNS_IDS`,
+/// `PODVM_IDENTITY`), or `None`.
+pub fn ids_value(v: &str) -> Option<(u32, u32)> {
     let (u, g) = v.split_once(':')?;
     Some((u.parse().ok()?, g.parse().ok()?))
 }

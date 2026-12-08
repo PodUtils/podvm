@@ -66,11 +66,12 @@ pub(super) fn push(
     //
     // ⛔ PodUtils/podvm#754: with no nested namespace the kernel does not
     // lock a read-only mount, and a setuid-root file of the image would
-    // remount it. A run with one (`--read-only`, a `:ro` volume, an overlay
-    // volume) keeps the lock: the launcher enters no range
-    // with `--read-only` or an overlay volume (`launcher::range_route`);
-    // else the interposer drops at load under the lock of pod-enter, as
-    // before.
+    // remount it. A run with one (`--read-only`, a `:ro` volume, tmpfs or
+    // device, an overlay volume) keeps the lock: the launcher enters no
+    // range with `--read-only` or an overlay volume
+    // (`launcher::range_route`); else the interposer drops at load under the
+    // lock of pod-enter, as before; a payload with no interposer is refused
+    // (`launcher::refusal`, COORD-319).
     let locked = o.read_only || !o.ro_volumes.is_empty() || !o.overlay_volumes.is_empty();
     let top = if crate::userns::active() {
         Some(crate::userns::owners::TOP.load(std::sync::atomic::Ordering::Relaxed))
@@ -88,15 +89,22 @@ pub(super) fn push(
     };
     let held = holds(top, uid, gid);
     let recorded = o.detach || verb == "create";
-    if by_interposer(locked, held, preloaded(env)) {
-        // The plan names no ids: the payload starts as uid 0 under the lock
-        // of pod-enter, and the interposer drops to `PODVM_IDENTITY`.
-        if o.user.is_none() {
-            env.retain(|e| !e.starts_with(&format!("{}=", crate::interpose::IDENTITY_VAR)));
-            env.push(format!("{}={uid}:{gid}", crate::interpose::IDENTITY_VAR));
-        }
+    let pre = podvm_supervise::launcher::preloads(env);
+    // ⛔ COORD-319 (#794): a static payload of a user under a read-only
+    // mount; the launcher takes the same rule at `start`.
+    if let Some(why) = podvm_supervise::launcher::refusal(Some((uid, gid)), top, locked, pre) {
+        eprintln!("podvm {verb}: {why}");
+        return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
     }
-    if recorded || !by_interposer(locked, held, preloaded(env)) {
+    // The plan names no ids: the payload starts as uid 0 under the lock of
+    // pod-enter, and the interposer drops to `PODVM_IDENTITY`. A record
+    // keeps the ids for the launcher, which decides again at `start`, where
+    // the range can differ from `create` (`launcher::ids_after_range`).
+    if o.user.is_none() && locked && (recorded || by_interposer(locked, held, pre)) {
+        env.retain(|e| !e.starts_with(&format!("{}=", crate::interpose::IDENTITY_VAR)));
+        env.push(format!("{}={uid}:{gid}", crate::interpose::IDENTITY_VAR));
+    }
+    if recorded || !by_interposer(locked, held, pre) {
         // The plan of pod-enter takes the ids, and a record keeps them: the
         // launcher drops them where it enters the range under a `:ro`
         // volume (`launcher::ids_after_range`).
@@ -125,18 +133,6 @@ pub(super) fn push(
 /// nested namespace, which locks the mounts.
 fn by_interposer(locked: bool, held: bool, preloaded: bool) -> bool {
     locked && held && preloaded
-}
-
-/// True where the interposer loads into the payload (`interpose::apply`
-/// put it in `LD_PRELOAD`).
-fn preloaded(env: &[String]) -> bool {
-    env.iter()
-        .rev()
-        .find_map(|e| e.strip_prefix("LD_PRELOAD="))
-        .is_some_and(|v| {
-            v.split([' ', ':'])
-                .any(|p| p == crate::interpose::GUEST_PATH)
-        })
 }
 
 /// TODO/probe.md T-1911: does the range, whose highest id is `top`

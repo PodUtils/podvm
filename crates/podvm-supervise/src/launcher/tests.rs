@@ -221,3 +221,30 @@ fn a_ro_volume_keeps_the_lock_of_the_mounts() {
         );
     }
 }
+
+/// PodUtils/podvm#794 (COORD-319): one rule for each row, for the
+/// foreground run and the launcher: ids that the range holds, with a
+/// read-only surface and no interposer, are refused (62126087 ran them
+/// with no lock of the mounts); each other run goes on.
+#[test]
+fn a_static_payload_of_a_user_under_a_read_only_mount_is_refused() {
+    use super::refusal;
+    // (ids, top, locked, preloaded, refused)
+    let rows = [
+        (Some((1234, 1234)), Some(65536), true, false, true),
+        (Some((1234, 1234)), Some(65536), true, true, false),
+        (Some((1234, 1234)), Some(65536), false, false, false),
+        (Some((1234, 1234)), None, true, false, false),
+        (Some((1234, 1234)), Some(0), true, false, false),
+        (Some((65537, 1)), Some(65536), true, false, false),
+        (Some((0, 0)), Some(65536), true, false, false),
+        (None, Some(65536), true, false, false),
+    ];
+    for (ids, top, locked, pre, want) in rows {
+        let got = refusal(ids, top, locked, pre);
+        assert_eq!(got.is_some(), want, "{ids:?} {top:?} {locked} {pre}");
+        if let Some(l) = got {
+            assert!(l.contains("podvm/794") && l.lines().count() == 1, "{l}");
+        }
+    }
+}
