@@ -625,7 +625,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #724 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against the TCG instance, and the machine tier on KVM (T-2112, T-2122, T-2121) | closed (released; Destroyed: eph-12021444-2060) | |
 | #725 | [test machine] requested: Timing of qemu-user with translations kept across processes (T-2127) and of the unkernel levers (T-2120) on 4 CPUs that no other work shares, and runner parity as uid 1000 | closed (released; Destroyed: eph-12021448-b234) | |
 | #726 | COORD-281: a QEMU 11.1.3 patch that gives TCG the PCID of x86, for a branch and a test build (to static-pkgs) | closed (2026-12-03: PodUtils/static-pkgs#7 closed with the test build of run 47016492217; T-2129 done; the release belongs to podos, PodUtils/podos#5) | T-2129 |
-| #727 | COORD-282: qemu-user with a persistent translation cache (QEMU 11.1.3, 14 patches), for a test build of each target (to static-pkgs) | open | T-2127 |
+| #727 | COORD-282: qemu-user with a persistent translation cache (QEMU 11.1.3, 14 patches), for a test build of each target (to static-pkgs) | closed (2026-12-08: PodUtils/static-pkgs#6 delivered the test build; #787) | T-2127 |
 | #728 | COORD-283: the kernel parts of the breakthrough kit of 2026-12-02: static UML, BBRv3, an LKL target, pvm-artifacts, a tuning profile (to podos) | closed (2026-12-03: PodUtils/podos#4 answered each ask in release podos-20261203-ac8389b) | T-2141 |
 | #729 | COORD-284: donor code for pod-microvm (UML launcher), one reader of podos release manifests, and the home of an LKL runner (to podcrates) | open | T-2131, T-2132, T-2134 |
 | #730 | COORD-285: a shared trial record and validator for measurements (to podcrates) | open | T-2162 |
@@ -635,7 +635,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass; Destroyed: eph-12030237-c2d3) | |
 | #735 | [test machine] requested: T-1998: an incus VM of an OCI image with a kernel boots to the initramfs and does not find its root disk (LABEL=podvm-root); debug it with incusd 6.0 and nested KVM, faster than kvm.yml | closed (released; Destroyed: eph-12030400-ad74) | |
 | #736 | COORD-289: pod-enter v0.87.0 mounts a new devpts over the /dev/pts of a caller in a user namespace (to podcrates) | closed (2026-12-03: `PtsSource::Caller` of podcrates `v0.88.0` in `489e1476`; COORD-295) | T-2181 |
-| #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | open | T-2196, T-2236 |
+| #737 | COORD-290: pod-enter makes the mount points of its device binds in a volume of the caller at /dev (to podcrates) | closed (2026-12-08: podcrates `v0.89.0`, taken in T-2196 and T-2236; #787) | T-2196, T-2236 |
 | #738 | COORD-291: podvm 0.2.0-beta.42: an incus VM of an OCI image with a kernel (podrunner#316), locked mounts (podrunner#378), overlay and owned volumes, stdin without -i (to podrunner) | open | T-1968, T-1991, T-1994, T-1998, T-2101, T-2103, T-2104, T-2105, T-2106 |
 | #739 | COORD-292: the answer to podos#5 (ownership of the distribution): podvm builds no kernel, image or hypervisor; podos builds qemu-pcache and qemu-pcid from podvm's patches (to podos) | open | T-2120, T-2127, T-2129, T-2197 |
 | #740 | COORD-293: the answer to podssh#382: a Unix socket per box that opens a pod-link stream to a guest port, its path in inspect, for podssh -J HOST podvm://BOX (to podssh) | closed (podssh read it: PodUtils/podssh#382, state of 2026-12-04 05:05 UTC; T-2198 at `81612d8b`) | T-2198 |
@@ -678,6 +678,12 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #779 | [gh action] requested | closed (on `46413e58`: gate 47503684171, workloads 47503687752, nightly 47503692054 and arm 47503695586 passed) | the gate of 0.2.0-beta.43 on the final candidate `46413e58`: `gate.yml`, `workloads.yml`, `nightly.yml` `trial=true` and `arm.yml` | T-2267 |
 | #780 | [gh action] requested | closed (the gate 47505287932 on the version commit `ff609e5a` failed on a race of two tests, T-2268; `release.yml` did not start) | the gate on the version commit of 0.2.0-beta.43, then `release.yml` | T-2268 |
 | #781 | [gh action] requested | closed (on `92d6e589`: gate 47507296834, release 47508551686 and its nightly 47508577854 passed; `v0.2.0-beta.43` is out) | the gate on the head of 0.2.0-beta.43, then `release.yml` | T-2263, T-2266, T-2267, T-2268 |
+| #782 | machine tier: detect built-in 9p/virtiofs/drivers on PODVM_MACHINE_KERNEL, mount /tmp and /dev/pts in /podvm-init, and unblock custom podos kernels | open | T-2269, T-2270, T-2271, T-2276 |
+| #783 | podvm box: zero-config local and remote machines across every rung (persistent named boxes, auto-rung, podos set caching, lifecycle & exposure) | open | T-2272 |
+| #784 | podvm doctor --json: structured per-rung availability, failure reasons, remediation fixes, and selected box rung | open | T-2273 |
+| #785 | .podvm.toml: repository configuration for podvm box (podos set/image pin, siblings, caches, mounts, env, and guarded setup) | open | T-2274 |
+| #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
+| #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
 
 ## Messages whose title does not start with COORD-NNN
 

@@ -9430,3 +9430,123 @@ The tests of `podvm-windows` pass six times in a row here, `sh scripts/dev/check
 ## Done
 
 **Done (2026-12-05).** The test takes a lookup of its own (`crates/podvm-windows/src/lib.rs`), and its module needs no unsafe code now. The tests of `podvm-windows` passed six times in a row (50 of 50 each time); `sh scripts/dev/checks.sh` passes; the gate of the version commit is the release request.
+
+
+# T-2269: The machine tier treats each kernel of `PODVM_MACHINE_KERNEL` as a kernel with no built-in drivers
+
+**Source:** PodUtils/podvm#782, part 1 (moved from PodUtils/podcrates#301, COORD-167), 2026-12-07
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+With `PODVM_MACHINE_KERNEL` (or `PODVM_MACHINE_KERNEL_<ARCH>`) set to a podos kernel that builds 9p, virtio and ext4 in (`native-x86_64-bzImage` of `podos-20261205-1ba8863`), `-v` is a copy into the initramfs, not a 9p mount. `guest/kernel.rs` and `arch.rs` give such a kernel `built_in: false` and no modules. Because of that, `has_9p` is false, `Assets::drivers()` is false, `/podvm/podvm` is not in the initramfs, `-t`, `--podvm-init=image`, `--podvm-sealed`, `:mapped`, the ext4 root disk and `--storage-opt size=` are refused, and the warm states are off. In the guest, `guest-9p` and `guest-net` exit 125 where they find no module and no marker, and do not read `/proc/filesystems`. `kernel_podos.rs` supposes `CONFIG_MODULES=n`, but the `native-*` kernels of podos set `CONFIG_MODULES=y` and build each guest driver in. `--podvm-engine` fails on each kernel with `built_in`, also where netfilter is built in.
+
+## Premise
+
+The issue names the lines (`kernel.rs:166-184`, `arch.rs:344-367,441-463`, `guest.rs:176-196`, `vol.rs:182-197,338-404`, `net.rs:212-260`, `disk.rs:143,176,252`, `archive.rs:117-171`) at `9b97898c`. Check each claim against the code before the change. The kernel config can come from the pinned podos `*-artifact.json` or `*-config`, or from the IKCONFIG reader of `pod-guest` (PodUtils/podcrates#308, AGENTS.md section 2a: take it from podcrates where it is there).
+
+## Approach
+
+1. On the host, find the built-in drivers of a given kernel (the podos manifest of a pinned set; else the IKCONFIG of the image; else none, as today). 2. In the guest, `guest-9p` and `guest-net` read `/proc/filesystems` and `/sys/bus/virtio/drivers/` first and load a module only for a driver that is not there. 3. Replace each check of `PODVM_MACHINE_KERNEL` by name in `disk.rs`, `archive.rs` and `guest.rs` with the check of the found drivers. 4. `--podvm-engine` checks netfilter, not `built_in`. 5. virtiofs as an opt-in share transport is a separate clause; record it, do not take it first. One table test pins the rule (drivers found or not, each feature allowed or refused, with its refusal line).
+
+## Decision
+
+-
+
+## Prove
+
+The repro of COORD-167 with `native-x86_64-bzImage` under KVM prints `9p` for `findmnt -T /mnt/probe -n -o FSTYPE`; a write in the guest is on the host; `-t`, `--podvm-init=image`, `:mapped` and an ext4 root disk work with that kernel; a kernel with no companion modules passes `guest-9p` and `guest-net` where the drivers are built in; a custom PVM kernel with `qboot` passes its smoke test. The table test passes and fails on the old code.
+
+
+# T-2270: `/podvm-init` mounts no `/tmp` and no `/dev/pts`
+
+**Source:** PodUtils/podvm#782, part 2 (from PodUtils/podcrates#302, COORD-168), 2026-12-07
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`setup()` of `crates/podvm/src/machine/guest/init.rs` mounts `/proc`, `/sys`, `/dev` and `/sys/fs/cgroup` only. A payload that runs under `/podvm-init` (with no `--podvm-init=image`) has no tmpfs on `/tmp` and no devpts on `/dev/pts`, so `/dev/ptmx` does not work. The tests of `pod-enter` and `pod-lab` in an `agent-box` guest (`overlay_root.rs`, `hosts_payload.rs`, `payload.rs`) fail.
+
+## Premise
+
+A container engine gives each payload a tmpfs on `/tmp` only where the image asks; docker gives `/dev/pts` always. Check how the other tiers of podvm do it, and whether `pod-guest` has an init step for it (AGENTS.md section 2a).
+
+## Approach
+
+Mount devpts on `/dev/pts` (`newinstance,ptmxmode=0666`) and link `/dev/ptmx` to `pts/ptmx`, before the exec of the payload. Mount a tmpfs on `/tmp` where the root has no `/tmp` mount, with a size bound (an estimate: half of the memory of the guest) that a flag or the profile can change. Each mount that fails gives one line and does not stop the run where the payload does not need it.
+
+## Decision
+
+-
+
+## Prove
+
+In a machine run of `agent-box:debian13` with no `--podvm-init=image`, `findmnt /tmp` prints `tmpfs` and `findmnt /dev/pts` prints `devpts`, and `python3 -c 'import os,pty; pty.openpty()'` passes; the tests of `pod-enter` and `pod-lab` named in the issue pass in the guest.
+
+
+# T-2271: The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials
+
+**Source:** PodUtils/podvm#782, parts 3 and 4, 2026-12-07
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The trials of vps-setup measured: an Incus VM with a shared memfd takes 37 to 61 us for each page fault, and 4.5 to 7.9 us with `memory-backend-ram` `share=off` (virtiofs then does not work); an Incus container with `limits.memory` and no byte value of `limits.memory.swap` gets `memory.swap.max=0`, so zswap is off; gVisor `--platform=systrap` (5.1 us) is faster than `--platform=kvm` (55.1 us) under nested KVM, and gVisor `>= 20261116.0` gets `EPERM` in an unprivileged Incus container (gvisor#17779). A PVM kernel under `PODVM_MACHINE_KERNEL` must keep the boot by `qboot` or PVH.
+
+## Premise
+
+The figures come from one provider host (the issue); they are not a podvm measurement. Experiment them again before a default changes (docs/methodology/experiments.md).
+
+## Approach
+
+Record an experiment for each figure on a fleet machine with KVM. Then: the Incus rung gives a byte value of `limits.memory.swap` and `share=off` where no virtiofs is asked; the runsc rung prefers `systrap` under nested KVM and refuses a gVisor version with the fault where the host is an unprivileged Incus container; a smoke test pins the PVM boot by `qboot`.
+
+## Decision
+
+-
+
+## Prove
+
+Each default changes only with its experiment; the smoke test of the PVM boot passes on `kvm.yml` or a fleet machine.
+
+
+# T-2275: A named machine box keeps the same guest across a reboot of the guest
+
+**Source:** PodUtils/podvm#786, 2026-12-07
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The argv of QEMU of the machine tier (`guest/line.rs`) and of `machine ssh` (`ssh/qemu.rs`) has `-no-reboot`, so a reboot in the guest ends the emulator. A long-lived named box (PodUtils/podvm#783) needs a reboot of the guest on the same emulator, with the same disk and the same identity, and a way back in after it. This is not `restart` (stop, then start), and not a reboot of the provider.
+
+## Premise
+
+The issue records a trial with QEMU 11.1.3 and `podos-20261205-1ba8863` outside podvm: the guest rebooted on the same emulator and the disk kept its data. The foreground and one-shot runs keep `-no-reboot`; their exit codes do not change. PodUtils/podvm#712 has the disk and #713/#714 the channel and the lifecycle.
+
+## Approach
+
+Waits for the named box (T-2272) and the persistent disk (T-2110). A box gets a reboot policy (`same-world`): no `-no-reboot` for it, the supervisor sees the reset (QMP event `RESET`) and keeps the state `running`, and `exec` or `ssh` waits for the agent again with a bound. A table test of the states (a reset, a power-off, a crash) and the verb of each.
+
+## Decision
+
+-
+
+## Prove
+
+On a fleet machine with KVM: a box runs, writes a file, `reboot` in the guest, the emulator stays, `podvm box exec` reaches the same guest after it, and the file is there; a one-shot `podvm run` with a reboot in the guest still ends with its old exit code.

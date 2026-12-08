@@ -3277,3 +3277,33 @@ Remaining:
   `podvm-enter`, `podvm-supervise` and `podvm-extract` pass
   (`cargo test --release -p podvm-enter -p podvm-supervise -p
   podvm-extract`: 68 passed, 0 failed).
+
+
+# T-2276: Take podcrates `v0.90.0`
+
+**Source:** PodUtils/podcrates tag `v0.90.0`; PodUtils/podvm#782, part 3, 2026-12-07
+**Category:** deps
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podvm takes podcrates `v0.89.0` (T-2236, partial). `v0.90.0` is out. The issue names what it brings that podvm needs: the `podos-qemu*` pins, `pod_release::tool::fetch_from` and `pod_enter::Plan::caps`.
+
+## Premise
+
+Read docs/releases/v0.90.0.md of the tag and `adoption/podvm/` for a patch. Check each breaking change against the code of podvm before the bump.
+
+## Approach
+
+Bump each `pod-*` dependency to the tag, apply an adoption patch where there is one, fix each breaking change, write the take as a COORD issue `(to podcrates)`.
+
+## Decision
+
+-
+
+## Prove
+
+`sh scripts/dev/checks.sh` and the gate pass on the bump; the COORD issue lists the commit.

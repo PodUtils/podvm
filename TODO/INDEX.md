@@ -820,10 +820,18 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2266](machine.md) | P1 | S | none | machine | done | `exec` of a Windows machine says "no answer within 300 s" after 31 s |
 | [T-2267](cli.md) | P1 | S | none | cli | done | `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0 |
 | [T-2268](machine.md) | P1 | S | none | machine | done | A test of the DOS cache changes `PODVM_WINDOWS_BASE` while the tests of the catalog read it |
+| [T-2269](machine.md) | P1 | L | none | machine | open | The machine tier treats each kernel of `PODVM_MACHINE_KERNEL` as a kernel with no built-in drivers |
+| [T-2270](machine.md) | P1 | S | none | machine | open | `/podvm-init` mounts no `/tmp` and no `/dev/pts` |
+| [T-2271](machine.md) | P3 | M | none | machine | open | The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials |
+| [T-2272](cli.md) | P2 | L | none | cli | open | `podvm box`: a named box with no setup, on each rung |
+| [T-2273](cli.md) | P2 | M | none | cli | open | `podvm doctor --json`: each rung, the cause of each failure and its fix |
+| [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
+| [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
+| [T-2276](deps.md) | P1 | M | none | deps | open | Take podcrates `v0.90.0` |
 
 ## Counts
 
-754 entries: 30 open, 41 partial, 11 blocked, 672 done.
+762 entries: 38 open, 41 partial, 11 blocked, 672 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -833,10 +841,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 0 | 19 | 0 | 300 | 319 |
-| P2 | 23 | 18 | 6 | 244 | 291 |
-| P3 | 7 | 4 | 5 | 52 | 68 |
-| **All** | 30 | 41 | 11 | 672 | 754 |
+| P1 | 3 | 19 | 0 | 300 | 322 |
+| P2 | 26 | 18 | 6 | 244 | 294 |
+| P3 | 9 | 4 | 5 | 52 | 70 |
+| **All** | 38 | 41 | 11 | 672 | 762 |
 
 ## Work order
 

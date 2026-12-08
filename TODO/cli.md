@@ -8152,3 +8152,93 @@ Where fd 1 was closed at the start, the verb that runs again gets a closed fd 1 
 ## Done
 
 **Done (2026-12-05).** `again_in_range` (`crates/podvm/src/userns/range.rs`) closes fd 1 of the child before its exec where `closed_at_start` is true. Before, as uid 1000: exit 0 and the line of a stream that reached nothing; after: the 4 tests of `cp_stream` pass as uid 1000 (`setpriv --reuid 1000`), and on `e6be4d51` the full suite as uid 1000 passes (57 of 57 binaries) and `sh scripts/dev/checks.sh` passes.
+
+
+# T-2272: `podvm box`: a named box with no setup, on each rung
+
+**Source:** PodUtils/podvm#783 (moved from PodUtils/podcrates#303, COORD-169), 2026-12-07
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+To run the checks of a repository in a podos guest, a session today does about 10 steps by hand (podcrates `docs/hosted-sessions.md`): find the podos release, get and check the kernel and the image, `podvm load`, set `PODVM_MACHINE_KERNEL` and the accelerator, select a tier, give `-v` for each sibling checkout, size the memory and the CPUs, and prepare `/tmp`, `/dev/pts` and `/run/systemd`. The issue asks for one command, `podvm box`, that creates, keeps and gives back a named box for the current directory, on each rung that the host allows, with verbs `up`, `new`, `attach`, `ssh`, `exec`, `stop`, `rm`, `ls`, `fork`, `expose` and `url`, and remote boxes over podssh.
+
+## Premise
+
+This is a large feature: split it before the work. It takes T-2269 and T-2270 (podos kernels that work), `.podvm.toml` (T-2274), `doctor --json` (T-2273), the persistent disk of PodUtils/podvm#712 (T-2110), and the channel of #713 (T-2111). The issue names `lilco-dev/lilbox` as a reference; read it as a reference (docs/methodology/references.md). The help and a bad flag must create no state (the zero-mutation rule of the issue).
+
+## Approach
+
+1. Write the plan as child entries in this file: the name of a box from the directory (`box-<slug>-<6 hex of sha256 of the path>`), the store of a box, the selection of the rung with its isolation grade, the fetch and check of a podos set, the sizing from the host, the verbs, the remote boxes. 2. Take the first child: `podvm box -- CMD` and `podvm box` (a shell) on the machine tier with a pinned podos set, the exit code of the command as the exit code of the run.
+
+## Decision
+
+-
+
+## Prove
+
+Each child entry has its own proof. The first: in a clean `HOME`, `podvm box -- sh -c 'exit 7'` exits 7 on a KVM host, `podvm box` a second time takes the same box, `podvm box --help` and a bad flag create no file.
+
+
+# T-2273: `podvm doctor --json`: each rung, the cause of each failure and its fix
+
+**Source:** PodUtils/podvm#784 (moved from PodUtils/podcrates#304, COORD-170), 2026-12-07
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podvm doctor` has no JSON output. It checks the legs of the machine tier and some host facts, but not runsc, PVM (`podvm-probe/src/pvm_host.rs` is not in `doctor`), UML, or the namespace rung against the overlay-chroot rung, and it does not say which rung `podvm box` takes. It does not report the cached podos sets against their pins, the glibc interposer objects, or a `.podvm.toml` that this host cannot run.
+
+## Premise
+
+The issue asks podcrates to move the probes of KVM, PVM and the leaf into `pod-hostprobe` (PodUtils/podcrates#309). Take the shared diagnostics from podcrates where they are there (AGENTS.md section 2a). `podinfo` (PodUtils/podinfo#1) reports the host; `doctor` reports what podvm can do on it.
+
+## Approach
+
+A stable schema (`schema: 1`): one object for each rung (`available`, `reason`, `fix`), the selected rung, the assets and the config. The text output and the JSON come from one table. Exit codes as the text mode, documented in the manual. One table test pins the schema against the help and the manual.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm doctor --json | python3 -m json.tool` passes on the cloud host and on a KVM host; each rung that is refused has a reason and a fix; the table test passes.
+
+
+# T-2274: `.podvm.toml`: the configuration of a repository for `podvm box`
+
+**Source:** PodUtils/podvm#785 (moved from PodUtils/podcrates#305, COORD-171), 2026-12-07
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Each repository that runs its checks in a podos guest writes the image, the kernel pin, the sibling mounts, the memory, the environment and the setup commands into its own scripts. `podvm profile` (`crates/podvm/src/profile/model.rs`) reads `~/.config/podvm/profiles/NAME.toml` and the built-in profiles only, and finds no file of a repository.
+
+## Premise
+
+A file of a repository is input from a stranger. The issue gives the rules: no command on the host from the file; `[setup]` only with an explicit opt-in; `[caps]` of a repository is ignored; each path is checked with `pod-beneath` so that no mount leaves the repository or the parent of the siblings; no tailnet join from the file. The precedence is: flags, `.podvm.toml`, the `extends` chain, `~/.config/podvm/config.toml`, the defaults; `[caps]` of the user clamps each layer.
+
+## Approach
+
+Walk up from the current directory to the git root for `.podvm.toml`; parse it with the strict schema of the profiles (`schema = 1`, unknown keys refused) and the tables of the issue (`[os]`, siblings, caches, mounts, env, `[setup]`). A table test pins each refusal (a path out of the tree, a symlink out, `[caps]` in a repository, an unknown key, a file that is not UTF-8, a file too large).
+
+## Decision
+
+-
+
+## Prove
+
+The table test passes; `podvm box` in a checkout with a `.podvm.toml` takes its image and siblings; a `[setup]` does not run without the opt-in.

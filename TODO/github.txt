@@ -616,7 +616,7 @@
 724 issue closed
 725 issue closed
 726 issue closed
-727 issue open
+727 issue closed
 728 issue closed
 729 issue open
 730 issue open
@@ -626,7 +626,7 @@
 734 issue closed
 735 issue closed
 736 issue closed
-737 issue open
+737 issue closed
 738 issue open
 739 issue open
 740 issue closed
@@ -671,3 +671,9 @@
 779 issue closed
 780 issue closed
 781 issue closed
+782 issue open
+783 issue open
+784 issue open
+785 issue open
+786 issue open
+787 issue open
