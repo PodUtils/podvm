@@ -6901,7 +6901,7 @@ With no `XDG_RUNTIME_DIR`, `unkernel-oci` keeps its state in `/tmp/unkernel-oci-
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6925,7 +6925,9 @@ Find where the runsc tier starts the command of an image init (the process of `c
 
 ## Done
 
-**Partial (2026-12-08).** `e0a75a1f`: on the runsc tier the command of `--podvm-init=image` took its ids from `-u` only (`runsc::numeric_user`); with no `-u`, `runsc exec` had no `--user` and the command ran as uid 0 of the init. Now `run/runsc.rs` takes `-u`, else the `USER` of the image, resolved by the resolver of a plain run (`lifecycle::resolve_user`: a name, `uid:gid`, exit 125 for an unknown name), with the supplementary groups of the image (`initns::groups::image_groups`), and `runsc exec` gets `--user=` and `--additional-gids=`; the init stays root. `-u` on the runsc tier now takes a name too; a bare number takes its group from passwd, else gid 0, as runc does. A runsc run with no init keeps uid 0 where the image has a `USER`, because its tree keeps the owners of the caller (`docs/limits.md`). The table test `the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image` fails where the `USER` of the image is dropped. Remaining: the run of the Prove on a host with the runsc tier as uid 1000. The capabilities of the command (T-2293), the machine tier (T-2294) and the incus tier (T-2295) are entries of their own.
+**Done (2026-12-08).** On the fleet machine of request #788, as uid 1000 with a range and no delegated cgroup2 subtree (the runsc tier), the binary of `9bce887f` ran `podvm run --rm --podvm-init=image nginxinc/nginx-unprivileged:alpine id` with `uid=101(nginx) gid=101(nginx)`, rc 0; `-u 0` gave uid 0 with the groups of root of the image, `-u nginx` uid 101, `-u 4242` `uid=4242 gid=0(root)`, and `-u nosuchuser` exit 125 with "--user nosuchuser: unable to find user nosuchuser: no matching entries in passwd file". A runsc run with no init gave uid 0, as `docs/limits.md` says.
+
+**Partial first (2026-12-08).** `e0a75a1f`: on the runsc tier the command of `--podvm-init=image` took its ids from `-u` only (`runsc::numeric_user`); with no `-u`, `runsc exec` had no `--user` and the command ran as uid 0 of the init. Now `run/runsc.rs` takes `-u`, else the `USER` of the image, resolved by the resolver of a plain run (`lifecycle::resolve_user`: a name, `uid:gid`, exit 125 for an unknown name), with the supplementary groups of the image (`initns::groups::image_groups`), and `runsc exec` gets `--user=` and `--additional-gids=`; the init stays root. `-u` on the runsc tier now takes a name too; a bare number takes its group from passwd, else gid 0, as runc does. A runsc run with no init keeps uid 0 where the image has a `USER`, because its tree keeps the owners of the caller (`docs/limits.md`). The table test `the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image` fails where the `USER` of the image is dropped. Remaining: the run of the Prove on a host with the runsc tier as uid 1000. The capabilities of the command (T-2293), the machine tier (T-2294) and the incus tier (T-2295) are entries of their own.
 
 # T-2285: The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires
 
@@ -6974,7 +6976,7 @@ On a host that denies a fresh proc (a Colab runtime, or the container of T-2288)
 **Source:** the work on T-2280 (2026-12-08)
 **Category:** enter
 **Milestone:** none
-**Priority:** P2
+**Priority:** P3
 **Effort:** M
 **Status:** open
 
@@ -6984,7 +6986,7 @@ On the runsc tier with `--podvm-init=image`, podvm starts the command with `runs
 
 ## Premise
 
-Not measured (-). gVisor `runsc exec --process FILE` takes a process spec of OCI with its own `capabilities`.
+Measured (2026-12-08, request #788, `9bce887f`): the command of uid 101 has `CapEff: 0000000000000000` and `CapPrm: 0000000000000000`; `CapInh` and `CapBnd` are `00000004fdfccfff`. So the command has no effective capability, as in docker; the inheritable and the bounding sets are wider than docker gives (an empty inheritable set and the default bounding set of docker). gVisor `runsc exec --process FILE` takes a process spec of OCI with its own `capabilities`.
 
 ## Approach
 
@@ -6996,7 +6998,7 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 
 ## Prove
 
-`podvm run --rm --podvm-tier=runsc --podvm-init=image nginxinc/nginx-unprivileged:alpine grep Cap /proc/self/status` shows `CapEff: 0000000000000000`, and the table test of the spec fails on the old code.
+`podvm run --rm --podvm-tier=runsc --podvm-init=image nginxinc/nginx-unprivileged:alpine grep Cap /proc/self/status` shows `CapInh: 0000000000000000` and the bounding set of docker, and the table test of the spec fails on the old code.
 
 # T-2294: The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
 

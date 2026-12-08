@@ -2255,7 +2255,7 @@ As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subg
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2279,3 +2279,7 @@ The readiness pipe already carries the outcome of the entry, or `statfs("/proc")
 ## Prove
 
 `cargo test -p podvm-probe isolation` passes with the new unit test (`proc_dir: true` with a failed mount gives no `Part::Proc`), and the test fails on the old code. On a host that denies a fresh proc, `podvm run --rm --strict=all mirror.gcr.io/library/alpine:3.20 true` exits 125 and names `/proc`, and `--report` has `"proc": "none"`. On an ordinary host `--report` has `"proc": "fresh"`.
+
+## Done
+
+**Partial (2026-12-08).** `9bce887f`: the banner no longer counts `/proc` from the directory of the image. `isolation::Proc` has `NoDir`, `Unchecked`, `Fresh`, `Bound` and `Refused(errno)`; `Part::Proc` holds only for `Fresh` and `Bound`. The first line of the namespace rung ends `proc: unchecked|fresh|bound|none`, and a run that cannot see the outcome says so in one line; the line that the run has no `/proc` comes only for `NoDir` and `Refused`. The table test `the_proc_part_reads_the_outcome_of_the_mount` (5 rows) passes. podvm cannot see the outcome: pod-enter mounts `/proc` in the child after the banner, and gives the result only as a line on the stderr of the payload (COORD-323 asks for it). Remaining: the outcome of a real run in the banner, `--report` and `inspect`, and the refusal of `--strict=all`.

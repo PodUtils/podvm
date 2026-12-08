@@ -702,6 +702,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #803 | Machine tier prints a 9p notice per -v on every run regardless of --verbose, including the mapped-xattr text for :mapped,ro | open | T-2290 |
 | #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
+| #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
 
 ## Messages whose title does not start with COORD-NNN
 
