@@ -685,6 +685,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
 | #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | open | T-2265, T-2270, T-2269 |
+| #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
 
 ## Messages whose title does not start with COORD-NNN
 
