@@ -154,14 +154,46 @@ pub fn pinned_tool(
     tools: &Path,
     limits: &pod_release::tool::Limits,
 ) -> Result<pod_release::tool::Installed, String> {
+    pinned_tool_from(tool, tools, limits, None)
+}
+
+/// [`pinned_tool`] that asks `source` for the bytes of each asset before
+/// its URLs (`pod_release::tool::fetch_from`, podcrates T-2325): the crate
+/// checks the length and the SHA-256 of the bytes of the source as for a
+/// URL. Other bytes end the fetch. No bytes, or a failed source, hands
+/// over to the URLs.
+pub fn pinned_tool_from(
+    tool: &pod_release::tool::Tool,
+    tools: &Path,
+    limits: &pod_release::tool::Limits,
+    source: Option<&dyn pod_release::tool::Source>,
+) -> Result<pod_release::tool::Installed, String> {
+    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
+    let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env));
+    fetch_with(&fetcher, tool, tools, limits, source)
+}
+
+/// [`pinned_tool_from`] through `fetcher`.
+pub(crate) fn fetch_with(
+    fetcher: &pod_release::fetch::Fetcher,
+    tool: &pod_release::tool::Tool,
+    tools: &Path,
+    limits: &pod_release::tool::Limits,
+    source: Option<&dyn pod_release::tool::Source>,
+) -> Result<pod_release::tool::Installed, String> {
+    use pod_release::tool::{fetch, fetch_from};
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| format!("the runtime of the fetch: {e}"))?;
-    let env = podvm_image::net::environment(&|n| std::env::var_os(n));
-    let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env));
+    let arch = std::env::consts::ARCH;
     runtime
-        .block_on(pod_release::tool::fetch(&fetcher, tool, tools, limits))
+        .block_on(async {
+            match source {
+                Some(s) => fetch_from(fetcher, tool, arch, tools, limits, s).await,
+                None => fetch(fetcher, tool, tools, limits).await,
+            }
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -219,5 +251,131 @@ mod tests {
         assert!(e.contains("the guest kernel archive"), "{e}");
         assert!(space_floor(&d, "a small file", 1).is_ok());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A stand-in of a release on the loopback: `/demo` gives `body`, each
+    /// other path is 404. It counts the requests.
+    fn stand_in(body: &'static [u8]) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        use std::sync::atomic::Ordering;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = hits.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                count.fetch_add(1, Ordering::SeqCst);
+                let mut head = Vec::new();
+                let mut b = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && c.read(&mut b).is_ok_and(|n| n == 1) {
+                    head.push(b[0]);
+                }
+                let found = head.starts_with(b"GET /demo ");
+                let (status, body) = if found {
+                    ("200 OK", body)
+                } else {
+                    ("404 Not Found", &b""[..])
+                };
+                let _ = write!(
+                    c,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = c.write_all(body);
+            }
+        });
+        (port, hits)
+    }
+
+    /// The Prove of PodUtils/podvm#752, ask 1: a source of the caller comes
+    /// before the URL. Its pinned bytes land with no request; other bytes
+    /// are refused with no request; no bytes and a failed source take the
+    /// URL; a failed source and a failed URL give one line that names both.
+    #[test]
+    fn a_source_of_the_caller_comes_before_the_url() {
+        use pod_release::tool::{Asset, Limits, Tool};
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::Ordering;
+        const BODY: &[u8] = b"#!/bin/sh\necho demo\n";
+        type Give = fn(&pod_release::tool::Asset, &Path) -> Result<bool, String>;
+        let pinned: Give = |_, into| {
+            std::fs::write(into, BODY)
+                .map(|()| true)
+                .map_err(|e| e.to_string())
+        };
+        let other: Give = |_, into| {
+            let mut b = BODY.to_vec();
+            b[0] ^= 1;
+            std::fs::write(into, b)
+                .map(|()| true)
+                .map_err(|e| e.to_string())
+        };
+        let none: Give = |_, _| Ok(false);
+        let failed: Give = |_, _| Err("gh exited 1".to_string());
+        let (port, hits) = stand_in(BODY);
+        let sha = {
+            use sha2::Digest;
+            let h = sha2::Sha256::digest(BODY);
+            h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        let env = podvm_image::net::environment(&|_| None);
+        let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(env))
+            .allow_plain_http();
+        // (case, source, URL path, requests, Ok or a part of the line)
+        for (case, give, path, requests, want) in [
+            ("pinned bytes", pinned, "demo", 0, Ok(())),
+            (
+                "other bytes",
+                other,
+                "demo",
+                0,
+                Err("the source of the caller: the asset has SHA-256"),
+            ),
+            ("no bytes", none, "demo", 1, Ok(())),
+            ("a failed source", failed, "demo", 1, Ok(())),
+            ("both fail", failed, "gone/demo", 1, Err("gh exited 1")),
+        ] {
+            let d = tmp(&format!("source-{}", case.replace(' ', "-")));
+            let url = format!("http://127.0.0.1:{port}/{path}");
+            let tool = Tool::new("demo", "1.0").asset(Asset::file(
+                std::env::consts::ARCH,
+                &url,
+                &sha,
+                BODY.len() as u64,
+            ));
+            let before = hits.load(Ordering::SeqCst);
+            let got = fetch_with(
+                &fetcher,
+                &tool,
+                &d,
+                &Limits::default(),
+                Some(&give as &dyn pod_release::tool::Source),
+            );
+            assert_eq!(hits.load(Ordering::SeqCst) - before, requests, "{case}");
+            match (got, want) {
+                (Ok(i), Ok(())) => {
+                    let f = i.path("demo");
+                    assert_eq!(std::fs::read(&f).unwrap(), BODY, "{case}");
+                    let mode = std::fs::metadata(&f).unwrap().permissions().mode();
+                    assert_eq!(mode & 0o777, 0o755, "{case}");
+                }
+                (Err(e), Err(says)) => {
+                    assert!(
+                        e.starts_with("demo 1.0: ") && e.contains(says),
+                        "{case}: {e}"
+                    );
+                    assert!(!e.contains('\n'), "{case}: {e}");
+                    // No directory of the tool stays: the lock alone.
+                    let left: Vec<_> = std::fs::read_dir(d.join("demo"))
+                        .unwrap()
+                        .flatten()
+                        .map(|e| e.file_name())
+                        .collect();
+                    assert_eq!(left, [std::ffi::OsString::from(".lock")], "{case}");
+                }
+                (got, want) => panic!("{case}: {got:?}, not {want:?}"),
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the gh route of a runtime profile and the unkernel bundle use `pod_release::tool` of podcrates `v0.90.0`, 2026-12-08
+
+Record: T-2210 (PodUtils/podvm#752).
+Deployed: not deployed; no version change.
+
+- `gh release download` (the first route of wasmtime, T-1667) is now a
+  source of `pod_release::tool::fetch_from`. The crate checks the length
+  and the SHA-256 of the archive and places the program, as for the
+  bytes of the URL. podvm removed its own check and placement. `gh` now
+  writes to the disk, at most the pinned length, not to the memory. A
+  wasmtime archive from `gh` with another SHA-256 stops the fetch with
+  one line, as before.
+- The three files of the unkernel bundle are one tool of one directory,
+  `<store>/tools/podos-unkernel/<release>-<digest>/`. Before, each file
+  had its own directory. The name of the directory changes, so the first
+  unkernel run after this change fetches the bundle again (16 MiB).
+  podvm removes the three old directories. A bad file now leaves no file
+  of the bundle in the store.
+
 ### Changed: pod-enter holds the qemu-user registration of a foreign image, 2026-12-08
 
 Record: T-2219.

@@ -7,19 +7,20 @@
 //! TODO/deps.md T-2236 and T-2276): for each file the URL, its SHA-256 and its
 //! length ([`crate::machine::guest::kernel_podos::pin`]), and the fact `abi`
 //! (5: the kernel takes `kw.cache=`, T-2120). podvm keeps no second table.
-//! podvm fetches each file once into
+//! podvm fetches the files once into one directory
 //! `<store>/tools/podos-unkernel/<release>-<digest>/`, and gives the runner
 //! the kernel (`UNKERNEL_KERNEL_WASM`) and the Alpine image of the VM
 //! (`UNKERNEL_OCI_DISTRO`).
 //!
 //! The fetch is `pod_release::tool` (TODO/deps.md T-2210), as for runsc
-//! and node: each file is a tool asset of the form `Pack::File`, the bytes
+//! and node: the bundle is one tool, and each file is an asset of the form
+//! `Pack::File` of it (podcrates T-2326, PodUtils/podvm#752). The bytes
 //! stream into a partial file bounded by the pinned length, a break
-//! resumes by `Range`, and the file gets its name only after its SHA-256
-//! is the pin. One lock of the tool `podos-unkernel` in the store serves
-//! two runs that fetch at the same time: the second waits, then finds the
-//! files. Each file has its own directory (the crate keeps one member for
-//! each file asset); the runner gets each path.
+//! resumes by `Range`, and each file is checked against its SHA-256. The
+//! files go into one new directory, which gets its name only after the
+//! last file: a bad file leaves no directory. One lock of the tool
+//! `podos-unkernel` in the store serves two runs that fetch at the same
+//! time: the second waits, then finds the files.
 
 use std::path::{Path, PathBuf};
 
@@ -103,26 +104,31 @@ pub struct Bundle {
     pub alpine: PathBuf,
 }
 
-impl Pin {
-    /// The pin as a tool of `pod_release`: one asset of the form
-    /// `Pack::File` for each architecture.
-    pub fn tool(&self) -> Result<Tool, String> {
-        let t = ARCHES.iter().fold(Tool::new(NAME, release()), |t, arch| {
-            t.asset(Asset::file(arch, &self.url, self.sha256, self.bytes))
-        });
-        t.check().map_err(|e| e.to_string())?;
-        Ok(t)
-    }
+/// The pins as one tool of `pod_release`: for each architecture, one asset
+/// of the form `Pack::File` for each pin, in its order. The crate places
+/// the assets of one architecture in one directory.
+pub fn tool(pins: &[Pin]) -> Result<Tool, String> {
+    let t = ARCHES.iter().fold(Tool::new(NAME, release()), |t, arch| {
+        pins.iter().fold(t, |t, p| {
+            t.asset(Asset::file(arch, &p.url, p.sha256, p.bytes))
+        })
+    });
+    t.check().map_err(|e| e.to_string())?;
+    Ok(t)
+}
 
-    /// The file in `tools` (`<store>/tools`): the directory of
-    /// `pod_release::tool`, the release and the first 16 digits of the
-    /// SHA-256.
-    fn path_in(&self, tools: &Path) -> PathBuf {
-        tools
-            .join(NAME)
-            .join(format!("{}-{}", release(), &self.sha256[..16]))
-            .join(&self.name)
-    }
+/// The directory of the bundle in `tools` (`<store>/tools`), as
+/// `pod_release::tool` names the directory of several assets: the release
+/// and the first 16 digits of the SHA-256 of the pins, one line each.
+/// podvm uses the name only to find the files with no hash; the fetch
+/// gives the directory itself.
+fn dir_in(tools: &Path, pins: &[Pin]) -> PathBuf {
+    let lines: String = pins.iter().map(|p| format!("{}\n", p.sha256)).collect();
+    let digest: String = crate::machine::guest::kernel::sha256_hex(lines.as_bytes())
+        .chars()
+        .take(16)
+        .collect();
+    tools.join(NAME).join(format!("{}-{digest}", release()))
 }
 
 /// True where `file` is a regular file of the pinned length. A file gets
@@ -137,23 +143,28 @@ fn present(file: &Path, p: &Pin) -> bool {
 pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
     let pins: Vec<Pin> = FILES.iter().map(|e| pin(e)).collect::<Result<_, _>>()?;
     let tools = store_root.join("tools");
-    let bundle = Bundle {
-        kernel: pins[0].path_in(&tools),
-        alpine: pins[1].path_in(&tools),
+    let bundle = |dir: &Path| Bundle {
+        kernel: dir.join(&pins[0].name),
+        alpine: dir.join(&pins[1].name),
     };
-    // The layout before T-2210: `tools/podos-unkernel-DIGEST/`. No run
-    // reads it.
+    // The layouts before: `tools/podos-unkernel-DIGEST/` (before T-2210),
+    // and one directory for each file (before PodUtils/podvm#752). No run
+    // reads them.
     let _ =
         std::fs::remove_dir_all(tools.join(format!("podos-unkernel-{}", &pins[0].sha256[..16])));
-    let missing: Vec<&Pin> = pins
-        .iter()
-        .filter(|p| !present(&p.path_in(&tools), p))
-        .collect();
-    if missing.is_empty() {
-        return Ok(bundle);
+    for p in &pins {
+        let _ = std::fs::remove_dir_all(tools.join(NAME).join(format!(
+            "{}-{}",
+            release(),
+            &p.sha256[..16]
+        )));
+    }
+    let dir = dir_in(&tools, &pins);
+    if pins.iter().all(|p| present(&dir.join(&p.name), p)) {
+        return Ok(bundle(&dir));
     }
     std::fs::create_dir_all(&tools).map_err(|e| format!("{}: {e}", tools.display()))?;
-    let total: u64 = missing.iter().map(|p| p.bytes).sum();
+    let total: u64 = pins.iter().map(|p| p.bytes).sum();
     crate::assets::space_floor(&tools, "the kernel bundle of the unkernel tier", 2 * total)?;
     eprintln!(
         "podvm {verb}: podvm fetches the unkernel kernel bundle of the podos release {} \
@@ -162,9 +173,8 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
         total >> 20,
         tools.join(NAME).display()
     );
-    for p in missing {
-        let got = crate::assets::pinned_tool(&p.tool()?, &tools, &Limits::default())
-            .map_err(|e| format!("{}: {e}", p.url))?;
+    let got = crate::assets::pinned_tool(&tool(&pins)?, &tools, &Limits::default())?;
+    for p in &pins {
         let file = got.path(&p.name);
         if !present(&file, p) {
             return Err(format!(
@@ -174,7 +184,7 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
             ));
         }
     }
-    Ok(bundle)
+    Ok(bundle(&got.dir))
 }
 
 #[cfg(test)]
@@ -228,14 +238,17 @@ mod tests {
                     release()
                 )
             );
-            // Each pin is a tool of `pod_release`: one plain file with the
-            // pinned URL, SHA-256 and length for each architecture.
-            let t = p.tool().unwrap();
-            assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, release()));
-            for arch in ARCHES {
-                let [a] = t.of_arch(arch)[..] else {
-                    panic!("one asset for {arch}")
-                };
+        }
+        // The pins are one tool of `pod_release`: for each architecture
+        // one plain file for each pin, with its URL, SHA-256 and length, in
+        // the order of FILES.
+        let pins: Vec<Pin> = FILES.iter().map(|e| pin(e).unwrap()).collect();
+        let t = tool(&pins).unwrap();
+        assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, release()));
+        for arch in ARCHES {
+            let assets = t.of_arch(arch);
+            assert_eq!(assets.len(), pins.len(), "{arch}");
+            for (a, p) in assets.iter().zip(&pins) {
                 assert_eq!(a.urls, vec![p.url.clone()]);
                 assert_eq!((a.sha256.as_str(), a.bytes), (p.sha256, p.bytes));
                 assert_eq!(a.pack, pod_release::tool::Pack::File);
@@ -243,12 +256,19 @@ mod tests {
                 assert_eq!(a.members[0].path, p.name);
             }
         }
-        assert!(pin(KERNEL)
-            .unwrap()
-            .path_in(Path::new("/s/tools"))
-            .ends_with(
-                "tools/podos-unkernel/podos-20261204-30d303b-fd5d8756e24d4cef/unkernel.wasm"
-            ));
+        assert_eq!(
+            dir_in(Path::new("/s/tools"), &pins),
+            Path::new("/s/tools/podos-unkernel").join(format!(
+                "podos-20261204-30d303b-{}",
+                &crate::machine::guest::kernel::sha256_hex(
+                    format!(
+                        "{}\n{}\n{}\n",
+                        pins[0].sha256, pins[1].sha256, pins[2].sha256
+                    )
+                    .as_bytes()
+                )[..16]
+            ))
+        );
         // An endpoint that the service does not have is one line, not a
         // panic.
         let e = pin("no-such-endpoint").unwrap_err();
@@ -277,5 +297,84 @@ mod tests {
         std::fs::create_dir(&f).unwrap();
         assert!(!present(&f, &small), "a directory is no file");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The Prove of PodUtils/podvm#752, ask 2: the files of the bundle land
+    /// in one directory, the one that [`dir_in`] names; a bad second file
+    /// leaves no directory. A source of the test gives the bytes, so no
+    /// URL is fetched.
+    #[test]
+    fn the_bundle_is_one_directory_and_a_bad_file_leaves_none() {
+        use pod_release::tool::Source;
+        let files: [(&str, &[u8]); 3] = [
+            ("k.wasm", b"kernel"),
+            ("a.erofs", b"alpine"),
+            ("d.json", b"{}"),
+        ];
+        let pins: Vec<Pin> = files
+            .iter()
+            .map(|(name, body)| Pin {
+                name: name.to_string(),
+                url: format!("https://127.0.0.1:9/{name}"),
+                sha256: Box::leak(crate::machine::guest::kernel::sha256_hex(body).into_boxed_str()),
+                bytes: body.len() as u64,
+            })
+            .collect();
+        let t = tool(&pins).unwrap();
+        let fetcher = pod_release::fetch::Fetcher::new(podvm_image::net::client_async(
+            podvm_image::net::environment(&|_| None),
+        ));
+        for bad in [None, Some(1)] {
+            let tools =
+                std::env::temp_dir().join(format!("podvm-uk-one-{}", crate::unkernel::run_id()));
+            let give = |a: &Asset, into: &Path| -> Result<bool, String> {
+                let i = files
+                    .iter()
+                    .position(|(n, _)| a.members[0].path == *n)
+                    .unwrap();
+                let body = if Some(i) == bad {
+                    &b"other!"[..]
+                } else {
+                    files[i].1
+                };
+                std::fs::write(into, body)
+                    .map(|()| true)
+                    .map_err(|e| e.to_string())
+            };
+            let got = crate::assets::fetch_with(
+                &fetcher,
+                &t,
+                &tools,
+                &Limits::default(),
+                Some(&give as &dyn Source),
+            );
+            let mut left: Vec<String> = std::fs::read_dir(tools.join(NAME))
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .collect();
+            left.sort();
+            match bad {
+                None => {
+                    let got = got.unwrap();
+                    assert_eq!(got.dir, dir_in(&tools, &pins));
+                    for (p, (_, body)) in pins.iter().zip(files) {
+                        assert!(present(&got.path(&p.name), p));
+                        assert_eq!(std::fs::read(got.path(&p.name)).unwrap(), body);
+                    }
+                    let stem = got.dir.file_name().unwrap().to_string_lossy().to_string();
+                    assert_eq!(left, [".lock".to_string(), stem]);
+                }
+                Some(_) => {
+                    let e = got.unwrap_err();
+                    assert!(
+                        e.contains("the source of the caller") && !e.contains('\n'),
+                        "{e}"
+                    );
+                    assert_eq!(left, [".lock"], "no partial directory stays");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&tools);
+        }
     }
 }

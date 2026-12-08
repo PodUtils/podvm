@@ -12,8 +12,9 @@
 //! checked before a byte is unpacked, and the program gets mode 0755 only
 //! after its own SHA-256 matched. The directory is
 //! `<store>/tools/NAME/VERSION-DIGEST/`, with the program at its path in
-//! the archive. A release on GitHub comes through `gh` first (T-1667) into
-//! the same directory, under the same lock.
+//! the archive. A release on GitHub comes through `gh` first (T-1667): `gh`
+//! is a source of the bytes of `pod_release::tool::fetch_from` (podcrates
+//! T-2325), and the crate checks and places them as the bytes of the URL.
 //!
 //! The files of a profile (a config) stay out of the directory of the
 //! crate: `<store>/tools/NAME-files-DIGEST/`. The run mounts both
@@ -21,7 +22,6 @@
 //! files at `files/`.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use pod_release::tool::{Asset, Limits, Pack};
 
@@ -30,9 +30,6 @@ use crate::assets::pinned_present as present;
 /// The architecture of each pin: the facts of both services name the
 /// x86_64 archive.
 const ARCH: &str = "x86_64";
-
-/// The longest wait for another run that holds the lock of a tool.
-const LOCK_WAIT: Duration = Duration::from_secs(900);
 
 /// One pinned program: podvm's own facts of it, and the service of
 /// `pod-services` that holds its pins.
@@ -217,13 +214,13 @@ pub fn ensure(store_root: &Path, t: &Tool) -> Result<Vec<(PathBuf, String)>, Str
         std::fs::create_dir_all(&tools).map_err(|e| format!("{}: {e}", tools.display()))?;
         crate::assets::space_floor(&tools, t.name, t.archive_bytes() + 2 * t.bin_bytes())?;
         let pinned = t.pinned()?;
-        let by_gh = match t.release() {
-            Some(r) => from_gh(t, &r, &tools)?,
-            None => false,
-        };
-        if !by_gh {
-            crate::assets::pinned_tool(&pinned, &tools, &Limits::default())?;
-        }
+        let release = t.release();
+        let gh = release.as_ref().map(|r| super::gh::Gh {
+            release: r,
+            program: "gh",
+        });
+        let source = gh.as_ref().map(|g| g as &dyn pod_release::tool::Source);
+        crate::assets::pinned_tool_from(&pinned, &tools, &Limits::default(), source)?;
         if !present(&dir.join(t.member()), t.bin_bytes()) {
             return Err(format!(
                 "{}: not an executable file of the pinned {} bytes after the fetch",
@@ -259,79 +256,6 @@ fn write_files(dir: &Path, files: &[(&str, &str)]) -> Result<(), String> {
             })?;
     }
     Ok(())
-}
-
-/// The archive of `r` through `gh` (T-1667), unpacked into the directory
-/// of `pod_release::tool` under the lock of the tool. `false` where `gh`
-/// gave no bytes: `pod_release::tool` then fetches the public URL. The
-/// bytes of `gh` are checked as the crate checks its own: the SHA-256 of
-/// the archive, then the SHA-256 of the program before mode 0755.
-fn from_gh(t: &Tool, r: &super::gh::Release, tools: &Path) -> Result<bool, String> {
-    use crate::machine::guest::kernel::{sha256_hex, tar_members};
-    use std::os::unix::fs::PermissionsExt;
-    let (archive, via) = super::gh::fetch(r, "gh", t.archive_bytes(), || Ok(Vec::new()))?;
-    if via != super::gh::Via::Gh {
-        return Ok(false);
-    }
-    let what = format!("{} {} through gh", t.name, t.version());
-    let got = sha256_hex(&archive);
-    if got != t.archive_sha256() {
-        return Err(format!(
-            "{what}: the archive has SHA-256 {got}, not the pin {}",
-            t.archive_sha256()
-        ));
-    }
-    // Each tool with a release on GitHub (wasmtime) is a tar in xz.
-    if t.pack != Pack::TarXz {
-        return Err(format!("{what}: podvm unpacks only a tar in xz from gh"));
-    }
-    let members = tar_members(
-        xz4rust::XzReader::new(std::io::Cursor::new(archive)),
-        &[t.member()],
-    );
-    let bin = members
-        .map_err(|e| format!("{what}: {e}"))?
-        .pop()
-        .flatten()
-        .ok_or(format!("{what}: no {}", t.member()))?;
-    let got = sha256_hex(&bin);
-    if got != t.bin_sha256() {
-        return Err(format!(
-            "{what}: {} has SHA-256 {got}, not the pin {}",
-            t.member(),
-            t.bin_sha256()
-        ));
-    }
-    let home = tools.join(t.name);
-    std::fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
-    let lock_path = home.join(".lock");
-    let _lock = pod_core::lock::FileLock::lock_within(
-        &lock_path,
-        pod_core::lock::Mode::Exclusive,
-        LOCK_WAIT,
-    )
-    .map_err(|e| format!("the lock {}: {e}", lock_path.display()))?;
-    let dir = t.dir(tools);
-    // Another run can have fetched the program while this one waited.
-    if present(&dir.join(t.member()), t.bin_bytes()) {
-        return Ok(true);
-    }
-    let new = home.join(format!(".gh.{}", crate::unkernel::run_id()));
-    let bin_path = new.join(t.member());
-    let placed = (|| -> std::io::Result<()> {
-        if let Some(parent) = bin_path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(&bin_path, &bin)?;
-        std::fs::set_permissions(&bin_path, std::fs::Permissions::from_mode(0o755))?;
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
-        }
-        std::fs::rename(&new, &dir)
-    })();
-    let _ = std::fs::remove_dir_all(&new);
-    placed.map_err(|e| format!("{what}: {}: {e}", dir.display()))?;
-    Ok(true)
 }
 
 #[cfg(test)]
