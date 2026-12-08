@@ -1,7 +1,9 @@
 //! TODO/machine.md T-2262: the watch of a run through the mailbox. A run
 //! whose agent gives no sign of life after the firmware started the root
 //! disk ([`podvm_windows::silence`]) ends early, and the evidence of the
-//! run goes into `PODVM_WINDOWS_KEEP_FAILED`.
+//! run goes into `PODVM_WINDOWS_KEEP_FAILED`, in a directory for each
+//! boot (`timeout-TOKEN-bootN`): the caller can boot the run a second time
+//! ([`podvm_windows::silence::boot_again`]).
 //!
 //! The run itself is `pod_guest::run`, in a thread of its own. This thread
 //! reads COM1 and the mailbox each [`EVERY`]. At a silence it takes the
@@ -32,14 +34,29 @@ pub(super) const SAMPLE: &str = "qemu-sample.txt";
 pub(super) enum Ended {
     /// The run ended by itself: its outcome, or the text of its failure.
     Run(Result<Outcome, String>),
-    /// The watch ended the run: the line, with the evidence.
-    Silent(String),
+    /// The watch ended the boot.
+    Silent(Stall),
+}
+
+/// A boot that the watch ended.
+pub(super) struct Stall {
+    /// What the rule saw.
+    pub(super) silence: Silence,
+    /// A sign of the agent after the stop (a line on COM1 or a write to
+    /// the mailbox): the agent started in the time of the stop.
+    pub(super) sign: bool,
+    /// The growth of the root disk in the boot, in bytes.
+    pub(super) growth: u64,
+    /// The end of the line: what the mailbox tells of the agent, and the
+    /// evidence that was kept.
+    pub(super) more: String,
 }
 
 /// Run `request` on `plan`, and end it where the agent gives no sign
 /// within `bound` after the start of the root disk. `None` runs with no
-/// watch.
-pub(super) fn run(plan: &Plan, request: &Request, bound: Option<Duration>) -> Ended {
+/// watch. `boot` is the count of this boot in the run (1 for the first):
+/// it names the directory of the evidence.
+pub(super) fn run(plan: &Plan, request: &Request, bound: Option<Duration>, boot: u32) -> Ended {
     let Some(bound) = bound else {
         return Ended::Run(podvm_windows::run(plan, request).map_err(|e| e.to_string()));
     };
@@ -64,7 +81,7 @@ pub(super) fn run(plan: &Plan, request: &Request, bound: Option<Duration>) -> En
                 Ok(Watch::Alive) => return Ended::Run(join(handle)),
                 Ok(w) => watch = w,
                 Err(s) => {
-                    let before = Kept::before_stop(plan, &request.token);
+                    let before = Kept::before_stop(plan, &request.token, boot);
                     end_emulator(plan, &handle);
                     let out = join(handle);
                     // The agent can answer in the time of the stop: its
@@ -72,7 +89,14 @@ pub(super) fn run(plan: &Plan, request: &Request, bound: Option<Duration>) -> En
                     if let Ok(o) = out {
                         return Ended::Run(Ok(o));
                     }
-                    return Ended::Silent(line(plan, request, &s, root0, before));
+                    let sign = podvm_windows::serial::agent_wrote(&read_capped(&plan.serial))
+                        || stamp(&plan.mailbox) != mailbox0;
+                    return Ended::Silent(Stall {
+                        silence: s,
+                        sign,
+                        growth: size(&plan.root).saturating_sub(root0),
+                        more: more(plan, request, before),
+                    });
                 }
             }
             std::thread::sleep(EVERY);
@@ -95,11 +119,10 @@ fn end_emulator<T>(plan: &Plan, run: &std::thread::ScopedJoinHandle<'_, T>) {
     }
 }
 
-/// The line of a run that the watch ended: the rule's line, what the
-/// mailbox tells of the agent, and the evidence that was kept.
-fn line(plan: &Plan, request: &Request, s: &Silence, root0: u64, before: Kept) -> String {
-    let growth = size(&plan.root).saturating_sub(root0);
-    let mut text = silence::silence_line(s, growth);
+/// The end of the line of a boot that the watch ended: what the mailbox
+/// tells of the agent, and the evidence that was kept.
+fn more(plan: &Plan, request: &Request, before: Kept) -> String {
+    let mut text = String::new();
     match std::fs::read(&plan.mailbox)
         .ok()
         .and_then(podvm_windows::Fat16::from_image)
@@ -115,8 +138,9 @@ fn line(plan: &Plan, request: &Request, s: &Silence, root0: u64, before: Kept) -
 }
 
 /// The evidence of a run that the watch ended, in
-/// `PODVM_WINDOWS_KEEP_FAILED/timeout-TOKEN` (the directory of
-/// `pod_guest::evidence`): the files kept and the steps that failed.
+/// `PODVM_WINDOWS_KEEP_FAILED/timeout-TOKEN-bootN` (beside the directory
+/// `timeout-TOKEN` of `pod_guest::evidence`, which a run that reaches its
+/// own bound fills): the files kept and the steps that failed.
 struct Kept {
     dir: Option<PathBuf>,
     kept: Vec<String>,
@@ -126,7 +150,7 @@ struct Kept {
 impl Kept {
     /// The screen and the sample of the emulator, while it runs. Nothing
     /// where the variable is not set.
-    fn before_stop(plan: &Plan, token: &str) -> Kept {
+    fn before_stop(plan: &Plan, token: &str, boot: u32) -> Kept {
         let mut k = Kept {
             dir: None,
             kept: Vec::new(),
@@ -135,7 +159,7 @@ impl Kept {
         let Some(root) = std::env::var_os(podvm_windows::KEEP_FAILED).map(PathBuf::from) else {
             return k;
         };
-        let dir = evidence::dir(&root, token);
+        let dir = evidence::dir(&root, &boot_token(token, boot));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             k.lost.push(format!("no evidence: {}: {e}", dir.display()));
             return k;
@@ -187,6 +211,12 @@ impl Kept {
         }
         text
     }
+}
+
+/// The token that names the directory of the evidence of boot `boot` of
+/// the run of `token`: one directory for each boot.
+pub(super) fn boot_token(token: &str, boot: u32) -> String {
+    format!("{token}-boot{boot}")
 }
 
 /// The length and the time of the last change of `path`, or `None`.

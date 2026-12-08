@@ -234,8 +234,10 @@ jobs:
           PODVM_392_LIB: ${{ github.workspace }}/experiments/lib
           PODVM_392_SHOTS: ${{ runner.temp }}/shots
           # TODO/machine.md T-2262: a run that fails keeps its screen, COM1,
-          # the error stream of the emulator, the mailbox and a CPU sample
-          # of the emulator in failed/timeout-TOKEN.
+          # the error stream of the emulator and the mailbox in
+          # failed/timeout-TOKEN; a boot that the silence watch ends keeps
+          # them and a CPU sample of the emulator in
+          # failed/timeout-TOKEN-bootN, one directory for each boot.
           PODVM_WINDOWS_KEEP_FAILED: ${{ runner.temp }}/shots/failed
         run: |
           mkdir -p "$PODVM_392_SHOTS"

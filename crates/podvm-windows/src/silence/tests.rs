@@ -154,7 +154,7 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
         started: Duration::from_secs(2),
         idle: SILENCE_KVM,
     };
-    let l = silence_line(&s, 3 << 19);
+    let l = silence_line(&s, 3 << 19, None);
     assert_eq!(
         l,
         "the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 2s, and the agent gave no sign \
@@ -165,15 +165,117 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
         boot: "a\r\nb\x1b".to_string(),
         ..s.clone()
     };
-    assert!(!silence_line(&odd, 0).contains(['\n', '\r', '\x1b']));
+    assert!(!silence_line(&odd, 0, Some(&odd)).contains(['\n', '\r', '\x1b']));
+    assert!(!retry_line(&odd).contains(['\n', '\r', '\x1b']));
     assert!(silence_line(
         &Silence {
             boot: String::new(),
-            ..s
+            ..s.clone()
         },
-        0
+        0,
+        None
     )
     .contains("started a boot option at"));
+}
+
+/// TODO/machine.md T-2262: the rule of a second boot, with the lines. A
+/// stand-in run takes the ends of its boots from a row, and asks
+/// [`boot_again`] after each: the count of boots, and the count of boots
+/// that the agent saw (it ran the command at most once), are the answer.
+/// On `ec5c9c98` (no second boot) the first row gives 1 boot, not 2.
+#[test]
+fn run_silence_boots_again_once_and_only_where_the_agent_gave_no_sign() {
+    use BootEnd::{Other, Silence as Silent};
+    // Each row: the ends of the boots in order (the end, a sign of the
+    // agent), the retries that the run allows, the boots that the run
+    // takes.
+    type Row = (&'static str, &'static [(BootEnd, bool)], u32, u32);
+    let rows: &[Row] = &[
+        (
+            "a silence: one more boot, which passes",
+            &[(Silent, false), (Other, true)],
+            RETRIES,
+            2,
+        ),
+        (
+            "a sign, then a timeout: no second boot",
+            &[(Other, true), (Other, true)],
+            RETRIES,
+            1,
+        ),
+        (
+            "a second silence ends the run",
+            &[(Silent, false), (Silent, false), (Other, true)],
+            RETRIES,
+            2,
+        ),
+        (
+            "the retry switched off",
+            &[(Silent, false), (Other, true)],
+            0,
+            1,
+        ),
+        (
+            "a sign at the stop of a silence: no second boot",
+            &[(Silent, true), (Other, true)],
+            RETRIES,
+            1,
+        ),
+        (
+            "the guest powers off with no sign: not this rule's",
+            &[(Other, false), (Other, true)],
+            RETRIES,
+            1,
+        ),
+        (
+            "a request for more retries takes RETRIES",
+            &[
+                (Silent, false),
+                (Silent, false),
+                (Silent, false),
+                (Other, true),
+            ],
+            u32::MAX,
+            1 + RETRIES,
+        ),
+        ("a good first boot", &[(Other, true)], RETRIES, 1),
+    ];
+    for (what, ends, retries, want) in rows {
+        let mut boots = 0u32;
+        let mut ran = 0u32;
+        for (end, sign) in ends.iter() {
+            boots += 1;
+            ran += u32::from(*sign);
+            if !boot_again(*end, *sign, boots, *retries) {
+                break;
+            }
+        }
+        assert_eq!(boots, *want, "{what}");
+        assert!(ran <= 1, "{what}: the command ran {ran} times");
+    }
+    assert_eq!(RETRIES, 1);
+    let first = Silence {
+        boot: "UEFI QEMU NVMe Ctrl wqroot 1".to_string(),
+        started: Duration::from_secs(3),
+        idle: SILENCE_KVM,
+    };
+    assert_eq!(
+        retry_line(&first),
+        "the agent gave no sign 45s after the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" \
+         at 3s (no line \"wqagent\" on COM1, no write to the mailbox: the command did not run); \
+         podvm boots the guest a second time"
+    );
+    let second = Silence {
+        started: Duration::from_secs(4),
+        ..first.clone()
+    };
+    assert_eq!(
+        silence_line(&second, 0, Some(&first)),
+        "the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 4s, and the agent gave no sign \
+         within 45s (no line \"wqagent\" on COM1, no write to the mailbox); the root disk grew by \
+         0.0 MiB in the second boot; the emulator is stopped; in the first boot, the agent gave \
+         no sign 45s after the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 3s"
+    );
 }
 
 /// TODO/machine.md T-2262, T-2265: the names of the boot options that the

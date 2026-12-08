@@ -105,13 +105,10 @@ pub fn silence_step(
     }
 }
 
-/// The line of a [`Silence`]: the boot option and the time of its start,
-/// the time with no sign of the agent, and the growth of the root disk
-/// in the run (`root_growth` bytes; Windows writes it as it boots, the
-/// firmware does not). The line does not name a cause: the host sees only
-/// COM1 and the disks.
-pub fn silence_line(s: &Silence, root_growth: u64) -> String {
-    let boot = if s.boot.is_empty() {
+/// The name of the boot option of `s` for a line: in quotes, with no
+/// control character, at most 80 characters.
+fn boot_of(s: &Silence) -> String {
+    if s.boot.is_empty() {
         String::from("a boot option")
     } else {
         format!(
@@ -122,14 +119,81 @@ pub fn silence_line(s: &Silence, root_growth: u64) -> String {
                 .take(80)
                 .collect::<String>()
         )
-    };
+    }
+}
+
+/// The line of a [`Silence`]: the boot option and the time of its start,
+/// the time with no sign of the agent, and the growth of the root disk
+/// in the boot (`root_growth` bytes; Windows writes it as it boots, the
+/// firmware does not). `first` is the silence of the boot before, where
+/// the run booted a second time ([`boot_again`]): the line names it too.
+/// The line does not name a cause: the host sees only COM1 and the disks.
+pub fn silence_line(s: &Silence, root_growth: u64, first: Option<&Silence>) -> String {
     let mib = root_growth as f64 / f64::from(1u32 << 20);
-    format!(
-        "the firmware started {boot} at {}, and the agent gave no sign within {} (no line \
+    let mut line = format!(
+        "the firmware started {} at {}, and the agent gave no sign within {} (no line \
          \"{}\" on COM1, no write to the mailbox); the root disk grew by {mib:.1} MiB in the \
-         run; the emulator is stopped",
+         {}; the emulator is stopped",
+        boot_of(s),
         elapsed(s.started),
         elapsed(s.idle),
+        crate::serial::AGENT_WORD.trim_end(),
+        if first.is_some() {
+            "second boot"
+        } else {
+            "run"
+        },
+    );
+    if let Some(f) = first {
+        line.push_str(&format!(
+            "; in the first boot, the agent gave no sign {} after the firmware started {} at {}",
+            elapsed(f.idle),
+            boot_of(f),
+            elapsed(f.started),
+        ));
+    }
+    line
+}
+
+/// TODO/machine.md T-2262: the count of boots after the first that a run
+/// takes where the agent gave no sign ([`boot_again`]). One: a bisect
+/// found the stall intermittent (a run of the same revision passed
+/// minutes later), and a second stall is a fault to report, not to hide.
+pub const RETRIES: u32 = 1;
+
+/// How one boot of a run ended, as the host saw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootEnd {
+    /// The watch ended the boot: the firmware started a boot option, and
+    /// the agent gave no sign within the bound ([`silence_step`]).
+    Silence,
+    /// Each other end: the guest powered off, the run reached its own
+    /// bound, the emulator failed, or a signal came.
+    Other,
+}
+
+/// TODO/machine.md T-2262: the rule of a second boot. A boot that ended
+/// by [`BootEnd::Silence`], with no sign of the agent (`sign`: a line of
+/// the agent on COM1 or a write to the mailbox, also one seen after the
+/// stop), did not run the command, so the run can boot again. `boots` is
+/// the count of boots so far (1 after the first), and `retries` the
+/// boots after the first that the run allows (0 turns the retry off;
+/// [`RETRIES`] is the most). A sign of the agent gives no second boot:
+/// the command runs at most once.
+pub fn boot_again(end: BootEnd, sign: bool, boots: u32, retries: u32) -> bool {
+    end == BootEnd::Silence && !sign && boots <= retries.min(RETRIES)
+}
+
+/// The line of a boot that the run takes again: the first stall, and that
+/// podvm boots the guest a second time.
+pub fn retry_line(s: &Silence) -> String {
+    format!(
+        "the agent gave no sign {} after the firmware started {} at {} (no line \"{}\" on \
+         COM1, no write to the mailbox: the command did not run); podvm boots the guest a \
+         second time",
+        elapsed(s.idle),
+        boot_of(s),
+        elapsed(s.started),
         crate::serial::AGENT_WORD.trim_end(),
     )
 }

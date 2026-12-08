@@ -50,6 +50,13 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
         Ok(None) => Some(podvm_windows::silence::silence_after(plan.accel)),
         Err(c) => return c,
     };
+    // TODO/machine.md T-2262: the boots after the first that a silence
+    // can take; 0 turns them off.
+    let retries = match crate::number::env(verb, &crate::number::RUN_RETRY) {
+        Ok(Some(n)) => u32::try_from(n).unwrap_or(u32::MAX),
+        Ok(None) => podvm_windows::silence::RETRIES,
+        Err(c) => return c,
+    };
     // TODO/machine.md T-1932: the overlay of the run grows with each write
     // of the guest, so it goes into the store, not into the runtime
     // directory, a small tmpfs on many hosts (as the root disk of an
@@ -111,13 +118,7 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
     // TODO/enter.md T-1953 (PodUtils/podvm#566): a signal ends the emulator,
     // then the run directory, then podvm with the signal.
     let stop = super::stop::Stop::arm(verb);
-    let run = match super::run_watch::run(&plan, &request, silence) {
-        super::run_watch::Ended::Run(r) => r,
-        super::run_watch::Ended::Silent(line) => {
-            eprintln!("podvm {verb}: {line}");
-            Err(String::new())
-        }
-    };
+    let run = boots(verb, &plan, &request, &image, silence, retries, &stop);
     if let Some(signo) = stop.signal() {
         after(&plan, kept, dir.as_deref());
         drop(work); // the end of podvm runs no destructor: the root disk goes now
@@ -150,6 +151,87 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
             EXIT_RUNTIME_ERROR
         }
     }
+}
+
+/// TODO/machine.md T-2262: the boots of one run. A boot that the watch
+/// ended with no sign of the agent did not run the command, so the run
+/// boots again, at most `retries` times
+/// ([`podvm_windows::silence::boot_again`]), on a new overlay, a new
+/// mailbox and a new copy of the variable store. A signal, or any sign of
+/// the agent, ends the run. The line of a last stall names each stall.
+fn boots(
+    verb: &str,
+    plan: &Plan,
+    request: &Request,
+    image: &std::path::Path,
+    silence: Option<Duration>,
+    retries: u32,
+    stop: &super::stop::Stop,
+) -> Result<podvm_windows::Outcome, String> {
+    use podvm_windows::silence::{boot_again, retry_line, silence_line, BootEnd};
+    let mut first = None;
+    let mut boot = 1u32;
+    loop {
+        let stall = match super::run_watch::run(plan, request, silence, boot) {
+            super::run_watch::Ended::Run(r) => return r,
+            super::run_watch::Ended::Silent(stall) => stall,
+        };
+        let end = if stop.signal().is_some() {
+            BootEnd::Other
+        } else {
+            BootEnd::Silence
+        };
+        if first.is_none() && boot_again(end, stall.sign, boot, retries) {
+            eprintln!("podvm {verb}: {}{}", retry_line(&stall.silence), stall.more);
+            if let Err(e) = restage(plan, request, image) {
+                eprintln!(
+                    "podvm {verb}: {}{}",
+                    silence_line(&stall.silence, stall.growth, None),
+                    stall.more
+                );
+                return Err(format!("the second boot could not start: {e}"));
+            }
+            first = Some(stall.silence);
+            boot += 1;
+            continue;
+        }
+        let mut line = silence_line(&stall.silence, stall.growth, first.as_ref());
+        if stall.sign {
+            line.push_str(
+                "; the agent wrote in the time of the stop, so podvm does not boot again",
+            );
+        }
+        eprintln!("podvm {verb}: {line}{}", stall.more);
+        return Err(String::new());
+    }
+}
+
+/// Stage a run again for its next boot: a new copy of the UEFI variable
+/// store, no serial log of the boot before, and a new mailbox and overlay
+/// ([`podvm_windows::stage`] removes the old overlay and the socket).
+fn restage(plan: &Plan, request: &Request, image: &std::path::Path) -> Result<(), String> {
+    let (_, vars) = super::plan::firmware();
+    std::fs::copy(&vars, &plan.firmware_vars).map_err(|e| {
+        format!(
+            "{} to {}: {e}",
+            vars.display(),
+            plan.firmware_vars.display()
+        )
+    })?;
+    match std::fs::remove_file(&plan.serial) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("{}: {e}", plan.serial.display())),
+    }
+    podvm_windows::stage(
+        &plan::qemu_img(),
+        image,
+        plan,
+        podvm_windows::agent::AGENT_CMD,
+        request,
+    )
+    .map(drop)
+    .map_err(|e| e.to_string())
 }
 
 /// Remove the run's directory, or say where it was kept.

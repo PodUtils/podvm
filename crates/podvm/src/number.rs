@@ -136,6 +136,15 @@ pub(crate) static RUN_SILENCE: Rule = rule(
     0,
     SECONDS_MAX,
 );
+/// TODO/machine.md T-2262: the boots after the first of a run whose agent
+/// gave no sign; 0 turns the second boot off.
+pub(crate) static RUN_RETRY: Rule = rule(
+    "PODVM_WINDOWS_RUN_RETRY",
+    "a count of boots",
+    Kind::Whole,
+    0,
+    podvm_windows::silence::RETRIES as u64,
+);
 
 /// Each rule. The test (`number::tests`) walks it; a number with no row here has no bounded
 /// parser, and the test of the production parsers names it.
@@ -168,6 +177,7 @@ pub(crate) static RULES: &[&Rule] = &[
     &INSTALL_DEADLINE,
     &INSTALL_STALL,
     &RUN_SILENCE,
+    &RUN_RETRY,
 ];
 
 /// A size of a key of a profile (`limits.file_max`, `limits.memory`): the

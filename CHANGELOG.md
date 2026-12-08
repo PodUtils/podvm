@@ -8,6 +8,13 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: a Windows run whose agent gives no sign boots the guest a second time, 2026-12-08
+
+A bisect found that the stall of the first boot of a run through the mailbox is intermittent and comes from the host or the first boot, not from podvm: the same revision passed minutes later. The silence watch proves that the agent did not run, so the command did not run either. When the watch ends a boot, podvm now stops the emulator, keeps the evidence of the boot, and boots the run once more on a new overlay, a new mailbox and a new copy of the UEFI variable store. It prints one line, for example `the agent gave no sign 45s after the firmware started "UEFI QEMU NVMe Ctrl wqroot 1" at 3s (no line "wqagent" on COM1, no write to the mailbox: the command did not run); podvm boots the guest a second time`. A second stall ends the run with exit 125 and a line that names both stalls. A line of the agent on COM1 or a write to the mailbox, also in the time of the stop, gives no second boot: the command runs at most once. `PODVM_WINDOWS_RUN_RETRY=0` turns the second boot off; `PODVM_WINDOWS_RUN_SILENCE=0` turns the watch off. `PODVM_WINDOWS_KEEP_FAILED` keeps the evidence of each boot in `timeout-TOKEN-bootN`.
+
+Record: T-2262.
+Deployed: not deployed; no version change.
+
 ### Fixed: `PODVM_QEMU` names the emulator of each machine tier, and the QEMU of podos wins over PATH, 2026-12-08
 
 Record: T-2284.

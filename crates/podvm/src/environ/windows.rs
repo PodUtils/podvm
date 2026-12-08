@@ -40,10 +40,11 @@ pub(super) const GROUP: Group = Group {
             "PODVM_WINDOWS_KEEP_FAILED",
             "a directory",
             "Copies the logs of WinPE, the serial log and the root disk to this directory \
-             when an install fails. When a run fails by its bound or by \
-             PODVM_WINDOWS_RUN_SILENCE, it keeps the screen, the serial log, the error stream \
-             of the emulator and the mailbox in timeout-TOKEN in this directory, and after \
-             PODVM_WINDOWS_RUN_SILENCE also qemu-sample.txt, the CPU ticks of the emulator.",
+             when an install fails. When a run fails by its bound, it keeps the screen, the \
+             serial log, the error stream of the emulator and the mailbox in timeout-TOKEN in \
+             this directory. When PODVM_WINDOWS_RUN_SILENCE ends a boot of a run, it keeps \
+             the same files and qemu-sample.txt, the CPU ticks of the emulator, in \
+             timeout-TOKEN-bootN, one directory for each boot.",
         ),
         v(
             "PODVM_WINDOWS_SHOTS",
@@ -73,7 +74,16 @@ pub(super) const GROUP: Group = Group {
             "0 to 18446744073709551",
             "Ends a run whose guest agent writes no line on COM1 and does not write the \
              mailbox for this many seconds after the firmware starts the root disk (default \
-             45 under KVM). 0 turns this off. Another value is an error with exit 125.",
+             45 under KVM). podvm then boots the guest a second time, as the command did \
+             not run (PODVM_WINDOWS_RUN_RETRY). 0 turns this off. Another value is an error \
+             with exit 125.",
+        ),
+        v(
+            "PODVM_WINDOWS_RUN_RETRY",
+            "0 to 1",
+            "Sets the count of boots after the first of a run that PODVM_WINDOWS_RUN_SILENCE \
+             ended (default 1). 0 turns the second boot off. Another value is an error with \
+             exit 125.",
         ),
         v(
             "PODVM_WINDOWS_INSTALL_MEM",
