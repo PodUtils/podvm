@@ -684,6 +684,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #785 | .podvm.toml: repository configuration for podvm box (podos set/image pin, siblings, caches, mounts, env, and guarded setup) | open | T-2274 |
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
+| #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | open | T-2265, T-2270, T-2269 |
 
 ## Messages whose title does not start with COORD-NNN
 
