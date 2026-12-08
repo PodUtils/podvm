@@ -8245,3 +8245,117 @@ Walk up from the current directory to the git root for `.podvm.toml`; parse it w
 ## Prove
 
 The table test passes; `podvm box` in a checkout with a `.podvm.toml` takes its image and siblings; a `[setup]` does not run without the opt-in.
+
+
+# T-2289: `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run
+
+**Source:** PodUtils/podvm#802 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The store is chosen for each process: `$PODVM_STORE`, else `$XDG_DATA_HOME/podvm`, else `$HOME/.local/share/podvm` (`configured_root` in `crates/podvm-image/src/store/root.rs`). `ps`, `logs`, `stop`, `inspect` and `rm` read only that store. `ps` lists `podvm_supervise::list` of it (`crates/podvm/src/lifecycle.rs`) and prints an empty table when it holds nothing. Nothing says which store it read. A container that a launcher started with `PODVM_STORE=/var/lib/podvm` is invisible to a shell without the variable: `ps` shows an empty table, and `logs` and `stop NAME` fail as if the container did not exist. Nothing ties a container to its store: `--report` has no store field, and `system info --format '{{.Store}}'` names only the store of the asking process. #511 (closed, T-2109) fixed machine-tier records that ignored `PODVM_STORE`. This entry is the other half, discoverability.
+
+## Premise
+
+The fault is easy to hit: a launcher of machine guests on a Colab runtime runs as root with a store under `/var/lib/podvm`, and a check from another root shell sees an empty table while the guest runs. The scripts of the owner now export `PODVM_STORE` on each call. The output on stdout must not change, so `ps -q` and `--format` consumers keep working.
+
+## Approach
+
+1. `ps`, with an empty list, prints one stderr line that names the store and its source: `podvm ps: store /root/.local/share/podvm (from $HOME): no containers`. With `--verbose` it always prints it.
+2. The not-found error of `logs`, `stop`, `kill`, `inspect`, `rm`, `exec`, `wait` and `cp` names the store that it searched and its source.
+3. A run records its store: a `store` field in `--report` and in `inspect` (`.Store`), and a per-user index of the stores that hold live containers (for example `$XDG_STATE_HOME/podvm/stores`, or a root-owned one under `/run/podvm` for root). The verbs then say "no container NAME in store A; one exists in store B (set PODVM_STORE=B)". Write the index with a lock and a unique name (AGENTS.md section 2b), and take a shared helper from podcrates where it has one (section 2a).
+4. Optional: `ps --all-stores` over the index.
+5. `system info --format '{{.StoreSource}}'` gives `env`, `xdg`, `home` or `--store`.
+6. One table test pins the lines of the verbs against the case (the store found, empty, or in another store).
+
+## Decision
+
+-
+
+## Prove
+
+`PODVM_STORE=/tmp/a podvm run -d --name x mirror.gcr.io/library/alpine:3.20 sleep 60`, then, with no variable, `podvm ps` prints the empty table on stdout and one stderr line that names the default store and says that `/tmp/a` holds 1 running container, `podvm stop x` exits 1 and names both stores and the variable to set, and the `--report` of the run has `"store": "/tmp/a"`. The table test fails on the old code.
+
+
+# T-2291: `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet
+
+**Source:** PodUtils/podvm#804 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On a host with no QEMU on `PATH` and an empty store, `podvm doctor` exits 1 and ends with `machine profile: refused`, although the first machine-tier run fetches a pinned QEMU and succeeds (QEMU 11.1.3, 25 MiB, and the podos guest kernel, 16 MiB, in 9 to 15 s on a Colab runtime, 4 of 4 runs). A program that reads the exit code or the last line cannot tell this from a real refusal. In the same output:
+
+- a check whose own result is `skip` prints as `fail`;
+- the `fix:` line of `scope.user-net` says that the first run fetches QEMU, while the profile line says refused;
+- `MISSING scope.landlock`, `scope.emulate` and `scope.incus` are optional on that host, and no text says which lines set the exit code.
+
+There is no verb to warm a host. The caller runs a throwaway machine-tier `run` to fetch QEMU, the kernel and an image.
+
+## Premise
+
+T-2273 (#784) gives `doctor --json` with `available` as true, false or "not_tested". The probe of the emulator is in pod-hostprobe of podcrates (T-2255 is a related case). The fetch of the pinned QEMU is T-1875. The warm start is asked on #576 (-: no entry known). The CI host of T-2288 reproduces the host.
+
+## Approach
+
+1. A state between available and refused: `fetchable` (the copy is not present, podvm fetches a pinned copy on first use, the network is reachable, the store has space). The profile line then reads `machine profile: available after a fetch (QEMU 11.1.3, 25 MiB; guest kernel, 16 MiB)`.
+2. Exit 0 when each profile is available or fetchable. The manual documents which states give exit 1, or a distinct code for "fetch needed".
+3. A skipped leg prints as `skip`, not `fail`.
+4. `podvm doctor --fetch` (or `podvm system fetch machine`) fetches the pinned QEMU, kernel and firmware into the store, then checks again.
+5. `doctor --json` gives the same state for each profile and each leg (an amendment of the schema of T-2273).
+6. With no network and no store copy: refused, exit 1, and the line names the missing pieces. One table test pins the states, the lines and the exit codes against the manual.
+
+## Decision
+
+-
+
+## Prove
+
+With an empty store and a network, `podvm doctor; echo $?` prints 0, the machine profile says fetchable, and no line starts with `fail`. After `podvm doctor --fetch`, the profile says available and the next machine-tier run needs no network. With no network and no store copy, `podvm doctor` exits 1 and names the missing pieces. The table test fails on the old code.
+
+# T-2292: `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers
+
+**Source:** PodUtils/podvm#805 (the owner, 2026-12-08, `v0.2.0-beta.43`)
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podvm run --help` is hard to scan for a person and hard to parse for an agent. `RUN_OPTIONS` in `crates/podvm/src/run.rs` is 355 lines for 52 flags, and the `-v` entry alone is 27 lines. The descriptions are prose fragments with the key fact in the middle ("podvm's own, machine tier only and refused elsewhere: ..."). The wrapping is uneven: one line is 105 columns wide and ends in the middle of a clause, and 5 lines exceed 80 columns. The prose also drifts from the code:
+
+- `exec --help` (`crates/podvm/src/exec.rs`) says `-t` is refused by name in a guest of the machine or incus tier, while `crates/podvm/src/exec/tty.rs` gives no refusal for `Target::Machine` and `machine/guest/exec.rs` serves a pty (T-2043);
+- the `exec` row of `crates/podvm/src/parity.rs` says that a container of another rung gets "a fresh chroot re-entry sharing only the filesystem", and does not name `exec --podvm-tier=machine NAME` into a running guest (T-1750), which `exec --help` does.
+
+The question of a caller is "which flags work on the tier that this host gives me". Nothing answers it in one place. The rows of `system info --format '{{json .Parity}}'` are `{verb, flag, status, note}`, where `status` is the parity with docker, and the support of each tier is only in the prose of `note`.
+
+## Premise
+
+#497 (closed, T-1943) made the help name each flag row. The test `tests/cli_contract.rs` already reads the parity table. One source for the table, the help and the manual is the rule of AGENTS.md section 2b (one table-driven test). Whether the claim on `exec -t` is a fault of the text or of the code is for the author to check first (the issue reads both files; this entry did not run it, -).
+
+## Approach
+
+1. Extend the parity table to tiers and flags: each row gains `tiers: {namespace, chroot, userland, syscall, machine, runsc, incus}` with `native`, `degraded` or `refused`, and a short `refusal` string. `system info --format '{{json .Flags}}'` (or `.ParityRows`) prints it.
+2. Generate `run --help` from that table: one line for each flag, at most 80 columns, with a tier tag (`[machine]`, `[namespace]`, `[all]`). Move the long prose to `podvm help run --long` or the manual.
+3. `podvm run --help --podvm-tier=machine` (or `--tier T`) lists only the flags that the tier takes.
+4. Fix the two drifts above, in the text or in the code, as the check shows.
+5. A test: each help line is at most 80 columns, and each flag of `RUN_OPTIONS` has a `tiers` entry.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --help | wc -l` prints a number under 120, `podvm run --help | awk 'length > 80' | wc -l` prints 0, and `podvm system info --format '{{json .Flags}}' | jq '.[] | select(.flag=="--podvm-mem") | .tiers'` shows `machine: native` and each other tier `refused`. `cargo test -p podvm --test cli_contract` passes with the new test, and the test fails on the old code.

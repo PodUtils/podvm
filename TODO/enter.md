@@ -6922,3 +6922,45 @@ Find where the runsc tier starts the command of an image init (the process of `c
 ## Prove
 
 `podvm run --rm --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on the runsc tier as uid 1000, and the table test fails on the old code.
+
+
+# T-2285: The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires
+
+**Source:** PodUtils/podvm#798 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+On a Google Colab CPU runtime (a Docker container on a Container-Optimized OS VM, kernel 6.6, AppArmor enforcing), the profile of the container denies each fresh `proc` mount with `EACCES`, in each namespace. A bind of the `/proc` of the host works. As root, `podvm run --rm --verbose alpine:latest /bin/echo hello` prints "the namespace rung runs with no /proc: mounting proc on /proc failed with errno 13" in 4 of 4 runs. The run exits 0 and the report says `rung: namespace`, with no field for `/proc`. A payload with no `/proc` breaks as T-1758 lists (Go cannot find GOROOT, `/proc/self/status` is missing). Apptainer 1.6.0 binds `/proc` on the same host and runs.
+
+## Premise
+
+The bind fallback of pod-enter cannot fire here, for three reasons that the issue reads from the code of podcrates (`ns_optional.rs`, `ns_pid.rs`, `ns_proc_bind.rs`; not re-read here, -):
+
+1. It runs only for `EPERM`. AppArmor answers `EACCES`.
+2. In a PID namespace, the bind of the host `/proc` is never the fallback (T-1930: a bound `/proc` and a payload of host uid 0 can signal the host). A root foreground run always takes the PID namespace (T-1930, T-2054).
+3. The own entry of podvm for a non-root caller trials a fresh proc in its new PID namespace (`crates/podvm/src/userns.rs`, `own_proc`, used by `trial`). A non-root run there probably fails the trial and drops to the path of pod-enter, again with no `/proc` (inferred from the code, not measured, -).
+
+A bound `/proc` is safe for a payload in a mapped user namespace: a mapped root sees the processes of the host but cannot signal them (the issue measured it with Apptainer as an unprivileged account). The pod-enter side is PodUtils/podcrates#317 and the probe rows are PodUtils/podcrates#320. The host-root range is T-2286, the banner is T-2287, and the CI host is T-2288. The runsc fault of the same host is T-2281.
+
+## Approach
+
+1. Treat `EACCES` like `EPERM` for the proc fallback (a COORD issue `(to podcrates)` is PodUtils/podcrates#317), and name the errno and the fallback on the line.
+2. Add `--podvm-proc fresh|bind|auto`, default `auto`. With `auto`, where a fresh proc is refused and the payload is not host uid 0, enter with no PID namespace and bind the `/proc` of the host with `nosuid,nodev,noexec`. The banner says `pids: host-visible, not signalable`. Cleanup of the processes of the payload goes through a session or cgroup kill, not through the init of the PID namespace.
+3. Let `trial()` accept that shape, so a non-root caller is not pushed to a weaker path.
+4. As host uid 0 with no mapped range, `auto` keeps the PID namespace and no `/proc`, and says why in one line (until T-2286 lands).
+5. Report the outcome in `--report` and `inspect` (`proc: fresh|bound|none`, with T-2287).
+6. A table test of the choice (the errno, the caller uid, a range or none, the PID namespace) pins the plan. `run -d` and `exec` take the same `/proc`.
+7. Open question: does `EACCES` also come first for a proc mount in a user namespace with no new PID namespace? Measure it with the exact sequence of pod-enter, on the host of T-2288.
+
+## Decision
+
+-
+
+## Prove
+
+On a host that denies a fresh proc (a Colab runtime, or the container of T-2288), as uid 1000 with a subordinate range, `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'test -r /proc/self/status && ps | wc -l'` exits 0, `kill -0 1` in the payload fails with `EPERM`, and after `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'sleep 600 & exit 0'` no `sleep` stays on the host. As host root with no range the run keeps the PID namespace and prints the line. On an ordinary host `--report` says `"proc": "fresh"`. The table test fails on the old code.

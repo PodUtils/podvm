@@ -836,10 +836,18 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
 | [T-2283](machine.md) | P1 | M | none | machine | open | The default network of a machine guest reaches the services of the host on its loopback and its own addresses |
 | [T-2284](machine.md) | P2 | S | none | machine | open | `PODVM_QEMU` is ignored on the Linux machine tier, and the QEMU of the host wins over the QEMU of podos |
+| [T-2285](enter.md) | P1 | L | none | enter | open | The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires |
+| [T-2286](probe.md) | P2 | L | none | probe | open | A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0 |
+| [T-2287](probe.md) | P1 | M | none | probe | open | The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image |
+| [T-2288](gate.md) | P2 | L | none | gate | open | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
+| [T-2289](cli.md) | P2 | M | none | cli | open | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
+| [T-2290](machine.md) | P3 | S | none | machine | open | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
+| [T-2291](cli.md) | P2 | M | none | cli | open | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
+| [T-2292](cli.md) | P2 | L | none | cli | open | `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers |
 
 ## Counts
 
-770 entries: 35 open, 49 partial, 10 blocked, 676 done.
+778 entries: 43 open, 49 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -849,10 +857,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 2 | 21 | 0 | 302 | 325 |
-| P2 | 24 | 23 | 5 | 245 | 297 |
-| P3 | 9 | 5 | 5 | 53 | 72 |
-| **All** | 35 | 49 | 10 | 676 | 770 |
+| P1 | 4 | 21 | 0 | 302 | 327 |
+| P2 | 29 | 23 | 5 | 245 | 302 |
+| P3 | 10 | 5 | 5 | 53 | 73 |
+| **All** | 43 | 49 | 10 | 676 | 778 |
 
 ## Work order
 

@@ -47,6 +47,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   Windows argv since `v0.90.0`, or the watch of T-2262. A bisect on the
   test machine runs.
 
+* New issues of the owner of 2026-12-08: #792 (T-2282), #793 (T-2281),
+  #798 to #805 (T-2285 to T-2292; P1: T-2285, the proc fallback where an LSM
+  denies a fresh procfs, and T-2287, the banner that counts a /proc that
+  failed). The comment of the owner on #714 is T-2283 (P1).
+
 ## Next steps, in order
 
 1. The regression of the ValidationOS job (above): find the commit, fix it,

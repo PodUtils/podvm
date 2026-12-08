@@ -2212,3 +2212,70 @@ QA of 2026-12-08 (request #788, as uid 1000 with the range `qa:2000:60000`, `deb
 ## Done
 
 **Partial (2026-12-08).** `5ed05767` to `74bec4c2` (T-2220) keep the lock where podvm can see the case: QA as uid 1000 at `308bc8e2` gave a setuid-root probe `euid=1234` with `--read-only`, an overlay volume and a plain `:ro` volume (the binary of `2e8625a6` gave `euid=0` for the plain `:ro` volume), and a static payload of a user under a read-only surface is refused with exit 125. The table tests of `range_route`, `ids_after_range`, `by_interposer` and `refusal` pin the plan. Remaining: the cases that podvm cannot see (a launcher with no range where pod-enter's `ns_subid` maps it) and the nested lock itself, in podcrates (COORD-319, #794).
+
+
+# T-2286: A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0
+
+**Source:** PodUtils/podvm#799 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** probe
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A caller that is uid 0 of the initial user namespace always gets a payload that is host uid 0. `wanted()` in `crates/podvm/src/userns.rs` returns false for `euid == 0`. The range plan in `crates/podvm/src/userns/range/plan.rs` refuses uid 0 with `Refusal::Silent`, also where `/etc/subuid` has a `root:` line. pod-enter makes its own user namespace only after `EPERM`, which a caller with `CAP_SYS_ADMIN` never gets, and gives host root the identity map where it makes one. On a VPS that is a fair default. On a Google Colab CPU runtime everything runs as root, so it is the only case. The banner says so: "this mode does NOT provide: network isolation, or user isolation". Apptainer 1.6.0 on the same runtime, run by an unprivileged account with a range, maps `0 1001 1; 1 165536 65536`, and the payload cannot signal the PID 1 of the host.
+
+## Premise
+
+#754 (T-1911, T-2220) gave the range to non-root callers. This entry is the root half. The comment in `plan.rs` gives the reason for the refusal: the range of a host root "would hide the ids of the host", and "a `cp` of root lost the right to a directory of uid 1234". Whether that is the only blocker is not known (-). The remover path of T-1911 already removes the trees that a range run made. The lock of T-2279 (#794) must hold for this shape too. The pod-enter side is PodUtils/podcrates#318 and #319, and the probe row is #320. T-2285 (the bound `/proc`) and the isolation floor of #714 (T-2113) can ask for the range.
+
+## Approach
+
+1. Honour `PODVM_USERNS_RANGE=1` (or `--podvm-userns=range`) for uid 0: map `0 START COUNT` from the `root:` lines of `/etc/subuid` and `/etc/subgid`, or from an explicit `--podvm-userns-range START:COUNT`, through `newuidmap` and `newgidmap` with `setgroups` allowed.
+2. Keep the identity map as the documented default on a VPS. Let the ladder choose the range where T-2285 or the network of the namespace rung asks for it, or where the caller requires user isolation.
+3. The banner says `ownership: mapped (0 -> START, COUNT ids)`, and `--report` and `inspect` say the same.
+4. The trees that the range makes stay removable by `rm`, `--rm` and `container prune` (the `remover` path).
+5. With no `root:` line, the run is unchanged and prints one line that says why there is no range.
+6. A table test of the plan (uid 0, the lines of the files, the flag, the variable) pins the choice.
+
+## Decision
+
+-
+
+## Prove
+
+As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subgid`, `PODVM_USERNS_RANGE=1 podvm run --rm mirror.gcr.io/library/alpine:3.20 cat /proc/self/uid_map` prints `0 1000000 1000000000`, a file that the payload makes on a `-v` volume is owned by 1000000 on the host, and `kill -0` of a host root process fails with `EPERM`. With no `root:` line the run is unchanged and prints one line. The table test fails on the old code.
+
+# T-2287: The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image
+
+**Source:** PodUtils/podvm#800 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** probe
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The run banner derives "this run has a `/proc`" from the image having a `/proc` directory, not from the mount. In `crates/podvm-probe/src/isolation.rs`, `if f.proc_dir { parts.push(Part::Proc); }`. `proc_dir` comes from `symlink_metadata(rootfs/proc)` in `crates/podvm/src/run/acquire.rs`. When the mount is denied, the banner still counts `/proc` as provided. On a Colab runtime the same stderr says "this mode does NOT provide: network isolation, or user isolation" and "the namespace rung runs with no /proc: mounting proc on /proc failed with errno 13". The `must_never_claim` of pod-hostprobe for the namespace rung includes "a /proc filesystem", so the banner makes a claim that the probe forbids. The `--report` JSON has `rung: namespace` and no field for `/proc`, so a program cannot tell. This is a report of success for a wrong answer.
+
+## Premise
+
+The readiness pipe already carries the outcome of the entry, or `statfs("/proc")` against `PROC_SUPER_MAGIC` inside the root after entry can give it (-: not chosen). #546 and #557 (closed) are the earlier cases of a banner and a run that disagree. The fallback itself is T-2285 and the CI host is T-2288.
+
+## Approach
+
+1. Derive `Part::Proc` from the result of the child, not from the directory.
+2. Say which `/proc` it is: `proc: fresh|bound|none` on the first line of the banner (next to `pids:`), in `--report` and in `inspect`.
+3. `--strict=all` refuses a run whose `/proc` is `none`, exit 125, with the reason.
+4. A unit test with `proc_dir: true` and a failed mount, which passes today and must fail on the old code.
+
+## Decision
+
+-
+
+## Prove
+
+`cargo test -p podvm-probe isolation` passes with the new unit test (`proc_dir: true` with a failed mount gives no `Part::Proc`), and the test fails on the old code. On a host that denies a fresh proc, `podvm run --rm --strict=all mirror.gcr.io/library/alpine:3.20 true` exits 125 and names `/proc`, and `--report` has `"proc": "none"`. On an ordinary host `--report` has `"proc": "fresh"`.

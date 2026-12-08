@@ -9740,3 +9740,38 @@ The store before PATH applies the ruling of 2026-12-03 (a call of the lead; the 
 ## Prove
 
 `PODVM_QEMU=PATH podvm run --rm --verbose --podvm-tier=machine mirror.gcr.io/library/alpine:3.20 true` runs that program on a host with another `qemu-system-x86_64` on PATH, and with no variable the run takes the QEMU of podos in the store; the table test fails on the old code.
+
+
+# T-2290: The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro
+
+**Source:** PodUtils/podvm#803 (the owner, 2026-12-08, a Google Colab CPU runtime, `v0.2.0-beta.43`)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On the machine tier each `-v` prints one notice line on stderr on every run, with no check of `--verbose` or `-q`. `vol::notices(...)` is called in `crates/podvm/src/machine/guest.rs`, and the lines come from `notice_lines` in `crates/podvm/src/machine/guest/vol.rs`. The `:mapped` line is about 300 characters. It also prints for `:mapped,ro`, where the guest writes nothing and the clause on ownership does not apply. It cites `TODO/machine.md T-2103`, a reference for the developers of podvm, not for its users. A launcher with two `:mapped` volumes writes two such lines into each guest start, in a stderr that it keeps for the errors of the payload. The plain `-v` and `:ro` lines (T-1723) have the same shape, and `--storage-opt size=` adds a clause to each. The text helps once, when a user picks a mode, and is noise on the hundredth run.
+
+## Premise
+
+The facts must stay available in a form that a program reads. The 9p mount on the machine kernel is #782. The notices of T-1723 and T-2103 are the source of the text.
+
+## Approach
+
+1. Print the lines only under `--verbose`, or once for each host path and store (a marker in the store).
+2. `-q` (or `PODVM_QUIET=1`) silences them, and each other informational line of a successful run.
+3. For `:ro` and `:mapped,ro`, drop the clause on where writes land and who owns them.
+4. Give the mode of each volume (`9p`, `9p-mapped`, `copy`, with `ro`) in `inspect` and `--report`.
+5. In all user-facing notices, put the references to the record (the paths under TODO) behind `--verbose`.
+6. A table test of `notice_lines` (the mode, `ro`, the verbosity) pins the text.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=machine -v /tmp/x:/x:mapped,ro mirror.gcr.io/library/alpine:3.20 true 2>&1 >/dev/null | wc -c` prints 0 once QEMU and the kernel are in the store. With `--verbose` it prints one line for each volume, with no clause on ownership for `ro`. `podvm inspect` of a detached machine container lists each volume with its mode. The table test fails on the old code.

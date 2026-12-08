@@ -694,6 +694,14 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #795 | COORD-320: QEMU of podos: an option of -netdev user that sets disable_host_loopback of libslirp (to podos) | open | T-2283 |
 | #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates) | open | T-2283 |
 | #797 | COORD-322: pod-enter: the payload of a new session gets the default SIGHUP (to podcrates) | open | T-2278 |
+| #798 | Namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES); the bind fallback never fires | open | T-2285, T-2281 |
+| #799 | No way for a host-root caller to get a mapped user namespace: the payload is always host uid 0 | open | T-2286 |
+| #800 | Banner counts /proc as provided when the proc mount failed (it checks the image's /proc directory) | open | T-2287, T-2285 |
+| #801 | CI has no Colab-like host: add an acceptance profile (AppArmor denying fresh proc, no NET_ADMIN, no loop, kvm or tun) | open | T-2288 |
+| #802 | ps, logs and stop read one store silently: an empty table when PODVM_STORE differs from the run's store | open | T-2289 |
+| #803 | Machine tier prints a 9p notice per -v on every run regardless of --verbose, including the mapped-xattr text for :mapped,ro | open | T-2290 |
+| #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
+| #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 
 ## Messages whose title does not start with COORD-NNN
 

@@ -6137,3 +6137,36 @@ The validator that podvm uses refuses each row of the negative table (exit 1) an
 ## Done
 
 **Done (2026-12-08).** `0307a5b3` takes `pod-trial` of podcrates `v0.90.0` (COORD-285, #730) in `crates/podvm-measure`: the tool `podvm-trial run MANIFEST DIR` and `podvm-trial check MANIFEST DIR` (exit 0 the check holds, 1 a refusal or a failed cell, one line `refused: KIND: text` for each, 2 a step that cannot run). Its table test (13 rows) refuses H1 to H4 of the issue (Cell, Metrics, Argv, ManifestDigest) and a changed output, a re-judged failure, an extra file and a raw file with no new seal with exit 1, gives exit 1 to an honest failed trial, passes the control with exit 0, and gives exit 2 to a missing manifest, a missing directory and a manifest that is not JSON. Experiment 519 (`experiments/519-trial-rung.sh`) measured one oracle group on the host, the ladder and the rundir rungs (medians 25.0, 304.8 and 1674.9 ms on the cloud host), and the check held with exit 0; `experiments/results/trial-rung-519/report.txt` names the digest of the validated summary, and `docs/methodology/experiments.md` gives the method (`50c1613014723ef629923c129eb5a582eae37ac7c4abc8134c5e03debe5fa46c`). The released `podvm` does not link `pod-trial`.
+
+
+# T-2288: CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun)
+
+**Source:** PodUtils/podvm#801 (the owner, 2026-12-08)
+**Category:** gate
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+podvm has no CI host that looks like a Google Colab CPU runtime (a Docker container on a Container-Optimized OS VM). That shape is common: notebooks, hosted agent sandboxes and CI containers are Docker containers with `CAP_SYS_ADMIN` and an LSM profile. The workflows relax only `kernel.apparmor_restrict_unprivileged_userns` of Ubuntu (`.github/workflows/kvm.yml`, `arm.yml`). None runs podvm under a profile that denies mounts. The host, measured on 2026-12-08 (kernel 6.6): AppArmor enforcing, a profile that denies a fresh `proc` mount (`EACCES`) in each namespace, and tmpfs, sysfs, cgroup2, devpts, overlay on tmpfs and a bind of `/proc` that work; `change_profile` refused; capabilities `SYS_ADMIN`, `SYS_PTRACE`, `MKNOD`, `NET_RAW`, `SETUID` and no `NET_ADMIN`; a seccomp filter; no loop device, no `/dev/kvm`, no `/dev/net/tun` node (but `mknod` makes one that works); PID 1 is `docker-init`; cgroup v2 read-only; the default user is root. On it, `v0.2.0-beta.43` runs the namespace rung with no `/proc` and the host network, doctor exits 1, and runsc fails (T-2281). Each fault was found by hand on a paid runtime that lives about 3 hours.
+
+## Premise
+
+A Docker container on an ordinary Ubuntu runner (which has AppArmor) can imitate the host. The profile of the issue is an untested sketch: it allows what Docker's default allows plus `mount`, and adds `deny mount fstype=proc,`. Whether the profile loads and denies as on Colab is not measured (-). The faults that the job must reproduce are in T-2285 (`/proc`), T-2286 (host-root range), T-2287 (banner), T-2283 (network) and T-2291 (doctor).
+
+## Approach
+
+1. A job "Colab-like host" in `.github/workflows/gate.yml` (or a new workflow): load a profile `podvm-colab-like` with `apparmor_parser`; start the container with `--security-opt apparmor=podvm-colab-like --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN --init`, the default seccomp profile, and no `--device` for `/dev/kvm`, `/dev/net/tun` or a loop device; root as the default user and a second account with a subordinate range.
+2. In it, as root and as the second account: `probe --json`, `doctor --json`, a foreground and a detached run with `exec` on the namespace rung, `--podvm-tier=machine` (TCG), runsc, and a network check from the payload against a listener on the loopback of the container and on its own address.
+3. Golden files of the expected outputs live in the repository, so a regression is a diff. `probe --json` is checked against the rows asked on #784 (T-2273).
+4. Before any fix lands, the job reproduces today's results (no `/proc`, errno 13, `network: host-shared`, doctor exit 1). After T-2285, T-2286 and the network work, it is a required check.
+
+## Decision
+
+-
+
+## Prove
+
+`gh workflow run gate.yml -R PodUtils/podvm --ref main` starts the job "Colab-like host" (a job of `gate.yml`, or of a new workflow that the entry adds), and `gh run watch RUN_ID -R PodUtils/podvm --exit-status` exits 0 on the fixed code and 1 on a commit before T-2285, with the diff of a golden file in its log.
