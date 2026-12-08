@@ -2189,7 +2189,7 @@ A run on the namespace rung with a subordinate range (T-1911, T-2220) maps the i
 
 ## Premise
 
-Not reproduced yet (-). The review read it from the code of podvm and of podcrates `v0.90.0` (`ns_lock.rs` `nested_for` and `Nested::enter` return before `unshare` where the plan maps the ids). Docker gives the same image a setuid `su`, but its root does not own the mounts of a read-only volume of the host.
+QA of 2026-12-08 (request #788, as uid 1000 with the range `qa:2000:60000`, `debian:stable-slim`): a setuid-root probe of the caller in a `:ro` volume printed `uid=1234 euid=0` in a plain range run with `-u 1234`, on the binary of `2e8625a6` and on the branch of T-2220; with an overlay volume it printed `euid=1234` on `2e8625a6` and `euid=0` on the branch. The `mount` program of the image refused a remount ("must be superuser", a check of the real uid in user space), and the host file did not change. Whether euid 0 there reaches the mounts is not measured (-). Docker gives the same image a setuid `su`, but its root does not own the mounts of a read-only volume of the host.
 
 ## Approach
 
@@ -2203,4 +2203,4 @@ Not reproduced yet (-). The review read it from the code of podvm and of podcrat
 
 ## Prove
 
-`podvm run --rm -u 1001 -v DIR:/d:ro IMAGE /bin/remount-test` (the run of step 1, as uid 1000 with a range) cannot write DIR (EROFS or EPERM), and the same run of the old code writes it; a table test of the plan (range, ids, volumes) against the nested lock passes.
+`podvm run --rm -u 1234 -v DIR:/p:ro IMAGE /p/probe` (a setuid-root probe of the caller that prints its uid and euid; as uid 1000 with a range) prints `euid=1234` for a plain, a `--read-only` and an overlay run, and the old code prints `euid=0`; a table test of the plan (range, ids, volumes) against the nested lock passes.
