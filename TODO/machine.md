@@ -9707,3 +9707,34 @@ Follow docs/methodology/references.md: capture the tree at a commit as an issue 
 ## Prove
 
 `references/README.md` names urunc with its commit, and the lessons are recorded on the entries that take them (or the study records that none applies), with the files of urunc that they come from.
+
+# T-2284: `PODVM_QEMU` is ignored on the Linux machine tier, and the QEMU of the host wins over the QEMU of podos
+
+**Source:** a recon of 2026-12-08 on the fleet machine of request #788 (the side finding of T-2283)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The manual (`crates/podvm/src/environ.rs`, `PODVM_QEMU`) says "Names the qemu-system-x86_64 program. With no value, podvm uses PATH, then the copy in the store", with no scope of a tier. A Windows guest reads it (`windows/plan.rs`, `program`). A Linux guest of the machine tier does not: `machine/guest/arch.rs` (`emulator`) calls `windows/tools.rs` (`emulator_for`), which takes `qemu-system-x86_64` on PATH, else the store copy, and never reads the variable. On the fleet machine, `PODVM_QEMU=.../qemu-11.1.3/bin/qemu-system-x86_64 podvm run --podvm-tier=machine ... true` ran `/usr/bin/qemu-system-x86_64` (Debian 10.0.13). The same run used TCG on a host with `/dev/kvm` and no `PODVM_MACHINE_ACCEL` (unchecked, -). The ruling "Ownership of the distribution" (`docs/decisions.md`, 2026-12-03) says that hypervisors come from podos, but the host QEMU on PATH wins over the QEMU of podos in the store (T-1875, older than the ruling).
+
+## Premise
+
+`windows/plan.rs` (`program`) has the order `PODVM_QEMU`, PATH, the store; `PODVM_QEMU_SHARE` defaults to `/usr/share/qemu` where `PODVM_QEMU` is outside the store. `doctor/scope.rs` takes PATH first too, so doctor and run agree today.
+
+## Approach
+
+1. One function gives the emulator of each tier (Linux machine, Windows, PVM, doctor): `PODVM_QEMU` first, then the QEMU of podos in the store (the ruling of 2026-12-03), then PATH where the store cannot give one (no network, an arch with no pin), with one line that names the choice where it is not the store. The firmware path (`PODVM_QEMU_SHARE`) follows the same choice.
+2. Find why the run took TCG on a host with `/dev/kvm` (`arch::accel` and the probe of KVM in the context of the run), and fix it or record why.
+3. The manual and `docs/limits.md` name the rule for each tier. A table test of the choice (the variable, the store, PATH, none) for each tier.
+
+## Decision
+
+The store before PATH applies the ruling of 2026-12-03 (a call of the lead; the owner can reverse it).
+
+## Prove
+
+`PODVM_QEMU=PATH podvm run --rm --verbose --podvm-tier=machine mirror.gcr.io/library/alpine:3.20 true` runs that program on a host with another `qemu-system-x86_64` on PATH, and with no variable the run takes the QEMU of podos in the store; the table test fails on the old code.

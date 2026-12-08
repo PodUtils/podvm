@@ -835,10 +835,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2281](machine.md) | P2 | M | none | machine | open | The runsc tier fails with "creating process: out of memory" on a Google Colab runtime |
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
 | [T-2283](machine.md) | P1 | M | none | machine | open | The default network of a machine guest reaches the services of the host on its loopback and its own addresses |
+| [T-2284](machine.md) | P2 | S | none | machine | open | `PODVM_QEMU` is ignored on the Linux machine tier, and the QEMU of the host wins over the QEMU of podos |
 
 ## Counts
 
-769 entries: 36 open, 47 partial, 10 blocked, 676 done.
+770 entries: 37 open, 47 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -849,9 +850,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 3 | 20 | 0 | 302 | 325 |
-| P2 | 23 | 23 | 5 | 245 | 296 |
+| P2 | 24 | 23 | 5 | 245 | 297 |
 | P3 | 10 | 4 | 5 | 53 | 72 |
-| **All** | 36 | 47 | 10 | 676 | 769 |
+| **All** | 37 | 47 | 10 | 676 | 770 |
 
 ## Work order
 
