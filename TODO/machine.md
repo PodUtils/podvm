@@ -9477,7 +9477,7 @@ The repro of COORD-167 with `native-x86_64-bzImage` under KVM prints `9p` for `f
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9499,6 +9499,9 @@ Mount devpts on `/dev/pts` (`newinstance,ptmxmode=0666`) and link `/dev/ptmx` to
 
 In a machine run of `agent-box:debian13` with no `--podvm-init=image`, `findmnt /tmp` prints `tmpfs` and `findmnt /dev/pts` prints `devpts`, and `python3 -c 'import os,pty; pty.openpty()'` passes; the tests of `pod-enter` and `pod-lab` named in the issue pass in the guest.
 
+## Done
+
+**Partial (2026-12-08).** `d598c0f8` and `bfbc2304`. `crates/podvm/src/machine/guest/init/mounts.rs` gives the init a shell snippet that runs after the root is in place and before `guest-9p`. It mounts devpts on `/dev/pts` (`nosuid,noexec` and `podvm_enter::DEVPTS_OPTIONS` of podcrates) where `/dev/pts/ptmx` is absent, links `/dev/ptmx` to `pts/ptmx` where devtmpfs gave none, and mounts a tmpfs on `/tmp` (`nosuid,nodev,mode=1777,size=50%`) where `/tmp` is not a mount and not a symlink. The host gives no tmpfs where a volume goes on `/tmp` or the root is on a disk (`--storage-opt size=`). A held init (T-2008) keeps the tmpfs, because the volumes of its jobs are not known when the template is built. A mount that fails gives one line on stderr after the ready marker, and the run goes on. The table test `the_mounts_of_the_init_keep_what_is_there_and_report_each_failure` (7 rows) runs the snippet under `sh` with a stub of `mount`; `each_init_of_podvm_mounts_the_devpts_and_the_tmpfs` fails on the old code. Under TCG on the cloud host (QEMU 11.1.3 of the store, the podos guest kernel), `podvm run --podvm-tier=machine alpine` showed `devpts /dev/pts devpts rw,nosuid,noexec,relatime,mode=620,ptmxmode=666` and `tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=236204k`, and `exec 3<>/dev/ptmx` made pty 0; with `-v DIR:/tmp` only the 9p mount was on `/tmp`; with `--storage-opt size=1G` there was no mount on `/tmp`. No emulator stayed after each run. Remaining: the tests of `pod-enter` and `pod-lab` of the issue in an `agent-box` guest.
 
 # T-2271: The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials
 

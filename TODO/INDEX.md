@@ -821,7 +821,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2267](cli.md) | P1 | S | none | cli | done | `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0 |
 | [T-2268](machine.md) | P1 | S | none | machine | done | A test of the DOS cache changes `PODVM_WINDOWS_BASE` while the tests of the catalog read it |
 | [T-2269](machine.md) | P1 | L | none | machine | open | The machine tier treats each kernel of `PODVM_MACHINE_KERNEL` as a kernel with no built-in drivers |
-| [T-2270](machine.md) | P1 | S | none | machine | open | `/podvm-init` mounts no `/tmp` and no `/dev/pts` |
+| [T-2270](machine.md) | P1 | S | none | machine | partial | `/podvm-init` mounts no `/tmp` and no `/dev/pts` |
 | [T-2271](machine.md) | P3 | M | none | machine | open | The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials |
 | [T-2272](cli.md) | P2 | L | none | cli | open | `podvm box`: a named box with no setup, on each rung |
 | [T-2273](cli.md) | P2 | M | none | cli | open | `podvm doctor --json`: each rung, the cause of each failure and its fix |
@@ -832,7 +832,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-763 entries: 38 open, 42 partial, 11 blocked, 672 done.
+763 entries: 37 open, 43 partial, 11 blocked, 672 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -842,10 +842,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 3 | 19 | 0 | 300 | 322 |
+| P1 | 2 | 20 | 0 | 300 | 322 |
 | P2 | 25 | 19 | 6 | 244 | 294 |
 | P3 | 10 | 4 | 5 | 52 | 71 |
-| **All** | 38 | 42 | 11 | 672 | 763 |
+| **All** | 37 | 43 | 11 | 672 | 763 |
 
 ## Work order
 
