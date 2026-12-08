@@ -8191,7 +8191,7 @@ Each child entry has its own proof. The first: in a clean `HOME`, `podvm box -- 
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8213,6 +8213,9 @@ A stable schema (`schema: 1`): one object for each rung (`available`, `reason`, 
 
 `podvm doctor --json | python3 -m json.tool` passes on the cloud host and on a KVM host; each rung that is refused has a reason and a fix; the table test passes.
 
+## Done
+
+**Partial (2026-12-08).** `da839f2d`: `podvm doctor --json` gives a document of `schema: 1` (`selected` with its rung and the lines of why, `rungs`, `assets`, `checks`, `fixes`, `unmeasured`, `machine_profile`, `exit`). Each row of a rung or an asset has `available` (true, false or "not_tested"), `reason`, `fix` and `evidence`. The rows come from the probes that podvm already has (`Selection::choose`, `supervise::assess`, `ladder::ns_reachable`, `runsc::user_namespaces` in a bound of 10 s, `machine::assess` with `arch::accel` and `kvm::backend`, `pvm_host::route`), and `selected` from `system::entered_rung`, as `system info` and `probe` give it. The text and the JSON come from the same fields; the exit codes do not change, and `--json` with `store_exec` is a flag error (125). On the cloud host the JSON is valid (`python3 -m json.tool`): namespace, supervise, chroot, native-static and machine-tcg are true, machine-kvm and incus are false with a fix, userland, runsc and pvm are not tested, and namespace is selected. The table test `the_json_document_and_the_text_come_from_one_table` (11 cases) pins the keys, the types and the agreement of the two outputs. Remaining: the podos kernel set against its pin (no read-only function yet), `.podvm.toml` (T-2274), the rung of `podvm box` and `isolation_grade` (T-2272, T-2113), the evidence of KVM in the context of the launch (a bounded `KVM_RUN`; today the row says admission only), the assets of the machine tier, and a doctor with no side effect on the store.
 
 # T-2274: `.podvm.toml`: the configuration of a repository for `podvm box`
 

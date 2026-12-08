@@ -9346,6 +9346,8 @@ Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a ru
 
 **Partial (2026-12-08).** `ec5c9c98`. A run through the mailbox ends with exit 125 when the agent writes no line on COM1 and does not write the mailbox for 45 s (an estimate; 6 min under TCG) after the firmware starts a boot option (`podvm_windows::silence`, the watch in `crates/podvm/src/windows/run_watch.rs`). The line names the boot option, the time and the growth of the root disk. `PODVM_WINDOWS_RUN_SILENCE` sets another bound (0 turns the watch off). `PODVM_WINDOWS_KEEP_FAILED` keeps the screen, COM1, `emulator.log`, the mailbox and `qemu-sample.txt` (the CPU ticks of each thread of the emulator over 2 s). `experiments/lib/kvm-guest-base.sh` removed `ver-serial.log` and `serial-watch.log` with its scratch directory before the upload; it now copies them, and `kvm.yml` keeps the evidence of experiments 392 and 450. The agent of `pod-guest` writes `wqagent start` on COM1 before it probes, and run 47475067942 has no such line: in the two runs that missed, the agent did not run. The table tests `run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware` (13 rows; row 1 is run 47475067942) and `serial_firmware_starts_names_each_boot_option` pass. A second boot is not taken: it could hide a fault. Remaining: a `kvm.yml` run (`only=windows`), and the cause.
 
+**Amended (2026-12-08), a bisect.** `kvm.yml` run 48018370879 (`582b048c`) gave the watch its first field data: two runs ended at 45 s, one waited 600 s in experiment 450, and the screen kept the logo of the firmware with one vCPU at 100 %. A bisect on the fleet machine of request #788 (experiment 450 at `43ef9b43`, `ba28e72e` with the RAM object of `pod_guest::plan`, `ec5c9c98` with the watch, and `b90d7ecb`, with the QEMU of Debian 10.0.13 and the QEMU of Ubuntu 10.2.1 of the runner in a chroot) found no fault of either change: each revision passed its runs in 18 to 25 s, and each revision, `43ef9b43` too, hung at times (a setup that ended 125 at 923 s and at 1223 s), with a fast run minutes later. Run 47475067942 at `b77fce73`, before both changes, had the same hang. The stall is of the host or of the first boot (unknown cause, -), and the watch makes it end in 45 s in place of 600 s. Next: since the watch proves that the agent did not run, a second boot of the same run where the first one stalls is safe; take it, with one line that names the first stall.
+
 # T-2265: A Windows install that stops in "copying files" waits to its deadline of 2 h
 
 **Source:** `kvm.yml` run 47475067942 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", on `b77fce73`, 2026-12-05)
@@ -9615,3 +9617,93 @@ Each site's test passes with SIGHUP ignored in the test process and hangs on the
 ## Done
 
 **Partial (2026-12-08).** `e29ae166`: `spawn_tty` resets SIGHUP to `SIG_DFL` before `setsid`, and the table test `the_exec_port_serves_each_mode_with_one_exit_code` sets SIGHUP to ignored itself; on the old code it hangs (rc 124 after 60 s under `nohup`), and on the new code `machine::` passes 151 tests under `nohup` with an open pipe on stdin (26 s) and with `/dev/null` (23 s). Remaining: `run/pty.rs`, `incus/attach.rs` and `userns/sigrelay.rs`.
+
+# T-2283: The default network of a machine guest reaches the services of the host on its loopback and its own addresses
+
+**Source:** the comment of the owner on PodUtils/podvm#714, 2026-12-08 (a Google Colab runtime, podvm `v0.2.0-beta.43`)
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A guest of the machine tier on the default network (`-nic user,model=virtio`, the user-mode network of QEMU) reaches each TCP service of the host on `127.0.0.1` through the gateway `10.0.2.2`, and each service on the addresses of the host. On a Colab runtime the guest reached the sshd of the host on loopback, a proxy of `tailscaled` on `127.0.0.1:1055`, and the Jupyter server of the host at `172.28.0.12:9000`, which takes no authentication from the address of the container: `GET /api/kernels` gave 200. A guest that reaches it runs code as root on the host. So the virtual machine is not an isolation boundary for the network on such a host. Docker's default bridge does not give a container the loopback of the host.
+
+## Premise
+
+libslirp maps its gateway to the loopback of the host unless `disable_host_loopback` is set, and routes the other addresses of the host as any outside address. `restrict=on` (used by `--podvm-net none` and the brokered NIC, `guest/line.rs`) stops all traffic out, so it is not the default. Find what QEMU 11.1.3 (the store build and podos's) exposes of libslirp: an option of `-netdev user` that turns off the loopback of the host, or `passt`/`pasta` with `--no-map-gw` (T-2113 and #714 name both).
+
+## Approach
+
+1. Make the default network of the machine tier refuse the loopback of the host and the addresses of the host (the gateway as a host route, and each address that `pod_hostprobe` gives for the interfaces of the host), and keep the outbound reach to the internet and the DNS of the host. A flag (or a value of `--podvm-net`) opens the host again for a caller that wants it, with one line that names the risk.
+2. A table test of the argv of each network value against the reach of the host, and an experiment on a host with a service on `127.0.0.1` and one on its own address: the guest reaches neither by default, reaches the internet, and reaches both with the flag.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=machine mirror.gcr.io/library/alpine:3.20 sh -c 'nc -z -w 2 10.0.2.2 PORT; echo $?'` gives 1 for a listener of the host on `127.0.0.1:PORT` and on the address of the host, and `wget -q -O- http://example.com` works; the table test fails on the old argv.
+
+# T-2281: The runsc tier fails with "creating process: out of memory" on a Google Colab runtime
+
+**Source:** PodUtils/podvm#793 (the owner, 2026-12-08)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On a Google Colab CPU runtime (a Docker container on a GCE VM, kernel `6.6.159+`, root with `SYS_ADMIN`, AppArmor in enforce, seccomp mode 2), each `podvm run --podvm-tier=runsc` of `v0.2.0-beta.43` ends with "running container: starting container: starting root container: starting sandbox: creating process: out of memory", exit 128, with 11.8 GiB available. The AppArmor profile of the host denies a fresh `proc` mount in each namespace (EACCES); crun and LXC fail at the same mount. The namespace rung and the machine tier (TCG) work there.
+
+## Premise
+
+The real cause is not known (-). An estimate: a denied mount or mmap of the sandbox that gVisor reports as ENOMEM.
+
+## Approach
+
+1. Keep the debug log of runsc for a failed run (a flag or `PODVM_RUNSC_DEBUG`), and name the real error in the line of podvm in place of "out of memory" where the log gives it.
+2. `podvm probe` and `doctor --json` (T-2273) report the runsc tier as not available on such a host, with the reason (a probe of a fresh `proc` mount in a user namespace, bounded).
+3. Where the cause is the `proc` mount: find a run of runsc that needs none, or refuse the tier with one line that names the denial of AppArmor, and let the ladder take the next rung.
+
+## Decision
+
+-
+
+## Prove
+
+On a host that denies a fresh `proc` mount (a Colab runtime, or a test container with an AppArmor profile that denies it), `podvm run --podvm-tier=runsc mirror.gcr.io/library/alpine:3.20 true` exits 125 with one line that names the denial, `podvm doctor --json` gives the runsc row `available: false` with that reason, and a run with no tier takes another rung.
+
+# T-2282: Study urunc (the unikernel runtime of CNCF) as a reference
+
+**Source:** PodUtils/podvm#792 (the owner, 2026-12-08)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The owner asks podvm to study, research and learn from https://github.com/urunc-dev/urunc, a runtime of container images as unikernels and microVMs.
+
+## Premise
+
+podvm has the machine tier, the unkernel rung and the PVM rung; urunc runs OCI images of unikernels on several monitors (QEMU, Firecracker, Solo5). Its lessons can touch T-2119 (unkernel), T-2272 (the box), T-2122 and the cost of each rung.
+
+## Approach
+
+Follow docs/methodology/references.md: capture the tree at a commit as an issue with the label `reference`, map it in `references/README.md`, and write the lessons that podvm takes as entries or as notes on the entries they touch, each with the file of urunc that it comes from.
+
+## Decision
+
+-
+
+## Prove
+
+`references/README.md` names urunc with its commit, and the lessons are recorded on the entries that take them (or the study records that none applies), with the files of urunc that they come from.

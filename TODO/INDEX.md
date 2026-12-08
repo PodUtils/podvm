@@ -824,7 +824,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2270](machine.md) | P1 | S | none | machine | done | `/podvm-init` mounts no `/tmp` and no `/dev/pts` |
 | [T-2271](machine.md) | P3 | M | none | machine | open | The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials |
 | [T-2272](cli.md) | P2 | L | none | cli | open | `podvm box`: a named box with no setup, on each rung |
-| [T-2273](cli.md) | P2 | M | none | cli | open | `podvm doctor --json`: each rung, the cause of each failure and its fix |
+| [T-2273](cli.md) | P2 | M | none | cli | partial | `podvm doctor --json`: each rung, the cause of each failure and its fix |
 | [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
 | [T-2276](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.90.0` |
@@ -832,10 +832,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
 | [T-2279](probe.md) | P1 | M | none | probe | open | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
 | [T-2280](enter.md) | P1 | S | none | enter | open | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
+| [T-2281](machine.md) | P2 | M | none | machine | open | The runsc tier fails with "creating process: out of memory" on a Google Colab runtime |
+| [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
+| [T-2283](machine.md) | P1 | M | none | machine | open | The default network of a machine guest reaches the services of the host on its loopback and its own addresses |
 
 ## Counts
 
-766 entries: 34 open, 46 partial, 10 blocked, 676 done.
+769 entries: 36 open, 47 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -845,10 +848,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 2 | 20 | 0 | 302 | 324 |
-| P2 | 23 | 22 | 5 | 245 | 295 |
-| P3 | 9 | 4 | 5 | 53 | 71 |
-| **All** | 34 | 46 | 10 | 676 | 766 |
+| P1 | 3 | 20 | 0 | 302 | 325 |
+| P2 | 23 | 23 | 5 | 245 | 296 |
+| P3 | 10 | 4 | 5 | 53 | 72 |
+| **All** | 36 | 47 | 10 | 676 | 769 |
 
 ## Work order
 

@@ -612,7 +612,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #710 | [gh action] requested | closed (gate 46003966264 passed on `008686e`) | the gate at the end of the session of 2026-11-27 |
 | #712 | machine and incus: --disk HOST_EXT4:MOUNT[:ro] persistent virtio-blk disks, crash-consistent stop --sync (FIFREEZE), virtio-balloon free-page reporting, and persistent VM lifecycle | open | T-2110, T-2123 |
 | #713 | Interactive guest UX: --user on machine/incus, multiplexed pod-link/vsock exec with live stdin, PTY -t and SIGWINCH, and bidirectional --podvm-expose forwarding under --podvm-net none | open | T-2111 |
-| #714 | Hardened isolation defaults and typed podvm-api: CLONE_NEWNET/CLONE_NEWIPC and seccomp on namespace, non-host-net runsc, slirp restrict=on, WSL2 binfmt_misc guard, isolation_grade, and full lifecycle API | open | T-2113 |
+| #714 | Hardened isolation defaults and typed podvm-api: CLONE_NEWNET/CLONE_NEWIPC and seccomp on namespace, non-host-net runsc, slirp restrict=on, WSL2 binfmt_misc guard, isolation_grade, and full lifecycle API | open | T-2113, T-2283 |
 | #715 | Trusted host rung (--podvm-tier host) and own-kernel rungs (PVM, UML, WASM) with measured cost per rung | open | T-2112, T-2122, T-2120, T-2124 |
 | #716 | Throwaway test machines from a podos image on every host, to replace Incus: what an Incus trial measured | open | T-2117, T-2123 |
 | #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
@@ -688,6 +688,9 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | open | T-2277 |
+| #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
+| #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281 |
+| #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
 
 ## Messages whose title does not start with COORD-NNN
 
