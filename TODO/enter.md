@@ -6936,7 +6936,7 @@ Find where the runsc tier starts the command of an image init (the process of `c
 **Milestone:** none
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6970,6 +6970,9 @@ A bound `/proc` is safe for a payload in a mapped user namespace: a mapped root 
 
 On a host that denies a fresh proc (a Colab runtime, or the container of T-2288), as uid 1000 with a subordinate range, `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'test -r /proc/self/status && ps | wc -l'` exits 0, `kill -0 1` in the payload fails with `EPERM`, and after `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'sleep 600 & exit 0'` no `sleep` stays on the host. As host root with no range the run keeps the PID namespace and prints the line. On an ordinary host `--report` says `"proc": "fresh"`. The table test fails on the old code.
 
+## Done
+
+**Partial (2026-12-08).** `35eb53d6` and `2dca65ef`. The reasons of the issue hold in pod-enter `v0.90.0`: `ns_optional.rs::mount_each` binds the `/proc` of the host only at `EPERM` in a user namespace; the rule "no bind in a PID namespace" holds only because the kernel gives no `EPERM` there (a latent fault: the code does not check it); and an LSM answers before the capability check (`path_mount` calls `security_sb_mount` before `may_mount`). Before the entry, `run`, `run -d` and `create` mount a fresh proc on the `/proc` of the tree in a child with the namespaces of the entry (`run/proc_mount.rs`), and `decide` takes the outcome: a fresh proc or a bind goes on; a payload that would get no `/proc` goes on with one line that names the errno and the cause (the acceptance of the issue: "behaviour unchanged, plus the explicit line"), and `PODVM_PROC=require` stops it with exit 125. The table test `a_payload_with_no_proc_gets_a_line_and_stops_at_require` (14 rows) passes; on the cloud host a run still has a fresh proc with its PID namespace. Remaining: the bind for a payload in a user namespace at `EACCES`, the outcome in the result of pod-enter, a check of the PID namespace in `mount_each` (COORD-323, #806), the `/proc` of a run as uid 1000 with a range on a Colab-like host (T-2288), and a run on a host that refuses procfs.
 
 # T-2293: A command of `runsc exec` keeps the capabilities of the init of the sandbox
 

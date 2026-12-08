@@ -836,7 +836,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
 | [T-2283](machine.md) | P1 | M | none | machine | open | The default network of a machine guest reaches the services of the host on its loopback and its own addresses |
 | [T-2284](machine.md) | P2 | S | none | machine | done | `PODVM_QEMU` is ignored on the Linux machine tier, and the QEMU of the host wins over the QEMU of podos |
-| [T-2285](enter.md) | P1 | L | none | enter | open | The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires |
+| [T-2285](enter.md) | P1 | L | none | enter | partial | The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires |
 | [T-2286](probe.md) | P2 | L | none | probe | open | A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0 |
 | [T-2287](probe.md) | P1 | M | none | probe | partial | The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image |
 | [T-2288](gate.md) | P2 | L | none | gate | open | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
@@ -850,7 +850,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-781 entries: 43 open, 50 partial, 10 blocked, 678 done.
+781 entries: 42 open, 51 partial, 10 blocked, 678 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -860,10 +860,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 2 | 22 | 0 | 303 | 327 |
+| P1 | 1 | 23 | 0 | 303 | 327 |
 | P2 | 30 | 23 | 5 | 246 | 304 |
 | P3 | 11 | 5 | 5 | 53 | 74 |
-| **All** | 43 | 50 | 10 | 678 | 781 |
+| **All** | 42 | 51 | 10 | 678 | 781 |
 
 ## Work order
 
