@@ -27,9 +27,9 @@ fn the_pins_of_gvisor_give_runsc_and_gvisor_bin_for_each_host() {
         ),
     ];
     for (arch, sha, bytes, runsc) in rows {
-        let a = t
-            .for_arch(arch)
-            .unwrap_or_else(|| panic!("an asset for {arch}"));
+        let [a] = t.of_arch(arch)[..] else {
+            panic!("one asset for {arch}")
+        };
         assert_eq!(
             a.urls,
             [

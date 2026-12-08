@@ -236,7 +236,7 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   foreground `run`; else a refusal that names each step. One line on
   stderr names the step that serves the run. The qemu-user is
   `qemu-ARCH-static` or `qemu-ARCH` of `PATH`, else the static qemu-user
-  11.1.3 of PodUtils/static-pkgs that `pod-services` pins by SHA-256,
+  11.1.3 of PodUtils/podos that `pod-services` pins by SHA-256,
   fetched once into `<store>/tools/qemu-user/`.
 - A run whose qemu-user the namespace rung registers holds a read-only
   bind of its `binfmt_misc` instance at `/.podvm-binfmt` in the tree, and
@@ -307,7 +307,7 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   T-2120): the JIT then reuses the code of each process of a build in the
   next one, 6 to 40 % of the time of a C build. It changes guest addresses
   only; `PODVM_UNKERNEL_ASLR=1` keeps it on, in a second daemon. The
-  kernel is the bundle of the podos release `podos-20261203-ac8389b`
+  kernel is the bundle of the podos release `podos-20261204-30d303b`
   (ABI 5): at the first run, podvm fetches `unkernel.wasm`, `alpine.erofs`
   and `distros.json` (16 MiB) into `<store>/tools/podos-unkernel/`
   through `pod_release::tool` (T-2210), each file pinned by its SHA-256
@@ -515,12 +515,15 @@ stays `done`: everything it claimed to deliver is delivered and its
 `pod-gotmpl` of podcrates: fields (`.`, `.A.B`), strings, integers,
 `true` and `false`, `( )`, `|`, `range`, `if` and `with` with `else`
 (`else if`, `else with`) and `end`, and the functions `json`, `index`,
-`join`, `upper`, `lower`, `len` and `println`. A value is empty as in Go:
+`join`, `upper`, `lower`, `len`, `println` and `printf` (the verbs `%s`,
+`%d`, `%v`, `%q` and `%%`, with flags, a width and a precision). A value
+is empty as in Go:
 `false`, a zero, `""`, an empty list or map, and a null. `ps` and
 `images` also take the `table` prefix (a header and columns aligned as
 docker aligns them) and `json` alone. podvm refuses a variable (`$`),
 `define`, `template`, `block`, `break`, `continue`, `nil` and each other
-function (`printf`, `eq`, `and`, `not`) by name, with exit 1. A template
+function (`eq`, `and`, `not`) by name, with exit 1. podvm refuses another
+verb of `printf` with one line that names it, with exit 1. A template
 has at most 64 KiB, 16 levels of blocks and `( )`, and 16 MiB of output.
 A letter that is not ASCII in an action is refused. `index` of a key
 that a map does not have gives an empty string, as docker gives for a
@@ -633,8 +636,7 @@ empty.
 false `.Config.Tty`, and `.Path` and `.Args` from its argv. `inspect` of
 an image gives a dash (null in JSON) for a `.Config.User`,
 `.Config.StopSignal` or `.Config.ExposedPorts` that the image omits;
-docker gives an empty string or `map[]` (T-1417). The template function
-`printf` is not read: podvm refuses it by name with exit 1.
+docker gives an empty string or `map[]` (T-1417).
 
 ## SSH
 
@@ -750,9 +752,9 @@ the `ccw` bus) runs under TCG with the same limits as an arm64 guest.
 `_S390X` name a kernel file in place of the podos kernel. The emulator of
 a foreign guest is the one on PATH where its version is at least the
 minimum of the architecture (7.1 for arm64, 11.1 for loong64, any for the
-others); else podvm fetches the static emulator of PodUtils/static-pkgs
-(QEMU 11.1.3, `static-pkgs-qemu-system`, and `qemu-system-aarch64` of
-`static-pkgs-qemu`) with the firmware of the guest (OpenSBI, SLOF,
+others); else podvm fetches the static emulator of PodUtils/podos
+(QEMU 11.1.3, `podos-qemu-system`, and `qemu-system-aarch64` of
+`podos-qemu`) with the firmware of the guest (OpenSBI, SLOF,
 `s390-ccw.img`, `efi-virtio.rom`) into `store/machine/qemu/`, each archive
 pinned by SHA-256 (T-2121). Where neither serves, the run exits 125 with
 the name of the package. Under TCG an arm64 guest
@@ -772,13 +774,15 @@ Alpine 6.12.120 kernels. Experiment 506 (2026-12-04, TCG) ran each of the
 six architectures with its podos kernel and the static QEMU 11.1.3 of the
 store: `uname -m` of the guest, its stderr apart and exit 3 back, no
 emulator left. A loong64 guest boots `tcg-loongarch64-vmlinux` on the
-device tree. The kernel of `kernels-20261202-656c3b3`, which
-`pod-services` pins today, has no driver of the PCI host of `-M virt`
+device tree. The kernels of `kernels-20261202-656c3b3` and
+`podos-20261203-ac8389b` have no driver of the PCI host of `-M virt`
 (`CONFIG_PCI_HOST_GENERIC` is not set): the guest has no NIC, no 9p device
 and no balloon, and its stderr is the second UART of the machine. The
-kernel of `podos-20261204-36fdae2` has that driver: the guest finds its
-NIC, 9p device, balloon and virtio console, and podvm gives stderr a
-virtio port where the kernel is not the old pin (1 MiB of stderr took
+kernels of `podos-20261204-36fdae2` and `podos-20261204-30d303b` (the pin
+of `pod-services` since podcrates `v0.90.0`, T-2276; its
+`tcg-loongarch64-config` sets the driver) have that driver: the guest
+finds its NIC, 9p device, balloon and virtio console, and podvm gives
+stderr a virtio port where the kernel is not an old pin (1 MiB of stderr took
 2.1 s over the UART and 0.2 s over the virtio port, measured
 2026-12-04). A kernel of `PODVM_MACHINE_KERNEL_LOONG64` keeps the UART. A
 `-v` volume of each foreign guest is a copy: podvm mounts a 9p share from
@@ -957,7 +961,7 @@ before the boot (T-1808).
 
 `run --podvm-tier=emulate IMAGE CMD` runs the command under a static
 qemu-user of `PATH` (`qemu-ARCH-static`, else `qemu-ARCH`), else the
-pinned qemu-user of PodUtils/static-pkgs in the store (T-2118), and the
+pinned qemu-user of PodUtils/podos in the store (T-2118), and the
 emulator itself runs on the native-static rung (T-1651). So each path of
 the guest resolves in the image: a path absent from the image is ENOENT
 and never a file of the host, an absolute link stays in the image, and an

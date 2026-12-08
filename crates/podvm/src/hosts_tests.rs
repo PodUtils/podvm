@@ -179,14 +179,14 @@ fn each_host_that_podvm_names_is_in_pod_services() {
 }
 
 /// T-1013 and T-1014 of podcrates (PodUtils/podvm#618): the store copy of
-/// QEMU is the service `static-pkgs-qemu`, on `github.com`. Each archive of
+/// QEMU is the service `podos-qemu`, on `github.com`. Each archive of
 /// `podvm_windows::tools` is an endpoint of it, with the size and the
 /// sha256 of its facts, and each program in it has the member, the size and
 /// the sha256 of its facts: the pins of podvm and of podcrates are one.
 #[test]
 fn the_store_copy_of_qemu_holds_the_facts_of_pod_services() {
     use podvm_windows::tools;
-    let q = pod_services::get("static-pkgs-qemu").expect("the service of the static QEMU");
+    let q = pod_services::get("podos-qemu").expect("the service of the static QEMU");
     assert_eq!(q.text("version"), Some(tools::QEMU_VERSION));
     assert_eq!(q.text("release"), Some(tools::RELEASE));
     for gone in ["pkgforge-qemu", "hermeticbuild-qemu"] {
@@ -201,9 +201,11 @@ fn the_store_copy_of_qemu_holds_the_facts_of_pod_services() {
         }) else {
             // qemu-system-aarch64: the emulator of an arm64 guest, which
             // the store of podvm does not take (TODO/machine.md T-1875).
-            assert_eq!(
-                name, "qemu-system-aarch64",
-                "an archive that podvm does not pin"
+            // The manifests of the build of each host (podcrates
+            // `v0.90.0`, T-2276) are not archives of the store.
+            assert!(
+                name == "qemu-system-aarch64" || name.ends_with("-artifact-json"),
+                "an archive that podvm does not pin: {name}"
             );
             continue;
         };

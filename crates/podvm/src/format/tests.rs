@@ -80,10 +80,13 @@ fn each_template_over_podvm_fields_gives_its_text_or_one_true_refusal() {
             "{{if eq .State.Status \"exited\"}}x{{end}}",
             Err("`eq (a function)` is not a part"),
         ),
+        // `printf` reads %s, %d, %v, %q and %% (podcrates `v0.90.0`,
+        // T-2763 of podcrates, T-2276); another verb is one line.
+        (&c, "{{printf \"%d\" .State.ExitCode}}", Ok("3")),
         (
             &c,
-            "{{printf \"%d\" .State.ExitCode}}",
-            Err("`printf (a function)` is not a part"),
+            "{{printf \"%x\" .State.ExitCode}}",
+            Err("the format has `%x`"),
         ),
         (
             &c,

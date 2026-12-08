@@ -99,13 +99,17 @@ pub fn store_dir(store_root: &Path) -> PathBuf {
 /// or the proxy, a length or a digest that is not the pin, the store.
 pub fn ensure(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
     let t = tool()?;
-    let asset = t.for_arch(std::env::consts::ARCH).ok_or_else(|| {
-        format!(
+    // `Tool::of_arch` (podcrates `v0.90.0`, T-2276) gives each asset of
+    // the architecture; the line says the sum of their lengths.
+    let assets = t.of_arch(std::env::consts::ARCH);
+    if assets.is_empty() {
+        return Err(format!(
             "gVisor {} has no pinned archive for the architecture {}",
             t.version,
             std::env::consts::ARCH
-        )
-    })?;
+        ));
+    }
+    let bytes: u64 = assets.iter().map(|a| a.bytes).sum();
     let dir = store_dir(store_root);
     // A store that holds a copy says nothing before the check: the crate
     // checks the copy by its digests and fetches only where it fails.
@@ -122,7 +126,7 @@ pub fn ensure(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
             super::VAR,
             t.version,
             dir.join(&t.name).display(),
-            asset.bytes
+            bytes
         );
     }
     let installed = crate::assets::pinned_tool(&t, &dir, &Limits::default())?;

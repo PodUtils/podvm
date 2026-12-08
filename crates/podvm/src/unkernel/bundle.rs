@@ -3,8 +3,8 @@
 //! the kernels and the images of PodUtils belong to podos).
 //!
 //! The pins are the service `podos-kernels` of `pod-services` (podcrates
-//! `v0.89.0`, the release `podos-20261203-ac8389b`, PodUtils/podvm#742;
-//! TODO/deps.md T-2236): for each file the URL, its SHA-256 and its
+//! `v0.90.0`, the release `podos-20261204-30d303b`, PodUtils/podvm#742;
+//! TODO/deps.md T-2236 and T-2276): for each file the URL, its SHA-256 and its
 //! length ([`crate::machine::guest::kernel_podos::pin`]), and the fact `abi`
 //! (5: the kernel takes `kw.cache=`, T-2120). podvm keeps no second table.
 //! podvm fetches each file once into
@@ -186,10 +186,12 @@ mod tests {
     /// a URL of the pinned release of podos, and no name twice. The facts
     /// of `podos-20261203-ac8389b` (its `SHA256SUMS` and `distros.json`,
     /// read 2026-12-03) are the ones of the local table that the take of
-    /// podcrates `v0.89.0` removed (TODO/deps.md T-2236).
+    /// podcrates `v0.89.0` removed (TODO/deps.md T-2236). The release
+    /// `podos-20261204-30d303b` (podcrates `v0.90.0`, T-2276) has the same
+    /// unkernel files.
     #[test]
     fn each_pin_is_a_file_of_the_release() {
-        assert_eq!(release(), "podos-20261203-ac8389b");
+        assert_eq!(release(), "podos-20261204-30d303b");
         assert_eq!(abi(), Some(5));
         let mut names = std::collections::BTreeSet::new();
         for (endpoint, name, sha, bytes) in [
@@ -231,7 +233,9 @@ mod tests {
             let t = p.tool().unwrap();
             assert_eq!((t.name.as_str(), t.version.as_str()), (NAME, release()));
             for arch in ARCHES {
-                let a = t.for_arch(arch).unwrap();
+                let [a] = t.of_arch(arch)[..] else {
+                    panic!("one asset for {arch}")
+                };
                 assert_eq!(a.urls, vec![p.url.clone()]);
                 assert_eq!((a.sha256.as_str(), a.bytes), (p.sha256, p.bytes));
                 assert_eq!(a.pack, pod_release::tool::Pack::File);
@@ -243,7 +247,7 @@ mod tests {
             .unwrap()
             .path_in(Path::new("/s/tools"))
             .ends_with(
-                "tools/podos-unkernel/podos-20261203-ac8389b-fd5d8756e24d4cef/unkernel.wasm"
+                "tools/podos-unkernel/podos-20261204-30d303b-fd5d8756e24d4cef/unkernel.wasm"
             ));
         // An endpoint that the service does not have is one line, not a
         // panic.

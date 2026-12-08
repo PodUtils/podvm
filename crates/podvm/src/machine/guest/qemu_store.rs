@@ -1,13 +1,13 @@
 //! TODO/machine.md T-2121: the emulator of a guest of another
-//! architecture than x86_64, from the static QEMU of PodUtils/static-pkgs.
+//! architecture than x86_64, from the static QEMU of PodUtils/podos.
 //!
 //! The emulator on PATH serves where its version is at least the minimum
 //! of the row ([`super::arch::Spec::min_qemu`]). Elsewhere podvm fetches the
-//! store copy: the archive of the emulator (`static-pkgs-qemu-system`, or
-//! `qemu-system-aarch64` of `static-pkgs-qemu`) and the firmware of the
-//! guest out of the archive `data` of `static-pkgs-qemu`, each pinned by
-//! its SHA-256 and length in `pod-services` (podcrates `v0.88.0`, the
-//! release `qemu-11.1.3.1`). The emulator file is checked again against
+//! store copy: the archive of the emulator (`podos-qemu-system`, or
+//! `qemu-system-aarch64` of `podos-qemu`) and the firmware of the guest out
+//! of the archive `data` of `podos-qemu`, each pinned by its SHA-256 and
+//! length in `pod-services` (podcrates `v0.90.0`, the release
+//! `podos-20261204-30d303b`). The emulator file is checked again against
 //! its own SHA-256 and length as it lands; a firmware file is covered by
 //! the digest of its archive. The copy is written into a directory beside
 //! its place and renamed in one step, under a lock: a fetch that stops
@@ -26,7 +26,7 @@ use super::arch::{Arch, Spec};
 const LOCK_WAIT: Duration = Duration::from_secs(900);
 
 /// The firmware archive.
-const DATA_SERVICE: &str = "static-pkgs-qemu";
+const DATA_SERVICE: &str = "podos-qemu";
 const DATA: &str = "data";
 
 /// Where the store copy of `arch` comes from on a host of `host`: the
@@ -40,10 +40,10 @@ pub fn source(arch: Arch, host: Arch) -> Option<(&'static str, String)> {
     };
     match arch {
         Arch::Amd64 => None,
-        Arch::Arm64 if host == "amd64" => Some(("static-pkgs-qemu", "qemu-system-aarch64".into())),
+        Arch::Arm64 if host == "amd64" => Some(("podos-qemu", "qemu-system-aarch64".into())),
         Arch::Arm64 => None,
         _ => Some((
-            "static-pkgs-qemu-system",
+            "podos-qemu-system",
             format!("{}-{host}", arch.spec().emulator),
         )),
     }
@@ -185,7 +185,7 @@ pub fn ensure(store_root: &Path, verb: &str, spec: &Spec) -> Result<PathBuf, Str
     };
     eprintln!(
         "podvm {verb}: machine tier: no {wanted} on PATH; podvm fetches the static {} of \
-         PodUtils/static-pkgs and its firmware ({} MiB, pinned by SHA-256) into {} \
+         PodUtils/podos and its firmware ({} MiB, pinned by SHA-256) into {} \
          (TODO/machine.md T-2121)",
         spec.emulator,
         total.div_ceil(1 << 20),

@@ -227,9 +227,15 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
             vec!["images", "--format", "table {{.Nope}}"],
             Refused("no field \".Nope\""),
         ),
+        // `printf` reads %s, %d, %v, %q and %% (podcrates `v0.90.0`,
+        // T-2276); another verb is one line that names it.
         (
             vec!["images", "--format", "{{printf \"%s\" .Tag}}"],
-            Refused("`printf (a function)`"),
+            Is("1\n"),
+        ),
+        (
+            vec!["images", "--format", "{{printf \"%x\" .Tag}}"],
+            Refused("the format has `%x`"),
         ),
         (
             vec!["inspect", "--format", "{{index .Config.Cmd 9}}", "fmt"],
@@ -330,8 +336,9 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
     // `.Config.User` ("" with no `-u` and no `User` of the image) and
     // `.Config.Tty` (`create` refuses `-t`, so false here). `-u` and `-t`
     // are in the unit test `the_config_of_a_run_has_dockers_values`: `-u`
-    // refuses the static `/hello` of this image (T-1757). `printf` stays
-    // refused by name: pod-gotmpl has no `printf`.
+    // refuses the static `/hello` of this image (T-1757). `printf` gives
+    // docker's text of a field, and a verb that it does not read is one
+    // line that names `printf` (podcrates `v0.90.0`, T-2276).
     let (rc, _, err) = podvm(
         &store,
         &["create", "--name", "us", "lab/fmt:1", "/hello", "b"],
@@ -371,8 +378,17 @@ fn each_verb_reads_dockers_templates_or_refuses_with_one_line() {
         &store,
         &["inspect", "--format", "{{printf \"%s\" .Name}}", "us"],
     );
-    if rc != 1 || !out.is_empty() || err.lines().count() != 1 || !err.contains("printf") {
+    if rc != 0 || out != "/us\n" {
         bad.push(format!("printf: exit {rc}, stdout {out:?}, stderr {err:?}"));
+    }
+    let (rc, out, err) = podvm(
+        &store,
+        &["inspect", "--format", "{{printf \"%x\" .Name}}", "us"],
+    );
+    if rc != 1 || !out.is_empty() || err.lines().count() != 1 || !err.contains("printf") {
+        bad.push(format!(
+            "printf %x: exit {rc}, stdout {out:?}, stderr {err:?}"
+        ));
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(bad.is_empty(), "{bad:#?}");

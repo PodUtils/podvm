@@ -187,8 +187,7 @@ pub(super) fn enter(
     // ⭐ T-0702 and T-0706, as in `run`: a fresh chroot re-entry is a fresh
     // payload, so it is classified and placed again rather than inheriting
     // the first entry's answer. After the decision, so a refusal writes
-    // nothing; T-1649: a `#!` payload on the userland rung classifies its
-    // interpreter.
+    // nothing; T-1649: a `#!` payload on the userland rung classifies its interpreter.
     let gargv = userland.as_ref().map_or(&o.command, |u| &u.guest_argv);
     let mut interpose_note = String::new();
     if let Err(e) = crate::interpose::apply(
@@ -435,6 +434,7 @@ pub(super) fn enter(
         qemu: None,                               // podcrates `v0.88.0` (T-2200)
         pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
+        caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
     let sealed = |p: &Plan| super::ns::seal_for_join(p, &container_env, rootfs); // T-2108
     if let Err(c) = serve_devices(&mut plan).and_then(|()| sealed(&plan)) {

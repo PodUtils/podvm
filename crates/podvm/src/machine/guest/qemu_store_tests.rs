@@ -21,7 +21,7 @@ fn machine_arch_each_foreign_row_has_a_pinned_store_copy() {
         let bin = &v[0];
         assert!(
             bin.url
-                .contains("/PodUtils/static-pkgs/releases/download/qemu-11.1.3"),
+                .contains("/PodUtils/podos/releases/download/podos-20261204-30d303b/"),
             "{}",
             bin.url
         );

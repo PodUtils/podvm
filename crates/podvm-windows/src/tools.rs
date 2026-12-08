@@ -1,10 +1,11 @@
 //! TODO/machine.md T-1875: the emulator, `qemu-img` and the firmware that
 //! podvm fetches into its store when the host has none.
 //!
-//! The store copy is the static QEMU 11.1.3 of the release `qemu-11.1.3.1`
-//! of PodUtils/static-pkgs (the service `static-pkgs-qemu` of
-//! `pod-services`, podcrates `v0.88.0`, T-1860; the release builds the
-//! upstream tag v11.1.3 with no patch): musl, static-pie, no `PT_INTERP`. It holds the QEMU commits `2865bf1c` (the fix of the
+//! The store copy is the static QEMU 11.1.3 of the release
+//! `podos-20261204-30d303b` of PodUtils/podos (the service `podos-qemu` of
+//! `pod-services`, podcrates `v0.90.0`, T-2276; before it, the release
+//! `qemu-11.1.3.1` of PodUtils/static-pkgs, with the same bytes; the
+//! release builds the upstream tag v11.1.3 with no patch): musl, static-pie, no `PT_INTERP`. It holds the QEMU commits `2865bf1c` (the fix of the
 //! use-after-free of `address_space_translate_for_iotlb`, a SIGSEGV at the
 //! boot of a guest with four vCPUs under TCG, PodUtils/podvm#618) and
 //! `9d378cab` (the migration of an NVMe device, so a warm start of a
@@ -25,8 +26,8 @@ use std::path::{Path, PathBuf};
 /// The version of QEMU in the store.
 pub const QEMU_VERSION: &str = "11.1.3";
 
-/// The release of PodUtils/static-pkgs that holds [`QEMU_VERSION`].
-pub const RELEASE: &str = "qemu-11.1.3.1";
+/// The release of PodUtils/podos that holds [`QEMU_VERSION`].
+pub const RELEASE: &str = "podos-20261204-30d303b";
 
 /// Where one file of the store goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,14 +77,15 @@ pub struct Archive {
 }
 
 #[cfg(test)]
-const RELEASES: &str = "https://github.com/PodUtils/static-pkgs/releases/download/qemu-11.1.3.1/";
+const RELEASES: &str =
+    "https://github.com/PodUtils/podos/releases/download/podos-20261204-30d303b/";
 
 macro_rules! archive {
     ($name:literal, $size:literal, $sha:literal, $members:expr) => {
         Archive {
             name: $name,
             url: concat!(
-                "https://github.com/PodUtils/static-pkgs/releases/download/qemu-11.1.3.1/",
+                "https://github.com/PodUtils/podos/releases/download/podos-20261204-30d303b/",
                 $name
             ),
             size: $size,
@@ -106,15 +108,17 @@ macro_rules! share {
 
 /// The archives of the store, pinned 2026-11-21 and moved to the release
 /// `qemu-11.1.3.1` on 2026-12-03 (T-2200: the members of the data archive
-/// have the same sizes and sha256 as in `qemu-11.1.3`, measured). The
+/// have the same sizes and sha256 as in `qemu-11.1.3`, measured), and to
+/// the release `podos-20261204-30d303b` of PodUtils/podos on 2026-12-08
+/// (T-2276: podcrates `v0.90.0` gives the same sha256 and sizes). The
 /// size and the sha256 of each archive, and the member, the size and the
-/// sha256 of each program, are the facts of the service `static-pkgs-qemu` of
+/// sha256 of each program, are the facts of the service `podos-qemu` of
 /// `pod-services` (a test of podvm compares them). The sha256 of each file
 /// of the data were measured on the members of the data archive (the same
 /// files as in the data of QEMU 11.0.0).
 pub const ARCHIVES: &[Archive] = &[
     archive!(
-        "qemu-system-x86_64-11.1.3.1-linux-amd64.tar.gz",
+        "qemu-system-x86_64-11.1.3-linux-amd64.tar.gz",
         6_825_228,
         "041d603c42f1b0de859393f017f9a15d6482060e3c0223af8e37172103b9293e",
         &[Member {
@@ -125,7 +129,7 @@ pub const ARCHIVES: &[Archive] = &[
         }]
     ),
     archive!(
-        "qemu-img-11.1.3.1-linux-amd64.tar.gz",
+        "qemu-img-11.1.3-linux-amd64.tar.gz",
         1_430_921,
         "cffa14e62afc745f5487beb70b5caa6a4814853f5bba92a03e3eeddab53c43a5",
         &[Member {
@@ -136,7 +140,7 @@ pub const ARCHIVES: &[Archive] = &[
         }]
     ),
     archive!(
-        "qemu-data-11.1.3.1-linux-amd64.tar.gz",
+        "qemu-data-11.1.3-linux-amd64.tar.gz",
         18_171_657,
         "53208302ba2b5de795e4a8537456f1a5ad1477b8a68d801cc19316d584b6a52e",
         &[

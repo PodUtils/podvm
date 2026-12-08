@@ -8,6 +8,27 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.90.0`; `printf` in `--format`; QEMU and guest kernels of podos `podos-20261204-30d303b`, 2026-12-08
+
+Record: T-2276.
+Deployed: not deployed; no version change.
+
+- A `--format` template reads `printf` with the verbs `%s`, `%d`, `%v`,
+  `%q` and `%%`. Before, podvm refused `printf` by name (exit 1). Another
+  verb is refused with one line that names it (exit 1).
+- The static QEMU of the store (the machine tier, the emulate tier and a
+  Windows guest) comes from the release `podos-20261204-30d303b` of
+  PodUtils/podos, with the same bytes as the release `qemu-11.1.3.1` of
+  PodUtils/static-pkgs. The line before a fetch names PodUtils/podos.
+- The machine tier boots the guest kernels of `podos-20261204-30d303b`.
+  Its loong64 kernel has the PCI host, so a loong64 guest of the pin gets
+  its NIC, its 9p device and a virtio port for stderr.
+- The unkernel tier takes the same bundle files from the release
+  `podos-20261204-30d303b`. The store keeps them in a new directory, so
+  the first run after the update fetches them again (16 MiB).
+- A relay name of `podvm-ssh` that the relay refuses gets one line with
+  the name and its first cause.
+
 ### Fixed: `/podvm-init` mounts a devpts on `/dev/pts` and a tmpfs on `/tmp`, 2026-12-08
 
 Record: T-2270.

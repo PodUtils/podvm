@@ -215,6 +215,7 @@ fn the_first_program_takes_the_rule_of_exec() {
         qemu: None,                         // podcrates `v0.88.0` (T-2200)
         pts: crate::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
         umask: Some(crate::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
+        caps: None,                         // podcrates `v0.90.0` (T-2276)
     };
     let v = |xs: &[&str]| crate::envvar::os(xs.iter().copied());
     let ld = "/lib64/ld-linux-x86-64.so.2";

@@ -217,6 +217,7 @@ pub fn foreground(store: &Store, want: &str, payload_pid: i64) -> Result<Hold> {
 
 /// Send a signal to a running container's payload.
 pub fn kill(store: &Store, want: &str, sig: i32) -> Result<Container> {
+    reap_gone(store);
     Ok(pod_supervise::kill(&settings(store), want, sig)?)
 }
 
@@ -224,6 +225,7 @@ pub fn kill(store: &Store, want: &str, sig: i32) -> Result<Container> {
 /// outcome is distinct: `TODO/RULES.md` section 8. A zero grace is SIGKILL at
 /// once, as `docker stop -t 0` does (T-1691, issue 215).
 pub fn stop(store: &Store, want: &str, timeout_ms: u64) -> Result<(Container, bool)> {
+    reap_gone(store);
     Ok(pod_supervise::stop(&settings(store), want, timeout_ms)?)
 }
 
@@ -266,6 +268,7 @@ pub fn set_pids(store: &Store, want: &str, pid: i64, launcher_pid: i64) -> Resul
 
 /// Wait for a container to end. `None` is the bound, never a guess.
 pub fn wait(store: &Store, want: &str, timeout_ms: u64) -> Result<(Container, Option<i32>)> {
+    reap_gone(store);
     Ok(pod_supervise::wait(&settings(store), want, timeout_ms)?)
 }
 
@@ -286,6 +289,7 @@ pub fn auto_remove(store: &Store, want: &str) -> Result<()> {
 /// record whose rootfs is not a container tree (an image's own tree, from
 /// an older podvm) leaves that tree to the image verbs.
 pub fn remove(store: &Store, want: &str, force: bool) -> Result<Container> {
+    reap_gone(store);
     let c: Container = pod_supervise::remove(&settings(store), want, force)?;
     // TODO/image.md T-1781: put aside now, removed after podvm's exit.
     if let Err(e) = podvm_extract::tree::discard(store, &c.of.rootfs) {
@@ -300,6 +304,7 @@ pub fn remove(store: &Store, want: &str, force: bool) -> Result<Container> {
 /// Every container, reconciled. A record of `--rm` whose owner is gone is
 /// removed, not listed ([`reaped`]).
 pub fn list(store: &Store, all: bool) -> Result<Vec<Container>> {
+    reap_gone(store);
     let every = reap(store, pod_supervise::list(&settings(store), true)?);
     Ok(every
         .into_iter()
@@ -308,6 +313,7 @@ pub fn list(store: &Store, all: bool) -> Result<Vec<Container>> {
 }
 
 pub fn get(store: &Store, want: &str) -> Result<Container> {
+    reap_gone(store);
     let c = pod_supervise::get(&settings(store), want)?;
     if reaped(store, &c) {
         // The record is gone: the answer of a lookup now.
@@ -328,6 +334,43 @@ pub fn reaped(store: &Store, c: &Container) -> bool {
     c.state == table::State::Dead && c.rm && remove(store, &c.id, false).is_ok()
 }
 
+/// TODO/cli.md T-2180 and podcrates `v0.90.0` (T-2271 of podcrates,
+/// T-2276): the reconcile of pod-supervise removes a record of `--rm`
+/// whose launcher is gone, and the directory of the container, but it
+/// does not know podvm's tree (`Detail::rootfs`). So podvm reads the
+/// records of `--rm` that the table calls running before the reconcile
+/// (a read with no lock: the table is replaced by a rename), and puts
+/// aside the tree of each one that the reconcile removed. Each entry of
+/// this crate that names or lists a container calls it first; the
+/// reconcile in that entry then finds no change. A failed read or
+/// reconcile removes no tree: the next command tries again.
+pub fn reap_gone(store: &Store) {
+    let held = |t: &table::Table| -> Vec<(String, String)> {
+        t.containers
+            .iter()
+            .filter(|c| c.rm && c.state == table::State::Running)
+            .map(|c| (c.id.clone(), c.of.rootfs.clone()))
+            .collect()
+    };
+    let Ok(before) = table::read(store) else {
+        return;
+    };
+    let before = held(&before);
+    if before.is_empty() {
+        return;
+    }
+    let Ok(after) = table::reconcile(store) else {
+        return;
+    };
+    for (id, rootfs) in before {
+        if after.containers.iter().all(|c| c.id != id) {
+            // A run that ended as it should put its tree aside itself; a
+            // tree that is gone already is no error.
+            let _ = podvm_extract::tree::discard(store, &rootfs);
+        }
+    }
+}
+
 /// `cs` without each record that [`reaped`] removed.
 fn reap(store: &Store, cs: Vec<Container>) -> Vec<Container> {
     cs.into_iter().filter(|c| !reaped(store, c)).collect()
@@ -341,6 +384,7 @@ fn reap(store: &Store, cs: Vec<Container>) -> Vec<Container> {
 /// reference. Reconciled first, so a dead launcher's record reads `Dead`
 /// rather than haunting the answer as `Running`.
 pub fn referencing(store: &Store, manifest_digest: &str) -> Result<Vec<Container>> {
+    reap_gone(store);
     Ok(reap(
         store,
         pod_supervise::matching(&settings(store), |c: &Container| {
@@ -351,6 +395,7 @@ pub fn referencing(store: &Store, manifest_digest: &str) -> Result<Vec<Container
 
 /// The container's captured output.
 pub fn logs(store: &Store, want: &str) -> Result<Vec<u8>> {
+    reap_gone(store);
     Ok(pod_supervise::logs::<Detail>(&settings(store), want)?)
 }
 

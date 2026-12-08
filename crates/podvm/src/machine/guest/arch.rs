@@ -67,7 +67,7 @@ pub struct Spec {
     /// none) takes the static store copy ([`super::qemu_store`], T-2121).
     pub min_qemu: (u32, u32),
     /// The firmware files that the store copy takes for the guest, out of
-    /// `share/qemu/` of the archive `data` of `static-pkgs-qemu`.
+    /// `share/qemu/` of the archive `data` of `podos-qemu`.
     pub firmware: &'static [&'static str],
 }
 
@@ -437,8 +437,8 @@ pub fn adapt(argv: &mut Vec<String>, arch: Arch) {
 /// with no change here.
 #[rustfmt::skip]
 pub const NO_PCI_HOST: &[(&str, &str)] = &[
-    // No `CONFIG_PCI_HOST_GENERIC` in kernels-20261202-656c3b3 (experiment
-    // 506) and podos-20261203-ac8389b (TODO/deps.md T-2236); podos#13 adds it.
+    // No `CONFIG_PCI_HOST_GENERIC` in kernels-20261202-656c3b3 (experiment 506) and
+    // podos-20261203-ac8389b (T-2236); podos-20261204-30d303b has it (T-2276).
     (LOONG, "8f390a0e83063ca367f1a5fd524bf1d890d4b25161ce3de14f7c1962a2b3a5d2"),
     (LOONG, "a657b65f6094b022541bb00f91d63a6f6018347b567e7ecc16be0dd3586202bd"),
 ];

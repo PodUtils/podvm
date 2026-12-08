@@ -1,8 +1,9 @@
-//! A static tool of a release of PodUtils/static-pkgs, pinned by a service
+//! A static tool of a release of PodUtils/podos or PodUtils/static-pkgs,
+//! pinned by a service
 //! of `pod-services` whose endpoints each give one archive and five facts:
 //! `ENDPOINT-sha256`, `ENDPOINT-bytes`, `ENDPOINT-member`,
-//! `ENDPOINT-bin-sha256` and `ENDPOINT-bin-bytes` (podcrates `v0.88.0`:
-//! `static-pkgs-qemu-user`, `static-pkgs-qemu-system`, `static-pkgs-node`).
+//! `ENDPOINT-bin-sha256` and `ENDPOINT-bin-bytes` (podcrates `v0.90.0`:
+//! `podos-qemu-user`, `podos-qemu-system`, `static-pkgs-node`).
 //!
 //! The fetch is `pod_release::tool` (podcrates): the archive streams
 //! through `pod-proxy` (the proxy of the environment) into a partial file
@@ -88,6 +89,22 @@ pub fn tool(service: &str, endpoint: &str, name: &str, arch: &str) -> Result<(To
     Ok((t, p))
 }
 
+/// The repository that publishes the archive at `url`, for the line before
+/// a fetch: `OWNER/NAME` of a GitHub release URL, else the host of the URL
+/// (the release moved from PodUtils/static-pkgs to PodUtils/podos in
+/// podcrates `v0.90.0`, T-2276).
+pub fn repository(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let mut parts = path.splitn(3, '/');
+    match (host, parts.next(), parts.next()) {
+        ("github.com", Some(owner), Some(name)) if !owner.is_empty() && !name.is_empty() => {
+            &path[..owner.len() + 1 + name.len()]
+        }
+        _ => host,
+    }
+}
+
 /// The path of the member of `p` in `tools` (the directory
 /// `<store>/tools`): the directory of `pod_release::tool`.
 pub fn path_in(tools: &Path, t: &Tool, p: &Pin) -> PathBuf {
@@ -114,9 +131,9 @@ pub fn ensure(
         std::fs::create_dir_all(&tools).map_err(|e| format!("{}: {e}", tools.display()))?;
         crate::assets::space_floor(&tools, what, 2 * (p.bytes + p.bin_bytes))?;
         eprintln!(
-            "podvm {verb}: podvm fetches {what} {} of PodUtils/static-pkgs ({} KiB, pinned by \
-             SHA-256) into {}",
+            "podvm {verb}: podvm fetches {what} {} of {} ({} KiB, pinned by SHA-256) into {}",
             t.version,
+            repository(&p.url),
             p.bytes >> 10,
             tools.join(&t.name).display()
         );
@@ -159,9 +176,9 @@ fn present(bin: &Path, bytes: u64) -> bool {
 mod tests {
     use super::*;
 
-    /// One rule for each emulator of `static-pkgs-qemu-user` and each host:
+    /// One rule for each emulator of `podos-qemu-user` and each host:
     /// the pin builds a tool of `pod_release` (plain member `bin/qemu-NAME`,
-    /// SHA-256 of 64 hex digits, a URL of static-pkgs that names the
+    /// SHA-256 of 64 hex digits, a URL of podos that names the
     /// version), and an endpoint or a service that is not there is
     /// refused by name.
     #[test]
@@ -181,7 +198,7 @@ mod tests {
             let suffix = host_suffix(host).expect(host);
             for q in names {
                 let ep = format!("qemu-{q}-{suffix}");
-                let (t, p) = tool("static-pkgs-qemu-user", &ep, "qemu-user", host)
+                let (t, p) = tool("podos-qemu-user", &ep, "qemu-user", host)
                     .unwrap_or_else(|e| panic!("{ep}: {e}"));
                 assert_eq!(
                     p.member,
@@ -189,8 +206,7 @@ mod tests {
                     "{ep}"
                 );
                 assert!(
-                    p.url
-                        .starts_with("https://github.com/PodUtils/static-pkgs/"),
+                    p.url.starts_with("https://github.com/PodUtils/podos/"),
                     "{p:?}"
                 );
                 assert!(p.url.contains(&t.version), "{p:?}");
@@ -201,14 +217,37 @@ mod tests {
             }
         }
         for (svc, ep) in [
-            ("static-pkgs-qemu-user", "qemu-mips-amd64"),
-            ("static-pkgs-qemu-user", ""),
+            ("podos-qemu-user", "qemu-mips-amd64"),
+            ("podos-qemu-user", ""),
             ("no-such-service", "qemu-riscv64-amd64"),
         ] {
             let e = tool(svc, ep, "qemu-user", "x86_64").unwrap_err();
             assert!(e.contains(svc) || e.contains(ep), "{e}");
         }
         assert_eq!(host_suffix("riscv64"), None);
+    }
+
+    /// The line before a fetch names the repository of the URL, or its
+    /// host where the URL is not a GitHub release.
+    #[test]
+    fn the_fetch_line_names_the_repository_of_the_url() {
+        for (url, want) in [
+            (
+                "https://github.com/PodUtils/podos/releases/download/r/q.tar.gz",
+                "PodUtils/podos",
+            ),
+            (
+                "https://github.com/PodUtils/static-pkgs/x",
+                "PodUtils/static-pkgs",
+            ),
+            ("https://github.com/PodUtils", "github.com"),
+            ("https://github.com//x/y", "github.com"),
+            ("https://example.org/a/b/c", "example.org"),
+            ("no scheme", "no scheme"),
+            ("", ""),
+        ] {
+            assert_eq!(repository(url), want, "{url}");
+        }
     }
 
     /// A file of another length, a file that is not executable and a

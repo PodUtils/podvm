@@ -353,7 +353,9 @@ mod tests {
             assert!(t.member().ends_with(t.name));
             let p = t.pinned().unwrap();
             assert_eq!((p.name.as_str(), p.version.as_str()), (t.name, t.version()));
-            let a = p.for_arch("x86_64").expect("the x86_64 asset");
+            let [a] = p.of_arch("x86_64")[..] else {
+                panic!("one x86_64 asset: {p:?}")
+            };
             assert_eq!(a.urls, vec![t.url()]);
             assert_eq!(
                 (a.sha256.as_str(), a.bytes, a.pack),

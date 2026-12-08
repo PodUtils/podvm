@@ -169,12 +169,13 @@ fn machine_arch_the_port_of_stderr_follows_the_kernel() {
         assert!(TABLE.iter().any(|s| s.podos == *endpoint), "{endpoint}");
         assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
     }
-    // The pin of pod-services is the kernel that a guest of the row boots:
-    // the loong64 pin of kernels-20261202-656c3b3 keeps the UART until the
-    // repin, and each other pin takes the virtio port.
+    // The pin of pod-services is the kernel that a guest of the row boots.
+    // Each pin of podos-20261204-30d303b (podcrates `v0.90.0`, T-2276) has
+    // the PCI host, so each takes the virtio port.
     for s in TABLE {
         let pinned = super::super::kernel_podos::pin(s.podos).expect("each row has a pin");
         let listed = NO_PCI_HOST.contains(&(s.podos, pinned.sha256));
+        assert!(!listed, "{}: the pin is of NO_PCI_HOST", s.oci);
         assert_eq!(virtio_err_of_pin(s.arch, true), !listed, "{}", s.oci);
         assert!(!virtio_err_of_pin(s.arch, false), "{}", s.oci);
     }

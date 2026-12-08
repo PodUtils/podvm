@@ -9,7 +9,7 @@
 //! `execve` of the guest enters the emulator again through podvm. The
 //! emulator is a separate program of the host, found on `PATH` as the
 //! machine tier finds `qemu-system-*`, else the static qemu-user of
-//! PodUtils/static-pkgs that `pod-services` pins (`static-pkgs-qemu-user`,
+//! PodUtils/podos that `pod-services` pins (`podos-qemu-user`,
 //! fetched once into the store, TODO/enter.md T-2118); podvm loads it as a
 //! program, and links nothing of it.
 
@@ -53,7 +53,7 @@ pub fn find_qemu(arch: &str, path: &str) -> Result<std::path::PathBuf, String> {
 
 /// The service of `pod-services` that pins the static qemu-user emulators
 /// (podcrates `v0.88.0`, PodUtils/podvm#720).
-pub const QEMU_USER_SERVICE: &str = "static-pkgs-qemu-user";
+pub const QEMU_USER_SERVICE: &str = "podos-qemu-user";
 
 /// The endpoint of [`QEMU_USER_SERVICE`] for the qemu name `q` on the host
 /// architecture `host` (`std::env::consts::ARCH`): `qemu-riscv64-amd64`.
@@ -81,7 +81,7 @@ pub fn qemu_for(
     let host = std::env::consts::ARCH;
     let Some(ep) = qemu_user_endpoint(q, host) else {
         return Err(format!(
-            "{on_path}; static-pkgs publishes no qemu-user for a {host} host"
+            "{on_path}; podos publishes no qemu-user for a {host} host"
         ));
     };
     let what = format!("the static qemu-{q}");
@@ -91,7 +91,7 @@ pub fn qemu_for(
         (QEMU_USER_SERVICE, &ep, "qemu-user"),
         &what,
     )
-    .map_err(|why| format!("{on_path}; the pinned qemu-{q} of static-pkgs: {why}"))
+    .map_err(|why| format!("{on_path}; the pinned qemu-{q} of podos: {why}"))
 }
 
 /// The entry of the emulate tier, or a refusal by name (exit 125).

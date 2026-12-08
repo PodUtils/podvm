@@ -134,6 +134,7 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
         qemu: None,                       // podcrates `v0.88.0` (T-2200)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
+        caps: None,                       // podcrates `v0.90.0` (T-2276)
     };
     let base = std::path::Path::new("/c");
     let args = crate::initns::host_args("/r", base, None, &[], &plan);

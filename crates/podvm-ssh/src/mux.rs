@@ -69,9 +69,11 @@ mod origin;
 pub use origin::parse_origin;
 
 /// A pair name travels as a URL path segment: the crate's rule, which
-/// refuses a name that could change the path, before any dial.
+/// refuses a name that could change the path, before any dial. The line
+/// names the bad name and its first cause (`check_named`, podcrates
+/// `v0.90.0`, T-2276).
 pub fn validate_name(name: &str) -> Result<(), Error> {
-    pod_relay::relay::check_node_name(name)
+    pod_relay::relay::check_named(name, "a pair name")
         .map_err(|why| Error::new(Kind::Usage, "relay name", why))
 }
 

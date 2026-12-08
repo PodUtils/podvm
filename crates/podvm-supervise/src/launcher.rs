@@ -256,6 +256,7 @@ fn enter_in_launcher(
         qemu,                                     // podcrates `v0.88.0` (T-2118)
         pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
+        caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
     // TODO/probe.md T-1911: the user namespace with the range, before the
     // fit of a qemu (which reads whether this process is a host root).
