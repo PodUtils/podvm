@@ -8,6 +8,32 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `podvm doctor --json`, each rung with its cause and its fix, 2026-12-08
+
+Record: T-2273 (PodUtils/podvm#784).
+Deployed: not deployed; no version change.
+
+- `podvm doctor` now gives one row for each rung of podvm: namespace,
+  supervise, chroot, userland, native-static, runsc, machine-kvm,
+  machine-tcg, pvm and incus. A row is `yes`, `no` with the reason and a
+  fix, or `not_tested` where the probe cannot check the context of a
+  launch (for example a runsc that a run fetches, or a pvm kernel that an
+  image carries). The line `selected:` names the rung that a default
+  `podvm run` enters, from the same function as `system info`.
+- `podvm doctor --json` prints one JSON document on stdout with
+  `"schema": 1`: `selected`, `rungs`, `assets`, `checks`, `fixes`,
+  `unmeasured`, `machine_profile` and `exit`. Each rung and asset has
+  `available` (true, false or `"not_tested"`), `reason`, `fix` and
+  `evidence`. The text and the JSON come from one table. The exit codes do
+  not change; a rung row never moves the code.
+- A row is a prediction of the probe in the context of this process, not
+  a receipt of a launch. The machine-kvm row says `vcpu_run: not_tested`:
+  the KVM leg makes a VM and asks for the architecture, and it runs no
+  vCPU. A check that gives no answer in 10 s gives `not_tested`.
+- The assets part gives the interposer objects that the binary carries.
+  The podos kernel set against its pin is `not_tested`: podvm has no
+  read-only check of it yet.
+
 ### Changed: the gh route of a runtime profile and the unkernel bundle use `pod_release::tool` of podcrates `v0.90.0`, 2026-12-08
 
 Record: T-2210 (PodUtils/podvm#752).

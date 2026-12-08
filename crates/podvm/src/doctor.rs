@@ -25,7 +25,7 @@ use podvm_probe::machine::{self, Assessment};
 use podvm_probe::verdict::Verdict;
 
 pub const DOCTOR_USAGE: &str = "\
-usage: podvm doctor [--strict] [store_exec]
+usage: podvm doctor [--strict] [--json] [store_exec]
 
   Check what this machine can run and say how to fix what it cannot:
   the machine legs with one fix line per missing piece, the disk free
@@ -40,14 +40,30 @@ usage: podvm doctor [--strict] [store_exec]
   store, the downloaded assets): ok, MISSING with a fix line, or cannot
   be fixed on this host (TODO/cli.md T-1667).
 
+  The rung group gives one row for each rung of podvm (namespace,
+  supervise, chroot, userland, native-static, runsc, machine-kvm,
+  machine-tcg, pvm, incus): yes, no with the reason and a fix, or
+  not_tested where the probe cannot check the context of a launch. The
+  line `selected:` names the rung that a default `podvm run` enters on
+  this host, as `system info` does. A row is a prediction of this
+  process's context; a run checks again (TODO/cli.md T-2273).
+
   --strict     exit 1 on a MISSING of the scope group as well.
+  --json       print one JSON document on stdout, from the same table as
+               the text, with the keys schema (1), selected, rungs,
+               assets, checks, fixes, unmeasured, machine_profile and
+               exit. Each rung and asset has rung or asset, available
+               (true, false or not_tested), reason, fix and evidence.
+               Other lines go to stderr. The exit code is the code of
+               the text mode.
   store_exec   print one row: whether files created under the store
                execute (`yes` or `no` with the detail). A `noexec`
                store refuses the first run before pulling (TODO/image.md
                T-1418), and this row is how a caller checks that first.
 
   exits 0 every check holds, 1 a check fails with its fix, 2 a
-  required leg was never measured.
+  required leg was never measured, 125 a flag error or a --json document
+  that could not be written to stdout. A rung row never moves the code.
 ";
 
 /// One check's answer. A note is measured and not a problem: kvm or
@@ -92,6 +108,13 @@ pub struct Doctor {
     pub checks: Vec<Check>,
     pub fixes: Vec<String>,
     pub unrunnable: Vec<&'static str>,
+    /// The rung group (T-2273): one row for each rung of [`rungs::RUNGS`].
+    /// A row never moves the exit code: the checks above decide it.
+    pub rungs: Vec<rungs::Row>,
+    /// The assets that podvm reads with no fetch ([`rungs::ASSETS`]).
+    pub assets: Vec<rungs::Row>,
+    /// The rung that a default `podvm run` enters.
+    pub selected: Option<rungs::Selected>,
 }
 
 impl Doctor {
@@ -170,6 +193,15 @@ impl Doctor {
         for c in &self.checks {
             out.push_str(&format!("{} {}: {}\n", c.status.word(), c.name, c.detail));
         }
+        for r in &self.rungs {
+            out.push_str(&format!("{}\n", r.line("rung")));
+        }
+        for r in &self.assets {
+            out.push_str(&format!("{}\n", r.line("asset")));
+        }
+        if let Some(s) = &self.selected {
+            out.push_str(&format!("selected: {} ({})\n", s.rung, s.why.join("; ")));
+        }
         for f in &self.fixes {
             out.push_str(&format!("fix: {f}\n"));
         }
@@ -202,10 +234,12 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     let mut help = false;
     let mut store_exec = false;
     let mut strict = false;
+    let mut json = false;
     for a in args {
         match a.as_str() {
             "-h" | "--help" => help = true,
             "--strict" => strict = true,
+            "--json" => json = true,
             "store_exec" if !store_exec => store_exec = true,
             other if other.starts_with('-') => {
                 if let Err(c) = crate::parity::admit(verb, other, DOCTOR_USAGE) {
@@ -223,6 +257,11 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     if help {
         print!("{DOCTOR_USAGE}");
         return 0;
+    }
+    if store_exec && json {
+        eprintln!("podvm doctor: store_exec prints one text row, and --json does not apply to it");
+        eprint!("{DOCTOR_USAGE}");
+        return podvm_image::error::EXIT_FLAG_ERROR;
     }
     if store_exec {
         return store_exec_row();
@@ -259,8 +298,33 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
             format!("podvm cannot open its store to read the mode of its root: {e}"),
         ),
     }
-    scope::examine(store.as_ref().ok().map(|s| s.root()), &mut report); // T-1667
-    print!("{}", report.render(&profile));
+    let store_root = store.as_ref().ok().map(|s| s.root());
+    // T-1667: the scope group. T-2273: the rung group reads the same
+    // findings and the scope rows.
+    scope::examine(store_root, &mut report);
+    let selection = podvm_probe::select::Selection::choose(&findings);
+    let selected = rungs::selected(&findings, &selection);
+    let facts = rungs::measure(&findings, &assessed, store_root, &report);
+    report.rungs = rungs::rows(&facts, &selection, selected.rung);
+    report.assets = rungs::assets(&facts);
+    report.selected = Some(selected);
+    if json {
+        use std::io::Write;
+        let written = serde_json::to_string_pretty(&report.json(&profile, strict))
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                let mut out = std::io::stdout().lock();
+                writeln!(out, "{text}")
+                    .and_then(|()| out.flush())
+                    .map_err(|e| e.to_string())
+            });
+        if let Err(e) = written {
+            eprintln!("podvm doctor: the JSON document could not be written to stdout: {e}");
+            return podvm_image::error::EXIT_RUNTIME_ERROR;
+        }
+    } else {
+        print!("{}", report.render(&profile));
+    }
     report.exit_code(strict)
 }
 
@@ -382,88 +446,6 @@ fn fix_for(name: &str, detail: String) -> String {
     format!("{name} must hold: {detail}")
 }
 
-/// The disk free against the file-size ceiling: a guest over the
-/// ceiling dies with SIGXFSZ (TODO/machine.md T-1301 leg 3), so free
-/// room below it is a setup failure with a fix, not a note.
-///
-/// Measured here rather than read from the legs: the fsize leg
-/// reports the bound and the space leg reports the room, and neither
-/// compares the two. No ceiling (infinity) is a note. An unreadable
-/// limit or room is a note too: the legs already refuse those, and a
-/// second failure for one cause is noise.
-fn examine_ceiling(report: &mut Doctor) {
-    const NAME: &str = "disk free against the file-size ceiling";
-    let at = match podvm_image::open_store() {
-        Ok(s) => s.root().display().to_string(),
-        Err(_) => ".".to_string(),
-    };
-    // ⛔ T-1690 (issue 214): the kernel raises SIGXFSZ at the SOFT limit,
-    // and every other reader (tier.rs, machine/ssh/qemu.rs, windows/plan.rs,
-    // nongoals.rs, pod_hostprobe::space) judges the soft one. The hard limit
-    // is only printed when it differs.
-    let (soft, hard) = match podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE) {
-        Ok(limits) => limits,
-        Err(e) => {
-            report.note(
-                NAME,
-                format!(
-                    "RLIMIT_FSIZE could not be read ({}); the legs say whether it matters",
-                    e.name()
-                ),
-            );
-            return;
-        }
-    };
-    if soft == u64::MAX {
-        report.note(
-            NAME,
-            "no file-size ceiling (the soft RLIMIT_FSIZE is infinity)".to_string(),
-        );
-        return;
-    }
-    let free = match podvm_image::space::read(&at) {
-        Ok(have) => have.free.bytes,
-        Err(e) => {
-            report.note(NAME, format!("free space at {at} could not be read: {e}"));
-            return;
-        }
-    };
-    match judge_ceiling(soft, hard, free, &at) {
-        Ok(detail) => report.ok(NAME, detail),
-        Err(detail) => report.fail(
-            NAME,
-            detail,
-            format!("free disk space at {at} or point PODVM_STORE at a roomier filesystem"),
-        ),
-    }
-}
-
-/// The free room at `at` against the soft file-size ceiling `soft`. `Ok`
-/// when the room covers the ceiling, `Err` when it is below. Both name the
-/// ceiling, and the hard limit as well when it differs (T-1690).
-fn judge_ceiling(soft: u64, hard: u64, free: u64, at: &str) -> Result<String, String> {
-    let mib = podvm_image::space::mib;
-    let ceiling = if hard == soft {
-        format!("{} file-size ceiling", mib(soft))
-    } else if hard == u64::MAX {
-        format!(
-            "{} file-size ceiling (soft; the hard limit is infinity)",
-            mib(soft)
-        )
-    } else {
-        format!(
-            "{} file-size ceiling (soft; the hard limit is {})",
-            mib(soft),
-            mib(hard)
-        )
-    };
-    if free < soft {
-        Err(format!("free {} at {at} is below the {ceiling}", mib(free)))
-    } else {
-        Ok(format!("free {} at {at} covers the {ceiling}", mib(free)))
-    }
-}
-
 /// TODO/enter.md T-1688. The row `memfd_exec`: whether a memfd executes
 /// through `execveat(AT_EMPTY_PATH)`, read from the one probe that the
 /// ladder and the entry check read, so the row and a refusal cannot
@@ -492,6 +474,10 @@ fn examine_memfd_exec(chroot_ok: bool, probe: &podvm_enter::memfd::MemfdExec, re
     }
 }
 
+mod ceiling;
+use ceiling::*;
+mod json; // TODO/cli.md T-2273
+mod rungs; // TODO/cli.md T-2273
 mod scope;
 
 #[cfg(test)]

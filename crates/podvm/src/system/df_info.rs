@@ -370,7 +370,7 @@ fn collect() -> Vec<(&'static str, String)> {
 /// (`supervise` where ptrace works, `namespace` where user namespaces
 /// work). So the field reads `userland` there; elsewhere it is the rung of
 /// the selection that `pod-enter` enters.
-pub(super) fn entered_rung(selection: Rung, chroot_usable: bool) -> Rung {
+pub(crate) fn entered_rung(selection: Rung, chroot_usable: bool) -> Rung {
     if chroot_usable {
         podvm_enter::entered_rung(selection)
     } else {

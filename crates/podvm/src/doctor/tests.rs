@@ -194,3 +194,223 @@ fn a_missing_scope_capability_fails_only_under_strict() {
     );
     assert!(r.contains("fix: scope.incus: start one"), "{r}");
 }
+
+/// TODO/cli.md T-2273 (PodUtils/podvm#784). The facts of a host with no
+/// probe row, and the facts that doctor measures beside the probe set.
+fn bare_facts<'a>(
+    f: &'a podvm_probe::Findings,
+    a: &'a podvm_probe::machine::Assessment,
+) -> rungs::Facts<'a> {
+    rungs::Facts {
+        findings: f,
+        assessed: a,
+        chroot_reachable: false,
+        backend: podvm_probe::kvm::Backend::Unknown,
+        accel_want: None,
+        pvm: podvm_probe::pvm_host::Route::Unset,
+        runsc_userns: Ok(Ok(())),
+        runsc_local: Ok(None),
+        runsc_pinned: Ok(("9".into(), false)),
+        native_static: Some((Status::Cannot, "the kernel refuses the prctl".into())),
+        incus: Some((
+            Status::Missing,
+            "no incusd".into(),
+            Some("start one".into()),
+        )),
+        interposer: (true, false),
+    }
+}
+
+/// TODO/cli.md T-2273: one table pins the document of `--json`. Each case
+/// changes one fact; each row of each case has the keys and the types of
+/// the schema, the rungs and the assets come in the order of the tables,
+/// and the text and the JSON give the same answer, reason and fix for each
+/// row. The answer of a row never moves the exit code.
+#[test]
+fn the_json_document_and_the_text_come_from_one_table() {
+    use podvm_probe::pvm_host::Route;
+    let f = podvm_probe::Findings::empty();
+    let a = podvm_probe::machine::assess(&f);
+    let sel = podvm_probe::select::Selection::choose(&f);
+    type Edit = fn(&mut rungs::Facts);
+    // (case, edit of the facts, rung, the answer that the rung gives)
+    let cases: &[(&str, Edit, &str, serde_json::Value)] = &[
+        ("bare", |_| {}, "runsc", "not_tested".into()),
+        (
+            "a check that hangs",
+            |x| x.runsc_userns = Err("the check gave no answer in 10 s".into()),
+            "runsc",
+            "not_tested".into(),
+        ),
+        (
+            "no user namespace",
+            |x| x.runsc_userns = Ok(Err("denied".into())),
+            "runsc",
+            false.into(),
+        ),
+        (
+            "a runsc on PATH",
+            |x| x.runsc_local = Ok(Some("/bin/runsc".into())),
+            "runsc",
+            true.into(),
+        ),
+        (
+            "chroot reachable",
+            |x| x.chroot_reachable = true,
+            "chroot",
+            true.into(),
+        ),
+        ("chroot denied", |_| {}, "chroot", false.into()),
+        (
+            "no scope check",
+            |x| x.incus = None,
+            "incus",
+            "not_tested".into(),
+        ),
+        ("no incusd", |_| {}, "incus", false.into()),
+        (
+            "an incomplete pvm route",
+            |x| x.pvm = Route::Incomplete("PODVM_PVM_MODULES is not set".into()),
+            "pvm",
+            false.into(),
+        ),
+        ("no emulator", |_| {}, "machine-tcg", false.into()),
+        (
+            "native-static cannot",
+            |_| {},
+            "native-static",
+            false.into(),
+        ),
+    ];
+    for (case, edit, rung, want) in cases {
+        let mut x = bare_facts(&f, &a);
+        edit(&mut x);
+        let mut d = Doctor::default();
+        d.ok("emu", "qemu=ok".into());
+        let before = (d.exit_code(false), d.exit_code(true));
+        d.rungs = rungs::rows(&x, &sel, "userland");
+        d.assets = rungs::assets(&x);
+        d.selected = Some(rungs::Selected {
+            rung: "userland",
+            why: vec!["because".into()],
+        });
+        assert_eq!((d.exit_code(false), d.exit_code(true)), before, "{case}");
+        let doc = d.json("tcg", false);
+        let text = d.render("tcg");
+        let top: Vec<&str> = doc
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
+        let mut want_top = vec![
+            "assets",
+            "checks",
+            "exit",
+            "fixes",
+            "machine_profile",
+            "rungs",
+            "schema",
+            "selected",
+            "unmeasured",
+        ];
+        want_top.sort();
+        let mut got_top = top.clone();
+        got_top.sort();
+        assert_eq!(got_top, want_top, "{case}");
+        assert_eq!(doc["schema"], 1, "{case}");
+        assert_eq!(doc["selected"]["rung"], "userland", "{case}");
+        assert!(
+            text.contains("\nselected: userland (because)\n"),
+            "{case}: {text}"
+        );
+        for (kind, list, names) in [
+            ("rung", &doc["rungs"], rungs::RUNGS),
+            ("asset", &doc["assets"], rungs::ASSETS),
+        ] {
+            let rows = list.as_array().unwrap();
+            let got: Vec<&str> = rows.iter().map(|r| r[kind].as_str().unwrap()).collect();
+            assert_eq!(got, names, "{case}: the order of the {kind} rows");
+            for r in rows {
+                let o = r.as_object().unwrap();
+                let mut keys: Vec<&str> = o.keys().map(|k| k.as_str()).collect();
+                keys.sort();
+                let mut want_keys = vec![kind, "available", "evidence", "fix", "reason"];
+                want_keys.sort();
+                assert_eq!(keys, want_keys, "{case}: {r}");
+                let av = &r["available"];
+                assert!(av.is_boolean() || *av == "not_tested", "{case}: {r}");
+                assert!(
+                    r["reason"].is_null() || r["reason"].is_string(),
+                    "{case}: {r}"
+                );
+                assert!(r["fix"].is_null() || r["fix"].is_string(), "{case}: {r}");
+                assert!(
+                    r["evidence"]
+                        .as_object()
+                        .unwrap()
+                        .values()
+                        .all(|v| v.is_string()),
+                    "{case}: {r}"
+                );
+                // A refusal says why; an available row has no reason to fix.
+                if *av == false {
+                    assert!(r["reason"].is_string(), "{case}: {r}");
+                }
+                if *av == true {
+                    assert!(r["fix"].is_null(), "{case}: {r}");
+                }
+                // The text line of the row, from the JSON.
+                let word = match av {
+                    serde_json::Value::Bool(true) => "yes",
+                    serde_json::Value::Bool(false) => "no",
+                    _ => "not_tested",
+                };
+                let mut line = format!("{kind} {}: {word}", r[kind].as_str().unwrap());
+                if let Some(why) = r["reason"].as_str() {
+                    line.push_str(&format!(": {why}"));
+                }
+                if let Some(fix) = r["fix"].as_str() {
+                    line.push_str(&format!("; fix: {fix}"));
+                }
+                assert!(
+                    text.lines().any(|l| l == line),
+                    "{case}: the text has no line {line:?}:\n{text}"
+                );
+            }
+        }
+        let row = doc["rungs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["rung"] == *rung)
+            .unwrap();
+        assert_eq!(row["available"], *want, "{case}: {row}");
+    }
+}
+
+/// TODO/cli.md T-2273: `--json` with `store_exec` is a flag error, before
+/// any probe.
+#[test]
+fn json_with_store_exec_is_refused() {
+    assert_eq!(
+        doctor("doctor", &["--json".to_string(), "store_exec".to_string()]),
+        podvm_image::error::EXIT_FLAG_ERROR
+    );
+}
+
+/// TODO/cli.md T-2273: a probe that gives no answer in its bound is an
+/// `Err` with one line, not a hang.
+#[test]
+fn a_probe_with_no_answer_in_its_bound_is_an_error() {
+    let quick = std::time::Duration::from_secs(5);
+    assert_eq!(rungs::bounded("a test probe", quick, || 7), Ok(7));
+    let hangs = rungs::bounded("a test probe", std::time::Duration::from_millis(50), || {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        7
+    });
+    assert_eq!(
+        hangs,
+        Err("a test probe gave no answer in 50 ms".to_string())
+    );
+}

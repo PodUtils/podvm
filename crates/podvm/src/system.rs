@@ -289,7 +289,7 @@ mod df_info;
 pub use df_info::*;
 mod info_text;
 use info_text::*;
-mod rung_why; // TODO/probe.md T-1903
+pub(crate) mod rung_why; // TODO/probe.md T-1903
 
 #[cfg(test)]
 mod tests;

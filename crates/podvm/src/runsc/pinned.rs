@@ -93,6 +93,18 @@ pub fn store_dir(store_root: &Path) -> PathBuf {
     store_root.join("tools")
 }
 
+/// True where the directory of the tools `dir` holds a copy of `t` (a
+/// name that does not start with a dot). The copy is not checked here:
+/// [`ensure`] checks it by its digests before each use, and `podvm doctor`
+/// reads this only (TODO/cli.md T-2273).
+pub fn held(dir: &Path, t: &Tool) -> bool {
+    std::fs::read_dir(dir.join(&t.name)).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| !e.file_name().to_string_lossy().starts_with('.'))
+    })
+}
+
 /// The pinned `runsc` in the store of `store_root`, fetched where the store
 /// does not hold it or its copy fails its check. `verb` names the command
 /// in each line on stderr. An error is one line that says why: the network
@@ -113,11 +125,7 @@ pub fn ensure(verb: &str, store_root: &Path) -> Result<PathBuf, String> {
     let dir = store_dir(store_root);
     // A store that holds a copy says nothing before the check: the crate
     // checks the copy by its digests and fetches only where it fails.
-    let held = std::fs::read_dir(dir.join(&t.name)).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| !e.file_name().to_string_lossy().starts_with('.'))
-    });
+    let held = held(&dir, &t);
     if !held {
         eprintln!(
             "podvm {verb}: no runsc on PATH and no {}: podvm takes gVisor {} of its store \
