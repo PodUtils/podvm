@@ -50,14 +50,11 @@ pub fn qemu_argv(
     .map(|s| s.to_string())
     .collect();
     v.push("-accel".to_string());
-    v.push(match accel {
-        Accel::Kvm => "kvm".to_string(),
-        // TODO/enter.md T-2010: a translation cache of 512 MiB, where QEMU
-        // takes 1 GiB. Measured with experiment 468 under TCG: the peak
-        // memory of a run goes from 3,670 MiB to 3,300 MiB, and its time
-        // stays in the difference between two runs.
-        Accel::Tcg => "tcg,thread=multi,tb-size=512".to_string(),
-    });
+    // TODO/enter.md T-2010: under TCG a translation cache of 512 MiB
+    // (`pod_guest::plan::TB_SIZE_MIB`), where QEMU takes 1 GiB. Measured
+    // with experiment 468: the peak memory of a run goes from 3,670 MiB to
+    // 3,300 MiB, and its time stays in the difference between two runs.
+    v.push(accel.line());
     v.push("-cpu".to_string());
     v.push(accel.cpu().to_string());
     v.push("-m".to_string());
@@ -85,15 +82,9 @@ pub fn qemu_argv(
 /// virtiofs, which podvm does not use); a device that needs it must change
 /// this line.
 pub(crate) fn ram(mem: u64) -> [String; 4] {
-    [
-        "-object".to_string(),
-        format!(
-            "memory-backend-ram,id=podvm.ram,size={}M,share=off",
-            mem.div_ceil(1 << 20)
-        ),
-        "-machine".to_string(),
-        "memory-backend=podvm.ram".to_string(),
-    ]
+    // PodUtils/podvm#748 ask 1: the line of pod-guest, with the backend id
+    // `pod-guest.ram`. No code of podvm reads the id.
+    pod_guest::plan::ram_argv(mem.div_ceil(1 << 20))
 }
 
 /// The balloon device of the guest of `arch` (TODO/machine.md T-2110,

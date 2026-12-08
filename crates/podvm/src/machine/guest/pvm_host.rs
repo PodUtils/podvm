@@ -246,7 +246,7 @@ pub fn adjust_argv(argv: &mut [String]) -> Result<(), String> {
         slot("-append")?,
     );
     argv[m] = "pc".to_string();
-    argv[a] = "tcg,thread=multi,tb-size=512".to_string();
+    argv[a] = Accel::Tcg.line();
     argv[c] = "max".to_string();
     for w in CMDLINE {
         if !argv[k].split_whitespace().any(|x| x == w) {

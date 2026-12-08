@@ -66,15 +66,20 @@ pub(crate) fn keeper(args: &[String]) -> i32 {
         return EXIT_RUNTIME_ERROR;
     };
     let dir = machines::dir_in(&root, name);
-    let plan = plan_of(&r, &dir, accel);
+    let mut plan = plan_of(&r, &dir, accel);
     // TODO/machine.md T-1899: the screen on a VNC socket, for `windows view`.
     let vnc = machines::vnc_socket(&root, name);
     let _ = std::fs::remove_file(&vnc);
     let qga = machines::qga_socket(&root, name); // TODO/machine.md T-1868
     let _ = std::fs::remove_file(&qga);
-    // An emulator with no VNC boots with no screen socket; `windows view`
-    // then names the cause.
-    let screen = super::super::plan::has_vnc(&plan.emulator);
+    // An emulator with no VNC boots with no screen socket
+    // (`pod_guest::plan::Plan::fit_vnc`, PodUtils/podvm#755); the keeper
+    // log names the cause, and `windows view` names it too.
+    plan.options.vnc = Some(vnc.clone());
+    if let Some(why) = plan.fit_vnc() {
+        eprintln!("podvm windows keeper: {why}");
+    }
+    let screen = plan.options.vnc.is_some();
     let argv = if r.flavor == "dos" {
         let extra: Vec<String> = if screen {
             vec!["-vnc".to_string(), format!("unix:{}", vnc.display())]
@@ -91,8 +96,6 @@ pub(crate) fn keeper(args: &[String]) -> i32 {
             &extra,
         )
     } else {
-        let mut plan = plan.clone();
-        plan.options.vnc = screen.then(|| vnc.clone());
         podvm_windows::argv(&plan)
     };
     let log = std::fs::OpenOptions::new()

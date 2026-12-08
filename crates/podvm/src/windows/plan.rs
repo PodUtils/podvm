@@ -42,25 +42,6 @@ pub(crate) fn emulator() -> PathBuf {
     program("PODVM_QEMU", "qemu-system-x86_64")
 }
 
-/// TODO/machine.md T-1870: whether `emulator` takes `-vnc`. The static
-/// QEMU 11.1.3 of the store is built with no VNC, and a line with `-vnc`
-/// ends it at once with "invalid option": each detached machine failed on
-/// a host with no QEMU of its own. The option list of `-help` names the
-/// options that the build takes.
-pub(crate) fn has_vnc(emulator: &std::path::Path) -> bool {
-    std::process::Command::new(emulator)
-        .arg("-help")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .is_ok_and(|o| help_has_vnc(&String::from_utf8_lossy(&o.stdout)))
-}
-
-/// [`has_vnc`] of the text of `-help`: a line that starts with `-vnc `.
-pub(crate) fn help_has_vnc(help: &str) -> bool {
-    help.lines().any(|l| l.starts_with("-vnc "))
-}
-
 pub(crate) fn qemu_img() -> PathBuf {
     program("PODVM_QEMU_IMG", "qemu-img")
 }
@@ -298,20 +279,6 @@ pub(crate) fn build(a: &Args) -> Result<Plan, i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// TODO/machine.md T-1870: the option list of `-help` of a build with
-    /// VNC and of the static QEMU of the store, which has none.
-    #[test]
-    fn windows_lifecycle_vnc_follows_the_options_of_the_build() {
-        let with = "-display none\n-vnc <display>    shorthand for -display vnc=<display>\n";
-        let without = "-display curses[,charset=<encoding>]\n-display none\n";
-        assert!(help_has_vnc(with));
-        assert!(!help_has_vnc(without));
-        assert!(!help_has_vnc("    -vnc is named in a sentence\n"));
-        assert!(!has_vnc(std::path::Path::new(
-            "/nonexistent/qemu-system-x86_64"
-        )));
-    }
 
     #[test]
     fn the_emulator_default_is_a_name_and_the_override_is_a_path() {

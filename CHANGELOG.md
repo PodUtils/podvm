@@ -8,6 +8,28 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the RDP check, the VNC check and the TCG and RAM lines come from pod-guest, 2026-12-08
+
+Record: PodUtils/podvm#755, PodUtils/podvm#748 (ask 1).
+Deployed: not deployed; no version change.
+
+- `podvm windows rdp NAME` uses the RDP check of pod-guest
+  (`pod_guest::rdp::ready`). Each attempt has one deadline of 5 s for the
+  connect, the request and each read. Before, each step had its own 5 s.
+  A confirm with an unknown negotiation type is now no confirm, and the
+  wait continues; before, `rdp` ended with 0 on it. The lines of a
+  confirm do not change. A failed attempt now starts with the step, for
+  example "rdp read: the peer closed after 0 bytes of the reply".
+- The keeper of a detached Windows machine removes the VNC socket with
+  `Plan::fit_vnc` of pod-guest when the emulator lists no `-vnc` in its
+  `-help`. `keeper.log` now has one line with the cause. Before, the
+  keeper removed the socket and wrote nothing.
+- The machine tier, `podvm machine ssh` and the PVM host line take the
+  TCG line (`tcg,thread=multi,tb-size=512`) and the RAM line from
+  `pod_guest::plan`. The id of the memory backend is now `pod-guest.ram`
+  (before: `podvm.ram`). No code of podvm reads the id. Experiment 500
+  now finds the emulator by the new id.
+
 ### Changed: the root disk of an image and the qcow2 disk of an incus VM come from `pod_guest` of podcrates `v0.90.0`, 2026-12-08
 
 Record: T-1998, T-1999.

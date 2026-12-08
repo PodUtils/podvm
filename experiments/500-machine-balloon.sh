@@ -29,7 +29,7 @@ for b in on off; do
 	(
 		for i in $(seq 1 25); do
 			sleep 2
-			p=$(pgrep -f "qemu-system-x86_64 .*podvm.ram" | head -1)
+			p=$(pgrep -f "qemu-system-x86_64 .*pod-guest.ram" | head -1)
 			[ -n "$p" ] && echo "t=$((i * 2)) $(awk '/^(Rss|AnonHugePages)/{printf "%s%s ", $1, $2}' "/proc/$p/smaps_rollup" 2>/dev/null)"
 		done
 	) >"$samples" &
@@ -52,5 +52,5 @@ for b in on off; do
 	if [ "$b" = on ] && [ "$last" -gt $((peak / 2)) ]; then fail=1; fi
 	if [ "$b" = off ] && [ "$last" -lt $((peak / 2)) ]; then fail=1; fi
 done
-pgrep -f "qemu-system-x86_64 .*podvm.ram" >/dev/null && echo "an emulator stayed" && fail=1
+pgrep -f "qemu-system-x86_64 .*pod-guest.ram" >/dev/null && echo "an emulator stayed" && fail=1
 exit "$fail"

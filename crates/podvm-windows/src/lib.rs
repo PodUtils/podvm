@@ -181,7 +181,6 @@ pub mod pelogs; // TODO/machine.md T-1867
 pub mod places; // TODO/cli.md T-2100
 #[cfg(unix)]
 pub mod qga; // TODO/machine.md T-1868
-pub mod rdp; // TODO/machine.md T-1869
 pub mod serial; // TODO/machine.md T-2262, T-2265
 pub mod silence; // TODO/machine.md T-2262
 pub mod tools; // TODO/machine.md T-1875

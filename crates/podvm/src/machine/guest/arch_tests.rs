@@ -80,7 +80,10 @@ fn machine_arch_each_row_gives_its_emulator_line() {
             line.contains(&format!("{},free-page-reporting=on", s.balloon)),
             "{line}"
         );
-        assert!(line.contains("memory-backend-ram,id=podvm.ram"), "{line}");
+        assert!(
+            line.contains("memory-backend-ram,id=pod-guest.ram"),
+            "{line}"
+        );
         // T-2121: a kernel with a virtio port takes it; with none, the
         // second UART of loong64 serves, and each other row keeps the
         // virtio port (it has no second UART for a kernel).

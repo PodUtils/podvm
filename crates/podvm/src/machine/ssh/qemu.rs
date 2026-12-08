@@ -73,10 +73,7 @@ pub(super) fn qemu_argv(
     push("none");
     push("-no-reboot");
     push("-accel");
-    push(match accel {
-        Accel::Kvm => "kvm",
-        Accel::Tcg => "tcg,thread=multi,tb-size=512",
-    });
+    push(&accel.line());
     push("-cpu");
     push(accel.cpu());
     argv.extend(crate::machine::guest::ram_line(mem_mib << 20));

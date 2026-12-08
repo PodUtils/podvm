@@ -115,17 +115,20 @@ pub(crate) fn rdp(args: &[String]) -> i32 {
             );
             return EXIT_RUNTIME_ERROR;
         }
-        match podvm_windows::rdp::confirm(addr, ATTEMPT) {
-            Ok(how) => {
+        // The bound of one attempt is a deadline (PodUtils/podvm#755 ask 1):
+        // the connect, the request and each read share it.
+        match pod_guest::rdp::ready(addr, Instant::now() + ATTEMPT) {
+            Ok(answer) => {
                 println!("{addr}");
                 eprintln!(
-                    "podvm windows rdp: {name}: {how} after {} s; the user is {USER}, and \
+                    "podvm windows rdp: {name}: {} after {} s; the user is {USER}, and \
                      `podvm windows creds {name}` prints the password",
+                    confirm_line(answer),
                     t0.elapsed().as_secs()
                 );
                 return 0;
             }
-            Err(why) => last = why,
+            Err(why) => last = why.to_string(),
         }
         std::thread::sleep(PAUSE);
     }
@@ -135,6 +138,28 @@ pub(crate) fn rdp(args: &[String]) -> i32 {
         wait.as_secs()
     );
     EXIT_RUNTIME_ERROR
+}
+
+/// The line of an answer of the RDP service. A Negotiation Failure is
+/// also a service that answers: a client with standard RDP security can
+/// connect, so `rdp` names the code and ends with 0, as before.
+fn confirm_line(answer: pod_guest::rdp::Answer) -> String {
+    use pod_guest::rdp::{Answer, Protocol};
+    match answer {
+        Answer::Ready(p) => format!(
+            "X.224 Connection Confirm, {}",
+            match p {
+                Protocol::Standard => "standard RDP security".to_string(),
+                Protocol::Tls => "TLS".to_string(),
+                Protocol::CredSsp => "CredSSP".to_string(),
+                Protocol::RdsTls => "RDSTLS".to_string(),
+                Protocol::Other(v) => format!("protocol 0x{v:x}"),
+            }
+        ),
+        Answer::Refused(code) => {
+            format!("X.224 Connection Confirm, negotiation failure code {code}")
+        }
+    }
 }
 
 /// The file of the password beside the golden image `base`.
@@ -204,6 +229,27 @@ mod tests {
                 rdp_addr(forwards).map(|a| a.to_string()).as_deref(),
                 want,
                 "{forwards}"
+            );
+        }
+    }
+
+    /// Each answer of pod_guest::rdp gives the line of `rdp`; a
+    /// Negotiation Failure names its code.
+    #[test]
+    fn windows_rdp_each_answer_has_its_line() {
+        use pod_guest::rdp::{Answer, Protocol};
+        let cases = [
+            (Answer::Ready(Protocol::Standard), "standard RDP security"),
+            (Answer::Ready(Protocol::Tls), "TLS"),
+            (Answer::Ready(Protocol::CredSsp), "CredSSP"),
+            (Answer::Ready(Protocol::RdsTls), "RDSTLS"),
+            (Answer::Ready(Protocol::Other(0x10)), "protocol 0x10"),
+            (Answer::Refused(5), "negotiation failure code 5"),
+        ];
+        for (answer, want) in cases {
+            assert_eq!(
+                confirm_line(answer),
+                format!("X.224 Connection Confirm, {want}")
             );
         }
     }
