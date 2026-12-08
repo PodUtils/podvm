@@ -295,6 +295,8 @@ fn machine_case(dir: &Path, canary: &str) {
         .env("PATH", path)
         .env("PODVM_MACHINE_KERNEL", dir.join("kernel"))
         .env("PODVM_MACHINE_ACCEL", "tcg")
+        // T-2284: the store copy wins over PATH, so the stand-in is named.
+        .env("PODVM_QEMU", &q)
         .current_dir(dir)
         .args([
             "run",
