@@ -827,12 +827,12 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2273](cli.md) | P2 | M | none | cli | open | `podvm doctor --json`: each rung, the cause of each failure and its fix |
 | [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
-| [T-2276](deps.md) | P1 | M | none | deps | open | Take podcrates `v0.90.0` |
+| [T-2276](deps.md) | P1 | M | none | deps | partial | Take podcrates `v0.90.0` |
 | [T-2277](deps.md) | P3 | S | none | deps | open | Move the pin of zig to 0.17.1 of static-pkgs |
 
 ## Counts
 
-763 entries: 37 open, 43 partial, 11 blocked, 672 done.
+763 entries: 36 open, 44 partial, 11 blocked, 672 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -842,10 +842,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 2 | 20 | 0 | 300 | 322 |
+| P1 | 1 | 21 | 0 | 300 | 322 |
 | P2 | 25 | 19 | 6 | 244 | 294 |
 | P3 | 10 | 4 | 5 | 52 | 71 |
-| **All** | 37 | 43 | 11 | 672 | 763 |
+| **All** | 36 | 44 | 11 | 672 | 763 |
 
 ## Work order
 

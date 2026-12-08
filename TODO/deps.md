@@ -806,6 +806,8 @@ breakdown was not taken, because a skip is not a pass.
 
 **Amended (2026-11-23), the ceiling raised a third time.** The ceiling moves from 9 000 000 to 9 500 000 bytes (call C29, `docs/decisions.md`): 8 980 664 bytes at `ed4c530` on the cloud host, and about 9 022 000 bytes (an estimate) with the take of podcrates `v0.81.0` and the fixes of OQ-05 to OQ-11 of the sixth outside pass.
 
+**Amended (2026-12-08), the ceiling raised a fifth time.** The ceiling moves from 9 800 000 to 10 100 000 bytes (call C37, `docs/decisions.md`). The take of podcrates `v0.90.0` (T-2276) adds 122 880 bytes on the cloud host (9 464 472 bytes at `f74d200f`, 9 587 352 with the take); the last green gate before it (run 47974724594) measured 9 706 136 bytes, so the take is about 29 000 bytes over the old ceiling in CI (an estimate).
+
 **Amended (2026-12-03), the ceiling raised a fourth time.** The ceiling moves from 9 500 000 to 9 800 000 bytes (call C33, `docs/decisions.md`). The gate of `d5939f93` (run 47179728441) measured 9 697 816 bytes, against 9 468 440 at `8038b168` before the take of podcrates `v0.88.0` (T-2200). On the cloud host the take adds 196 608 bytes: `.text` +39 360, `.data.rel.ro` +70 288 (the tables `pod_services::builtin::S*` hold 70 216), `.rela.dyn` +42 312, `.rodata` +40 960. `pod_services::get` links each of the 96 built-in services, and podvm reads 7: the other 89 cost 569 344 bytes (a local copy of `pod-services` with the 7 only measured 9 124 376 bytes against 9 693 720). The cut needs podcrates; [T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads) asks for it and lowers the ceiling after the take. At `e89b2abf` (the take of `pod_guest::{ext4,qcow2,modloop}`) the gate measured 9 722 392 bytes (run 47222367630), and the cloud host measured 9 718 296 with this ceiling: 77 608 bytes of headroom in CI.
 
 **Amended (2026-12-04), one xz stream holds the interposers.** The gate of
@@ -3286,7 +3288,7 @@ Remaining:
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -3307,6 +3309,10 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
 ## Prove
 
 `sh scripts/dev/checks.sh` and the gate pass on the bump; the COORD issue lists the commit.
+
+## Done
+
+**Partial (2026-12-08).** `ba28e72e` takes podcrates `v0.90.0` (`5b8b2fd`); `adoption/podvm/` of the tag has no patch. The breaking changes: each `Plan` literal gets `caps: None` (10 sites); `Tool::for_arch` becomes `of_arch` (`runsc/pinned.rs` and 3 tests); `check_node_name` returns `NameError`, and `podvm-ssh` takes `check_named`; the `static-pkgs-qemu*` services are `podos-qemu*` of `podos-20261204-30d303b` (the emulate and machine tiers, `podvm-windows/src/tools.rs`); `podos-kernels` moves to `podos-20261204-30d303b` (its loong64 kernel has `CONFIG_PCI_HOST_GENERIC=y`, so it leaves `NO_PCI_HOST`; no boot proves it); `pod-gotmpl` reads `printf`; the reconcile of `pod-supervise` now removes a `--rm` record whose launcher is gone, and `podvm_supervise::reap_gone` puts the tree of each one aside (`tests/rm_after_sigkill.rs`). `sh scripts/dev/checks.sh` passes. The release `podvm` grows by 122 880 bytes on the cloud host, and call C37 raises the ceiling to 10 100 000 bytes. Remaining: the gate of the commit, and the COORD issue of the take.
 
 # T-2277: Move the pin of zig to 0.17.1 of static-pkgs
 
