@@ -10,7 +10,7 @@ They describe their recorded revision, not the current build.
 
 ### Changed: the RDP check, the VNC check and the TCG and RAM lines come from pod-guest, 2026-12-08
 
-Record: PodUtils/podvm#755, PodUtils/podvm#748 (ask 1).
+Record: T-1869, T-2121 (PodUtils/podvm#755, #748 ask 1).
 Deployed: not deployed; no version change.
 
 - `podvm windows rdp NAME` uses the RDP check of pod-guest
