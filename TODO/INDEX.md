@@ -831,10 +831,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
 | [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
 | [T-2279](probe.md) | P1 | M | none | probe | open | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
+| [T-2280](enter.md) | P1 | S | none | enter | open | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
 
 ## Counts
 
-765 entries: 33 open, 46 partial, 10 blocked, 676 done.
+766 entries: 34 open, 46 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -844,10 +845,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 1 | 20 | 0 | 302 | 323 |
+| P1 | 2 | 20 | 0 | 302 | 324 |
 | P2 | 23 | 22 | 5 | 245 | 295 |
 | P3 | 9 | 4 | 5 | 53 | 71 |
-| **All** | 33 | 46 | 10 | 676 | 765 |
+| **All** | 34 | 46 | 10 | 676 | 766 |
 
 ## Work order
 

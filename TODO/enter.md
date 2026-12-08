@@ -6893,3 +6893,32 @@ With no `XDG_RUNTIME_DIR`, `unkernel-oci` keeps its state in `/tmp/unkernel-oci-
 ## Done
 
 **Done (2026-12-05).** `tools/unkernel-oci/src/runtime.mjs` (`defaultRootDir`) and `src/daemon.mjs` (`privateDir`, exported; it narrows a wide directory of this user). The table test passes (5 tests of `node --test`). On the cloud host, with `/tmp/unkernel-oci-0` of mode 0755 and no `XDG_RUNTIME_DIR`, two runs of `run --rm --podvm-tier=unkernel --platform linux/arm64 alpine:3.21 sh -c 'mkfifo /tmp/f && echo fifo-ok'` print `fifo-ok` and exit 0 in 1 s each, with no "warm daemon unavailable" line; the directory is 0700 after the first run. The daemon was stopped after the runs.
+
+# T-2280: `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image
+
+**Source:** QA of 2026-12-08 on the fleet machine of request #788, as uid 1000 with a subordinate range and no delegated cgroup2 subtree
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podvm run --rm --podvm-init=image nginxinc/nginx-unprivileged:alpine id` printed `uid=0(root) gid=0(root)`, rc 0. The image has `USER 101`, and a plain `podvm run` of it prints `uid=101(nginx) gid=101(nginx)`. With no delegated cgroup2 subtree, the run took the runsc tier, where `/sbin/init` of the image is PID 1. The binary of `2e8625a6` and the branch of T-2220 give the same result, so the fault is older than both.
+
+## Premise
+
+Docker runs the command with the `USER` of the image unless `-u` says otherwise; `--podvm-init=image` changes PID 1, not the user of the command. The supervisor of the namespace rung takes `--ids` from `PODVM_IDENTITY` (T-2002); the route of the runsc tier probably does not give the ids of the image to the command (-).
+
+## Approach
+
+Find where the runsc tier starts the command of an image init (the process of `config.json` or the `exec` into the init), give it the uid and gid of the `USER` of the image (or of `-u`), and pin it with a table test of the tiers that hold `--podvm-init=image` (namespace, runsc, machine, incus) against the ids of the command.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on the runsc tier as uid 1000, and the table test fails on the old code.
