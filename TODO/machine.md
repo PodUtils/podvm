@@ -9616,7 +9616,9 @@ Each site's test passes with SIGHUP ignored in the test process and hangs on the
 
 ## Done
 
-**Partial (2026-12-08).** `e29ae166`: `spawn_tty` resets SIGHUP to `SIG_DFL` before `setsid`, and the table test `the_exec_port_serves_each_mode_with_one_exit_code` sets SIGHUP to ignored itself; on the old code it hangs (rc 124 after 60 s under `nohup`), and on the new code `machine::` passes 151 tests under `nohup` with an open pipe on stdin (26 s) and with `/dev/null` (23 s). Remaining: `run/pty.rs`, `incus/attach.rs` and `userns/sigrelay.rs`.
+**Partial (2026-12-08).** `e29ae166`: `spawn_tty` resets SIGHUP to `SIG_DFL` before `setsid`, and the table test `the_exec_port_serves_each_mode_with_one_exit_code` sets SIGHUP to ignored itself; on the old code it hangs (rc 124 after 60 s under `nohup`), and on the new code `machine::` passes 151 tests under `nohup` with an open pipe on stdin (26 s) and with `/dev/null` (23 s). Remaining (first pass): `run/pty.rs`, `incus/attach.rs` and `userns/sigrelay.rs`.
+
+**Amended (2026-12-08).** `9eebaa5a`: `run/pty.rs` starts no process (a test hook), `incus/attach.rs` starts none (incusd runs the command), `userns/sigrelay.rs` installs handlers only (they reset at `exec`), and the launcher of `incus --detach` keeps no terminal (a daemon). The places that podvm forks for a new session now reset SIGHUP through `machine::guest::signals::default_hangup`: the payload of the PID namespace (`userns.rs`), the join of a command on a pty (`initns/pty.rs` `take`), the init of an image (`initns/boot.rs`) and the command of guest-tty (`machine/guest/tty.rs`). The table test `a_command_of_a_new_session_gets_the_default_sighup` (3 rows, a bound of 20 s) ignores SIGHUP in the test process; with the reset of `take` removed, its row fails. Under `nohup` with stdin from a pipe, `cargo test -p podvm --bin podvm -- initns:: machine::guest:: userns::` passes 152 tests. Remaining: pod-enter execs the payload of the chroot, namespace and userland rungs with no reset (COORD-322, #797).
 
 # T-2283: The default network of a machine guest reaches the services of the host on its loopback and its own addresses
 

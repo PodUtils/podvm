@@ -693,6 +693,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
 | #795 | COORD-320: QEMU of podos: an option of -netdev user that sets disable_host_loopback of libslirp (to podos) | open | T-2283 |
 | #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates) | open | T-2283 |
+| #797 | COORD-322: pod-enter: the payload of a new session gets the default SIGHUP (to podcrates) | open | T-2278 |
 
 ## Messages whose title does not start with COORD-NNN
 
