@@ -6112,7 +6112,7 @@ stays whole (the ruling).
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6133,3 +6133,7 @@ COORD-285 (#730) asks podcrates for one trial record (schema version, case id, r
 ## Prove
 
 The validator that podvm uses refuses each row of the negative table (exit 1) and passes the positive control (exit 0), and a cost of a rung in `probe` or a document names the digest of a validated summary.
+
+## Done
+
+**Done (2026-12-08).** `0307a5b3` takes `pod-trial` of podcrates `v0.90.0` (COORD-285, #730) in `crates/podvm-measure`: the tool `podvm-trial run MANIFEST DIR` and `podvm-trial check MANIFEST DIR` (exit 0 the check holds, 1 a refusal or a failed cell, one line `refused: KIND: text` for each, 2 a step that cannot run). Its table test (13 rows) refuses H1 to H4 of the issue (Cell, Metrics, Argv, ManifestDigest) and a changed output, a re-judged failure, an extra file and a raw file with no new seal with exit 1, gives exit 1 to an honest failed trial, passes the control with exit 0, and gives exit 2 to a missing manifest, a missing directory and a manifest that is not JSON. Experiment 519 (`experiments/519-trial-rung.sh`) measured one oracle group on the host, the ladder and the rundir rungs (medians 25.0, 304.8 and 1674.9 ms on the cloud host), and the check held with exit 0; `experiments/results/trial-rung-519/report.txt` names the digest of the validated summary, and `docs/methodology/experiments.md` gives the method (`50c1613014723ef629923c129eb5a582eae37ac7c4abc8134c5e03debe5fa46c`). The released `podvm` does not link `pod-trial`.

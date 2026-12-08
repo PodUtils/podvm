@@ -777,7 +777,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2153](machine.md) | P2 | S | none | machine | open | Measure the UML rung on the podos release kernels: seccomp against ptrace, and SMP |
 | [T-2154](machine.md) | P3 | S | none | machine | open | The pvm tier takes the pvm-artifacts bundle of podos |
 | [T-2160](enter.md) | P1 | S | none | enter | done | A child of the native-static rung and the syscall tier that cannot arm Syscall User Dispatch runs with host paths |
-| [T-2162](gate.md) | P2 | M | none | gate | open | A trial record and a validator that a measured cost passes before podvm publishes it |
+| [T-2162](gate.md) | P2 | M | none | gate | done | A trial record and a validator that a measured cost passes before podvm publishes it |
 | [T-2163](enter.md) | P3 | S | none | enter | done | Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch |
 | [T-2164](enter.md) | P3 | L | none | enter | blocked | The syscall tier: rewrite the hot system-call sites of a pinned build, with no page 0 |
 | [T-2170](cli.md) | P1 | M | none | cli | done | `cp` with a running container of the namespace rung, since `pivot_root` of podcrates `v0.87.0` |
@@ -832,7 +832,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-763 entries: 33 open, 45 partial, 10 blocked, 675 done.
+763 entries: 32 open, 45 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -843,9 +843,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 20 | 0 | 302 | 322 |
-| P2 | 24 | 21 | 5 | 244 | 294 |
+| P2 | 23 | 21 | 5 | 245 | 294 |
 | P3 | 9 | 4 | 5 | 53 | 71 |
-| **All** | 33 | 45 | 10 | 675 | 763 |
+| **All** | 32 | 45 | 10 | 676 | 763 |
 
 ## Work order
 

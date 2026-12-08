@@ -619,7 +619,7 @@
 727 issue closed
 728 issue closed
 729 issue open
-730 issue open
+730 issue closed
 731 issue closed
 732 issue open
 733 issue closed
