@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::machine::guest::{arch::Arch, Request};
+use crate::machine::guest::{arch::Arch, kernel::Assets, Request};
 
 /// The lines of `native-x86_64-config` of podos-20261205-1ba8863 (SHA-256
 /// 6ced784c...) that the groups of a guest read, as the release has them,
