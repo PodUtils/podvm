@@ -3327,7 +3327,7 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3351,4 +3351,6 @@ Move the pin and its SHA-256 to 0.17.1 (from static-pkgs where `pod-release veri
 
 ## Done
 
-**Partial (2026-12-08).** `dbe5a3c0` moves zig to 0.17.1 in `scripts/cloud-setup.sh` and `scripts/common/bootstrap-env.sh` (x86_64 `3581863e...b17a`, aarch64 `a1546d56...7795`, from the index of upstream and checked with `sha256sum` of each tarball; the SHA256SUMS of static-pkgs `zig-0.17.1` lists only its own repacked files). On the fleet machine of request #788, the steps of the job "static build, no PT_INTERP" passed with 0.16.0 (`582b048c`) and with 0.17.1: no PT_INTERP in each of the 54 ELF files, the release `podvm` 9 910 936 bytes with each version (189 064 under the ceiling), the musl interposer object 469 080 bytes (224 less). Remaining: the gate of the commit.
+**Done (2026-12-08).** The gate of `a7740853` (run 48026002488), which holds `dbe5a3c0`, passed with the job "static build, no PT_INTERP" and its size step. COORD-318 (#791) answers PodUtils/static-pkgs#32.
+
+**Partial first (2026-12-08).** `dbe5a3c0` moves zig to 0.17.1 in `scripts/cloud-setup.sh` and `scripts/common/bootstrap-env.sh` (x86_64 `3581863e...b17a`, aarch64 `a1546d56...7795`, from the index of upstream and checked with `sha256sum` of each tarball; the SHA256SUMS of static-pkgs `zig-0.17.1` lists only its own repacked files). On the fleet machine of request #788, the steps of the job "static build, no PT_INTERP" passed with 0.16.0 (`582b048c`) and with 0.17.1: no PT_INTERP in each of the 54 ELF files, the release `podvm` 9 910 936 bytes with each version (189 064 under the ceiling), the musl interposer object 469 080 bytes (224 less). Remaining: the gate of the commit.
