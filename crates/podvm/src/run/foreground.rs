@@ -76,6 +76,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         // ⚠ The banner was printed by `prepare`, which had to print it before
         // running T-0412's steps inside the rootfs.
         drop(err);
+        podvm_supervise::note_store(&store); // TODO/cli.md T-2289
         let c = match podvm_supervise::create(
             &store,
             p.name.as_deref(),

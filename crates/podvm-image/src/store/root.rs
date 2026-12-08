@@ -237,6 +237,10 @@ impl Store {
     /// The roots of the index of stores of the caller ([`Store::note_root`]):
     /// each regular file of the caller's own, at most 4096 bytes, that holds
     /// an absolute path. A stale root is returned too; the caller checks it.
+    pub fn noted_roots_now() -> Vec<PathBuf> {
+        Self::noted_roots()
+    }
+
     fn noted_roots() -> Vec<PathBuf> {
         use std::os::unix::ffi::OsStringExt;
         use std::os::unix::fs::MetadataExt;

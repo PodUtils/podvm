@@ -122,6 +122,14 @@ pub fn generated_name(id: &str) -> String {
     pod_supervise::generated_name(&settings_at(std::path::Path::new("/")), id)
 }
 
+/// TODO/cli.md T-2289: note the store of a run in the index of stores of the
+/// caller, so that a shell with other variables can say where the run is. The
+/// entries of the verbs that make a run call it; [`create`] does not, so that
+/// a test of the table writes nothing under the home. Best effort.
+pub fn note_store(store: &Store) {
+    let _ = Store::note_root(store.root());
+}
+
 /// Write a `created` record. ⛔ Nothing is started here: `create` and `start`
 /// are two verbs because docker's are.
 ///
@@ -159,8 +167,6 @@ pub fn create(
     if name.is_some() {
         let _ = list(store, true);
     }
-    // TODO/cli.md T-2289: where this run is, for a shell with other variables.
-    let _ = Store::note_root(store.root());
     Ok(pod_supervise::create(
         &settings(store),
         name,

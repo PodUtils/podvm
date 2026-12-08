@@ -77,6 +77,7 @@ pub fn create(args: &[String]) -> i32 {
             // driverless memfd family, which `prepare` refused already).
             // The libraries, the `PODVM_MAPS` table and
             // `PODVM_GUEST_EXE` ride in `p.env`, decided beside it.
+            podvm_supervise::note_store(&s); // TODO/cli.md T-2289
             match podvm_supervise::create(
                 &s,
                 p.name.as_deref(),

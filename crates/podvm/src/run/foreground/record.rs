@@ -32,6 +32,7 @@ pub(super) fn fg_begin(
     store: &podvm_image::Store,
     p: &crate::lifecycle::Prepared,
 ) -> std::result::Result<Foreground, i32> {
+    podvm_supervise::note_store(store); // TODO/cli.md T-2289
     let c =
         match podvm_supervise::create(
             store,

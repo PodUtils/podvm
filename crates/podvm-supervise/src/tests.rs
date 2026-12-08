@@ -33,6 +33,10 @@ fn creating_a_container_makes_its_directory() {
     let d = std::env::temp_dir().join(format!("podvm-mkdir-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     let s = Store::open(&d).unwrap();
+    // TODO/cli.md T-2289 (class T-1859): `create` leaves no file outside the
+    // temporary dir of the test: the index of stores is not its business.
+    let noted = || Store::noted_roots_now();
+    let before = noted();
     let c = create(
         &s,
         Some("e1"),
@@ -49,6 +53,7 @@ fn creating_a_container_makes_its_directory() {
     )
     .unwrap();
     assert!(table::dir(&s, &c.id).is_dir());
+    assert_eq!(noted(), before, "create wrote the index of stores");
     // The shape the cli rename needs: a file moves beside the record.
     let src = d.join("ephemeral.tmp");
     std::fs::write(&src, b"memo").unwrap();
