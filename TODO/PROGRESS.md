@@ -7,7 +7,7 @@ start.
 
 ## State
 
-763 entries: 33 open, 45 partial, 11 blocked, 674 done.
+763 entries: 33 open, 46 partial, 10 blocked, 674 done.
 
 * The newest release is `v0.2.0-beta.43` (2026-12-05). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -56,7 +56,7 @@ status with `podvm-count` in the same commit as the work.
    (blocked on Q14 of the decisions: no tuning lever closes the build clause)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
    tier), [T-2219](enter.md) (podvm's two steps for the qemu of pod-enter;
-   waits on podcrates),
+   `create`, `start` and a file of uid 33 remain),
    [T-2122](machine.md), [T-2121](machine.md),
    [T-2124](machine.md), [T-2125](machine.md), [T-2126](machine.md), then [T-2117](machine.md). podos and static-pkgs
    take COORD-276 (#717) and COORD-277 (#718).

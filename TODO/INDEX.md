@@ -797,7 +797,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2210](deps.md) | P3 | M | none | deps | done | The other pinned fetches of podvm take `pod_release::tool` |
 | [T-2217](machine.md) | P3 | S | none | machine | done | The HTTP origin of podvm gives a 416 as a break, so a whole partial file never ends |
 | [T-2218](machine.md) | P1 | S | none | machine | done | The disk test of the incus VM writes 8 GiB to /tmp and keeps it when it fails |
-| [T-2219](enter.md) | P2 | S | none | enter | blocked | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
+| [T-2219](enter.md) | P2 | S | none | enter | partial | podvm's two steps for `Plan::qemu` of pod-enter, until podcrates fixes the rung |
 | [T-2220](probe.md) | P3 | M | none | probe | open | The subordinate range for the rest of the runs, and pod-enter's own map with the range |
 | [T-2221](machine.md) | P2 | S | none | machine | done | The bound of the boot of the image's init reaches the host's stdout, not its stderr |
 | [T-2222](enter.md) | P1 | S | none | enter | done | `exec` into a detached `--podvm-init=image` container cannot join the PID namespace of the init |
@@ -832,7 +832,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-763 entries: 33 open, 45 partial, 11 blocked, 674 done.
+763 entries: 33 open, 46 partial, 10 blocked, 674 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -843,9 +843,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 20 | 0 | 302 | 322 |
-| P2 | 24 | 20 | 6 | 244 | 294 |
+| P2 | 24 | 21 | 5 | 244 | 294 |
 | P3 | 9 | 5 | 5 | 52 | 71 |
-| **All** | 33 | 45 | 11 | 674 | 763 |
+| **All** | 33 | 46 | 10 | 674 | 763 |
 
 ## Work order
 

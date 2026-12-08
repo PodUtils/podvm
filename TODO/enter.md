@@ -6464,7 +6464,7 @@ namespace rung, and podvm does not set it yet.
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -6512,12 +6512,9 @@ With the podcrates fix and no `fit`: the Prove of T-2118 for uid 0 and uid
 1000 (`run -d`, `create` and `start`, a foreground run of root), and a file
 of uid 33 of the image shows as 33 for a host root.
 
-## Blocker
+## Done
 
-Both faults are in podcrates' code (`pod-enter` `ns_binfmt`, `ns_root`,
-`ns_lock::by_fork`; `pod-hostprobe` `sys::clone_fork`). The lead writes a
-COORD issue `(to podcrates)` with the two asks of the Approach. Clears when
-a podcrates tag carries both and podvm takes it.
+**Partial (2026-12-08).** podcrates `v0.90.0` carries both asks (`ns_binfmt::hold` holds the instance read-only on `/proc/sys/fs/binfmt_misc` of the tree; `shed_registered_fds` clears each slot before the close), and podvm takes it in `ba28e72e`. `ae1480c9` removes `fit`, `KEEP` and the host-root test of `crates/podvm-supervise/src/launcher/qemu.rs` and both calls (the launcher of `run -d` and `start`, and the foreground run). A host-root run now gets the identity map (`0 0 4294967295`). A tree with no proc stops before the payload with the refusal of pod-enter (`docs/limits.md`). On the cloud host (no KVM), `podvm run --rm --platform linux/riscv64 alpine:3.20` printed `riscv64` as root (uid_map `0 0 4294967295`, one read-only `binfmt_misc` line, no `/.podvm-binfmt`), and `run -d` with `wait` and `logs` printed `riscv64` as root and as uid 1000 (uid_map `0 0 1`); a foreground run as uid 1000 printed `riscv64`; no emulator stayed. `cargo test -p podvm-supervise` and `-p podvm --bins` pass. Remaining: `create` and `start`, and a file of uid 33 of the image that shows as 33 for a host root.
 
 # T-2119: `--podvm-tier=unkernel`: arm64 images on Linux compiled to wasm, with a warm daemon
 
