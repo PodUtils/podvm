@@ -413,6 +413,19 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   runs on the rung (pod-enter makes the directory); an image whose `/tmp`
   is a link or a file is refused. No entry of the rung makes a network or an
   IPC namespace.
+- The `/proc` of the namespace rung (T-2285): pod-enter mounts a fresh
+  proc on the `/proc` of the image. A host can refuse each fresh proc
+  (the AppArmor profile of a Google Colab runtime gives `EACCES`). The
+  bind of the host's `/proc` replaces it only for a payload in a user
+  namespace with no PID namespace, and only at `EPERM` (podcrates
+  `v0.90.0`). Before the entry, `run`, `run -d` and `create` mount a fresh
+  proc in a child with the namespaces of the entry. Where the payload
+  would get no `/proc`, the run stops with one line that names the errno
+  and the cause, and exit 125. `PODVM_PROC=none` lets it go on with no
+  `/proc`, with that line. A foreground run of an unprivileged caller with
+  its own user namespace (T-1909) tried its proc already. Measured on a
+  host that permits procfs only; the refusal follows from the code, not a
+  run on a refusing host (-).
   `exec` and `cp` join the namespaces of a running payload that differ
   from the caller's (T-1910).
 - The subordinate id range (T-1911). For a user with no root, where

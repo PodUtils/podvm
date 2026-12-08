@@ -103,6 +103,15 @@ pub const USER: &[Group] = &[
                  on.",
             ),
             v(
+                "PODVM_PROC",
+                "none",
+                "none lets a run, run -d or create of the namespace rung go on where the host \
+                 refuses a fresh proc and gives the payload no /proc in its place (an AppArmor \
+                 profile that refuses each proc mount with EACCES). Without it, such a run \
+                 stops with one line and exit 125 before the entry. Any other value leaves the \
+                 stop on.",
+            ),
+            v(
                 "PODVM_MODE",
                 "memfd, fuse, tmpfs, rundir, cache",
                 "Forces the launch rung of a foreground run. A refusal names the rung when the \

@@ -8,6 +8,20 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a namespace run with no `/proc` stops with one line and exit 125, 2026-12-08
+
+Record: T-2285.
+Deployed: not deployed; no version change.
+
+- On a host that refuses each fresh procfs (the AppArmor profile of a
+  Google Colab runtime answers `EACCES`), the namespace rung ran the
+  payload with no `/proc` and exited 0. Before the entry, `run`, `run -d`
+  and `create` now mount a fresh proc in a child with the namespaces of
+  the entry. Where the payload would get no `/proc`, the run stops with
+  one line that names the errno and the cause, and exits 125.
+- `PODVM_PROC=none` lets such a run go on with no `/proc`, with the same
+  line.
+
 ### Fixed: the banner no longer says that a `/proc` is provided from the directory of the image, 2026-12-08
 
 Record: T-2287 (PodUtils/podvm#800).

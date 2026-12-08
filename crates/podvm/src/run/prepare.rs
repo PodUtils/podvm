@@ -360,8 +360,8 @@ pub(crate) fn prepare(
     );
     crate::initns::stays::check_rung(verb, &o, entered.word())?; // T-2002
     super::devices::check_rung(verb, &o, entered.word())?; // TODO/enter.md T-1939
-    let forced = ladder.map(|m| m.name()); // TODO/machine.md T-1968: only pod-enter's rung
-    let ul_ = userland.is_some();
+    super::proc_mount::check_rung(verb, entered.word(), opened, own, &rootfs)?; // T-2285
+    let (forced, ul_) = (ladder.map(|m| m.name()), userland.is_some()); // T-1968: pod-enter's
     super::foreign::check_plan(verb, &foreign, entered.word(), ul_)?; // T-2118
     let at = (entered.word(), ul_, forced);
     super::tmpfs::enter(verb, &sized, &o, at, (&mut env, &mut banner))?; // T-1968

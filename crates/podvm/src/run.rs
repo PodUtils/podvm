@@ -454,12 +454,12 @@ pub(crate) mod cgroup; // TODO/cli.md T-1747
 mod devices; // TODO/enter.md T-1939
 mod fallback; // TODO/enter.md T-1953
 pub(crate) mod overlay; // TODO/enter.md T-2101
+mod proc_mount; // TODO/enter.md T-2285
 pub(crate) mod read_only; // TODO/cli.md T-2108
 pub(crate) mod tmpfs; // TODO/machine.md T-1968
 mod user_ns; // TODO/enter.md T-1927
-pub(crate) use acquire::*;
-
 mod wall;
+pub(crate) use acquire::*;
 
 // TODO/cli.md T-1760: the pty of `run -t`.
 pub(crate) mod pty;
