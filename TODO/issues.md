@@ -647,10 +647,10 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #746 | COORD-299: podvm took Fds::ctty, envvar bytes, pod-gotmpl, pod_release::tool and pod_guest of v0.88.0; two asks: a terminal signal for -t with no -i, a cached check of pod_release::tool (to podcrates) | open | T-2205, T-2119 |
 | #747 | COORD-300: podos kernels: CONFIG_PCI_HOST_GENERIC in tcg-loongarch64; optional: no CONFIG_SERIAL_8250_DETECT_IRQ in pvm-guest (to podos) | closed (podos release `podos-20261204-36fdae2`, PodUtils/podos#13; podvm checked loong64 under TCG at `62ce350d`, merged as `17e86c7f`: experiments/results/506-machine-podos-kernels.txt) | T-2121 |
 | #748 | COORD-301: pod-guest plan of Windows under TCG, a public QEMU version parse, and a SHA-256 for each firmware file of the static QEMU (to podcrates) | open | T-2121 |
-| #749 | COORD-302: two faults of the namespace rung with `Plan::qemu` (pod-enter, pod-hostprobe) (to podcrates) | open | T-2219 |
+| #749 | COORD-302: two faults of the namespace rung with `Plan::qemu` (pod-enter, pod-hostprobe) (to podcrates) | closed (2026-12-08: podcrates `v0.90.0` holds the registration; `fit` gone in `ae1480c9`) | T-2219 |
 | #750 | COORD-303: static release builds of r64m and arm64emu-user (to podos) | open | T-2126 |
 | #751 | COORD-304: pod-oci: a scheme names a host; a schema 1 manifest is not a digest mismatch; pod-enter: drop the capability sets (to podcrates) | open | T-2070, T-2236 |
-| #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | open | T-2210 |
+| #752 | COORD-305: pod-release: a source of the bytes before the URLs, and one tool of several plain files (to podcrates) | closed (2026-12-08: `Source` and `Tool::of_arch` of `v0.90.0` in `2e8625a6`) | T-2210 |
 | #753 | COORD-306: pod-guest ext4: Tree::walk writes a security.capability of the tree as v2 (to podcrates) | open | T-1999 |
 | #754 | COORD-307: pod-enter: the subordinate range in its own user namespace, and the ids with no nested namespace (to podcrates) | open | T-2220 |
 | #755 | COORD-308: pod-guest: an RDP readiness check, and the TCG lines of a Windows guest in the plan (to podcrates) | closed (2026-12-08: `599a9ed3` takes `pod_guest::rdp` and `Plan::fit_vnc` of `v0.90.0`) | T-1869, T-2121 |

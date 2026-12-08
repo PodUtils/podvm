@@ -638,10 +638,10 @@
 746 issue open
 747 issue closed
 748 issue open
-749 issue open
+749 issue closed
 750 issue open
 751 issue open
-752 issue open
+752 issue closed
 753 issue open
 754 issue open
 755 issue closed
