@@ -244,7 +244,10 @@ fn a_static_payload_of_a_user_under_a_read_only_mount_is_refused() {
         let got = refusal(ids, top, locked, pre);
         assert_eq!(got.is_some(), want, "{ids:?} {top:?} {locked} {pre}");
         if let Some(l) = got {
-            assert!(l.contains("podvm/794") && l.lines().count() == 1, "{l}");
+            assert!(
+                l.contains("PodUtils/podvm#794") && l.lines().count() == 1,
+                "{l}"
+            );
         }
     }
 }
