@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the banner no longer says that a `/proc` is provided from the directory of the image, 2026-12-08
+
+Record: T-2287 (PodUtils/podvm#800).
+Deployed: not deployed; no version change.
+
+- The banner counted `/proc` as provided where the image had a `/proc`
+  directory. On a host whose LSM denies a fresh procfs (Google Colab,
+  AppArmor `EACCES`), pod-enter then printed "the namespace rung runs
+  with no /proc", and the banner still said that a `/proc` was there.
+  The directory is now an attempt (`Proc::Unchecked`), not an outcome.
+  The banner names it on its first line (`pids: private; proc:
+  unchecked`) and in a line of its own, and it no longer lists `proc`
+  in the parts that the entry opened. `none` (no directory) and
+  `fresh`, `bound` and refused (an outcome) are in the same type.
+- Not done: podvm cannot read the outcome of the mount. pod-enter writes
+  it to the standard error of the payload and not to the readiness pipe
+  (`NS_PROC_STEP`). The ask to podcrates: return the outcome (fresh,
+  bound, or the errno) to the parent. The `--report` and `inspect`
+  field and the `--strict=all` refusal wait for it.
+
 ### Fixed: the command of `--podvm-init=image` on the runsc tier runs as the `USER` of the image, 2026-12-08
 
 Record: T-2280.

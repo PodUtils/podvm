@@ -16,19 +16,23 @@ fn each_statement_of_an_entry_reads_its_facts() {
         mode: &'static str,
         shares: &'static str,
     }
-    let f = |userns_active, host_root, pid_init, hostname, proc_dir| Facts {
+    let f = |userns_active, host_root, pid_init, hostname, proc_dir: bool| Facts {
         userns_active,
         host_root,
         pid_init,
         hostname,
-        proc_dir,
+        proc: if proc_dir {
+            Proc::Unchecked
+        } else {
+            Proc::NoDir
+        },
     };
     let cases = [
         Case {
             what: "a foreground run of uid 1000 (podvm's user namespace)",
             rung: Rung::Namespace,
             f: f(true, false, false, false, true),
-            words: "user pid uts mount proc",
+            words: "user pid uts mount",
             ns: Some("user+pid+uts+mount"),
             pids: "private",
             never: "network isolation",
@@ -39,7 +43,7 @@ fn each_statement_of_an_entry_reads_its_facts() {
             what: "a foreground run of uid 0 (pod-enter's PID namespace, T-2054)",
             rung: Rung::Namespace,
             f: f(false, true, true, false, true),
-            words: "pid mount proc",
+            words: "pid mount",
             ns: Some("pid+mount"),
             pids: "private",
             never: "network isolation, or user isolation",
@@ -50,7 +54,7 @@ fn each_statement_of_an_entry_reads_its_facts() {
             what: "a foreground run of uid 0 with --hostname",
             rung: Rung::Namespace,
             f: f(false, true, true, true, true),
-            words: "pid uts mount proc",
+            words: "pid uts mount",
             ns: Some("pid+uts+mount"),
             pids: "private",
             never: "network isolation, or user isolation",
@@ -61,7 +65,7 @@ fn each_statement_of_an_entry_reads_its_facts() {
             what: "uid 0 with no PID namespace (a forced launch rung)",
             rung: Rung::Namespace,
             f: f(false, true, false, false, true),
-            words: "mount proc",
+            words: "mount",
             ns: Some("mount-only"),
             pids: "host-shared",
             never: "network isolation, or user isolation, or pid isolation",
@@ -72,7 +76,7 @@ fn each_statement_of_an_entry_reads_its_facts() {
             what: "PODVM_USERNS=0 of uid 1000: pod-enter's user and PID namespace",
             rung: Rung::Namespace,
             f: f(false, false, true, false, true),
-            words: "user pid mount proc",
+            words: "user pid mount",
             ns: Some("user+pid+mount"),
             pids: "private",
             never: "network isolation",
@@ -83,7 +87,7 @@ fn each_statement_of_an_entry_reads_its_facts() {
             what: "run -d of uid 1000",
             rung: Rung::Namespace,
             f: f(false, false, true, false, true),
-            words: "user pid mount proc",
+            words: "user pid mount",
             ns: Some("user+pid+mount"),
             pids: "private",
             never: "network isolation",
@@ -133,10 +137,15 @@ fn each_statement_of_an_entry_reads_its_facts() {
         assert_eq!(o.never_claim(c.rung), c.never, "{}", c.what);
         assert_eq!(o.exec_mode(rung), c.mode, "{}", c.what);
         assert_eq!(o.exec_shares(rung), c.shares, "{}", c.what);
-        assert_eq!(Opened::from_words(&o.words()), o, "{}: the record", c.what);
+        assert_eq!(
+            Opened::from_words(&o.words()).words(),
+            o.words(),
+            "{}: the record",
+            c.what
+        );
         assert_eq!(
             o.line().is_some(),
-            o.has(Part::Proc) && !o.has(Part::Pid),
+            o.proc().possible() && !o.has(Part::Pid),
             "{}: the /proc of the host",
             c.what
         );
@@ -148,12 +157,12 @@ fn each_statement_of_an_entry_reads_its_facts() {
         let e = crate::report::evidence_of(&f, &sel, o);
         let never = format!("this mode does NOT provide: {}\n", c.never);
         assert!(c.never.is_empty() || e.contains(&never), "{}: {e}", c.what);
-        assert!(e.contains(&format!("pids: {})", c.pids)), "{}: {e}", c.what);
+        assert!(e.contains(&format!("pids: {}", c.pids)), "{}: {e}", c.what);
         if let Some(ns) = c.ns {
             assert!(e.contains(&format!("namespaces: {ns};")), "{}: {e}", c.what);
         }
         let no_proc = e.contains("no /proc is mounted");
-        let mounts_none = c.rung == Rung::Namespace && !o.has(Part::Proc);
+        let mounts_none = c.rung == Rung::Namespace && !o.proc().possible();
         assert_eq!(no_proc, c.rung == Rung::Chroot || mounts_none, "{}", c.what);
         assert_eq!(
             e.contains(crate::report::FORECAST),
@@ -188,4 +197,96 @@ fn an_unknown_word_of_a_record_is_left_out() {
         Opened::from_words(&w(&["mount", "cgroup", "pid"])),
         Opened::of(&[Part::Pid, Part::Mount])
     );
+}
+
+/// T-2287 (PodUtils/podvm#800): the `/proc` part comes from the outcome of
+/// the mount, never from the directory of the image. One row for each
+/// outcome: what the banner says, what the record holds, and whether the
+/// "does NOT provide" line denies a `/proc`.
+#[test]
+fn the_proc_part_reads_the_outcome_of_the_mount() {
+    struct Case {
+        what: &'static str,
+        proc: Proc,
+        word: &'static str,
+        provided: bool,
+        denied: bool,
+    }
+    let cases = [
+        Case {
+            what: "the mount worked",
+            proc: Proc::Fresh,
+            word: "fresh",
+            provided: true,
+            denied: false,
+        },
+        Case {
+            what: "a bind of the host's /proc",
+            proc: Proc::Bound,
+            word: "bound",
+            provided: true,
+            denied: false,
+        },
+        Case {
+            what: "the mount failed with EACCES",
+            proc: Proc::Refused(13),
+            word: "none",
+            provided: false,
+            denied: true,
+        },
+        Case {
+            what: "no /proc directory in the image",
+            proc: Proc::NoDir,
+            word: "none",
+            provided: false,
+            denied: true,
+        },
+        Case {
+            what: "a directory, and no outcome",
+            proc: Proc::Unchecked,
+            word: "unchecked",
+            provided: false,
+            denied: false,
+        },
+    ];
+    let f = crate::Findings::empty();
+    let sel = crate::select::Selection::choose(&f);
+    for c in cases {
+        let facts = Facts {
+            proc: c.proc,
+            host_root: true,
+            pid_init: true,
+            ..Facts::default()
+        };
+        let o = of_entry(Rung::Namespace, facts);
+        assert_eq!(o.has(Part::Proc), c.provided, "{}", c.what);
+        assert_eq!(
+            o.words().iter().any(|w| w == "proc"),
+            c.provided,
+            "{}",
+            c.what
+        );
+        let never = o
+            .never_claim(Rung::Namespace)
+            .contains("a /proc filesystem");
+        assert_eq!(never, c.denied, "{}", c.what);
+        let b = crate::report::entry_banner_of(&f, &sel, Rung::Namespace, o);
+        assert!(
+            b.contains(&format!("; proc: {})", c.word)),
+            "{}: {b}",
+            c.what
+        );
+        assert_eq!(
+            b.contains("proc: unchecked: "),
+            c.proc == Proc::Unchecked,
+            "{}",
+            c.what
+        );
+        assert_eq!(
+            b.contains("no /proc is mounted"),
+            !c.proc.possible(),
+            "{}",
+            c.what
+        );
+    }
 }

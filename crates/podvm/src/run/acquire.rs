@@ -77,9 +77,15 @@ pub(super) fn facts(o: &Opts, pid_init: bool, rootfs: &str) -> podvm_probe::isol
         pid_init,
         hostname: o.hostname.is_some(),
         // pod-enter mounts a procfs on a directory of the image, not on a
-        // link and not where the image has none.
-        proc_dir: std::fs::symlink_metadata(std::path::Path::new(rootfs).join("proc"))
-            .is_ok_and(|m| m.is_dir()),
+        // link and not where the image has none. The directory is the
+        // attempt, not the outcome (T-2287): podvm cannot see the mount.
+        proc: if std::fs::symlink_metadata(std::path::Path::new(rootfs).join("proc"))
+            .is_ok_and(|m| m.is_dir())
+        {
+            podvm_probe::isolation::Proc::Unchecked
+        } else {
+            podvm_probe::isolation::Proc::NoDir
+        },
     }
 }
 

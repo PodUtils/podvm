@@ -30,6 +30,55 @@ pub enum Part {
     Proc,
 }
 
+/// What podvm knows of the `/proc` of an entry (T-2287, PodUtils/podvm#800).
+///
+/// ⛔ The banner counted `/proc` as provided where the image had a `/proc`
+/// directory. pod-enter mounts the procfs in the child, after the banner,
+/// and a host that denies it (AppArmor `EACCES` on Google Colab) leaves the
+/// payload with no `/proc`. The directory says nothing of the mount.
+/// Only a value that comes from the outcome of the mount may say that a
+/// `/proc` is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Proc {
+    /// The image has no `/proc` directory (or a link): pod-enter mounts
+    /// nothing.
+    #[default]
+    NoDir,
+    /// The image has the directory and pod-enter tries the mount. Its
+    /// outcome goes to the standard error of the payload and not to
+    /// podvm, so podvm does not know it (ask to podcrates, T-2287).
+    Unchecked,
+    /// The mount of a new procfs succeeded.
+    Fresh,
+    /// The mount was refused and the entry bound the `/proc` of the host.
+    Bound,
+    /// The mount failed with this errno and nothing took its place.
+    Refused(i32),
+}
+
+impl Proc {
+    /// The word of the banner, the report and `inspect`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Proc::NoDir | Proc::Refused(_) => "none",
+            Proc::Unchecked => "unchecked",
+            Proc::Fresh => "fresh",
+            Proc::Bound => "bound",
+        }
+    }
+
+    /// Does the payload have a `/proc`, as an outcome tells? `Unchecked`
+    /// does not say so.
+    pub fn provided(self) -> bool {
+        matches!(self, Proc::Fresh | Proc::Bound)
+    }
+
+    /// Can the payload have a `/proc`? Only `NoDir` and `Refused` say no.
+    pub fn possible(self) -> bool {
+        !matches!(self, Proc::NoDir | Proc::Refused(_))
+    }
+}
+
 /// How `exec` into a running container of the run takes a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Join {
@@ -105,6 +154,9 @@ pub const ROWS: &[Row] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opened {
     bits: u8,
+    /// What podvm knows of the `/proc` (T-2287). `bits` holds `Part::Proc`
+    /// only where the outcome says a `/proc` is there.
+    proc: Proc,
 }
 
 fn bit(p: Part) -> u8 {
@@ -113,11 +165,46 @@ fn bit(p: Part) -> u8 {
 
 impl Opened {
     /// Nothing opened: the chroot rung and the userland rung.
-    pub const NONE: Opened = Opened { bits: 0 };
+    pub const NONE: Opened = Opened {
+        bits: 0,
+        proc: Proc::NoDir,
+    };
 
     pub fn of(parts: &[Part]) -> Opened {
         Opened {
             bits: parts.iter().fold(0, |b, p| b | bit(*p)),
+            proc: if parts.contains(&Part::Proc) {
+                Proc::Fresh
+            } else {
+                Proc::NoDir
+            },
+        }
+    }
+
+    /// What podvm knows of the `/proc` of the entry.
+    pub fn proc(self) -> Proc {
+        self.proc
+    }
+
+    /// The `; proc: WORD` of the first line of the banner (T-2287), where
+    /// the entry opens a mount namespace (`ns`), else nothing.
+    pub fn proc_cell(self, ns: bool) -> String {
+        if ns {
+            format!("; proc: {}", self.proc.word())
+        } else {
+            String::new()
+        }
+    }
+
+    /// The line of the banner for a `/proc` that podvm cannot check.
+    pub fn proc_note(self, ns: bool) -> &'static str {
+        if ns && self.proc == Proc::Unchecked {
+            "proc: unchecked: pod-enter mounts a procfs on /proc, binds the one of the \
+             host, or runs with no /proc, and podvm does not see which before the payload \
+             runs; a line \"the namespace rung runs with no /proc\" below tells the \
+             last (T-2287)\n"
+        } else {
+            ""
         }
     }
 
@@ -176,7 +263,8 @@ impl Opened {
         pod_hostprobe::select::Opened {
             user: self.has(Part::User),
             pid: self.has(Part::Pid),
-            proc: self.has(Part::Proc),
+            // An unchecked `/proc` is no denial: the host may serve it.
+            proc: self.proc.possible(),
         }
     }
 
@@ -191,7 +279,7 @@ impl Opened {
     /// namespace: that `/proc` lists the processes of the host. The
     /// `namespaces:` cell names each part that the entry opened.
     pub fn line(self) -> Option<&'static str> {
-        (self.has(Part::Proc) && !self.has(Part::Pid)).then_some(
+        (self.proc.possible() && !self.has(Part::Pid)).then_some(
             "the /proc of the payload lists the processes of the host: the run has no \
              PID namespace (TODO/cli.md T-2053)\n",
         )
@@ -250,9 +338,10 @@ pub struct Facts {
     pub pid_init: bool,
     /// `--hostname`: a UTS namespace (T-1908).
     pub hostname: bool,
-    /// The image has a `/proc` directory: pod-enter mounts a procfs there
-    /// (or binds the one of its caller), and nothing where it has none.
-    pub proc_dir: bool,
+    /// The `/proc` of the entry (T-2287). A directory in the image is
+    /// [`Proc::Unchecked`], not a `/proc`: it says that pod-enter tries
+    /// the mount (or binds the one of its caller), not that it works.
+    pub proc: Proc,
 }
 
 /// The parts that an entry of `rung` opens, from `f`.
@@ -270,10 +359,13 @@ pub fn of_entry(rung: Rung, f: Facts) -> Opened {
     if f.userns_active || f.hostname {
         parts.push(Part::Uts);
     }
-    if f.proc_dir {
+    if f.proc.provided() {
         parts.push(Part::Proc);
     }
-    Opened::of(&parts)
+    Opened {
+        proc: f.proc,
+        ..Opened::of(&parts)
+    }
 }
 
 /// The shapes of a run that the manual names, with their facts.
@@ -285,7 +377,7 @@ pub const SHAPES: &[(&str, Facts)] = &[
             host_root: false,
             pid_init: false,
             hostname: false,
-            proc_dir: true,
+            proc: Proc::Unchecked,
         },
     ),
     (
@@ -295,7 +387,7 @@ pub const SHAPES: &[(&str, Facts)] = &[
             host_root: false,
             pid_init: true,
             hostname: false,
-            proc_dir: true,
+            proc: Proc::Unchecked,
         },
     ),
     (
@@ -305,7 +397,7 @@ pub const SHAPES: &[(&str, Facts)] = &[
             host_root: true,
             pid_init: true,
             hostname: false,
-            proc_dir: true,
+            proc: Proc::Unchecked,
         },
     ),
     (
@@ -315,7 +407,7 @@ pub const SHAPES: &[(&str, Facts)] = &[
             host_root: false,
             pid_init: true,
             hostname: false,
-            proc_dir: true,
+            proc: Proc::Unchecked,
         },
     ),
     (
@@ -325,7 +417,7 @@ pub const SHAPES: &[(&str, Facts)] = &[
             host_root: true,
             pid_init: true,
             hostname: false,
-            proc_dir: true,
+            proc: Proc::Unchecked,
         },
     ),
 ];

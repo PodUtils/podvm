@@ -378,7 +378,7 @@ fn probe(args: &[String]) -> i32 {
             host_root: userns::host_root(),
             pid_init: true,
             hostname: false,
-            proc_dir: true,
+            proc: podvm_probe::isolation::Proc::Unchecked,
         };
         let opened = podvm_probe::isolation::of_entry(selection.rung, facts);
         let _ = write!(

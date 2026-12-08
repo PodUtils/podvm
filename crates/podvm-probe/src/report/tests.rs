@@ -455,7 +455,7 @@ fn the_namespace_banner_reads_what_the_entry_opened() {
     let f = Findings::empty();
     let sel = Selection::choose(&f);
     let no_proc = Facts {
-        proc_dir: false,
+        proc: crate::isolation::Proc::NoDir,
         ..SHAPES[0].1
     };
     for (shape, facts) in SHAPES
@@ -471,14 +471,15 @@ fn the_namespace_banner_reads_what_the_entry_opened() {
         for r in ROWS.iter().filter(|r| r.part != Part::Uts) {
             assert_eq!(
                 never.contains(r.not),
-                !o.has(r.part) && r.part != Part::Mount,
+                !(o.has(r.part) || (r.part == Part::Proc && o.proc().possible()))
+                    && r.part != Part::Mount,
                 "{shape}: {}",
                 r.word
             );
         }
         assert_eq!(
             b.contains("no /proc is mounted"),
-            !o.has(Part::Proc),
+            !o.proc().possible(),
             "{shape}"
         );
         assert_eq!(b.contains("pids: private"), o.has(Part::Pid), "{shape}");

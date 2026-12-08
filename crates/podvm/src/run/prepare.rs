@@ -376,7 +376,7 @@ pub(crate) fn prepare(
     // somebody else's image and the payload can see it.
     let mut ask = o.ask.clone();
     ask.container_name = o.name.clone();
-    ask.entry_mounts_proc = opened.has(Part::Proc);
+    ask.entry_mounts_proc = opened.proc().possible();
     let mut completion = crate::complete::prepare(verb, &rootfs, &ask, &mut banner)?;
     super::binds::bind(verb, &o, rf, ul, &completion, &mut banner)?; // T-2072
     if !cfg.config.user.is_empty() && !super::user_ns::applied(&env) {

@@ -79,14 +79,15 @@ pub fn entry_banner_of(
     let never = opened.never_claim(entered);
     let mut out = format!(
         "podvm {VERSION}: mode={} (namespaces: {}; mounts: {}; devices: {};\n\
-         ownership: {}; network: {}; pids: {})\n",
+         ownership: {}; network: {}; pids: {}{})\n",
         entered.word(),
         p.namespaces,
         p.mounts,
         p.devices,
         p.ownership,
         p.network,
-        p.pids
+        p.pids,
+        opened.proc_cell(entered == Rung::Namespace)
     );
     let cells: Vec<String> = BANNER_ROWS.iter().map(|n| banner_cell(f, n)).collect();
     out.push_str(PROBES_LABEL);
@@ -101,11 +102,11 @@ pub fn entry_banner_of(
         out.push_str(&format!("this mode does NOT provide: {never}\n"));
     }
     out.push_str(opened.line().unwrap_or_default());
+    out.push_str(opened.proc_note(entered == Rung::Namespace));
     // TODO/supervise.md T-0606. Where syscall mediation is refused but
     // the lifecycle still tracks, the banner says so: supervision
     // without mediation is the fallback, and a silent one would be the
-    // Continue-style false success the entry refuses. Where mediation
-    // holds there is no fallback to state, so the line stays off.
+    // Continue-style false success the entry refuses. Else the line stays off.
     if crate::supervise::assess(f).refused() && !crate::supervise::assess_supervision(f).refused() {
         out.push_str(
             "supervision tracks the payload through pidfd and waitid; \
@@ -120,10 +121,8 @@ pub fn entry_banner_of(
     // T-0413 emulation: the interposer answers pipe descriptors, the
     // resolved exe path and mount-table reads, so those are named as
     // emulated and only the rest stays a casualty.
-    // TODO/cli.md T-2053 (OQ-07): the namespace rung mounts a /proc where
-    // the image has the directory, so the sentence holds there only where
-    // the entry mounts none.
-    let no_proc = entered == Rung::Namespace && !opened.has(crate::isolation::Part::Proc);
+    // T-2053, T-2287: on the namespace rung only where it mounts none.
+    let no_proc = entered == Rung::Namespace && !opened.proc().possible();
     if entered == Rung::Chroot || no_proc {
         out.push_str(
             "no /proc is mounted in the payload root: the interposer emulates \
