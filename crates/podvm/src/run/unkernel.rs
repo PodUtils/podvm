@@ -104,6 +104,7 @@ pub(super) fn unkernel_tier(
             ro: &o.ro_volumes,
             read_only: o.read_only,
             user,
+            groups: Vec::new(),
             init: None,
         },
         &o.tmpfs,

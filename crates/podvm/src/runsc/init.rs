@@ -154,11 +154,13 @@ pub fn args(state: &Path, bundle: &Path, id: &str) -> Vec<String> {
     a
 }
 
-/// The arguments of `runsc exec` for `argv` in the sandbox `id`.
+/// The arguments of `runsc exec` for `argv` in the sandbox `id`. `user`
+/// gives the uid, the gid and the supplementary groups; `None` keeps the
+/// user of the init (root).
 pub fn exec_args(
     state: &Path,
     id: &str,
-    user: Option<(u32, u32)>,
+    user: Option<((u32, u32), &[u32])>,
     cwd: &str,
     env: &[String],
     argv: &[String],
@@ -168,8 +170,11 @@ pub fn exec_args(
         format!("--root={}", state.display()),
         "exec".to_string(),
     ];
-    if let Some((uid, gid)) = user {
+    if let Some(((uid, gid), groups)) = user {
         a.push(format!("--user={uid}:{gid}"));
+        for g in groups {
+            a.push(format!("--additional-gids={g}"));
+        }
     }
     a.push(format!("--cwd={}", if cwd.is_empty() { "/" } else { cwd }));
     for e in env {
@@ -345,7 +350,9 @@ fn boot_then_run(
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    let user = (job.user != (0, 0)).then_some(job.user);
+    // TODO/enter.md T-2280: the ids of `-u`, else of the `USER` of the
+    // image, with the groups that the image gives them.
+    let user = Some((job.user, job.groups.as_slice()));
     let mut cmd = Command::new(runsc);
     cmd.args(exec_args(
         state,

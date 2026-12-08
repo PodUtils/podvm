@@ -77,8 +77,12 @@ pub struct Job<'a> {
     pub ro: &'a [String],
     /// `--read-only`: the root of the bundle is read-only.
     pub read_only: bool,
-    /// `--user UID[:GID]`, numeric only.
+    /// The ids of the command: `--user`, or with the init of the image its
+    /// `USER`, resolved against the tree (TODO/enter.md T-2280).
     pub user: (u32, u32),
+    /// The supplementary groups of the command: those that the image gives
+    /// the user of `user` (`initns::groups::image_groups`, T-2280).
+    pub groups: Vec<u32>,
     /// `--podvm-init=image`: the sidecar of the image; the init of the
     /// image is then PID 1 of the sandbox (TODO/enter.md T-2007).
     pub init: Option<PathBuf>,
@@ -173,7 +177,7 @@ pub fn spec(job: &Job) -> serde_json::Value {
         "ociVersion": "1.0.0",
         "process": {
             "terminal": false,
-            "user": {"uid": job.user.0, "gid": job.user.1},
+            "user": user_of(job),
             "args": job.argv,
             "env": job.env,
             "cwd": job.workdir,
@@ -185,6 +189,16 @@ pub fn spec(job: &Job) -> serde_json::Value {
         "linux": {"namespaces": [{"type": "pid"}, {"type": "network"}, {"type": "ipc"},
                                  {"type": "uts"}, {"type": "mount"}]},
     })
+}
+
+/// The `user` of the OCI process of `job`, with its supplementary groups
+/// where it has some.
+fn user_of(job: &Job) -> serde_json::Value {
+    let mut u = serde_json::json!({"uid": job.user.0, "gid": job.user.1});
+    if !job.groups.is_empty() {
+        u["additionalGids"] = serde_json::json!(job.groups);
+    }
+    u
 }
 
 /// The arguments of `runsc` for one run. The network is the host's, as on

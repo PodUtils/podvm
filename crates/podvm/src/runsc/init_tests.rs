@@ -13,6 +13,7 @@ fn job<'a>(rootfs: &'a Path, volumes: &'a [podvm_enter::userland::Volume]) -> Jo
         ro: &[],
         read_only: false,
         user: (33, 34),
+        groups: vec![4, 5],
         init: Some("/store/rootfs/x/.meta.jsonl".into()),
     }
 }
@@ -104,7 +105,7 @@ fn the_arguments_of_the_run_and_of_the_exec() {
     let e = exec_args(
         Path::new("/s"),
         "podvm-1",
-        Some(j.user),
+        Some((j.user, &j.groups)),
         &j.workdir,
         &j.env,
         &j.argv,
@@ -116,6 +117,8 @@ fn the_arguments_of_the_run_and_of_the_exec() {
             "--root=/s",
             "exec",
             "--user=33:34",
+            "--additional-gids=4",
+            "--additional-gids=5",
             "--cwd=/w",
             "--env=PATH=/bin",
             "--env=A=b c",

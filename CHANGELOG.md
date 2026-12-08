@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the command of `--podvm-init=image` on the runsc tier runs as the `USER` of the image, 2026-12-08
+
+Record: T-2280.
+Deployed: not deployed; no version change.
+
+- `podvm run --podvm-init=image IMAGE CMD` on the runsc tier ran the
+  command as uid 0, also where the image has a `USER`. Docker runs it as
+  the `USER` of the image unless `-u` says otherwise. The init (PID 1)
+  stays root of the sandbox; `runsc exec` now gives the command the ids of
+  `-u`, else of the `USER` of the image, with the supplementary groups
+  that the image gives that user.
+- `--user` on the runsc tier takes a name of the image, as runc resolves
+  it (before: a number only). A name that the image lacks refuses with
+  docker's words and 125. A number with no group takes the group of its
+  entry in the image, else gid 0, as runc gives it (before: the uid stood
+  for the gid). `HOME` is the home of that user.
+- A runsc run with no init keeps uid 0 for the `USER` of the image: its
+  tree keeps the owners of the extraction.
+
 ### Changed: a Windows run whose agent gives no sign boots the guest a second time, 2026-12-08
 
 A bisect found that the stall of the first boot of a run through the mailbox is intermittent and comes from the host or the first boot, not from podvm: the same revision passed minutes later. The silence watch proves that the agent did not run, so the command did not run either. When the watch ends a boot, podvm now stops the emulator, keeps the evidence of the boot, and boots the run once more on a new overlay, a new mailbox and a new copy of the UEFI variable store. It prints one line, for example `the agent gave no sign 45s after the firmware started "UEFI QEMU NVMe Ctrl wqroot 1" at 3s (no line "wqagent" on COM1, no write to the mailbox: the command did not run); podvm boots the guest a second time`. A second stall ends the run with exit 125 and a line that names both stalls. A line of the agent on COM1 or a write to the mailbox, also in the time of the stop, gives no second boot: the command runs at most once. `PODVM_WINDOWS_RUN_RETRY=0` turns the second boot off; `PODVM_WINDOWS_RUN_SILENCE=0` turns the watch off. `PODVM_WINDOWS_KEEP_FAILED` keeps the evidence of each boot in `timeout-TOKEN-bootN`.

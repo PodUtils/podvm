@@ -291,12 +291,19 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `PODVM_RUNSC`, else of `PATH` (with its `gvisor-bin/` sidecars), else
   the pinned gVisor of the store, which podvm fetches once (T-2009). A
   fetch that fails refuses by name. It serves a foreground `run`
-  only, with no terminal, a numeric `--user`, and no `--timeout`,
-  `--tmpfs`, `--network broker` or `--podvm-confine`. The network is the
-  host's. Where podvm runs as root, `runsc` keeps a mounted `null-netns`
+  only, with no terminal, and no `--timeout`,
+  `--tmpfs`, `--network broker` or `--podvm-confine`. `--user` takes a
+  name or a number of the image, as runc resolves it, and the command gets
+  the supplementary groups that the image gives that user (T-2280). With
+  no `--user` and no `--podvm-init=image`, the command runs as uid 0 also
+  where the image has a `USER`: the files of the tree keep the owners of
+  the extraction there, so another uid could not write the files that the
+  image gives it. The network is the host's. Where podvm runs as root, `runsc` keeps a mounted `null-netns`
   in `<store>/runsc/state`; unmount it before you remove the store. With
   `--podvm-init=image` the tier runs the init of the image as PID 1 of the
-  sandbox (T-2007; [the init of an image](#the-init-of-an-image)).
+  sandbox (T-2007; [the init of an image](#the-init-of-an-image)). The
+  init is root of the sandbox; the command runs as `--user`, else as the
+  `USER` of the image (T-2280).
 - `--podvm-tier=unkernel` needs `unkernel-oci` (`PODVM_UNKERNEL` or
   `PATH`; `tools/unkernel-oci/` with its `node_modules`). It
   runs a linux/arm64 image only (the default platform of the tier) in

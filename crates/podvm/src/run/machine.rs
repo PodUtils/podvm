@@ -41,6 +41,7 @@ pub(super) struct Prepared {
     pub(super) held: std::sync::Mutex<Option<podvm_image::store::Lock>>,
     pub(super) record: podvm_image::Record,
     pub(super) loud: bool,
+    pub(super) user: Option<String>, // T-2280: `super::runsc::user_of`
 }
 
 pub(super) fn prepare_image(
@@ -98,9 +99,10 @@ pub(super) fn prepare_image(
     };
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
     // TODO/cli.md T-2260 (QA-B44-05): the guest runs the payload as root.
+    let user = super::runsc::user_of(tier, o, &cfg.config.user); // T-2280: runsc
     if tier != "incus" {
-        let tree = rootfs.to_string_lossy();
-        super::home::docker_home(&mut env, (&cfg.config.env, &o.env), &tree, None);
+        let (tree, spec) = (rootfs.to_string_lossy(), user.as_deref());
+        super::home::docker_home(&mut env, (&cfg.config.env, &o.env), &tree, spec);
     }
     // TODO/machine.md T-1885: with -t the guest's terminal takes stdin
     // live (`machine/guest/tty.rs`); a read here left the pump nothing but
@@ -123,6 +125,7 @@ pub(super) fn prepare_image(
         held: std::sync::Mutex::new(Some(held)),
         record,
         loud: o.ask.verbose,
+        user,
     })
 }
 
