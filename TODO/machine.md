@@ -9348,6 +9348,8 @@ Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a ru
 
 **Amended (2026-12-08), a bisect.** `kvm.yml` run 48018370879 (`582b048c`) gave the watch its first field data: two runs ended at 45 s, one waited 600 s in experiment 450, and the screen kept the logo of the firmware with one vCPU at 100 %. A bisect on the fleet machine of request #788 (experiment 450 at `43ef9b43`, `ba28e72e` with the RAM object of `pod_guest::plan`, `ec5c9c98` with the watch, and `b90d7ecb`, with the QEMU of Debian 10.0.13 and the QEMU of Ubuntu 10.2.1 of the runner in a chroot) found no fault of either change: each revision passed its runs in 18 to 25 s, and each revision, `43ef9b43` too, hung at times (a setup that ended 125 at 923 s and at 1223 s), with a fast run minutes later. Run 47475067942 at `b77fce73`, before both changes, had the same hang. The stall is of the host or of the first boot (unknown cause, -), and the watch makes it end in 45 s in place of 600 s. Next: since the watch proves that the agent did not run, a second boot of the same run where the first one stalls is safe; take it, with one line that names the first stall.
 
+**Amended (2026-12-08), the second boot.** `44f72fd1`: where the watch ends a boot with no sign of the agent, podvm keeps the evidence of that boot (`PODVM_WINDOWS_KEEP_FAILED/timeout-TOKEN-boot1`), stages the run again (a new mailbox, overlay and copy of the UEFI variables) and boots once more with the same token and command, with the line "the agent gave no sign 45s after the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 3s (no line \"wqagent\" on COM1, no write to the mailbox: the command did not run); podvm boots the guest a second time". A sign of the agent (also one seen in the time of the stop), a signal or a second stall ends the run as before; a second stall names both. `PODVM_WINDOWS_RUN_RETRY` (0 or 1, default 1) turns off only the second boot. The table test `run_silence_boots_again_once_and_only_where_the_agent_gave_no_sign` (8 rows) pins that the command runs at most once. Remaining: a `kvm.yml` run (`only=windows`) in which a stall happens and the run passes on its second boot.
+
 # T-2265: A Windows install that stops in "copying files" waits to its deadline of 2 h
 
 **Source:** `kvm.yml` run 47475067942 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", on `b77fce73`, 2026-12-05)
@@ -9717,7 +9719,7 @@ Follow docs/methodology/references.md: capture the tree at a commit as an issue 
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9741,6 +9743,9 @@ The store before PATH applies the ruling of 2026-12-03 (a call of the lead; the 
 
 `PODVM_QEMU=PATH podvm run --rm --verbose --podvm-tier=machine mirror.gcr.io/library/alpine:3.20 true` runs that program on a host with another `qemu-system-x86_64` on PATH, and with no variable the run takes the QEMU of podos in the store; the table test fails on the old code.
 
+## Done
+
+**Done (2026-12-08).** `49524424`: `crates/podvm/src/qemu_choice.rs` gives the one rule, `PODVM_QEMU`, then the QEMU of podos in the store, then PATH with one line, and the firmware directory that follows the choice (`PODVM_QEMU_SHARE`, else the store, else the `../share/qemu` of the program, else `/usr/share/qemu`). The Linux machine tier, `machine ssh`, the Windows plan, the PVM host and `doctor` take it; `PODVM_QEMU=OCI:PATH` of pod-enter stays. The table test of the order (the variable, the store, the store failed with PATH, none) passes, and the test of `emulator_for` and `arch::emulator` with the variable fails on the old code. On the fleet machine (request #788), with `/usr/bin/qemu-system-x86_64` (Debian 10.0.13) on PATH: no variable ran the store QEMU 11.1.3; `PODVM_QEMU=/usr/bin/qemu-system-x86_64` ran that program; `PODVM_QEMU=/nonexistent` exited 125 with "machine tier: /nonexistent: No such file or directory (os error 2)"; `doctor` and `windows doctor` name the store QEMU. The run took TCG because `/dev/kvm` of that machine was no longer a device (an empty regular file of mode 000; `doctor` gave "open(/dev/kvm, O_RDWR)=ENOTTY"), so the choice of TCG was right.
 
 # T-2290: The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro
 
