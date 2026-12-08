@@ -92,6 +92,9 @@ pub fn for_init(init: i32) -> std::io::Result<Inner> {
 pub fn take(path: &CStr) -> std::io::Result<()> {
     // SAFETY: a C string that lives for the call; descriptors of this child.
     unsafe {
+        // T-2278: a caller under `nohup` ignores SIGHUP; the command must
+        // get the default action, as the hangup of its terminal ends it.
+        crate::machine::guest::signals::default_hangup();
         setsid();
         let fd = open(path.as_ptr(), O_RDWR);
         if fd < 0 {
@@ -245,6 +248,56 @@ fn pump(master: i64, input: bool) -> ! {
 
 #[cfg(test)]
 mod tests {
+    /// T-2278: a command that `take` starts gets the default SIGHUP, also
+    /// where the test process ignores it (`nohup`). The table runs one
+    /// shell for each start: with SIGHUP ignored in the parent, the old
+    /// `take` left it ignored and the shell lived to its end.
+    #[test]
+    fn a_command_of_a_new_session_gets_the_default_sighup() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        unsafe extern "C" {
+            fn signal(sig: i32, handler: usize) -> usize;
+        }
+        // SAFETY: SIG_IGN (1) for SIGHUP; no handler of the test runs.
+        unsafe { signal(1, 1) };
+        type Hook = fn() -> std::io::Result<()>;
+        let rows: [(&str, Hook, bool); 3] = [
+            ("take", || super::take(c"/dev/null"), true),
+            (
+                "default_hangup",
+                || {
+                    crate::machine::guest::signals::default_hangup();
+                    Ok(())
+                },
+                true,
+            ),
+            // The control: no reset, so the ignored SIGHUP stays.
+            ("no reset", || Ok(()), false),
+        ];
+        for (what, hook, hangs_up) in rows {
+            let mut cmd = std::process::Command::new("/bin/sh");
+            cmd.args(["-c", "kill -HUP $$; sleep 5; exit 0"]);
+            // SAFETY: each hook makes system calls only.
+            unsafe { cmd.pre_exec(hook) };
+            let mut child = cmd.spawn().expect("sh starts");
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            // The control shell sleeps 5 s and ends with 0.
+            let status = loop {
+                if let Some(s) = child.try_wait().unwrap() {
+                    break Some(s);
+                }
+                if std::time::Instant::now() > end {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            };
+            let status = status.unwrap_or_else(|| panic!("{what}: no end in 20 s"));
+            assert_eq!(status.signal() == Some(1), hangs_up, "{what}: {status:?}");
+        }
+    }
+
     /// The end of the input is one VEOF after a whole line or no byte, and
     /// two after a line with no end: the first one gives the line to the
     /// reader, and the second one is its end (TODO/cli.md T-1817).

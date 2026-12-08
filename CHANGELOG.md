@@ -8,6 +8,13 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a command on a new terminal or in a new session gets the default SIGHUP, 2026-12-08
+
+`nohup` makes a process ignore SIGHUP, and a child keeps that over `exec`. A payload that podvm started under `nohup` then did not end at the hangup of its terminal. Commit `e29ae166` fixed the exec port of the guest (`spawn_tty`). Now the payload of the PID namespace of a user run, the init of the image (`guest-init`), the command of `guest-tty` and the command that an init joins on a pty (`initns::pty::take`) reset SIGHUP to its default before `exec`. The launcher of `run -d` of the incus tier keeps what it has: it has no terminal, so no hangup reaches it.
+
+Record: T-2278.
+Deployed: not deployed; no version change.
+
 ### Added: `podvm doctor --json`, each rung with its cause and its fix, 2026-12-08
 
 Record: T-2273 (PodUtils/podvm#784).

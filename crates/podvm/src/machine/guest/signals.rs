@@ -22,6 +22,19 @@ use std::io::Write;
 
 use podvm_probe::sys as k;
 
+/// TODO/machine.md T-2278: give SIGHUP its default action again. `nohup`
+/// makes a process ignore SIGHUP, and a child keeps that over `exec`. A
+/// command on a new terminal or in a new session must get the hangup of
+/// its terminal, as a docker payload does. Call it in the child before
+/// `exec`: it makes one system call and is safe after `fork`.
+pub fn default_hangup() {
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    // SAFETY: SIG_DFL (0) for SIGHUP (1); no handler runs.
+    unsafe { signal(1, 0) };
+}
+
 /// The file of the pid of the command in the guest.
 pub const PID_FILE: &str = "/podvm-cmd.pid";
 const UP: &str = "PODVM-SIGNALS-";

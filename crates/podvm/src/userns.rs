@@ -412,8 +412,8 @@ pub fn enter_if(argv: &[String]) {
     if pid2 == 0 {
         // SAFETY: the write end of pid 1.
         unsafe { close(code_w) };
-        // TODO/enter.md T-2054 (OQ-08): the payload reads no argv and no
-        // environment of podvm in `/proc/2`.
+        // TODO/enter.md T-2054 (OQ-08): the payload reads no argv or env of podvm.
+        crate::machine::guest::signals::default_hangup();
         if let Err(e) = podvm_enter::title::hide(TITLE_RUN) {
             HIDDEN.store(e.errno.max(1), Ordering::Relaxed);
         }

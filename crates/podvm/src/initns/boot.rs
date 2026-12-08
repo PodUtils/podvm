@@ -189,7 +189,9 @@ fn become_init(spec: &Spec, leaves: Option<&cgroup::Leaves>, slave: Option<&Path
     if let Err(e) = super::harden::apply(&spec.limits, spec.no_new_privs) {
         return e;
     }
-    // A session of its own, with the console on 0, 1 and 2.
+    // A session of its own, with the console on 0, 1 and 2. T-2278: the
+    // init gets the default SIGHUP, whatever the caller ignored.
+    crate::machine::guest::signals::default_hangup();
     // SAFETY: setsid takes nothing; dup2 takes two open descriptors.
     unsafe { setsid() };
     if let Ok(con) = std::fs::OpenOptions::new()

@@ -269,6 +269,9 @@ pub fn guest_main(args: &[String]) -> i32 {
     };
     let fd = tty.as_raw_fd();
     // SAFETY: plain system calls on the descriptor of this frame.
+    // T-2278: the command gets the default SIGHUP, as the hangup of its
+    // terminal must end it, whatever the caller ignored.
+    super::signals::default_hangup();
     unsafe {
         setsid();
         ioctl(fd, TIOCSCTTY, 0);
