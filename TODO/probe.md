@@ -2173,3 +2173,34 @@ Ask podcrates by COORD-307 (#754, `(to podcrates)`): (a) the user namespace of t
 ## Prove
 
 As uid 1000 with a range: a static payload of an image with `USER 1001` gives uid 1001 of the kernel and cannot write a file of root; `run -d -v DIR:/d:overlay -u 1234 public.ecr.aws/docker/library/alpine:3.20 sh -c 'echo x > /root/qa'` fails with "Permission denied".
+
+# T-2279: A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run
+
+**Source:** the review of the batch B8 of 2026-12-08 (`1d45c203`, PodUtils/podvm#754), finding S1
+**Category:** probe
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A run on the namespace rung with a subordinate range (T-1911, T-2220) maps the ids of the image into the range, and the payload runs as a non-zero id of the image (`USER 1001`, `-u 1234`) in the user namespace that owns its mount namespace. The files of the root of the image stay owned by inside uid 0 with their setuid bit. A setuid-root program of the image (`su`, `mount`, `passwd` in a Debian image) then runs with euid 0 in that namespace, and euid 0 there can change the mounts of that namespace, for example `mount -o remount,rw` of a `-v HOST:DIR:ro` volume, and then write the host files of the caller. A run with one id and a nested map `<uid> 0 1` (podcrates `ns_lock`) has the lock of the kernel (`MNT_LOCK_READONLY`) and no such path.
+
+## Premise
+
+Not reproduced yet (-). The review read it from the code of podvm and of podcrates `v0.90.0` (`ns_lock.rs` `nested_for` and `Nested::enter` return before `unshare` where the plan maps the ids). Docker gives the same image a setuid `su`, but its root does not own the mounts of a read-only volume of the host.
+
+## Approach
+
+1. Reproduce it on a test machine as uid 1000 with a range: a Debian image, `USER 1001`, `-v DIR:/d:ro`, and a setuid program that calls `mount` (or a static test program, setuid root in a test image), with no exploit.
+2. The fix in podcrates (a COORD ask): with a range, nest a user namespace of the range lines and a mount namespace after the mounts, then drop to the ids, so the kernel locks the mounts as it does for one id.
+3. Until the fix is taken: keep `--read-only` and overlay volumes off the range when the ids are not 0 (the batch B8 keeps them so), and decide for the plain range run with `-v ...:ro` (a call of the owner if it breaks setuid programs of an image: `no_new_privs` for such a run, `nosuid` on the root, or the one-id route).
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm -u 1001 -v DIR:/d:ro IMAGE /bin/remount-test` (the run of step 1, as uid 1000 with a range) cannot write DIR (EROFS or EPERM), and the same run of the old code writes it; a table test of the plan (range, ids, volumes) against the nested lock passes.
