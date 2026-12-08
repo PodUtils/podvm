@@ -166,7 +166,7 @@ pub fn write_disk(
         super::qcow2::Part::File(super::gpt::START, &raw, fs_bytes),
         super::qcow2::Part::Bytes(gpt.size - cluster, gpt.tail(&ids, cluster)),
     ];
-    let whole = super::qcow2::Disk::new(gpt.size, parts)?;
+    let whole = super::qcow2::Disk::new(gpt.size, parts).map_err(|e| e.to_string())?;
     let qcow_path = dir.join("rootfs.img");
     let qcow = std::fs::OpenOptions::new()
         .read(true)
@@ -175,7 +175,7 @@ pub fn write_disk(
         .mode(0o600)
         .open(&qcow_path)
         .map_err(|e| what(&qcow_path, e))?;
-    super::qcow2::write_disk(&whole, &qcow)?;
+    super::qcow2::write_disk(&whole, &qcow).map_err(|e| e.to_string())?;
     drop(whole);
     drop(raw);
     std::fs::remove_file(&raw_path).map_err(|e| what(&raw_path, e))?;

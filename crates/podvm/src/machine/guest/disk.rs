@@ -40,67 +40,17 @@ pub use guest::root_main as guest_root_main;
 /// each file is root's, with the mode of the tree. podvm reads the sidecar
 /// as its incus tier does (`incus::image::intended`,
 /// `incus::xattrs::unset_of`): a line that does not parse is passed over.
+/// A `security.capability` of the tree goes to the disk as v2, and one of
+/// the sidecar stays as the image has it (T-1999; the walk of `pod_guest`
+/// does it, PodUtils/podvm#753).
 pub(crate) fn walk(rootfs: &Path) -> Result<pod_guest::ext4::tree::Tree, String> {
     let text = std::fs::read_to_string(rootfs.with_file_name(".meta.jsonl")).unwrap_or_default();
     let meant = pod_guest::ext4::tree::Meant {
         owners: crate::incus::image::intended(&text),
         unset: crate::incus::xattrs::unset_of(&text),
     };
-    let mut tree = pod_guest::ext4::tree::Tree::walk(rootfs, &meant)
-        .map_err(|e| format!("the root disk of {}: {e}", rootfs.display()))?;
-    capabilities_of_the_tree_as_v2(&mut tree, &meant.unset);
-    Ok(tree)
-}
-
-/// TODO/machine.md T-1999: an extraction in a user namespace (the
-/// namespace rung) leaves `security.capability` on the tree as v3, with
-/// the host uid of the namespace's root as its root id (1000 for the
-/// user 1000). The kernel of a guest has no such namespace: it takes a v3
-/// capability only where the root id is its own root (0), so `ping` of the
-/// hosted snapshot ran with no `cap_net_raw`, while `getcap` (which hides
-/// the root id) printed the capability. The value of the tree goes as v2,
-/// as the incus tier writes it ([`crate::incus::xattrs::v2_of`]). A value
-/// of the sidecar is the image's own bytes (the extraction could not set
-/// it) and stays as the image has it. The walk of `pod_guest` keeps the
-/// value of the tree; the change belongs in podcrates (rule 2a).
-pub(crate) fn capabilities_of_the_tree_as_v2(
-    tree: &mut pod_guest::ext4::tree::Tree,
-    unset: &std::collections::HashMap<String, Vec<pod_guest::ext4::tree::Attr>>,
-) {
-    use pod_guest::ext4::tree::Kind;
-    const CAP: &str = "security.capability";
-    // The nodes with a capability of the sidecar, by each of their paths.
-    let mut of_sidecar = std::collections::HashSet::new();
-    let mut todo = vec![(0usize, String::new())];
-    while let Some((n, rel)) = todo.pop() {
-        if unset
-            .get(&rel)
-            .is_some_and(|a| a.iter().any(|(name, _)| name == CAP))
-        {
-            of_sidecar.insert(n);
-        }
-        if let Some(Kind::Dir(list)) = tree.nodes.get(n).map(|node| &node.kind) {
-            for (name, child) in list {
-                let name = String::from_utf8_lossy(name);
-                let r = if rel.is_empty() {
-                    name.into_owned()
-                } else {
-                    format!("{rel}/{name}")
-                };
-                todo.push((*child, r));
-            }
-        }
-    }
-    for (n, node) in tree.nodes.iter_mut().enumerate() {
-        if of_sidecar.contains(&n) {
-            continue;
-        }
-        for (name, value) in &mut node.xattrs {
-            if name == CAP {
-                *value = crate::incus::xattrs::v2_of(std::mem::take(value));
-            }
-        }
-    }
+    pod_guest::ext4::tree::Tree::walk(rootfs, &meant)
+        .map_err(|e| format!("the root disk of {}: {e}", rootfs.display()))
 }
 
 /// The modules of the disk, out of the pinned modloop, with each module

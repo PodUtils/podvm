@@ -8,6 +8,23 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the root disk of an image and the qcow2 disk of an incus VM come from `pod_guest` of podcrates `v0.90.0`, 2026-12-08
+
+Record: T-1998, T-1999.
+Deployed: not deployed; no version change.
+
+- The walk of `pod_guest::ext4` gives a `security.capability` of the
+  tree to the root disk of the machine tier as v2 (PodUtils/podvm#753).
+  podvm removed its own step after the walk. A v3 value with any root id
+  goes as v2, and a value of the sidecar stays as the image has it, as
+  before. A value of the tree that is not v1, v2 or v3 of its size now
+  stops the build of the root disk with one line that names the file.
+  Before, the disk took it unchanged. A kernel does not store such a
+  value.
+- The qcow2 disk of an incus VM comes from `pod_guest::qcow2::write_disk`
+  (PodUtils/podvm#743). podvm removed its own writer of a disk of parts.
+  The bytes of the disk do not change.
+
 ### Changed: podcrates `v0.90.0`; `printf` in `--format`; QEMU and guest kernels of podos `podos-20261204-30d303b`, 2026-12-08
 
 Record: T-2276.
