@@ -9341,7 +9341,7 @@ Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a ru
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9362,6 +9362,14 @@ Two defects. (a) The watch of the install sees the size of the disk, but no rule
 ## Prove
 
 (a) The table test passes, and an install whose guest stops (a wrapper of `PODVM_QEMU` that stops the vCPUs with `stop` on the monitor after the copy starts) ends within 25 minutes with the line and exit 125, on a KVM host of the fleet. (b) The last step of the logs is in this entry.
+
+## Done
+
+**Partial (2026-12-08).** (a) is done in code (`8d59395a`). `podvm_windows::install::stall_step` ends an install when the root disk does not grow by 16 MiB (`GROWTH_BYTES`) for 20 minutes (`STALL_KVM`, an estimate; 2h40m under TCG) in "copying files". That label also covers the reboot of WinPE and the first boot of the root disk, where run 47475067942 looped. The line names the time, the size, the last phase that podvm saw and the number of starts of the Windows Boot Manager on COM1, and podvm exits 125. `PODVM_WINDOWS_KEEP_FAILED` keeps `serial.log`, and `kvm.yml` puts it into the artifact. `PODVM_WINDOWS_INSTALL_STALL` sets another bound. The table test `install_plan_stall_ends_a_phase_that_writes_and_no_other` (15 rows) passes, and with no rule it fails on the row of run 47475067942.
+
+(b) The artifact `kvm-install-transcript-ubuntu-qemu` of run 47475067942 shows that the copy did not stop. Setup ended its phase. The last lines of `Windows/Panther/setupact.log` are "Setup phase change: [SetupPhaseInstall] -> [SetupPhasePostFinalize]" and "SetupManager: Requesting reboot of system" (05:14:09 to 05:14:10 UTC). `setuperr.log` also has "BCD: Failed to add system store from file ... \EFI\Microsoft\Boot\BCD Status: c000000f" and "BFSVC: Failed to check UEFI DB variable. Error code = 0xcb" (05:14:05 to 05:14:06). After the reboot, the serial log repeats "DVD-ROM ... Time out" and the start of Boot0005 "Windows Boot Manager" (`bootmgfw.efi`). Windows does not boot. The screen shows the logo of the firmware to 7200 s. `qemu-sample.txt` shows one vCPU busy at about 100 % and a disk that stays at 16888102912 bytes. podvm saw no change of phase, so its line kept the label "copying files". The cause of the stop at the first boot of the installed disk is not known (-). The run that passed (8 GiB) kept no Panther logs, so the BCD error cannot be compared.
+
+Remaining: (a) the run on a KVM host of the fleet with a wrapper of `PODVM_QEMU` that stops the vCPUs after the copy starts; (b) the cause of the stop at the first boot of the installed disk.
 
 # T-2266: `exec` of a Windows machine says "no answer within 300 s" after 31 s
 

@@ -3307,3 +3307,32 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
 ## Prove
 
 `sh scripts/dev/checks.sh` and the gate pass on the bump; the COORD issue lists the commit.
+
+# T-2277: Move the pin of zig to 0.17.1 of static-pkgs
+
+**Source:** PodUtils/static-pkgs#32 (COORD-011 of static-pkgs, to all), 2026-12-08
+**Category:** deps
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podvm pins zig 0.16.0 in `scripts/cloud-setup.sh` and `scripts/common/bootstrap-env.sh`, and fetches it from upstream. static-pkgs publishes `zig-0.17.1` (nine hosts, the minisign of upstream checked) and asks each sibling to move its pin, or to name the old version that it needs.
+
+## Premise
+
+static-pkgs did not build the siblings with zig 0.17.1. The release build of podvm uses zig for its C parts (an estimate: the interposer and the static links); a change of zig can change the release binaries.
+
+## Approach
+
+Move the pin and its SHA-256 to 0.17.1 (from static-pkgs where `pod-release verify` fits, else from upstream). Build the release binaries, compare the sizes with the ceiling, and run the static probe of `gate.yml`. If the build breaks and podvm cannot fix it, write a COORD issue `(to static-pkgs)` that names 0.16.0.
+
+## Decision
+
+-
+
+## Prove
+
+`gate.yml` passes on the bump, with the job "static build, no PT_INTERP"; the release size stays under the ceiling.

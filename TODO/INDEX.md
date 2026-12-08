@@ -816,7 +816,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2262](machine.md) | P2 | M | none | machine | open | A run of the ValidationOS guest through the mailbox waits 600 s at times, and the agent writes no WQREADY.TXT |
 | [T-2263](cli.md) | P1 | M | none | cli | done | The findings of the sixteenth outside pass (2026-12-05, the candidate `4230e6a8`) |
 | [T-2264](machine.md) | P1 | M | none | machine | done | An install whose guest stops at the firmware waits 2 h, and Setup fails on the row with the Hyper-V flags, NVMe and 8 GiB |
-| [T-2265](machine.md) | P2 | M | none | machine | open | A Windows install that stops in "copying files" waits to its deadline of 2 h |
+| [T-2265](machine.md) | P2 | M | none | machine | partial | A Windows install that stops in "copying files" waits to its deadline of 2 h |
 | [T-2266](machine.md) | P1 | S | none | machine | done | `exec` of a Windows machine says "no answer within 300 s" after 31 s |
 | [T-2267](cli.md) | P1 | S | none | cli | done | `cp CTR:PATH - >&-` as uid 1000 writes its stream to nothing with exit 0 |
 | [T-2268](machine.md) | P1 | S | none | machine | done | A test of the DOS cache changes `PODVM_WINDOWS_BASE` while the tests of the catalog read it |
@@ -828,10 +828,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
 | [T-2276](deps.md) | P1 | M | none | deps | open | Take podcrates `v0.90.0` |
+| [T-2277](deps.md) | P3 | S | none | deps | open | Move the pin of zig to 0.17.1 of static-pkgs |
 
 ## Counts
 
-762 entries: 38 open, 41 partial, 11 blocked, 672 done.
+763 entries: 38 open, 42 partial, 11 blocked, 672 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -842,9 +843,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 3 | 19 | 0 | 300 | 322 |
-| P2 | 26 | 18 | 6 | 244 | 294 |
-| P3 | 9 | 4 | 5 | 52 | 70 |
-| **All** | 38 | 41 | 11 | 672 | 762 |
+| P2 | 25 | 19 | 6 | 244 | 294 |
+| P3 | 10 | 4 | 5 | 52 | 71 |
+| **All** | 38 | 42 | 11 | 672 | 763 |
 
 ## Work order
 
