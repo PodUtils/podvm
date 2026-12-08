@@ -420,9 +420,10 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   namespace with no PID namespace, and only at `EPERM` (podcrates
   `v0.90.0`). Before the entry, `run`, `run -d` and `create` mount a fresh
   proc in a child with the namespaces of the entry. Where the payload
-  would get no `/proc`, the run stops with one line that names the errno
-  and the cause, and exit 125. `PODVM_PROC=none` lets it go on with no
-  `/proc`, with that line. A foreground run of an unprivileged caller with
+  would get no `/proc`, the run goes on with one line that names the errno
+  and the cause (PodUtils/podvm#798: "behaviour unchanged, plus the
+  explicit line"); `PODVM_PROC=require` stops it with that line and exit
+  125. A foreground run of an unprivileged caller with
   its own user namespace (T-1909) tried its proc already. Measured on a
   host that permits procfs only; the refusal follows from the code, not a
   run on a refusing host (-).

@@ -104,12 +104,12 @@ pub const USER: &[Group] = &[
             ),
             v(
                 "PODVM_PROC",
-                "none",
-                "none lets a run, run -d or create of the namespace rung go on where the host \
-                 refuses a fresh proc and gives the payload no /proc in its place (an AppArmor \
-                 profile that refuses each proc mount with EACCES). Without it, such a run \
-                 stops with one line and exit 125 before the entry. Any other value leaves the \
-                 stop on.",
+                "require",
+                "require stops a run, run -d or create of the namespace rung with one line and \
+                 exit 125 where the host refuses a fresh proc and gives the payload no /proc in \
+                 its place (an AppArmor profile that refuses each proc mount with EACCES). \
+                 Without it, such a run goes on with no /proc and one line that names the \
+                 cause. Any other value leaves the run going on.",
             ),
             v(
                 "PODVM_MODE",

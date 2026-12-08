@@ -16,12 +16,15 @@
 //! (PodUtils/podcrates#317 asks for it). Before the entry, podvm mounts a
 //! fresh proc on the `/proc` of the tree in a child that it throws away,
 //! with the namespaces of the entry, and [`decide`] takes the outcome:
-//! a run whose payload would get no `/proc` stops with one line and exit
-//! 125, unless the caller sets `PODVM_PROC=none`.
+//! a run whose payload would get no `/proc` goes on with one line that names
+//! the cause (the owner's acceptance of PodUtils/podvm#798: "behaviour
+//! unchanged, plus the explicit line"), and stops with that line and exit
+//! 125 where the caller sets `PODVM_PROC=require`.
 
 use pod_hostprobe::sys::{self, CBuf, Errno};
 
-/// The variable of the opt-in: `none` runs a payload with no `/proc`.
+/// The variable of the opt-in: `require` stops a run whose payload would get
+/// no `/proc`.
 pub(crate) const VAR: &str = "PODVM_PROC";
 
 /// The outcome of a fresh proc in the namespaces of the entry.
@@ -54,15 +57,16 @@ pub(crate) enum Verdict {
     /// The probe could not tell: the run goes on, and pod-enter's line
     /// names a refused mount.
     Unknown,
-    /// No `/proc`, at the opt-in: the run goes on, and podvm writes the line.
+    /// No `/proc`: the run goes on, and podvm writes the line.
     Without(String),
-    /// No `/proc`: the run stops with the line and exit 125.
+    /// No `/proc`, at `PODVM_PROC=require`: the run stops with the line and
+    /// exit 125.
     Refused(String),
 }
 
-/// The decision for the outcome `fresh` of the entry `shape`. `none_ok`:
-/// the caller set `PODVM_PROC=none`.
-pub(crate) fn decide(fresh: Fresh, shape: Shape, none_ok: bool) -> Verdict {
+/// The decision for the outcome `fresh` of the entry `shape`. `require`:
+/// the caller set `PODVM_PROC=require`.
+pub(crate) fn decide(fresh: Fresh, shape: Shape, require: bool) -> Verdict {
     let e = match fresh {
         Fresh::Mounted => return Verdict::Fresh,
         Fresh::Unknown => return Verdict::Unknown,
@@ -85,14 +89,14 @@ pub(crate) fn decide(fresh: Fresh, shape: Shape, none_ok: bool) -> Verdict {
         e.name(),
         e.0
     );
-    if none_ok {
-        Verdict::Without(format!(
-            "the payload runs with no /proc at {VAR}=none: {cause} (TODO/enter.md T-2285)"
+    if require {
+        Verdict::Refused(format!(
+            "{cause}; podvm stops the run at {VAR}=require (TODO/enter.md T-2285)"
         ))
     } else {
-        Verdict::Refused(format!(
-            "{cause}; podvm does not run a payload with no /proc: set {VAR}=none to run it \
-             so (TODO/enter.md T-2285)"
+        Verdict::Without(format!(
+            "the payload runs with no /proc: {cause}; {VAR}=require stops such a run \
+             (TODO/enter.md T-2285)"
         ))
     }
 }
@@ -191,8 +195,8 @@ pub(super) fn check_rung(
     };
     let target = std::path::Path::new(rootfs).join("proc");
     let fresh = probe(&target.to_string_lossy(), shape);
-    let none_ok = std::env::var(VAR).is_ok_and(|v| v == "none");
-    match decide(fresh, shape, none_ok) {
+    let require = std::env::var(VAR).is_ok_and(|v| v == "require");
+    match decide(fresh, shape, require) {
         Verdict::Fresh | Verdict::Bound | Verdict::Unknown => Ok(()),
         Verdict::Without(line) => {
             eprintln!("podvm {verb}: {line}");
@@ -210,10 +214,10 @@ mod tests {
     use super::*;
 
     /// One table: the outcome of the fresh proc, the PID namespace, a
-    /// payload of host uid 0 or not, and the opt-in. Before T-2285 each
-    /// refused row ran with no `/proc` and exited 0.
+    /// payload of host uid 0 or not, and `PODVM_PROC=require`. Before T-2285
+    /// each refused row ran with no `/proc`, no line of podvm, and exit 0.
     #[test]
-    fn a_payload_with_no_proc_runs_only_at_the_opt_in() {
+    fn a_payload_with_no_proc_gets_a_line_and_stops_at_require() {
         const NS: Shape = Shape {
             pid: true,
             user: true,
@@ -239,18 +243,18 @@ mod tests {
             (Fresh::Unknown, ROOT_PID, false, 'U', ""),
             (perm, USER, false, 'B', ""),
             (perm, USER, true, 'B', ""),
-            (acces, USER, false, 'R', "EACCES (13)"),
-            (acces, USER, true, 'W', "only at EPERM"),
-            (perm, NS, false, 'R', "in a PID namespace"),
-            (acces, NS, false, 'R', "EACCES (13)"),
-            (acces, NS, true, 'W', "in a PID namespace"),
-            (acces, ROOT_PID, false, 'R', "uid 0 of the host"),
-            (acces, ROOT_PID, true, 'W', "uid 0 of the host"),
-            (perm, ROOT, false, 'R', "EPERM (1)"),
-            (perm, ROOT, true, 'W', "uid 0 of the host"),
+            (acces, USER, false, 'W', "only at EPERM"),
+            (acces, USER, true, 'R', "EACCES (13)"),
+            (perm, NS, false, 'W', "in a PID namespace"),
+            (acces, NS, false, 'W', "EACCES (13)"),
+            (acces, NS, true, 'R', "in a PID namespace"),
+            (acces, ROOT_PID, false, 'W', "uid 0 of the host"),
+            (acces, ROOT_PID, true, 'R', "uid 0 of the host"),
+            (perm, ROOT, false, 'W', "EPERM (1)"),
+            (perm, ROOT, true, 'R', "uid 0 of the host"),
         ];
-        for (fresh, shape, none_ok, want, words) in rows {
-            let v = decide(*fresh, *shape, *none_ok);
+        for (fresh, shape, require, want, words) in rows {
+            let v = decide(*fresh, *shape, *require);
             let (got, line) = match &v {
                 Verdict::Fresh => ('F', ""),
                 Verdict::Bound => ('B', ""),
@@ -258,11 +262,11 @@ mod tests {
                 Verdict::Without(l) => ('W', l.as_str()),
                 Verdict::Refused(l) => ('R', l.as_str()),
             };
-            let row = format!("{fresh:?} {shape:?} none_ok={none_ok}");
+            let row = format!("{fresh:?} {shape:?} require={require}");
             assert_eq!(got, *want, "{row}: {v:?}");
             assert!(line.contains(words), "{row}: {line}");
             assert_eq!(
-                line.contains("PODVM_PROC=none"),
+                line.contains("PODVM_PROC=require"),
                 got != 'F' && got != 'B' && got != 'U'
             );
             assert!(!line.contains('\n'), "{row}: one line");
