@@ -9352,6 +9352,8 @@ Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a ru
 
 **Amended (2026-12-08), run 1 of 3.** `kvm.yml` run 48130990410 (`only=windows`, `45934444`, with the watch and the second boot) passed: experiment 450 gave `exit 42` in 7 s, `cmd /c exit 42` in 8 s and `exit 7` in 7 s after a setup of 36 s, with no stall. Open: in run 48018370879 one run of experiment 450 waited 600 s ("the guest did not power off within 600s") with no line of the watch, so the watch did not see a start of the firmware there; the watch should also count from the start of the emulator where the firmware prints no line.
 
+**Amended (2026-12-08), run 2 of 3 failed.** `kvm.yml` run 48141799487 (`bf59da54`, with the QEMU 11.1.3 of podos since T-2284): the artifact holds `timeout-TOKEN-boot1` evidence in both experiments, each a first boot that stalled after "BdsDxe: starting ... wqroot 1" with `CPU 0/KVM` at 100 %. In experiment 450 the second boot passed (`exit 42` in 50 s and `cmd /c exit 42` in 60 s). In the step "the podvm run seam" of experiment 392 (`timeout 600 podvm run --podvm-tier=machine --platform windows/amd64 PROV cmd /c ver`) the second boot hung too, and nothing ended it before the bound: exit 124 ("SIGTERM came"). Two faults of `44f72fd1`: the watch does not end a second boot that stalls, and the line "podvm boots the guest a second time" is in no stderr of the job. Next: fix both, and keep the evidence of a run that SIGTERM ends.
+
 # T-2265: A Windows install that stops in "copying files" waits to its deadline of 2 h
 
 **Source:** `kvm.yml` run 47475067942 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", on `b77fce73`, 2026-12-05)
