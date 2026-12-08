@@ -25,219 +25,15 @@
 use std::path::Path;
 use std::process::Command;
 
+pub use pod_hostprobe::subid::Range;
+
 mod fits; // TODO/cli.md T-2263 (QA-B46-03)
-use fits::outside;
+mod plan; // PodUtils/podvm#754
+pub use plan::{available, own_plan, plan, refused, remember, why_not, write_maps, Plan};
+use plan::{host_plan, REFUSED};
 
 /// The variable that asks for the range.
 pub const VAR: &str = "PODVM_USERNS_RANGE";
-
-/// One range: its first host id and its count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Range {
-    pub start: u64,
-    pub count: u64,
-}
-
-/// The range of the user `uid` (named `name`) in the text of a file of the
-/// form of `/etc/subuid`: the first line whose owner is the name or the
-/// number.
-pub fn range_in(text: &str, uid: u32, name: Option<&str>) -> Option<Range> {
-    let id = uid.to_string();
-    text.lines().find_map(|l| {
-        let mut f = l.trim().split(':');
-        let (who, start, count) = (f.next()?, f.next()?, f.next()?);
-        if who != id && Some(who) != name {
-            return None;
-        }
-        let r = Range {
-            start: start.parse().ok()?,
-            count: count.parse().ok()?,
-        };
-        (r.count > 0).then_some(r)
-    })
-}
-
-/// The name of `uid` in `/etc/passwd`.
-fn user_name(uid: u32) -> Option<String> {
-    let text = std::fs::read_to_string("/etc/passwd").ok()?;
-    text.lines().find_map(|l| {
-        let f: Vec<&str> = l.split(':').collect();
-        (f.len() > 2 && f[2] == uid.to_string()).then(|| f[0].to_string())
-    })
-}
-
-/// The directories of the tools where the process has no `PATH`: the
-/// detached helpers of podvm (the removal of the trash, T-1781) run with an
-/// empty environment.
-const SYSTEM_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-
-/// The tool on PATH, or on [`SYSTEM_PATH`] with no PATH, as an absolute
-/// path.
-fn tool(name: &str) -> Option<std::path::PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_else(|| SYSTEM_PATH.into());
-    std::env::split_paths(&path)
-        .map(|d| d.join(name))
-        .find(|p| p.is_file())
-}
-
-/// The plan of the maps: the two tools and the two ranges. None where the
-/// caller does not ask, or the host lacks a part.
-pub struct Plan {
-    uidmap: std::path::PathBuf,
-    gidmap: std::path::PathBuf,
-    uids: Range,
-    gids: Range,
-}
-
-/// Does the value `var` of [`VAR`] leave the range on? Only `0` turns it
-/// off, as `0` of `PODVM_USERNS` turns off the entry; no value is the
-/// default, on.
-pub fn wanted(var: Option<&str>) -> bool {
-    var != Some("0")
-}
-
-/// The plan where the value `var` of [`VAR`] leaves the range on and the
-/// host has the tools and a range of the caller.
-pub fn plan(var: Option<&str>) -> Option<Plan> {
-    if !wanted(var) {
-        return None;
-    }
-    host_plan()
-}
-
-/// The plan of this process: [`plan`] of its own [`VAR`].
-pub fn own_plan() -> Option<Plan> {
-    plan(std::env::var(VAR).ok().as_deref())
-}
-
-/// True where the host has the tools and the ranges of the caller.
-pub fn available() -> bool {
-    host_plan().is_some()
-}
-
-/// The plan where the host has the tools and the ranges of the caller.
-fn host_plan() -> Option<Plan> {
-    host_check().ok()
-}
-
-/// Why the host gives no plan.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refusal {
-    /// The caller is uid 0, or has no range: podvm says nothing.
-    Silent,
-    /// The caller has a range, and podvm does not use it: the reason.
-    Said(String),
-}
-
-/// The plan, or why there is none. [`Refusal::Silent`] for a uid 0 (a host
-/// root holds each id already: its own range of `/etc/subuid` would hide
-/// the ids of the host, and a `cp` of root lost the right to a directory
-/// of uid 1234) and for a caller with no range.
-///
-/// TODO/cli.md T-2263 (QA-B46-03): a process in a user namespace that a
-/// runtime made (an incus container, map `0 1000000 65536`) takes the range
-/// where the map of its namespace holds the range and uid 0: there
-/// `/etc/subuid` names ids of that namespace, and `newuidmap` maps them. A
-/// range outside the map gets a [`Refusal::Said`].
-fn host_check() -> Result<Plan, Refusal> {
-    // SAFETY: getuid cannot fail.
-    let uid = unsafe { super::getuid() };
-    if uid == 0 {
-        return Err(Refusal::Silent);
-    }
-    let name = user_name(uid);
-    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
-    let uids = range_in(&read("/etc/subuid"), uid, name.as_deref());
-    let gids = range_in(&read("/etc/subgid"), uid, name.as_deref());
-    let (uids, gids) = match (uids, gids) {
-        (Some(u), Some(g)) => (u, g),
-        (None, None) => return Err(Refusal::Silent),
-        (None, Some(_)) => {
-            return Err(said(
-                uid,
-                "/etc/subgid has a range and /etc/subuid has none",
-            ))
-        }
-        (Some(_), None) => {
-            return Err(said(
-                uid,
-                "/etc/subuid has a range and /etc/subgid has none",
-            ))
-        }
-    };
-    let found = |t: &str| tool(t).ok_or_else(|| said(uid, &format!("{t} is not on PATH")));
-    let (uidmap, gidmap) = (found("newuidmap")?, found("newgidmap")?);
-    let maps = (read("/proc/self/uid_map"), read("/proc/self/gid_map"));
-    if let Some(why) = outside(&maps.0, &maps.1, uids, gids) {
-        return Err(said(uid, &why));
-    }
-    Ok(Plan {
-        uidmap,
-        gidmap,
-        uids,
-        gids,
-    })
-}
-
-fn said(uid: u32, why: &str) -> Refusal {
-    Refusal::Said(format!(
-        "the subordinate id range of uid {uid} is not used: {why}"
-    ))
-}
-
-/// The line of a caller whose range podvm does not use, or `None`. A
-/// foreground run computes it before it enters podvm's own namespace
-/// ([`remember`]), where the caller is uid 0.
-pub fn why_not() -> Option<String> {
-    REFUSAL.get().cloned().unwrap_or_else(said_now)
-}
-
-fn said_now() -> Option<String> {
-    match host_check() {
-        Err(Refusal::Said(w)) => Some(w),
-        _ => None,
-    }
-}
-
-static REFUSAL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-
-/// Keep [`why_not`] of this process before it enters a namespace.
-pub fn remember() {
-    let _ = REFUSAL.set(said_now());
-}
-
-impl Plan {
-    /// The highest id that the maps hold (0 is the caller).
-    pub fn top(&self) -> u64 {
-        self.uids.count.min(self.gids.count)
-    }
-}
-
-/// The arguments of `newuidmap PID ...`: the caller on 0, the range from 1.
-pub fn map_args(pid: i32, own: u32, r: Range) -> Vec<String> {
-    let max = r.count.min(u64::from(u32::MAX) - 1);
-    vec![
-        pid.to_string(),
-        "0".into(),
-        own.to_string(),
-        "1".into(),
-        "1".into(),
-        r.start.to_string(),
-        max.to_string(),
-    ]
-}
-
-/// Run both tools on `pid`; true where both wrote their map.
-pub fn write_maps(p: &Plan, pid: i32, uid: u32, gid: u32) -> bool {
-    let run = |tool: &Path, args: Vec<String>| {
-        Command::new(tool)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    };
-    run(&p.uidmap, map_args(pid, uid, p.uids)) && run(&p.gidmap, map_args(pid, gid, p.gids))
-}
 
 /// The hooks of the range in the crates below: a tree that a run with the
 /// range left is removed in a namespace with it, and the launcher of `run
@@ -370,8 +166,9 @@ pub fn enter_alone() -> bool {
 /// `rootfs`. The highest id that the maps hold, or `None`.
 ///
 /// ⚠ Where `newuidmap` fails after the `unshare`, the launcher stays in a
-/// user namespace of one id ([`super::with_range`]); pod-enter takes a caller
-/// in a user namespace as before, and the plan keeps its ids.
+/// user namespace of one id ([`super::with_range`]) and says the line of
+/// the tool; pod-enter takes a caller in a user namespace as before, and
+/// the plan keeps its ids.
 pub fn launcher_entry(rootfs: &Path) -> Option<u64> {
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
@@ -381,6 +178,10 @@ pub fn launcher_entry(rootfs: &Path) -> Option<u64> {
     }
     let top = super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed);
     if top == 0 {
+        // PodUtils/podvm#754: the line of a tool that refused the maps.
+        if let Some(why) = REFUSED.get() {
+            eprintln!("podvm: {why}; the user namespace of the run maps one id");
+        }
         return None;
     }
     super::owners::apply(rootfs);
@@ -418,55 +219,4 @@ fn serve_again(argv: &[String]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_range_is_found_by_name_or_by_number() {
-        let t = "root:1000000:1000000000\nubuntu:100000:65536\n2000:300000:10\n";
-        assert_eq!(
-            range_in(t, 1000, Some("ubuntu")),
-            Some(Range {
-                start: 100000,
-                count: 65536
-            })
-        );
-        assert_eq!(
-            range_in(t, 2000, None),
-            Some(Range {
-                start: 300000,
-                count: 10
-            })
-        );
-        assert_eq!(range_in(t, 3000, Some("nobody")), None);
-        assert_eq!(range_in("x:1:0\n", 1, Some("x")), None);
-    }
-
-    /// One rule for each row: only `0` turns the range off; no value is the
-    /// default, on (TODO/probe.md T-1911).
-    #[test]
-    fn only_0_turns_the_range_off() {
-        for (var, want) in [
-            (None, true),
-            (Some("1"), true),
-            (Some(""), true),
-            (Some("yes"), true),
-            (Some("0"), false),
-        ] {
-            assert_eq!(wanted(var), want, "{var:?}");
-        }
-    }
-
-    #[test]
-    fn the_caller_is_0_and_the_range_starts_at_1() {
-        let a = map_args(
-            42,
-            1000,
-            Range {
-                start: 100000,
-                count: 65536,
-            },
-        );
-        assert_eq!(a, ["42", "0", "1000", "1", "1", "100000", "65536"]);
-    }
-}
+mod tests;

@@ -8,6 +8,34 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the subordinate id range comes from pod-hostprobe, and the payload changes to its ids in pod-enter, 2026-12-08
+
+Record: T-2220 (PodUtils/podvm#754).
+Deployed: not deployed; no version change.
+
+- podvm reads `/etc/subuid` and `/etc/subgid` with
+  `pod_hostprobe::subid` of podcrates `v0.90.0`, and finds `newuidmap`
+  and `newgidmap` with `subid::tool`. The maps are `Maps::of_range`. A
+  file that is not UTF-8, that has a line that does not parse or a range
+  past the last id, or that is larger than 1 MiB is not used: the run
+  maps one id and `--user` names the cause in one line. Before, such a
+  file gave no line, and a range past the last id went to the tools.
+  With no `PATH`, the tools are looked up in `/usr/bin`, `/usr/sbin`,
+  `/bin` and `/sbin` only (before, also in `/usr/local`).
+- A `newuidmap` or `newgidmap` that refuses the map no longer writes its
+  own text on the terminal. The run maps one id, as before, and gives one
+  line that names the tool and its exit status.
+- Where the range holds the ids of `--user` or of the image's `USER`,
+  pod-enter changes the payload to them before the exec, with no nested
+  namespace of one id. A static payload, which loads no interposer, now
+  runs as its uid of the kernel and cannot write a file of root. The
+  interposer no longer drops at load on this path.
+- `run -d`, `create` and `start` with an overlay volume or `--read-only`
+  now enter the user namespace with the range, and the mount namespace of
+  the layers opens in it. Before, they used a namespace of one id, and
+  `-u 1234` could write each file of root.
+- A range that is too small for the ids gives a line with its size.
+
 ### Fixed: a command on a new terminal or in a new session gets the default SIGHUP, 2026-12-08
 
 `nohup` makes a process ignore SIGHUP, and a child keeps that over `exec`. A payload that podvm started under `nohup` then did not end at the hangup of its terminal. Commit `e29ae166` fixed the exec port of the guest (`spawn_tty`). Now the payload of the PID namespace of a user run, the init of the image (`guest-init`), the command of `guest-tty` and the command that an init joins on a pty (`initns::pty::take`) reset SIGHUP to its default before `exec`. The launcher of `run -d` of the incus tier keeps what it has: it has no terminal, so no hangup reaches it.

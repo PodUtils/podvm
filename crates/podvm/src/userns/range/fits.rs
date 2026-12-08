@@ -56,7 +56,8 @@ pub fn holds(map: &str, r: Range) -> bool {
         lines.push((inside, inside.saturating_add(count)));
     }
     lines.sort_unstable();
-    let (mut at, end) = (r.start, r.start.saturating_add(r.count));
+    let start = u64::from(r.start);
+    let (mut at, end) = (start, start + u64::from(r.count));
     for (from, to) in lines {
         if from > at {
             break;

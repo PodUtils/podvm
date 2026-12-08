@@ -109,10 +109,16 @@ fn in_user_namespace() -> bool {
 /// not uid 0 of the initial user namespace first enters a user namespace
 /// of its own, where it is uid 0 (`unshare -Ur`), and the namespace rung of
 /// pod-enter then runs in it. The process must have one thread.
-pub fn enter_own_namespace() -> Result<(), String> {
+///
+/// PodUtils/podvm#754 (T-2220): `ranged` is true where the launcher already
+/// entered a user namespace with the subordinate range of the caller (the
+/// maps of `pod_hostprobe::userns::Maps::of_range`, which `newuidmap` and
+/// `newgidmap` wrote). The mount namespace then opens in it: a nested user
+/// namespace of one id would lose the range.
+pub fn enter_own_namespace(ranged: bool) -> Result<(), String> {
     // SAFETY: geteuid takes no argument and cannot fail.
     let euid = unsafe { sys::sys(sys::SYS_GETEUID, [0; 6]) }.unwrap_or(-1);
-    if euid != 0 || in_user_namespace() {
+    if own_user_namespace(ranged, euid, in_user_namespace()) {
         let maps = pod_hostprobe::userns::Maps::of_caller();
         pod_hostprobe::userns::enter(&maps).map_err(|(step, e)| errno(step.name(), e))?;
     }
@@ -129,8 +135,19 @@ pub fn enter_own_namespace() -> Result<(), String> {
     Ok(())
 }
 
+/// Does [`enter_own_namespace`] open a user namespace of one id first? Not
+/// in a user namespace with the range (`ranged`, where the process is uid
+/// 0); else for a caller that is not uid 0, or is in a user namespace.
+fn own_user_namespace(ranged: bool, euid: i64, in_userns: bool) -> bool {
+    if ranged && euid == 0 && in_userns {
+        return false;
+    }
+    euid != 0 || in_userns
+}
+
 /// The launcher's whole entry for overlay volumes (TODO/enter.md T-2107):
-/// [`enter_own_namespace`], [`mount_all`], and, where the process is in a
+/// [`enter_own_namespace`] (`ranged`: in the user namespace with the range),
+/// [`mount_all`], and, where the process is in a
 /// user namespace (`mknod` refused, so the tree holds regular files for the
 /// devices), the binds of the host's devices that `pod-enter` makes only in
 /// a user namespace of its own ([`crate::devices::bind`], with its list,
@@ -140,8 +157,9 @@ pub fn prepare(
     rootfs: &Path,
     layers: &[Volume],
     base: Option<&str>,
+    ranged: bool,
 ) -> Result<Vec<String>, String> {
-    enter_own_namespace()?;
+    enter_own_namespace(ranged)?;
     mount_all(rootfs, layers, base)?;
     if !in_user_namespace() {
         return Ok(Vec::new());

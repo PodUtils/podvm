@@ -55,3 +55,27 @@ fn the_layers_are_in_the_tree_of_the_container() {
     );
     assert_eq!(layer_dir(Path::new("/"), 0), None);
 }
+
+/// PodUtils/podvm#754 (T-2220): one rule for each row: the launcher opens
+/// a user namespace of one id where it is not uid 0 or is in a user
+/// namespace, except uid 0 of the user namespace with the range.
+#[test]
+fn the_user_namespace_with_the_range_takes_no_namespace_of_one_id() {
+    // (ranged, euid, in a user namespace, a namespace of one id)
+    let rows = [
+        (false, 0, false, false),
+        (false, 1000, false, true),
+        (false, 0, true, true),
+        (true, 0, true, false),
+        (true, 1000, true, true),
+        (true, 0, false, false),
+        (true, 1000, false, true),
+    ];
+    for (ranged, euid, userns, want) in rows {
+        assert_eq!(
+            own_user_namespace(ranged, euid, userns),
+            want,
+            "{ranged} {euid} {userns}"
+        );
+    }
+}

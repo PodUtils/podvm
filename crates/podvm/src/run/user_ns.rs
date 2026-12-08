@@ -58,10 +58,12 @@ pub(super) fn push(
     }
     // TODO/probe.md T-1911: a run in a user namespace with the subordinate
     // range holds the ids: podvm's own of a foreground run, or the one that
-    // the launcher of `run -d`, `create` and `start` enters. There the
-    // interposer drops to the ids for real (`PODVM_IDENTITY`, also for the
-    // image's `USER`); a nested namespace would map them to the caller, and
-    // the payload would own each file of root.
+    // the launcher of `run -d`, `create` and `start` enters (also with an
+    // overlay volume or `--read-only`, PodUtils/podvm#754). There pod-enter
+    // changes the payload to the ids before the exec, with no nested
+    // namespace (podcrates `v0.90.0`), also for a static payload that loads
+    // no interposer; elsewhere it nests a namespace of one id, which maps
+    // the ids to the caller, and the payload owns each file of root.
     let top = if crate::userns::active() {
         Some(crate::userns::owners::TOP.load(std::sync::atomic::Ordering::Relaxed))
     } else if o.detach || verb == "create" {
@@ -69,76 +71,37 @@ pub(super) fn push(
             namespace_rung: true,
             loader: false,
             init: o.init_image,
-            overlay: !o.overlay_volumes.is_empty(),
-            read_only: o.read_only,
         })
     } else {
         None
     };
-    let route = Route::of(top, uid, gid, preloaded(env), o.detach || verb == "create");
-    if route.identity && o.user.is_none() {
-        env.retain(|e| !e.starts_with(&format!("{}=", crate::interpose::IDENTITY_VAR)));
-        env.push(format!("{}={uid}:{gid}", crate::interpose::IDENTITY_VAR));
-    }
-    if route.ids {
-        // A record keeps them: the launcher gives them to pod-enter where it
-        // enters no range (`podvm_supervise::launcher::ids_after_range`).
-        env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
-    }
-    if let (true, Some(spec)) = (route.kept, o.user.as_deref()) {
+    // The plan of pod-enter takes the ids, and a record keeps them.
+    env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
+    if let (false, Some(spec)) = (holds(top, uid, gid), o.user.as_deref()) {
         // TODO/cli.md T-2263 (QA-B46-03): with the reason of a range that
         // the run does not use.
-        let why = crate::userns::range::why_not();
+        let why = crate::userns::range::why_not().or_else(|| small(top, uid, gid));
         say_kept(o.ask.quiet, verb, spec, uid, Kept::OneId(why));
     }
     Ok(())
 }
 
-/// True where the interposer loads into the payload (`interpose::apply`
-/// put it in `LD_PRELOAD`): it then drops to `PODVM_IDENTITY` for real
-/// where the kernel lets it.
-fn preloaded(env: &[String]) -> bool {
-    env.iter()
-        .rev()
-        .find_map(|e| e.strip_prefix("LD_PRELOAD="))
-        .is_some_and(|v| {
-            v.split([' ', ':'])
-                .any(|p| p == crate::interpose::GUEST_PATH)
-        })
+/// TODO/probe.md T-1911: does the range, whose highest id is `top`
+/// (`None`: no range; `Some(0)`: a namespace of one id), hold the ids?
+/// pod-enter then changes the payload to them for real.
+fn holds(top: Option<u64>, uid: u32, gid: u32) -> bool {
+    top.is_some_and(|t| t > 0 && u64::from(uid.max(gid)) <= t)
 }
 
-/// TODO/probe.md T-1911: how a run of a uid other than 0 on the namespace
-/// rung gets its ids.
-#[derive(Debug, PartialEq, Eq)]
-struct Route {
-    /// `PODVM_IDENTITY` of the ids: the interposer drops to them.
-    identity: bool,
-    /// `PODVM_USERNS_IDS` in the env: a nested namespace of one id, or the
-    /// record's fallback for a launcher with no range.
-    ids: bool,
-    /// The run keeps the caller's access: the line of T-2087.
-    kept: bool,
-}
-
-impl Route {
-    /// The route for the highest id `top` that the range holds (`None`: no
-    /// range; `Some(0)`: a namespace of one id), the ids, whether the
-    /// interposer loads, and whether a record keeps the ids for a launcher.
-    fn of(top: Option<u64>, uid: u32, gid: u32, preloaded: bool, recorded: bool) -> Route {
-        let holds = top.is_some_and(|t| t > 0 && u64::from(uid.max(gid)) <= t);
-        if holds && preloaded {
-            return Route {
-                identity: true,
-                ids: recorded,
-                kept: false,
-            };
-        }
-        Route {
-            identity: false,
-            ids: true,
-            kept: true,
-        }
-    }
+/// The reason of a range that is too small for the ids, or `None`.
+fn small(top: Option<u64>, uid: u32, gid: u32) -> Option<String> {
+    let t = top.filter(|&t| t > 0)?;
+    (!holds(top, uid, gid)).then(|| {
+        format!(
+            "the subordinate id range of the caller holds the ids 1-{t}, and the run asks for \
+             {uid}:{gid}"
+        )
+    })
 }
 
 /// How a run keeps the caller's access under `--user`.
@@ -256,39 +219,40 @@ fn a_user_that_keeps_the_callers_access_is_named() {
     }
 }
 
-/// TODO/probe.md T-1911: one rule for each row: the interposer drops to
-/// the ids only where a range holds them and the interposer loads; each
-/// other run keeps a nested namespace of one id and says so. A record keeps
-/// the ids for a launcher that enters no range.
+/// TODO/probe.md T-1911: one rule for each row: the payload changes to
+/// the ids for real only where a range holds them (PodUtils/podvm#754:
+/// also with no interposer); each other run keeps a nested namespace of one
+/// id and says why, with the size of a range that is too small.
 #[cfg(test)]
 #[test]
-fn a_route_drops_for_real_only_where_the_range_holds_the_ids() {
-    let real = |ids| Route {
-        identity: true,
-        ids,
-        kept: false,
-    };
-    let one = || Route {
-        identity: false,
-        ids: true,
-        kept: true,
-    };
-    // (top, uid, gid, preloaded, recorded, route)
+fn only_a_range_that_holds_the_ids_drops_for_real() {
+    // (top, uid, gid, held, the words of the reason of a small range)
     let rows = [
-        (Some(65536), 1234, 1234, true, false, real(false)),
-        (Some(65536), 1234, 1234, true, true, real(true)),
-        (Some(65536), 65536, 1, true, false, real(false)),
-        (Some(65536), 65537, 1, true, false, one()),
-        (Some(65536), 1, 70000, true, true, one()),
-        (Some(65536), 1234, 1234, false, false, one()),
-        (Some(0), 1234, 1234, true, false, one()),
-        (None, 1234, 1234, true, true, one()),
+        (Some(65536), 1234, 1234, true, None),
+        (Some(65536), 65536, 1, true, None),
+        (
+            Some(65536),
+            65537,
+            1,
+            false,
+            Some("holds the ids 1-65536, and the run asks for 65537:1"),
+        ),
+        (Some(65536), 1, 70000, false, Some("asks for 1:70000")),
+        (Some(1), 1, 1, true, None),
+        (Some(1), 2, 2, false, Some("holds the ids 1-1,")),
+        (Some(0), 1234, 1234, false, None),
+        (None, 1234, 1234, false, None),
     ];
-    for (top, uid, gid, pre, rec, want) in rows {
+    for (top, uid, gid, held, words) in rows {
+        assert_eq!(holds(top, uid, gid), held, "{top:?} {uid} {gid}");
+        let got = small(top, uid, gid);
         assert_eq!(
-            Route::of(top, uid, gid, pre, rec),
-            want,
-            "{top:?} {uid} {gid} {pre} {rec}"
+            got.is_some(),
+            words.is_some(),
+            "{top:?} {uid} {gid}: {got:?}"
         );
+        if let (Some(l), Some(w)) = (got, words) {
+            assert!(l.contains(w) && l.lines().count() == 1, "{l}");
+        }
     }
 }

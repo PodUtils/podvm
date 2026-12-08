@@ -136,10 +136,14 @@ fn ensure() {
 
 /// TODO/probe.md T-1911: the ids that a process of the real and effective
 /// uids `ruid` and `euid` drops to at load for the identity `wanted`, or
-/// `None`. Only a process that is uid 0 for real: in a user namespace with
-/// the subordinate range of the caller, or for a host root, the kernel
-/// grants the change, and the payload then meets the kernel's checks as
-/// the user (a write of root's file fails, as in docker). A process of
+/// `None`. Only a process that is uid 0 for real: for a host root, or a
+/// payload that a run starts as uid 0 with `PODVM_IDENTITY` (the init of an
+/// image, a join of `exec`), the kernel grants the change, and the payload
+/// then meets the kernel's checks as the user (a write of root's file
+/// fails, as in docker). PodUtils/podvm#754: on the namespace rung with the
+/// subordinate range, pod-enter changes the payload to the ids before the
+/// exec (podcrates `v0.90.0`), so the payload is not uid 0 at load and this
+/// drop does nothing there. A process of
 /// another uid (the userland rung, a namespace of one id that already
 /// maps the user) and a set-user-ID program (a real uid that is not 0)
 /// change nothing; the record still answers the getters. `0:0` changes

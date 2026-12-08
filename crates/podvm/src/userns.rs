@@ -77,6 +77,8 @@ unsafe extern "C" {
 }
 
 mod host;
+mod mapped; // PodUtils/podvm#754
+use mapped::with_range;
 mod join;
 pub mod lock; // TODO/enter.md T-2105
 pub mod owners;
@@ -239,50 +241,6 @@ fn one_line(uid: u32, gid: u32) -> bool {
     maps(uid, gid)
         .iter()
         .all(|(file, line)| std::fs::write(file, line).is_ok())
-}
-
-/// The namespaces with the range: a helper forked before the `unshare`
-/// waits on a pipe, then runs `newuidmap` and `newgidmap` on this process
-/// from outside. Where the tools fail, the one line of the caller.
-fn with_range(p: &range::Plan, uid: u32, gid: u32, flags: i32) -> bool {
-    let me = std::process::id() as i32;
-    let mut ends = [-1i32; 2];
-    // SAFETY: ends has room for two descriptors.
-    if unsafe { pipe2(ends.as_mut_ptr(), 0o2000000) } != 0 {
-        return false;
-    }
-    let (r, w) = (ends[0], ends[1]);
-    // SAFETY: one thread; the child reads, runs the two tools, and exits.
-    let helper = unsafe { fork() };
-    if helper < 0 {
-        return false;
-    }
-    if helper == 0 {
-        let mut b = 0u8;
-        // SAFETY: w is the parent's end; b lives for the read.
-        let go = unsafe {
-            close(w);
-            read(r, (&raw mut b).cast(), 1) == 1
-        };
-        let ok = go && range::write_maps(p, me, uid, gid);
-        // SAFETY: the end of the helper.
-        unsafe { _exit(if ok { 0 } else { 1 }) };
-    }
-    // SAFETY: r is the helper's end.
-    unsafe { close(r) };
-    // SAFETY: one thread (the contract of the callers).
-    let opened = unsafe { unshare(flags) } == 0;
-    if opened {
-        // SAFETY: w is open; one byte from a local.
-        unsafe { write(w, [1u8].as_ptr().cast(), 1) };
-    }
-    // SAFETY: w is open; the helper sees EOF where nothing was written.
-    unsafe { close(w) };
-    let mapped = wait_for(helper) == 0;
-    if opened && mapped {
-        owners::TOP.store(p.top(), std::sync::atomic::Ordering::Relaxed);
-    }
-    opened && (mapped || one_line(uid, gid))
 }
 
 /// The whole entry, tried in a child that is thrown away: true where each

@@ -258,19 +258,18 @@ fn enter_in_launcher(
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
         caps: None,                               // podcrates `v0.90.0` (T-2276)
     };
-    // TODO/probe.md T-1911: the user namespace with the range.
-    let range = range_route(RangeAsk {
+    // TODO/probe.md T-1911: the user namespace with the range. The plan
+    // keeps its ids: pod-enter changes to the ids that the range holds
+    // (PodUtils/podvm#754, `range_route`).
+    let ranged = range_route(RangeAsk {
         namespace_rung: container.rung == "namespace",
         loader: !container.userland_exec.is_empty(),
         init: init_of_image(container),
-        overlay: !layers.is_empty(),
-        read_only: ro_root,
     })
     .then(|| RANGE_ENTRY.get())
     .flatten()
-    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)));
-    let identity = podvm_enter::envvar::first(&env, "PODVM_IDENTITY").is_some();
-    plan.userns_ids = ids_after_range(plan.userns_ids, range, identity);
+    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)))
+    .is_some();
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -334,9 +333,13 @@ fn enter_in_launcher(
         let base = podvm_enter::envvar::first(&env, "PODVM_BINDS_BASE");
         // TODO/enter.md T-2107: and the devices of the host, which pod-enter
         // binds only in a user namespace of its own, not in this one.
-        let lines =
-            podvm_enter::overlay::prepare(std::path::Path::new(&container.rootfs), &layers, base)
-                .map_err(|e| format!("starting in the launcher's own namespace: {e}"))?;
+        let lines = podvm_enter::overlay::prepare(
+            std::path::Path::new(&container.rootfs),
+            &layers,
+            base,
+            ranged,
+        )
+        .map_err(|e| format!("starting in the launcher's own namespace: {e}"))?;
         // A log that takes no line stops the notes; the payload still runs.
         for line in lines {
             if writeln!(log, "{line}").is_err() {
@@ -424,7 +427,7 @@ mod tests;
 
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
-pub use range::{ids_after_range, range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
+pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?

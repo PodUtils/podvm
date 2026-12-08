@@ -56,7 +56,7 @@ fn main() {
     std::fs::set_permissions(lower.join("b"), std::fs::Permissions::from_mode(0o644)).unwrap();
     let before = snapshot(&lower);
 
-    if let Err(e) = overlay::enter_own_namespace() {
+    if let Err(e) = overlay::enter_own_namespace(false) {
         eprintln!("overlay_layer: skipped, this host gives no namespace of its own: {e}");
         let _ = std::fs::remove_dir_all(&d);
         return;

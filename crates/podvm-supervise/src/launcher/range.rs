@@ -17,41 +17,26 @@ pub static RANGE_ENTRY: std::sync::OnceLock<RangeEntry> = std::sync::OnceLock::n
 pub type RangeEntry = fn(&std::path::Path) -> Option<u64>;
 
 /// What a launch needs of the range, from the record: the rung, a loader
-/// drive, the init of the image, an overlay volume and a read-only root.
+/// drive and the init of the image.
 #[derive(Clone, Copy, Debug)]
 pub struct RangeAsk {
     pub namespace_rung: bool,
     pub loader: bool,
     pub init: bool,
-    pub overlay: bool,
-    pub read_only: bool,
 }
 
 /// TODO/probe.md T-1911: does the launch of `ask` enter the user namespace
 /// with the range? Only a payload of pod-enter on the namespace rung. The
 /// loader family runs on the host with no root; the init of the image opens
-/// its own namespace with the range (T-2002); an overlay volume and a
-/// read-only root take a user namespace of one id in the launcher
-/// (`podvm_enter::overlay`, T-2101, T-2108), which would nest under the range
-/// and lose it.
+/// its own namespace with the range (T-2002). PodUtils/podvm#754 (T-2220):
+/// an overlay volume and a read-only root take the range too: their mount
+/// namespace then opens in it (`podvm_enter::overlay::prepare`), with no
+/// user namespace of one id.
+///
+/// The plan keeps its ids: where the namespace maps them, pod-enter changes
+/// the payload to them before the exec, with no nested namespace (podcrates
+/// `v0.90.0`), so a write of root's file fails as in docker; else it nests
+/// a namespace of one id, as before.
 pub fn range_route(ask: RangeAsk) -> bool {
-    ask.namespace_rung && !ask.loader && !ask.init && !ask.overlay && !ask.read_only
-}
-
-/// TODO/probe.md T-1911: the ids of the plan after the entry with the range
-/// that holds the ids up to `top`. Where the maps hold the ids and the
-/// interposer drops to them (`identity`: `PODVM_IDENTITY` is set), the plan
-/// names none: the payload starts as uid 0 of the namespace and drops for
-/// real, so a write of root's file fails as in docker. A nested namespace
-/// of the ids would map them to the caller, who owns each file of the tree.
-/// Each other case keeps the ids.
-pub fn ids_after_range(
-    ids: Option<(u32, u32)>,
-    top: Option<u64>,
-    identity: bool,
-) -> Option<(u32, u32)> {
-    match (ids, top) {
-        (Some((u, g)), Some(top)) if identity && u64::from(u.max(g)) <= top => None,
-        _ => ids,
-    }
+    ask.namespace_rung && !ask.loader && !ask.init
 }

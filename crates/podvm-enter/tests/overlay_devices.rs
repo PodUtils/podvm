@@ -38,7 +38,7 @@ fn main() {
             .to_string_lossy()
             .to_string(),
     };
-    let lines = match overlay::prepare(&rootfs, std::slice::from_ref(&v), None) {
+    let lines = match overlay::prepare(&rootfs, std::slice::from_ref(&v), None, false) {
         Ok(lines) => lines,
         Err(e) => {
             eprintln!("overlay_devices: skipped, this host gives no namespace of its own: {e}");
