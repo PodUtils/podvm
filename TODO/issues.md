@@ -616,7 +616,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #715 | Trusted host rung (--podvm-tier host) and own-kernel rungs (PVM, UML, WASM) with measured cost per rung | open | T-2112, T-2122, T-2120, T-2124 |
 | #716 | Throwaway test machines from a podos image on every host, to replace Incus: what an Incus trial measured | open | T-2117, T-2123 |
 | #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
-| #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | open | T-2118, T-2119, T-2121 |
+| #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | closed (2026-12-08: static-pkgs did its part, PodUtils/static-pkgs#29; #787) | T-2118, T-2119, T-2121 |
 | #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | closed (2026-12-03: `podvm_enter::binfmt` of podcrates `v0.88.0` in `b505c5cd`; COORD-295) | T-2118 |
 | #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | open | T-2118, T-2119, T-2121, T-2122, T-2236 |
 | #721 | [test machine] requested: PVM and KVM measurements of the cross-architecture study: the PVM host kernel in a KVM guest against nested KVM, the machine tier on KVM, and a QEMU TCG PCID patch (T-2112, T-2122, T-2121) | closed (withdrawn: a VM is at most `m`; #724 asks again) | |

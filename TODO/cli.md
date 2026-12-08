@@ -8169,7 +8169,7 @@ To run the checks of a repository in a podos guest, a session today does about 1
 
 ## Premise
 
-This is a large feature: split it before the work. It takes T-2269 and T-2270 (podos kernels that work), `.podvm.toml` (T-2274), `doctor --json` (T-2273), the persistent disk of PodUtils/podvm#712 (T-2110), and the channel of #713 (T-2111). The issue names `lilco-dev/lilbox` as a reference; read it as a reference (docs/methodology/references.md). The help and a bad flag must create no state (the zero-mutation rule of the issue).
+This is a large feature: split it before the work. It takes T-2269 and T-2270 (podos kernels that work), `.podvm.toml` (T-2274), `doctor --json` (T-2273), the persistent disk of PodUtils/podvm#712 (T-2110), and the channel of #713 (T-2111). The issue names `lilco-dev/lilbox` as a reference; read it as a reference (docs/methodology/references.md). The help and a bad flag must create no state (the zero-mutation rule of the issue). The comment of the owner of 2026-12-07 on the issue adds a profile with no reboot of the provider, `kernel_policy = own | shared` and `allow_emulation`: a faster shared-kernel rung must not replace a requested own kernel. Read it, and the comments of the same day on #712 to #715, before the plan.
 
 ## Approach
 
@@ -8199,7 +8199,7 @@ Each child entry has its own proof. The first: in a clean `HOME`, `podvm box -- 
 
 ## Premise
 
-The issue asks podcrates to move the probes of KVM, PVM and the leaf into `pod-hostprobe` (PodUtils/podcrates#309). Take the shared diagnostics from podcrates where they are there (AGENTS.md section 2a). `podinfo` (PodUtils/podinfo#1) reports the host; `doctor` reports what podvm can do on it.
+The issue asks podcrates to move the probes of KVM, PVM and the leaf into `pod-hostprobe` (PodUtils/podcrates#309). Take the shared diagnostics from podcrates where they are there (AGENTS.md section 2a). `podinfo` (PodUtils/podinfo#1) reports the host; `doctor` reports what podvm can do on it. The comment of 2026-12-07 on the issue asks to keep the probe, the admission at launch and the check at run time apart, with evidence of KVM in the exact context of the launch (`not_tested` where the probe cannot check that context).
 
 ## Approach
 

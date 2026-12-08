@@ -607,7 +607,7 @@
 715 issue open
 716 issue open
 717 issue open
-718 issue open
+718 issue closed
 719 issue closed
 720 issue open
 721 issue closed
