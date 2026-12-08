@@ -303,6 +303,7 @@ mod fields_and_copy;
 mod copy_more;
 mod cp_root; // TODO/cli.md T-2087
 mod native;
+mod other_store; // TODO/cli.md T-2289
 mod residual;
 mod run_config; // TODO/cli.md T-2261
 mod script;

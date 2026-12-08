@@ -159,6 +159,8 @@ pub fn create(
     if name.is_some() {
         let _ = list(store, true);
     }
+    // TODO/cli.md T-2289: where this run is, for a shell with other variables.
+    let _ = Store::note_root(store.root());
     Ok(pod_supervise::create(
         &settings(store),
         name,
@@ -310,6 +312,32 @@ pub fn list(store: &Store, all: bool) -> Result<Vec<Container>> {
         .into_iter()
         .filter(|c| all || c.state == table::State::Running)
         .collect())
+}
+
+/// TODO/cli.md T-2289 (PodUtils/podvm#802): what the table of the store at
+/// `root` holds, for the line that says where a container is. A read with
+/// no lock, no reconcile and no write: the table is replaced by a rename.
+/// `None` where the table is absent or does not parse. The caller checks
+/// that it owns `root` ([`Store::other_roots`]).
+pub struct Foreign {
+    /// The records in the table.
+    pub count: usize,
+    /// Whether one of them has the name `want`, or an id that starts with it.
+    pub has: bool,
+}
+
+pub fn foreign(root: &std::path::Path, want: Option<&str>) -> Option<Foreign> {
+    let t = pod_supervise::table::read::<Detail>(&settings_at(root)).ok()?;
+    let has = want.is_some_and(|w| {
+        !w.is_empty()
+            && t.containers
+                .iter()
+                .any(|c| c.name == w || c.id.starts_with(w))
+    });
+    Some(Foreign {
+        count: t.containers.len(),
+        has,
+    })
 }
 
 pub fn get(store: &Store, want: &str) -> Result<Container> {

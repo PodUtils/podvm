@@ -171,7 +171,7 @@ fn stop_one(s: &podvm_image::Store, verb: &str, want: &str, grace: u64) -> Resul
             }
             Ok(c.name)
         }
-        Err(e) => Err(fail(verb, e)),
+        Err(e) => Err(fail_named(verb, want, e)),
     }
 }
 

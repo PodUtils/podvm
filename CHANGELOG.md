@@ -8,6 +8,31 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `ps`, `logs` and `stop` say where a container is when the store differs, 2026-12-08
+
+Record: T-2289.
+Deployed: not deployed; no version change.
+
+- A run made with another `PODVM_STORE` (or as another user, or with `sudo`)
+  was not in the table that a shell without the variable reads. `ps` printed
+  an empty table, and `logs NAME` said that no such container exists, with no
+  hint. Now, where `ps` lists nothing and the other store of the caller holds
+  records, one line on stderr names that store and the count, for example
+  `podvm ps: no containers in store /root/.local/share/podvm; store /tmp/a holds 1 container (set PODVM_STORE=/tmp/a to read it)`.
+  `logs`, `stop`, `kill`, `rm` (also `-f`) and `inspect` of a name that only
+  the other store holds give `no container NAME in store A; one exists in store B (set PODVM_STORE=B)` after their own line.
+- The other store is one that the variables name (the default store where
+  `PODVM_STORE` is set, the one under `HOME` where `XDG_DATA_HOME` is set), or
+  one that a run of the caller noted in its index of stores
+  (`$XDG_STATE_HOME/podvm/stores`, else `~/.local/state/podvm/stores`: one
+  file for each store, written under a unique name and renamed, with no lock;
+  a failed write is ignored). podvm reads it only where it is a directory of the caller (not a link), with
+  no lock and no write, and the line gives a count or the one name that the
+  caller asked for, never the name of another container.
+- Stdout and the exit codes do not change. The `store` field of `--report`
+  and `inspect`, `ps --all-stores` and
+  `.StoreSource` of the issue stay open in T-2289.
+<<<<<<< HEAD
 ### Fixed: a namespace run with no `/proc` says so in one line, 2026-12-08
 
 Record: T-2285.

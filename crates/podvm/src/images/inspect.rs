@@ -154,6 +154,7 @@ pub fn inspect(verb: &str, args: &[String]) -> i32 {
             // object". The code stays 1.
             Err(Error::NoSuchImage(n)) if n == *want => {
                 eprintln!("podvm inspect: no such image or container: {want}");
+                crate::lifecycle::other_store_hint("inspect", Some(want));
                 code = EXIT_CLI_ERROR;
                 continue;
             }

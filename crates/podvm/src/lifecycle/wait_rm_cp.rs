@@ -231,6 +231,7 @@ pub fn rm(args: &[String]) -> i32 {
             // container that is not there and fails nothing for it.
             Err(e) if force && matches!(e.1, Some(pod_core::Class::NotFound)) => {
                 eprintln!("podvm rm: {e}");
+                super::other_store::hint("rm", Some(want));
                 code
             }
             Err(e) => fail_named("rm", want, e),

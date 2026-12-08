@@ -2,7 +2,7 @@
 //! then the home of the user database. With neither, one error names the
 //! cause (TODO/cli.md T-2251, QA-B43-01).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::Store;
 use crate::error::{Error, Result};
@@ -114,5 +114,159 @@ impl Store {
                 let base = PathBuf::from(env(var)?);
                 base.is_absolute().then(|| base.join(suffix))
             })
+    }
+
+    /// TODO/cli.md T-2289 (PodUtils/podvm#802): the other roots that a
+    /// caller can name without knowing them, for a line that says where a
+    /// container is. With `PODVM_STORE` set, the root that the other
+    /// variables give; with `XDG_DATA_HOME` set, the root under `HOME`; and
+    /// each root in `noted`, the index of the stores where a run was made
+    /// ([`Store::note_root`]).
+    /// `own` says whether the caller owns a directory: only an existing
+    /// directory of the caller is returned, so that no hint reads or names
+    /// the store of another user. The root `current` is not returned.
+    pub fn other_roots_from(
+        env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+        home_of: &dyn Fn(u32) -> Option<PathBuf>,
+        uid: u32,
+        current: &Path,
+        noted: &[PathBuf],
+        own: &dyn Fn(&Path) -> bool,
+    ) -> Vec<PathBuf> {
+        let without = |hide: &'static [&'static str]| {
+            Self::root_from(
+                &|k| if hide.contains(&k) { None } else { env(k) },
+                home_of,
+                uid,
+            )
+            .ok()
+        };
+        let mut out: Vec<PathBuf> = Vec::new();
+        for r in [
+            without(&["PODVM_STORE"]),
+            without(&["PODVM_STORE", "XDG_DATA_HOME"]),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(noted.iter().cloned())
+        {
+            if r != current && !out.contains(&r) && own(&r) {
+                out.push(r);
+            }
+        }
+        out
+    }
+
+    /// [`Store::other_roots_from`] with the variables, the user database and
+    /// the uid of this process. A directory counts as the caller's where it
+    /// is a real directory (not a link) of the caller's uid.
+    pub fn other_roots(current: &Path) -> Vec<PathBuf> {
+        use std::os::unix::fs::MetadataExt;
+        let uid = caller_uid();
+        Self::other_roots_from(
+            &|k| std::env::var_os(k),
+            &pod_core::files::entry_home,
+            uid,
+            current,
+            &Self::noted_roots(),
+            &|p| {
+                std::fs::symlink_metadata(p)
+                    .map(|m| m.is_dir() && m.uid() == uid)
+                    .unwrap_or(false)
+            },
+        )
+    }
+
+    /// The directory of the index of stores: `XDG_STATE_HOME/podvm/stores`,
+    /// else `HOME/.local/state/podvm/stores`. TODO/cli.md T-2289.
+    fn index_dir(
+        env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+        home_of: &dyn Fn(u32) -> Option<PathBuf>,
+        uid: u32,
+    ) -> Option<PathBuf> {
+        let abs = |k: &str| env(k).map(PathBuf::from).filter(|p| p.is_absolute());
+        let base = abs("XDG_STATE_HOME").or_else(|| {
+            abs("HOME")
+                .or_else(|| home_of(uid).filter(|h| h.is_absolute()))
+                .map(|h| h.join(".local/state"))
+        })?;
+        Some(base.join("podvm/stores"))
+    }
+
+    /// Note `root` in the index of stores of the caller, so that a verb of
+    /// a shell with other variables can say where a run is. One file for
+    /// each root, named by a hash of the path; a new file is written under
+    /// a unique name and renamed, so that no lock is needed and two
+    /// writers leave one whole file. The index is the caller's own
+    /// directory (mode 0700). Best effort: a failure is returned, and the
+    /// caller ignores it (a read-only home is not an error of a run).
+    pub fn note_root(root: &Path) -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::DirBuilderExt;
+        let uid = caller_uid();
+        let dir = Self::index_dir(&|k| std::env::var_os(k), &pod_core::files::entry_home, uid)
+            .ok_or_else(|| std::io::Error::other("no home for the index of stores"))?;
+        let bytes = std::os::unix::ffi::OsStrExt::as_bytes(root.as_os_str());
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+        let file = dir.join(format!("{h:016x}"));
+        if std::fs::read(&file).is_ok_and(|have| have == bytes) {
+            return Ok(());
+        }
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir)?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let tmp = dir.join(format!("{h:016x}.{}-{nanos:x}.tmp", std::process::id()));
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(bytes)?;
+        drop(f);
+        std::fs::rename(&tmp, &file).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+    }
+
+    /// The roots of the index of stores of the caller ([`Store::note_root`]):
+    /// each regular file of the caller's own, at most 4096 bytes, that holds
+    /// an absolute path. A stale root is returned too; the caller checks it.
+    fn noted_roots() -> Vec<PathBuf> {
+        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::fs::MetadataExt;
+        let uid = caller_uid();
+        let Some(dir) =
+            Self::index_dir(&|k| std::env::var_os(k), &pod_core::files::entry_home, uid)
+        else {
+            return Vec::new();
+        };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return Vec::new();
+        };
+        let mut out: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .as_encoded_bytes()
+                    .iter()
+                    .all(u8::is_ascii_hexdigit)
+            })
+            .filter_map(|e| {
+                let m = std::fs::symlink_metadata(e.path()).ok()?;
+                if !m.is_file() || m.uid() != uid || m.len() > 4096 {
+                    return None;
+                }
+                let p = PathBuf::from(std::ffi::OsString::from_vec(std::fs::read(e.path()).ok()?));
+                p.is_absolute().then_some(p)
+            })
+            .collect();
+        out.sort();
+        out
     }
 }
