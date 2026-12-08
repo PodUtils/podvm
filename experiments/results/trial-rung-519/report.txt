@@ -1,0 +1,15 @@
+== conditions
+date      2026-12-08T12:22:05Z
+commit    2e8625a6
+host      Linux 6.18.44-fc-v1362 x86_64
+podvm     podvm 0.2.0-beta.43
+image     public.ecr.aws/docker/library/alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+runs      5
+== podvm-trial run
+cell native measured 5/5 ops=20000 wall_ms_median=25.048 wall_ms_p95=38.491
+cell ladder measured 5/5 ops=20000 wall_ms_median=304.758 wall_ms_p95=2853.643
+cell rundir measured 5/5 ops=20000 wall_ms_median=1674.874 wall_ms_p95=4774.436
+cell machine unavailable 0/0: this experiment starts no guest
+summary sha256 50c1613014723ef629923c129eb5a582eae37ac7c4abc8134c5e03debe5fa46c
+rc 0
+verdict: the check holds; each measured cell is measured

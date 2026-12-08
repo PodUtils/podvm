@@ -1,0 +1,119 @@
+{
+  "schema": "pod-trial.summary.v1",
+  "name": "519: the cost of a rung against the host",
+  "manifest_sha256": "9286b5b56e72388089f637869b1a48e3360de2296a265f10f9e800f744d67e85",
+  "files": {
+    "commands.jsonl": "010cf5851d66e1d6c17e382ca119fc23d1a0d79cbf9af67ca6adc82a1dc528b6",
+    "out/ladder.1.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/ladder.1.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/ladder.2.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/ladder.2.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/ladder.3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/ladder.3.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/ladder.4.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/ladder.4.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/ladder.5.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/ladder.5.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/native.1.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/native.1.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/native.2.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/native.2.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/native.3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/native.3.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/native.4.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/native.4.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/native.5.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/native.5.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/rundir.1.stderr": "9bf0255548b287314d03484302502beb398450a2029c0c9a4f4d6bad17fb8993",
+    "out/rundir.1.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/rundir.2.stderr": "9bf0255548b287314d03484302502beb398450a2029c0c9a4f4d6bad17fb8993",
+    "out/rundir.2.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/rundir.3.stderr": "9bf0255548b287314d03484302502beb398450a2029c0c9a4f4d6bad17fb8993",
+    "out/rundir.3.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/rundir.4.stderr": "9bf0255548b287314d03484302502beb398450a2029c0c9a4f4d6bad17fb8993",
+    "out/rundir.4.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "out/rundir.5.stderr": "9bf0255548b287314d03484302502beb398450a2029c0c9a4f4d6bad17fb8993",
+    "out/rundir.5.stdout": "3805cf976c437ff7bf0bcf2ebdb4a3821814b545e674f72925dca263d3a393f3",
+    "trials.jsonl": "1e524ef869630273bb5cf33232d5d212231983bd79afb625acc16f88f30d1e98"
+  },
+  "cells": [
+    {
+      "case": "native",
+      "status": "measured",
+      "reason": null,
+      "n": 5,
+      "n_ok": 5,
+      "wall_ns": {
+        "count": 5,
+        "median": 25047612.0,
+        "min": 21590087.0,
+        "max": 38490708.0,
+        "p95": 38490708.0
+      },
+      "metrics": {
+        "ops": {
+          "count": 5,
+          "median": 20000.0,
+          "min": 20000.0,
+          "max": 20000.0,
+          "p95": 20000.0
+        }
+      }
+    },
+    {
+      "case": "ladder",
+      "status": "measured",
+      "reason": null,
+      "n": 5,
+      "n_ok": 5,
+      "wall_ns": {
+        "count": 5,
+        "median": 304758253.0,
+        "min": 124244809.0,
+        "max": 2853643493.0,
+        "p95": 2853643493.0
+      },
+      "metrics": {
+        "ops": {
+          "count": 5,
+          "median": 20000.0,
+          "min": 20000.0,
+          "max": 20000.0,
+          "p95": 20000.0
+        }
+      }
+    },
+    {
+      "case": "rundir",
+      "status": "measured",
+      "reason": null,
+      "n": 5,
+      "n_ok": 5,
+      "wall_ns": {
+        "count": 5,
+        "median": 1674873951.0,
+        "min": 206122986.0,
+        "max": 4774435946.0,
+        "p95": 4774435946.0
+      },
+      "metrics": {
+        "ops": {
+          "count": 5,
+          "median": 20000.0,
+          "min": 20000.0,
+          "max": 20000.0,
+          "p95": 20000.0
+        }
+      }
+    },
+    {
+      "case": "machine",
+      "status": "unavailable",
+      "reason": "this experiment starts no guest",
+      "n": 0,
+      "n_ok": 0,
+      "wall_ns": null,
+      "metrics": {}
+    }
+  ]
+}

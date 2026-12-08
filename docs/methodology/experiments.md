@@ -25,6 +25,15 @@ Check whether the observer changes the operation.
 Use a positive control and a failure control where the instrument can
 otherwise pass without reaching its subject.
 
+A cost of a rung comes from a trial record of `pod-trial` (podcrates,
+T-2162). `podvm-trial run MANIFEST DIR` of `crates/podvm-measure` runs each
+case and writes the evidence. Then it checks the evidence again from the
+files. `podvm-trial check MANIFEST DIR` checks saved evidence. Both exit 0
+when the check holds, 1 when the check refuses the evidence or a cell
+failed, and 2 when the step could not run. A document that gives a cost of
+a rung names the SHA-256 of the summary that the check held.
+`experiments/519-trial-rung.sh` is the first such measurement.
+
 A result applies to its host and conditions.
 It does not establish a universal capability or performance value.
 A historical result remains historical after a new build.

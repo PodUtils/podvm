@@ -1,0 +1,14 @@
+{
+  "schema": "pod-trial.manifest.v1",
+  "name": "519: the cost of a rung against the host",
+  "runs": 5,
+  "timeout_ms": 120000,
+  "work": "ops",
+  "failure_markers": ["podvm: error"],
+  "cases": [
+    {"id": "native", "argv": ["/bin/sh", "-c", "i=0; s=0; while [ $i -lt 20000 ]; do s=$((s+i)); i=$((i+1)); done; echo metric ops $i; echo checksum $s"], "oracle": "sum"},
+    {"id": "ladder", "argv": ["podvm", "run", "--rm", "public.ecr.aws/docker/library/alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764", "/bin/sh", "-c", "i=0; s=0; while [ $i -lt 20000 ]; do s=$((s+i)); i=$((i+1)); done; echo metric ops $i; echo checksum $s"], "oracle": "sum"},
+    {"id": "rundir", "argv": ["env", "PODVM_MODE=rundir", "podvm", "run", "--rm", "public.ecr.aws/docker/library/alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764", "/bin/sh", "-c", "i=0; s=0; while [ $i -lt 20000 ]; do s=$((s+i)); i=$((i+1)); done; echo metric ops $i; echo checksum $s"], "oracle": "sum"},
+    {"id": "machine", "status": "unavailable", "reason": "this experiment starts no guest"}
+  ]
+}
