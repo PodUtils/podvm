@@ -9582,3 +9582,36 @@ Waits for the named box (T-2272) and the persistent disk (T-2110). A box gets a 
 ## Prove
 
 On a fleet machine with KVM: a box runs, writes a file, `reboot` in the guest, the emulator stays, `podvm box exec` reaches the same guest after it, and the file is there; a one-shot `podvm run` with a reboot in the guest still ends with its old exit code.
+
+# T-2278: A command of a pty keeps an ignored SIGHUP of its caller
+
+**Source:** QA of 2026-12-08 on the fleet machine of request #788: `cargo test -p podvm --bin podvm machine::` hung under `nohup`
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`nohup` sets SIGHUP to ignored, and a child keeps that over `exec`. The exec port of the guest (`spawn_tty` of `crates/podvm/src/machine/guest/exec/serve.rs`) ends a pty command with `kill(-pid, SIGHUP)` when the host leaves. A command whose parent ignored SIGHUP did not end: it kept the pty, and the test "a pty, the host leaves: SIGHUP" hung for more than 16 minutes under `nohup`.
+
+## Premise
+
+Each place that starts a command on a new terminal or a new session must give the command the default action of SIGHUP. podvm also starts such commands in `run/pty.rs`, `incus/attach.rs` and `userns/sigrelay.rs`.
+
+## Approach
+
+Reset SIGHUP to its default in the `pre_exec` of each such spawn, before `setsid`. Pin it with the table test of each site run with SIGHUP ignored.
+
+## Decision
+
+-
+
+## Prove
+
+Each site's test passes with SIGHUP ignored in the test process and hangs on the old code; `cargo test -p podvm --bin podvm machine::` passes under `nohup` with an open pipe on stdin.
+
+## Done
+
+**Partial (2026-12-08).** `e29ae166`: `spawn_tty` resets SIGHUP to `SIG_DFL` before `setsid`, and the table test `the_exec_port_serves_each_mode_with_one_exit_code` sets SIGHUP to ignored itself; on the old code it hangs (rc 124 after 60 s under `nohup`), and on the new code `machine::` passes 151 tests under `nohup` with an open pipe on stdin (26 s) and with `/dev/null` (23 s). Remaining: `run/pty.rs`, `incus/attach.rs` and `userns/sigrelay.rs`.

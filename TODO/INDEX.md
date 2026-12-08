@@ -829,10 +829,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
 | [T-2276](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.90.0` |
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
+| [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
 
 ## Counts
 
-763 entries: 32 open, 45 partial, 10 blocked, 676 done.
+764 entries: 32 open, 46 partial, 10 blocked, 676 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -843,9 +844,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 0 | 20 | 0 | 302 | 322 |
-| P2 | 23 | 21 | 5 | 245 | 294 |
+| P2 | 23 | 22 | 5 | 245 | 295 |
 | P3 | 9 | 4 | 5 | 53 | 71 |
-| **All** | 32 | 45 | 10 | 676 | 763 |
+| **All** | 32 | 46 | 10 | 676 | 764 |
 
 ## Work order
 
