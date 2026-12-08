@@ -2,7 +2,8 @@
 //! TODO/machine.md T-1656.
 //!
 //! The kernel runs `/podvm-init` (`rdinit=`) with the console on the first
-//! serial port. The script mounts `/proc`, `/sys` and `/dev`, prints the
+//! serial port. The script mounts `/proc`, `/sys`, `/dev`, a devpts on
+//! `/dev/pts` and a tmpfs on `/tmp` (T-2270, [`mounts`]), prints the
 //! ready marker, runs the command with the image's environment in the
 //! working directory, prints the exit marker with the code, and resets the
 //! machine; `-no-reboot` makes the emulator exit then. Each marker carries
@@ -11,6 +12,7 @@
 //! stdout and stderr share the serial line.
 
 mod edit;
+mod mounts; // TODO/machine.md T-2270
 
 /// The channel of the init: the guest's port of `--podvm-channel`, and
 /// whether the run is sealed (T-1751).
@@ -115,6 +117,9 @@ pub fn template(nonce: &str, net: bool) -> String {
     // that boots, podvm boots again, and after the command starts it can
     // not.
     s.push_str("/podvm/podvm guest-9p\n");
+    // TODO/machine.md T-2270: the held init takes a copy of these mounts
+    // in its mount namespace; the job reports a failure.
+    s.push_str(&mounts::lines(""));
     s.push_str(&format!(
         "/podvm/podvm {} --hold {HOLD_FILE} --cgroup auto\nh=$?\n",
         crate::initns::VERB
@@ -209,6 +214,11 @@ fn body(
     held: Held,
 ) -> String {
     let mut s = String::new();
+    // TODO/machine.md T-2270: after the root of the run is in place and
+    // before the volumes. A held init has them from its template.
+    if held == Held::No {
+        s.push_str(&mounts::lines(""));
+    }
     if !vols.is_empty() {
         let args: Vec<String> = vols.iter().map(|v| sh_quote(&super::vol::arg(v))).collect();
         let hold = if held == Held::Ns {
@@ -244,6 +254,7 @@ fn body(
     ));
     s.push_str(&super::signals::start(nonce)); // T-2041: before the marker
     s.push_str(&format!("echo PODVM-READY-{nonce}\n"));
+    s.push_str(&mounts::report(nonce)); // T-2270
     if net {
         s.push_str("/podvm/podvm guest-net\n");
     }

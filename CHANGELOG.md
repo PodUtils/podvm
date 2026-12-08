@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `/podvm-init` mounts a devpts on `/dev/pts` and a tmpfs on `/tmp`, 2026-12-08
+
+Record: T-2270.
+Deployed: not deployed; no version change.
+
+- The machine tier: `/podvm-init` mounts a devpts on `/dev/pts` and a
+  tmpfs on `/tmp` (mode 1777, at most half of the memory of the guest)
+  before the volumes, where nothing is mounted there. `/dev/ptmx` and
+  `openpty` now work in a payload with no `--podvm-init=image`. A mount
+  that fails gives one line on stderr, and the run continues
+  (T-2270, PodUtils/podvm#782).
+
 ### Fixed: a Windows install whose disk does not grow in "copying files" ends after 20 minutes, 2026-12-08
 
 Record: T-2265.

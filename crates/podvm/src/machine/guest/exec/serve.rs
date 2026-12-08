@@ -124,8 +124,9 @@ struct Job {
     pid: i32,
 }
 
-/// A devpts on `/dev/pts` where the guest has none (podvm's init mounts
-/// none; systemd does). A failure stays silent: the open of the pty after
+/// A devpts on `/dev/pts` where the guest has none (podvm's init and
+/// systemd mount one, TODO/machine.md T-2270; a mount of the image can
+/// hide it). A failure stays silent: the open of the pty after
 /// it names the fault.
 fn devpts() {
     if Path::new("/dev/pts/ptmx").exists() {
