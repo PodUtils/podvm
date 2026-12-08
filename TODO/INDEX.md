@@ -831,7 +831,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
 | [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
 | [T-2279](probe.md) | P1 | M | none | probe | partial | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
-| [T-2280](enter.md) | P1 | S | none | enter | open | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
+| [T-2280](enter.md) | P1 | S | none | enter | partial | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
 | [T-2281](machine.md) | P2 | M | none | machine | open | The runsc tier fails with "creating process: out of memory" on a Google Colab runtime |
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |
 | [T-2283](machine.md) | P1 | M | none | machine | open | The default network of a machine guest reaches the services of the host on its loopback and its own addresses |
@@ -844,10 +844,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2290](machine.md) | P3 | S | none | machine | open | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
 | [T-2291](cli.md) | P2 | M | none | cli | open | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
 | [T-2292](cli.md) | P2 | L | none | cli | open | `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers |
+| [T-2293](enter.md) | P2 | M | none | enter | open | A command of `runsc exec` keeps the capabilities of the init of the sandbox |
+| [T-2294](enter.md) | P2 | M | none | machine | open | The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
+| [T-2295](enter.md) | P2 | S | none | machine | open | The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 
 ## Counts
 
-778 entries: 42 open, 49 partial, 10 blocked, 677 done.
+781 entries: 44 open, 50 partial, 10 blocked, 677 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -857,10 +860,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 4 | 21 | 0 | 302 | 327 |
-| P2 | 28 | 23 | 5 | 246 | 302 |
+| P1 | 3 | 22 | 0 | 302 | 327 |
+| P2 | 31 | 23 | 5 | 246 | 305 |
 | P3 | 10 | 5 | 5 | 53 | 73 |
-| **All** | 42 | 49 | 10 | 677 | 778 |
+| **All** | 44 | 50 | 10 | 677 | 781 |
 
 ## Work order
 

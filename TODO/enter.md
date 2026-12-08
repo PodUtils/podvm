@@ -6901,7 +6901,7 @@ With no `XDG_RUNTIME_DIR`, `unkernel-oci` keeps its state in `/tmp/unkernel-oci-
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6923,6 +6923,9 @@ Find where the runsc tier starts the command of an image init (the process of `c
 
 `podvm run --rm --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on the runsc tier as uid 1000, and the table test fails on the old code.
 
+## Done
+
+**Partial (2026-12-08).** `e0a75a1f`: on the runsc tier the command of `--podvm-init=image` took its ids from `-u` only (`runsc::numeric_user`); with no `-u`, `runsc exec` had no `--user` and the command ran as uid 0 of the init. Now `run/runsc.rs` takes `-u`, else the `USER` of the image, resolved by the resolver of a plain run (`lifecycle::resolve_user`: a name, `uid:gid`, exit 125 for an unknown name), with the supplementary groups of the image (`initns::groups::image_groups`), and `runsc exec` gets `--user=` and `--additional-gids=`; the init stays root. `-u` on the runsc tier now takes a name too; a bare number takes its group from passwd, else gid 0, as runc does. A runsc run with no init keeps uid 0 where the image has a `USER`, because its tree keeps the owners of the caller (`docs/limits.md`). The table test `the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image` fails where the `USER` of the image is dropped. Remaining: the run of the Prove on a host with the runsc tier as uid 1000. The capabilities of the command (T-2293), the machine tier (T-2294) and the incus tier (T-2295) are entries of their own.
 
 # T-2285: The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires
 
@@ -6964,3 +6967,91 @@ A bound `/proc` is safe for a payload in a mapped user namespace: a mapped root 
 ## Prove
 
 On a host that denies a fresh proc (a Colab runtime, or the container of T-2288), as uid 1000 with a subordinate range, `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'test -r /proc/self/status && ps | wc -l'` exits 0, `kill -0 1` in the payload fails with `EPERM`, and after `podvm run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'sleep 600 & exit 0'` no `sleep` stays on the host. As host root with no range the run keeps the PID namespace and prints the line. On an ordinary host `--report` says `"proc": "fresh"`. The table test fails on the old code.
+
+
+# T-2293: A command of `runsc exec` keeps the capabilities of the init of the sandbox
+
+**Source:** the work on T-2280 (2026-12-08)
+**Category:** enter
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On the runsc tier with `--podvm-init=image`, podvm starts the command with `runsc exec --user=UID:GID` (T-2280). `runsc exec` gives the command the capability sets of the init, and its flags can only add a capability, not drop one. So a command of a user that is not root probably keeps `CAP_DAC_OVERRIDE` and the other capabilities of root inside the sandbox, where docker gives it none. The route of `-u N` had the same fault before T-2280.
+
+## Premise
+
+Not measured (-). gVisor `runsc exec --process FILE` takes a process spec of OCI with its own `capabilities`.
+
+## Approach
+
+Give `runsc exec` a process spec (`--process`) with the user, the groups and the capability sets that docker gives a process of that user (empty sets for a user that is not root, the default set of docker for root), and pin it with a table test of the spec.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=runsc --podvm-init=image nginxinc/nginx-unprivileged:alpine grep Cap /proc/self/status` shows `CapEff: 0000000000000000`, and the table test of the spec fails on the old code.
+
+# T-2294: The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
+
+**Source:** the work on T-2280 (2026-12-08)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On the machine tier, the command of `--podvm-init=image` runs as root of the guest and ignores the `USER` of the image, and `-u NAME` is refused. Docker runs the command as the `USER` of the image.
+
+## Premise
+
+`guest-init` already takes `--ids` and `--groups` (T-2002); the ids must go through the run of the guest, the path of a saved state and `with_image_init`.
+
+## Approach
+
+Resolve the `USER` of the image (or `-u`) on the host as the runsc tier does (T-2280), pass the ids and the groups to `guest-init`, and keep them in the key of a saved state. A table test of the tiers that hold `--podvm-init=image` against the ids of the command.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=machine --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on a KVM host, and the table test fails on the old code.
+
+# T-2295: The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
+
+**Source:** the work on T-2280 (2026-12-08)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On the incus tier, the command of `--podvm-init=image` (`incus::Cmd`) has no user field: it runs as root and ignores the `USER` of the image, and `-u` is refused.
+
+## Premise
+
+The exec of incusd (`POST /1.0/instances/NAME/exec`) takes `user`, `group` and `cwd`.
+
+## Approach
+
+Resolve the `USER` of the image (or `-u`) as T-2280 does, and give the uid and gid to the exec of incusd. Add the incus row to the table test of T-2294.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=incus --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on a host with incusd, and the table test fails on the old code.
