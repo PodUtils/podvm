@@ -716,9 +716,13 @@ and mode live in `user.virtfs.*` attributes of the host files, and the
 host user owns each file (0644, a directory 0755) and removes it with no
 root. HOST must be on a file system with user attributes, and a saved
 state does not serve the mode. The 9p modules come from the pinned
-modloop. With a kernel
-of `PODVM_MACHINE_KERNEL` a volume is a copy, and the run says so (a
-`:mapped` volume refuses). stderr comes back on its own
+modloop. A kernel of `PODVM_MACHINE_KERNEL` gives a 9p mount where its
+config builds 9p in: podvm reads the config from
+`PODVM_MACHINE_KERNEL_CONFIG`, else from the podos manifest
+(`TARGET-artifact.json`) beside the kernel that names its SHA-256
+(T-2269). Where podvm cannot read the config, or the config does not
+build 9p in, a volume is a copy, and the run says why (a `:mapped`
+volume refuses). stderr comes back on its own
 serial port. stdin reaches the guest where it is a pipe or a file (at
 most 64 MiB, read before the boot). With `-t` the command runs on a terminal
 of a virtio console with the size of the host terminal, stdin goes there
@@ -951,8 +955,10 @@ states:
   mount of a host directory, and the disk does not bound it. A guest
   that cannot mount its disk ends the run with 125 before the command.
   The run boots and does not use a saved state, and the disk goes at the
-  end of the run. An arm64 guest and the kernel of `PODVM_MACHINE_KERNEL`
-  refuse the flag.
+  end of the run. An arm64 guest refuses the flag. A kernel of
+  `PODVM_MACHINE_KERNEL` refuses it where its config does not build ext4,
+  the virtio disk and overlay in, or where podvm cannot read its config
+  (T-2269), with the cause.
 
 The guest does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
 `--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-drop` or

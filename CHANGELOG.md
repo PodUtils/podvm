@@ -63,6 +63,31 @@ Deployed: not deployed; no version change.
   `PODVM_WINDOWS_INSTALL_STALL` (seconds) sets another bound. The other
   phases do not end by this rule.
 
+### Changed: the machine tier reads the drivers of a kernel of PODVM_MACHINE_KERNEL, 2026-12-08
+
+Record: T-2269.
+Deployed: not deployed; no version change.
+
+- The machine tier reads the drivers of a kernel of `PODVM_MACHINE_KERNEL`
+  or `PODVM_MACHINE_KERNEL_<ARCH>` (T-2269, PodUtils/podvm#782 part 1):
+  from the new variable `PODVM_MACHINE_KERNEL_CONFIG`, else from the podos
+  manifest (`TARGET-artifact.json`) beside the kernel whose `kernel` file
+  has the SHA-256 of the kernel, with its `kconfig` file checked against
+  the manifest. A kernel that builds 9p in (the podos `native-x86_64`
+  kernel) gives a 9p mount of `-v` and `:mapped`; ext4, the virtio disk
+  and overlay give the root disk and `--storage-opt size=`; the netfilter
+  of an engine gives `--podvm-engine`; 9p gives the saved states. podvm
+  now goes into an x86_64 guest of such a kernel also where podvm cannot
+  read its drivers, so `-t`, `--podvm-init=image`, `--podvm-sealed` and the
+  network of the guest work there. Each refusal names the true cause. A
+  config that does not match its manifest is refused, not trusted.
+  `--storage-opt size=` with such a kernel now refuses after the pull, not
+  before it.
+- `guest-9p` and `guest-net` in the guest read `/proc/filesystems` and
+  `/sys/bus/virtio/drivers` first and load a module only for a driver that
+  is not there; a driver with no module file is one line. The mark
+  `/podvm/built-in` is gone.
+
 ## 0.2.0-beta.43 (2026-12-05)
 
 ### Known gaps: what the checks of 0.2.0-beta.43 prove, and what stays open, 2026-12-05
