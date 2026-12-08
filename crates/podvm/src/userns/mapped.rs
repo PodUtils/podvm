@@ -86,12 +86,84 @@ pub(super) fn with_range(p: &range::Plan, uid: u32, gid: u32, flags: i32) -> boo
     unsafe { close(back[0]) };
     if opened && mapped {
         owners::TOP.store(p.top(), std::sync::atomic::Ordering::Relaxed);
-    } else if opened {
+    }
+    let refusal = (opened && !mapped).then(|| {
         let why = match usize::try_from(n) {
-            Ok(n) if n > 0 => String::from_utf8_lossy(&line[..n.min(PIPE_LINE)]).into_owned(),
+            Ok(n) if n > 0 => clean(&line[..n.min(PIPE_LINE)]),
             _ => "newuidmap and newgidmap did not write the maps".to_string(),
         };
-        range::refused(uid, &why);
+        range::refused(uid, &why)
+    });
+    let one = opened && !mapped && one_line(uid, gid);
+    match after_maps(opened, mapped, one) {
+        Outcome::Entered => true,
+        Outcome::Refused => false,
+        Outcome::Stop => {
+            // A tool wrote one map and refused the other: the namespace
+            // holds a part of its maps, and the map of one id no longer
+            // goes in. This process cannot leave it: it stops with 125,
+            // the exit code of a runtime error, as docker gives it.
+            eprintln!(
+                "podvm: {}; the user namespace holds a part of its maps, so podvm stops",
+                refusal.unwrap_or_default()
+            );
+            // SAFETY: the end of this process; nothing of it is kept.
+            unsafe { _exit(125) }
+        }
     }
-    opened && (mapped || one_line(uid, gid))
+}
+
+/// What the entry gives after the maps.
+#[derive(Debug, PartialEq, Eq)]
+enum Outcome {
+    /// The namespace is open, with the range or with one id.
+    Entered,
+    /// No namespace opened: the caller goes on as before.
+    Refused,
+    /// The namespace opened and holds neither map: stop with 125.
+    Stop,
+}
+
+/// [`Outcome`] of a namespace that `opened`, whose tools `mapped` it, or
+/// where the map of one id went in (`one`).
+fn after_maps(opened: bool, mapped: bool, one: bool) -> Outcome {
+    match (opened, mapped, one) {
+        (false, _, _) => Outcome::Refused,
+        (true, true, _) | (true, false, true) => Outcome::Entered,
+        (true, false, false) => Outcome::Stop,
+    }
+}
+
+/// The text of a refusal of a tool as one line: each control byte (a
+/// newline of a path too) becomes a space, and bytes that are not UTF-8 a
+/// replacement character.
+fn clean(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+/// PodUtils/podvm#754: one rule for each row: a namespace whose tools
+/// refused one map and that takes no map of one id stops with one line
+/// (1d45c203 went on, with no line); else it enters, or goes on as before.
+/// A refusal is one line.
+#[cfg(test)]
+#[test]
+fn a_half_refusal_stops_with_one_line() {
+    let rows = [
+        (true, true, false, Outcome::Entered),
+        (true, false, true, Outcome::Entered),
+        (true, false, false, Outcome::Stop),
+        (false, false, false, Outcome::Refused),
+        (false, true, true, Outcome::Refused),
+    ];
+    for (opened, mapped, one, want) in rows {
+        assert_eq!(
+            after_maps(opened, mapped, one),
+            want,
+            "{opened} {mapped} {one}"
+        );
+    }
+    assert_eq!(clean(b"/a\nb refused\x00 \xff"), "/a b refused  \u{fffd}");
 }

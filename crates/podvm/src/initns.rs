@@ -29,6 +29,7 @@ pub mod enter;
 pub mod groups;
 pub mod harden;
 pub mod hold;
+mod ids; // PodUtils/podvm#754
 pub mod join;
 pub mod mounts;
 pub mod pty;
@@ -379,9 +380,8 @@ pub fn spawn(rootfs: &str, plan: &podvm_enter::Plan) -> Result<(i64, PathBuf), S
     let nonce = crate::machine::guest::init::nonce()?;
     cgroup::sweep(delegated);
     let base = delegated.join(format!("{}{nonce}", cgroup::BASE_PREFIX));
-    let ids = podvm_enter::envvar::first(&plan.env, "PODVM_IDENTITY")
-        .and_then(|v| v.split_once(':'))
-        .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?)));
+    // PodUtils/podvm#754: `-u`, else the image's `USER` of the record.
+    let ids = ids::of_env(&plan.env);
     let me = std::env::current_exe().map_err(|e| format!("the path of podvm: {e}"))?;
     let groups = ids.map_or(Vec::new(), |i| image_groups(rootfs, i));
     let args = host_args(rootfs, &base, ids, &groups, plan);

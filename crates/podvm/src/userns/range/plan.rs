@@ -32,12 +32,14 @@ fn bounded(path: &str) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// What the host gives for the plan of the caller `uid`: the bytes of the
-/// two files ([`bounded`]), the name of the caller, the two tools and the
+/// two files ([`bounded`]), the name of the caller (`/etc/passwd`), the two tools and the
 /// maps of the user namespace of this process.
 pub(super) struct Facts<'a> {
     pub(super) uid: u32,
     pub(super) gid: u32,
-    pub(super) name: Option<&'a str>,
+    /// The name of the caller, or the words of a `/etc/passwd` that is
+    /// not used.
+    pub(super) name: Result<Option<&'a str>, String>,
     pub(super) subuid: Result<Option<Vec<u8>>, String>,
     pub(super) subgid: Result<Option<Vec<u8>>, String>,
     pub(super) tools: [Option<PathBuf>; 2],
@@ -107,15 +109,17 @@ fn host_check() -> Result<Plan, Refusal> {
     if uid == 0 {
         return Err(Refusal::Silent);
     }
-    let passwd = bounded("/etc/passwd").ok().flatten().unwrap_or_default();
-    let name = subid::user_name(&String::from_utf8_lossy(&passwd), uid);
+    // PodUtils/podvm#754: a passwd that does not read or is too large
+    // gives a line where a range by name could be in the files.
+    let passwd = bounded("/etc/passwd")
+        .map(|b| subid::user_name(&String::from_utf8_lossy(&b.unwrap_or_default()), uid));
     let path = std::env::var_os("PATH");
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let maps = (read("/proc/self/uid_map"), read("/proc/self/gid_map"));
     decide(Facts {
         uid,
         gid,
-        name: name.as_deref(),
+        name: passwd.as_ref().map(Option::as_deref).map_err(Clone::clone),
         subuid: bounded(subid::SUBUID),
         subgid: bounded(subid::SUBGID),
         tools: [subid::NEWUIDMAP, subid::NEWGIDMAP].map(|t| subid::tool(t, path.as_deref())),
@@ -132,15 +136,25 @@ fn host_check() -> Result<Plan, Refusal> {
 /// range outside the map gets a [`Refusal::Said`].
 pub(super) fn decide(f: Facts) -> Result<Plan, Refusal> {
     let uid = f.uid;
+    let name = f.name.as_ref().ok().copied().flatten();
+    let present = matches!(f.subuid, Ok(Some(_))) || matches!(f.subgid, Ok(Some(_)));
     let range = |path: &str, bytes: Result<Option<Vec<u8>>, String>| match bytes {
         Ok(None) => Ok(None),
         Ok(Some(b)) => {
-            subid::find(&b, f.name, uid).map_err(|why| format!("{path} is not used: {why}"))
+            subid::find(&b, name, uid).map_err(|why| format!("{path} is not used: {why}"))
         }
         Err(why) => Err(why),
     };
     let uids = range(subid::SUBUID, f.subuid).map_err(|w| said(uid, &w))?;
     let gids = range(subid::SUBGID, f.subgid).map_err(|w| said(uid, &w))?;
+    // A file with lines and no name of the caller: a line by name is not
+    // found, so the passwd that is not used gets the line.
+    if let (Err(why), true, false) = (&f.name, present, uids.is_some() && gids.is_some()) {
+        return Err(said(
+            uid,
+            &format!("{why}, so a line of /etc/subuid or /etc/subgid by name is not found"),
+        ));
+    }
     let (uids, gids) = match (uids, gids) {
         (Some(u), Some(g)) => (u, g),
         (None, None) => return Err(Refusal::Silent),

@@ -30,10 +30,19 @@ Deployed: not deployed; no version change.
   namespace of one id. A static payload, which loads no interposer, now
   runs as its uid of the kernel and cannot write a file of root. The
   interposer no longer drops at load on this path.
-- `run -d`, `create` and `start` with an overlay volume or `--read-only`
-  now enter the user namespace with the range, and the mount namespace of
-  the layers opens in it. Before, they used a namespace of one id, and
-  `-u 1234` could write each file of root.
+- With no nested namespace, the kernel does not lock a read-only mount.
+  So a run of a user with a read-only mount keeps the lock: `run -d`,
+  `create` and `start` with an overlay volume or `--read-only` keep the
+  user namespace of one id, as before; with a `:ro` volume the
+  interposer drops at load under the lock of pod-enter, as before.
+  `--user` names the cause in its line.
+- The init of an image (`--podvm-init=image`) runs the command as the
+  image's `USER` with no `-u` again: it takes the ids that the run
+  recorded.
+- A tool that writes one map and refuses the other leaves the namespace
+  with a part of its maps. podvm then stops with exit 125 and one line.
+- A `/etc/passwd` that does not read or is larger than 1 MiB gives one
+  line where a range by name could be in the files.
 - A range that is too small for the ids gives a line with its size.
 
 ### Fixed: a command on a new terminal or in a new session gets the default SIGHUP, 2026-12-08

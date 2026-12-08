@@ -111,12 +111,34 @@ fn each_edge_of_the_range_gives_a_plan_or_one_true_line() {
             incus,
             Want::Said("lies outside"),
         ),
+        // PASSWD_ROW: a passwd that is not used, and a line by name.
+        (
+            line(ours),
+            line(ours),
+            true,
+            initial,
+            Want::Said("/etc/passwd is larger than 1048576 bytes, so a line"),
+        ),
+        // A range by number needs no name.
+        (
+            line(b"1000:300000:10\n"),
+            line(b"1000:300000:10\n"),
+            true,
+            initial,
+            Want::Plan(10, "0 1000 1\n1 300000 10\n"),
+        ),
+        (Ok(None), Ok(None), true, initial, Want::Silent),
     ];
+    const PASSWD_ROW: usize = 14;
     for (n, (subuid, subgid, gidmap, map, want)) in rows.into_iter().enumerate() {
         let got = decide(Facts {
             uid: 1000,
             gid: 1000,
-            name: Some("ubuntu"),
+            name: if n >= PASSWD_ROW {
+                Err("/etc/passwd is larger than 1048576 bytes".into())
+            } else {
+                Ok(Some("ubuntu"))
+            },
             subuid,
             subgid,
             tools: [

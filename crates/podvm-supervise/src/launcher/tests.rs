@@ -117,8 +117,9 @@ fn a_failed_spawn_keeps_the_exit_code_of_a_foreground_run() {
 
 /// TODO/probe.md T-1911: one rule for each row: only a payload of pod-enter
 /// on the namespace rung, with no init of the image, takes the user
-/// namespace with the range. PodUtils/podvm#754: an overlay volume and a
-/// read-only root take it too.
+/// namespace with the range. PodUtils/podvm#754: an overlay volume or a
+/// read-only root takes it only for a payload of uid 0, so that the mounts
+/// stay locked for the ids of a user.
 #[test]
 fn only_a_payload_of_pod_enter_on_the_namespace_rung_takes_the_range() {
     use super::{range_route, RangeAsk};
@@ -126,9 +127,19 @@ fn only_a_payload_of_pod_enter_on_the_namespace_rung_takes_the_range() {
         namespace_rung: true,
         loader: false,
         init: false,
+        overlay: false,
+        read_only: false,
+        user: false,
     };
     let rows = [
         (plain, true),
+        (
+            RangeAsk {
+                user: true,
+                ..plain
+            },
+            true,
+        ),
         (
             RangeAsk {
                 namespace_rung: false,
@@ -150,8 +161,63 @@ fn only_a_payload_of_pod_enter_on_the_namespace_rung_takes_the_range() {
             },
             false,
         ),
+        (
+            RangeAsk {
+                overlay: true,
+                ..plain
+            },
+            true,
+        ),
+        (
+            RangeAsk {
+                read_only: true,
+                ..plain
+            },
+            true,
+        ),
+        (
+            RangeAsk {
+                overlay: true,
+                user: true,
+                ..plain
+            },
+            false,
+        ),
+        (
+            RangeAsk {
+                read_only: true,
+                user: true,
+                ..plain
+            },
+            false,
+        ),
     ];
     for (ask, want) in rows {
         assert_eq!(range_route(ask), want, "{ask:?}");
+    }
+}
+
+/// PodUtils/podvm#754: one rule for each row: under a `:ro` volume where
+/// the interposer drops (`locked`), the plan names no ids that the range
+/// holds, so that pod-enter locks the mounts; each other case keeps them.
+#[test]
+fn a_ro_volume_keeps_the_lock_of_the_mounts() {
+    use super::ids_after_range;
+    type Ids = Option<(u32, u32)>;
+    let rows: [(Ids, Option<u64>, bool, Ids); 7] = [
+        (Some((1234, 1234)), Some(65536), true, None),
+        (Some((1234, 1234)), Some(65536), false, Some((1234, 1234))),
+        (Some((65537, 0)), Some(65536), true, Some((65537, 0))),
+        (Some((1234, 1234)), None, true, Some((1234, 1234))),
+        (Some((1234, 1234)), Some(0), true, Some((1234, 1234))),
+        (None, Some(65536), true, None),
+        (None, None, false, None),
+    ];
+    for (ids, top, locked, want) in rows {
+        assert_eq!(
+            ids_after_range(ids, top, locked),
+            want,
+            "{ids:?} {top:?} {locked}"
+        );
     }
 }

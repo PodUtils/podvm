@@ -395,10 +395,11 @@ fn prepare(spec: &mut Spec) -> Result<(), String> {
     }
     crate::userns::bind_onto(&spec.root, &rest, &ro, var("PODVM_BINDS_BASE"))?;
     spec.tmp = Some(at_tmp);
-    spec.ids = var(crate::interpose::IDENTITY_VAR)
-        .and_then(|v| v.split_once(':'))
-        .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?)))
-        .filter(|ids| *ids != (0, 0));
+    // PodUtils/podvm#754: `-u`, else the image's `USER` of the record.
+    spec.ids = super::ids::of(
+        var(crate::interpose::IDENTITY_VAR),
+        var(podvm_supervise::table::USERNS_IDS_VAR),
+    );
     if let Some(ids) = spec.ids {
         spec.groups = super::image_groups(&spec.root.to_string_lossy(), ids);
     }

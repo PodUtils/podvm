@@ -178,6 +178,8 @@ fn enter_in_launcher(
     // TODO/enter.md T-1920: the volumes that pod-enter binds on the
     // namespace rung ride in `PODVM_BINDS`; the payload does not see it.
     let binds = binds_of(&env);
+    // PodUtils/podvm#754: a read-only bind stays off the range for a user.
+    let ro_binds = binds.iter().any(|b| b.read_only);
     let layers = overlays_of(&env); // TODO/enter.md T-2101
     let ro_root = podvm_enter::read_only::take(&mut env); // TODO/cli.md T-2108
     let ro_entry = container.rung == "namespace" && container.userland_exec.is_empty();
@@ -260,16 +262,22 @@ fn enter_in_launcher(
     };
     // TODO/probe.md T-1911: the user namespace with the range. The plan
     // keeps its ids: pod-enter changes to the ids that the range holds
-    // (PodUtils/podvm#754, `range_route`).
-    let ranged = range_route(RangeAsk {
+    // (PodUtils/podvm#754, `range_route`), except under a `:ro` volume
+    // (`ids_after_range`).
+    let top = range_route(RangeAsk {
         namespace_rung: container.rung == "namespace",
         loader: !container.userland_exec.is_empty(),
         init: init_of_image(container),
+        overlay: !layers.is_empty(),
+        read_only: ro_root,
+        user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
     })
     .then(|| RANGE_ENTRY.get())
     .flatten()
-    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)))
-    .is_some();
+    .and_then(|entry| entry(std::path::Path::new(&container.rootfs)));
+    let ranged = top.is_some();
+    let locked = ro_binds && range::interposer_drops(&env);
+    plan.userns_ids = ids_after_range(plan.userns_ids, top, locked);
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -427,7 +435,7 @@ mod tests;
 
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
-pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
+pub use range::{ids_after_range, range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?
