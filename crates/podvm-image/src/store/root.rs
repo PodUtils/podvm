@@ -7,10 +7,6 @@ use std::path::PathBuf;
 use super::Store;
 use crate::error::{Error, Result};
 
-/// The most bytes of `/etc/passwd` that podvm reads, as pod-core's reader
-/// of the home.
-const PASSWD_MOST: u64 = 16 << 20;
-
 /// The words of the refusal where no variable and no entry of the user
 /// database gives a store (TODO/cli.md T-2251).
 pub fn no_home_line(uid: u32) -> String {
@@ -60,20 +56,6 @@ fn caller_uid() -> u32 {
     }
 }
 
-/// The home of `uid`'s entry in `/etc/passwd`, when it is absolute: a file
-/// that is missing or unreadable, or that has no such entry, gives none.
-/// The parse is pod-core's (`passwd_home`).
-fn passwd_home(uid: u32) -> Option<PathBuf> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open("/etc/passwd")
-        .ok()?
-        .take(PASSWD_MOST)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    pod_core::files::passwd_home(&String::from_utf8_lossy(&bytes), uid)
-}
-
 impl Store {
     /// Where the store lives.
     ///
@@ -94,7 +76,11 @@ impl Store {
     /// for this root again: the recursion ended at the guard page of the
     /// stack (exit 139, no line).
     pub fn default_root() -> Result<PathBuf> {
-        Self::root_from(&|k| std::env::var_os(k), &passwd_home, caller_uid())
+        Self::root_from(
+            &|k| std::env::var_os(k),
+            &pod_core::files::entry_home,
+            caller_uid(),
+        )
     }
 
     /// [`Store::default_root`] with its inputs as arguments: the variables

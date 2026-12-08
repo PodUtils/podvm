@@ -97,10 +97,10 @@ list_files() {
 # the check that the script does not. The script itself is in scope since
 # the pin at 5def3ef (its usage text writes OWNER/NAME).
 if [ -f "$REPO_ROOT/bootstrap/BOOTSTRAP.md" ]; then
-  EXEMPT='^(references/|docs/templates/|dotfiles/|bootstrap/|scripts/common/check-placeholders\.(sh|ps1)|scripts/test-machine-test\.sh$)'
+  EXEMPT='^(references/|docs/templates/|dotfiles/|bootstrap/|scripts/common/check-placeholders\.(sh|ps1))'
   TEMPLATES_EXEMPT=1
 else
-  EXEMPT='^(references/|dotfiles/|scripts/common/check-placeholders\.(sh|ps1)|scripts/test-machine-test\.sh$)'
+  EXEMPT='^(references/|dotfiles/|scripts/common/check-placeholders\.(sh|ps1))'
   TEMPLATES_EXEMPT=0
 fi
 

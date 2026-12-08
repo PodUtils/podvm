@@ -25,7 +25,9 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
     // it is not a claim that this is a bare machine.
     let interp = crate::interpreter();
     // ⭐ TODO/enter.md T-1652: whether the native-static rung can arm here.
-    let dispatch = podvm_dispatch::available();
+    // ⭐ PodUtils/podvm#731: the census row of pod-hostprobe, which gives
+    // the errno and the sysctl; the check at run time stays in podvm-dispatch.
+    let dispatch = dispatch_fact(f);
     o.obj("measured_by", |m| {
         m.bool("user_dispatch", dispatch.is_ok());
         if let Err(why) = &dispatch {
@@ -405,4 +407,31 @@ pub fn cgroup_leg(o: &mut json::Obj, leg: &Result<crate::leaf::Place, crate::lea
         c.opt_str("why", no.map(|r| r.why.word()));
         c.opt_str("reason", no.map(|r| r.detail.as_str()));
     });
+}
+
+/// Whether the native-static rung can arm here, from the census row
+/// `probes::DISPATCH`. An architecture that the rung does not serve answers
+/// first (`podvm_dispatch::available` gives its line with no probe there).
+/// A row that is not `ok`, or that is missing, gives the line of the reason.
+pub(super) fn dispatch_fact(f: &Findings) -> Result<(), String> {
+    if !cfg!(target_arch = "x86_64") {
+        return podvm_dispatch::available();
+    }
+    let name = pod_hostprobe::probes::DISPATCH;
+    let Some(row) = f.get(name) else {
+        return Err(format!("{name} was not measured"));
+    };
+    if row.verdict == Verdict::Ok {
+        return Ok(());
+    }
+    let errno = row
+        .errno_name()
+        .map(|e| format!(" gives {e}"))
+        .unwrap_or_else(|| " did not run".to_string());
+    let why = if row.reason.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", row.reason)
+    };
+    Err(format!("{name}{errno}{why}"))
 }

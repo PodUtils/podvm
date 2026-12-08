@@ -177,7 +177,7 @@ A session can ask the operator's fleet for a throwaway Debian 13 machine
 root, Docker, a kernel feature, more CPUs or memory, or a run as uid 1000
 (COORD-161, PodUtils/podcrates#287). `scripts/test-machine.sh` and its
 self-test `scripts/test-machine-test.sh` are the files of podcrates at
-`5def3ef5`, pinned by SHA-256; item 7 of
+`v0.90.0` (`5b8b2fd`), pinned by SHA-256; item 7 of
 [the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.90.0/docs/session-protocol.md)
 gives each field and each reply.
 

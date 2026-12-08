@@ -484,3 +484,5 @@ fn the_namespace_banner_reads_what_the_entry_opened() {
         assert_eq!(b.contains("pids: private"), o.has(Part::Pid), "{shape}");
     }
 }
+
+mod dispatch;

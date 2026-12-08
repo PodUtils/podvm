@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `probe --json` reads Syscall User Dispatch from the census row, 2026-12-08
+
+Record: T-2160 (PodUtils/podvm#731).
+Deployed: not deployed; no version change.
+
+- `measured_by.user_dispatch` and `user_dispatch_refused` come from the row
+  `prctl(PR_SET_SYSCALL_USER_DISPATCH)` of pod-hostprobe. A refusal names
+  the errno and the value of the sysctl (`... gives EPERM (sysctl 0)`).
+  Before, it gave `errno 1` only. The check at run time is unchanged.
+
 ### Changed: the RDP check, the VNC check and the TCG and RAM lines come from pod-guest, 2026-12-08
 
 Record: T-1869, T-2121 (PodUtils/podvm#755, #748 ask 1).
