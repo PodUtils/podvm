@@ -609,7 +609,7 @@
 717 issue open
 718 issue closed
 719 issue closed
-720 issue open
+720 issue closed
 721 issue closed
 722 issue closed
 723 issue closed
@@ -649,7 +649,7 @@
 757 pull closed
 758 issue closed
 759 issue closed
-760 issue open
+760 issue closed
 761 issue closed
 762 issue open
 763 issue closed
@@ -664,7 +664,7 @@
 772 issue closed
 773 issue closed
 774 issue closed
-775 issue open
+775 issue closed
 776 issue closed
 777 issue closed
 778 issue closed

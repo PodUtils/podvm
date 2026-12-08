@@ -9312,7 +9312,7 @@ Partial first (2026-12-05): (a) is done. `podvm_windows::install::dead_end` find
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9333,6 +9333,10 @@ Get the screen and the serial log of a run that misses (keep them with the evide
 ## Prove
 
 Experiment 392 and experiment 450 pass in three `kvm.yml` runs in a row, or a run that misses ends within 60 s with one line that names the cause and keeps its evidence.
+
+## Done
+
+**Partial (2026-12-08).** `ec5c9c98`. A run through the mailbox ends with exit 125 when the agent writes no line on COM1 and does not write the mailbox for 45 s (an estimate; 6 min under TCG) after the firmware starts a boot option (`podvm_windows::silence`, the watch in `crates/podvm/src/windows/run_watch.rs`). The line names the boot option, the time and the growth of the root disk. `PODVM_WINDOWS_RUN_SILENCE` sets another bound (0 turns the watch off). `PODVM_WINDOWS_KEEP_FAILED` keeps the screen, COM1, `emulator.log`, the mailbox and `qemu-sample.txt` (the CPU ticks of each thread of the emulator over 2 s). `experiments/lib/kvm-guest-base.sh` removed `ver-serial.log` and `serial-watch.log` with its scratch directory before the upload; it now copies them, and `kvm.yml` keeps the evidence of experiments 392 and 450. The agent of `pod-guest` writes `wqagent start` on COM1 before it probes, and run 47475067942 has no such line: in the two runs that missed, the agent did not run. The table tests `run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware` (13 rows; row 1 is run 47475067942) and `serial_firmware_starts_names_each_boot_option` pass. A second boot is not taken: it could hide a fault. Remaining: a `kvm.yml` run (`only=windows`), and the cause.
 
 # T-2265: A Windows install that stops in "copying files" waits to its deadline of 2 h
 
