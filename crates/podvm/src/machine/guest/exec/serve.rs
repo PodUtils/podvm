@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn setsid() -> i32;
     fn ioctl(fd: i32, req: u64, ...) -> i32;
     fn kill(pid: i32, sig: i32) -> i32;
+    fn signal(sig: i32, handler: usize) -> usize;
     fn mount(
         src: *const std::ffi::c_char,
         target: *const std::ffi::c_char,
@@ -35,6 +36,7 @@ unsafe extern "C" {
 const TIOCSCTTY: u64 = 0x540e;
 const TIOCSWINSZ: u64 = 0x5414;
 const SIGHUP: i32 = 1;
+const SIG_DFL: usize = 0;
 
 /// One request, as the host wrote it.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -186,6 +188,9 @@ fn spawn_tty(req: &Req, mut cmd: Command) -> std::io::Result<(Child, std::fs::Fi
     // the parent.
     unsafe {
         cmd.pre_exec(|| {
+            // A server that runs under `nohup` ignores SIGHUP, and exec
+            // keeps that: the command must get the hangup of its terminal.
+            signal(SIGHUP, SIG_DFL);
             if setsid() < 0 || ioctl(0, TIOCSCTTY, 0) < 0 {
                 return Err(std::io::Error::last_os_error());
             }

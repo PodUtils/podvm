@@ -188,6 +188,15 @@ fn the_exec_port_serves_each_mode_with_one_exit_code() {
             err: "no command",
         },
     ];
+    // A harness under `nohup` ignores SIGHUP, and a child keeps that over
+    // exec. The test makes it so, whatever the harness is: the hangup of
+    // a pty must still reach the command. The test gives no stdin to a
+    // child either: each mode sets its own.
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    // SAFETY: SIG_IGN (1) for SIGHUP; no handler of the test runs.
+    unsafe { signal(1, 1) };
     let has_pty = crate::run::pty::Pty::open().is_ok();
     for (i, c) in cases.iter().enumerate() {
         if c.mode.tty && !has_pty && !c.argv.is_empty() {
