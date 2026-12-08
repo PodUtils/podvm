@@ -22,6 +22,7 @@ pub(crate) mod cpio;
 pub(crate) mod disk; // TODO/machine.md T-1968
 mod drive;
 pub(crate) mod drivers; // TODO/machine.md T-2269
+mod emulator; // TODO/machine.md T-2284
 pub(crate) mod engine;
 pub(crate) mod exec; // TODO/machine.md T-1750
 pub(crate) mod init;

@@ -35,6 +35,7 @@ mod notebook;
 mod number; // TODO/gate.md T-1947
 mod parity;
 mod profile;
+mod qemu_choice; // TODO/machine.md T-2284
 mod remote;
 mod run;
 mod runsc;

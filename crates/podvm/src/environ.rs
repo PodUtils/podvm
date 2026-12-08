@@ -335,8 +335,11 @@ pub const USER: &[Group] = &[
             v(
                 "PODVM_QEMU",
                 "a program",
-                "Names the qemu-system-x86_64 program. With no value, podvm uses PATH, then the \
-                 copy in the store.",
+                "Names the qemu-system-x86_64 program of each machine tier (a Linux guest, \
+                 machine ssh, a Windows or DOS guest, and doctor). With no value, podvm uses \
+                 the copy of QEMU in the store (it fetches the copy), then PATH where the \
+                 fetch fails, and prints one line that names the choice. The value \
+                 OCI:PATH of pod-enter is a different use.",
             ),
             v(
                 "PODVM_QEMU_IMG",

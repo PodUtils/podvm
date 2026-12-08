@@ -19,25 +19,17 @@ use podvm_windows::{Accel, Plan};
 
 use super::args::Args;
 
-/// The program `name`: from the variable `var`, else the PATH name where
-/// the host has it, else the store copy where it is there (T-1875), else
-/// the name (refused by name later).
+/// The program `name` by the one rule of [`crate::qemu_choice`] (T-2284),
+/// with no fetch: the variable `var`, else the store copy where it is
+/// there, else the PATH program, else the name (refused by name later).
 fn program(var: &str, name: &str) -> PathBuf {
-    if let Some(p) = std::env::var_os(var) {
-        return PathBuf::from(p);
-    }
-    if crate::tier::which_qemu(name).is_some() {
-        return PathBuf::from(name);
-    }
-    let store = podvm_windows::tools::bin(&podvm_windows::tools::root(), name);
-    if store.is_file() {
-        store
-    } else {
-        PathBuf::from(name)
-    }
+    let host = crate::qemu_choice::Host::here(var, name);
+    crate::qemu_choice::look(&host, name)
+        .map(|c| c.program)
+        .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// The emulator, from `PODVM_QEMU`, the PATH or the store copy.
+/// The emulator, from `PODVM_QEMU`, the store copy or the PATH.
 pub(crate) fn emulator() -> PathBuf {
     program("PODVM_QEMU", "qemu-system-x86_64")
 }
@@ -46,34 +38,44 @@ pub(crate) fn qemu_img() -> PathBuf {
     program("PODVM_QEMU_IMG", "qemu-img")
 }
 
-/// Where the emulator finds its firmware and option ROMs: the data of the
-/// store copy where the emulator is the store copy.
+/// Where the emulator finds its firmware and option ROMs: the data that
+/// follows the emulator ([`crate::qemu_choice::share_of`]).
 pub(crate) fn share() -> PathBuf {
-    if let Some(p) = std::env::var_os("PODVM_QEMU_SHARE") {
-        return PathBuf::from(p);
-    }
-    let root = podvm_windows::tools::root();
-    if emulator().starts_with(&root) {
-        podvm_windows::tools::share(&root)
-    } else {
-        PathBuf::from("/usr/share/qemu")
-    }
+    crate::qemu_choice::share_of(&emulator())
 }
 
-/// TODO/machine.md T-1875: fetch the store copy of QEMU where the host
-/// has no emulator, no `qemu-img`, or (for `uefi`) no UEFI pair. The host
-/// copy wins where it is present.
+/// TODO/machine.md T-1875, T-2284: fetch the store copy of QEMU where it
+/// is not complete, and the host has no `PODVM_QEMU`. The store copy wins
+/// over PATH; where the fetch fails and the host has the emulator and
+/// `qemu-img` (and the UEFI pair, for `uefi`), the run goes on with those
+/// and one line names the choice.
 pub(crate) fn provide(verb: &str, uefi: bool) -> Result<(), i32> {
-    let missing = !found(&emulator().to_string_lossy())
-        || !found(&qemu_img().to_string_lossy())
-        || (uefi && {
+    let root = podvm_windows::tools::root();
+    let want_store = std::env::var_os("PODVM_QEMU").is_none_or(|v| v.is_empty())
+        && !podvm_windows::tools::complete(&root);
+    let have = || {
+        let firmware_ok = !uefi || {
             let (c, v) = firmware();
-            !c.is_file() || !v.is_file()
-        });
-    if missing {
-        super::tools::ensure(verb)?;
+            c.is_file() && v.is_file()
+        };
+        found(&emulator().to_string_lossy()) && found(&qemu_img().to_string_lossy()) && firmware_ok
+    };
+    if !want_store && have() {
+        return Ok(());
     }
-    Ok(())
+    match super::tools::ensure(verb) {
+        Ok(_) => Ok(()),
+        Err(code) if want_store && have() => {
+            let _ = code;
+            eprintln!(
+                "podvm {verb}: the store copy of QEMU gives no program (the fetch failed); \
+                 podvm uses {} from PATH (TODO/machine.md T-2284)",
+                emulator().display()
+            );
+            Ok(())
+        }
+        Err(code) => Err(code),
+    }
 }
 
 /// UEFI code and variable store. `(code, vars)`, from the environment or the
@@ -121,11 +123,18 @@ pub(crate) fn firmware() -> (PathBuf, PathBuf) {
     // TODO/machine.md T-1875: the pair of the store copy follows the pairs
     // of the host, and the last pair of the host is the one a refusal names.
     let store = podvm_windows::tools::firmware(&podvm_windows::tools::root());
-    let pair = PAIRS
-        .iter()
-        .find(|(c, v)| Path::new(c).is_file() && Path::new(v).is_file())
-        .map(|(c, v)| (PathBuf::from(c), PathBuf::from(v)))
-        .or_else(|| (store.0.is_file() && store.1.is_file()).then_some(store))
+    // T-2284: where the emulator is the store copy, its own pair comes first.
+    let store_first = emulator().starts_with(podvm_windows::tools::root());
+    let store_ok = store.0.is_file() && store.1.is_file();
+    let pair = (store_first && store_ok)
+        .then(|| store.clone())
+        .or_else(|| {
+            PAIRS
+                .iter()
+                .find(|(c, v)| Path::new(c).is_file() && Path::new(v).is_file())
+                .map(|(c, v)| (PathBuf::from(c), PathBuf::from(v)))
+        })
+        .or_else(|| store_ok.then_some(store))
         .or_else(|| {
             PAIRS
                 .last()
@@ -284,12 +293,29 @@ mod tests {
     fn the_emulator_default_is_a_name_and_the_override_is_a_path() {
         // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
         unsafe { std::env::remove_var("PODVM_QEMU") };
-        assert_eq!(emulator(), PathBuf::from("qemu-system-x86_64"));
+        // T-2284: the store copy, the PATH program or the bare name; each ends in the name.
+        assert_eq!(
+            emulator().file_name(),
+            Some(std::ffi::OsStr::new("qemu-system-x86_64"))
+        );
         // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
         unsafe { std::env::set_var("PODVM_QEMU", "/opt/qemu/bin/qemu-system-x86_64") };
         assert_eq!(
             emulator(),
             PathBuf::from("/opt/qemu/bin/qemu-system-x86_64")
+        );
+        // T-2284: the Linux machine tier reads the variable too, with no fetch.
+        assert_eq!(
+            crate::windows::tools::emulator_for("test"),
+            Ok(PathBuf::from("/opt/qemu/bin/qemu-system-x86_64"))
+        );
+        assert_eq!(
+            crate::machine::guest::arch::emulator(
+                "test",
+                crate::machine::guest::arch::Arch::Amd64,
+                Path::new("/nonexistent")
+            ),
+            Ok((PathBuf::from("/opt/qemu/bin/qemu-system-x86_64"), None))
         );
         // SAFETY: only a test changes this variable; edition 2024 marks the change unsafe because another thread can read the environment at the same time.
         unsafe { std::env::remove_var("PODVM_QEMU") };

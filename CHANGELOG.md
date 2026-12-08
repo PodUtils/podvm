@@ -8,6 +8,24 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `PODVM_QEMU` names the emulator of each machine tier, and the QEMU of podos wins over PATH, 2026-12-08
+
+Record: T-2284.
+Deployed: not deployed; no version change.
+
+- The Linux machine tier ignored `PODVM_QEMU` and took the QEMU on PATH. One
+  rule now gives the x86_64 emulator to the Linux machine tier, `machine ssh`,
+  the Windows and DOS tiers, the PVM firmware search and `podvm doctor`: the
+  program of `PODVM_QEMU`, else the QEMU of podos in the store (fetched where
+  it is not there), else PATH where the fetch fails. A PATH choice prints one
+  line. A foreign guest takes the same order, with its version minimum on
+  PATH.
+- `PODVM_QEMU_SHARE` defaults to the data of the chosen program. With the
+  store copy, the Windows UEFI pair of the store comes before the pair of the
+  host.
+- A host with a QEMU on PATH now fetches the store copy once on its first
+  machine run. Set `PODVM_QEMU` to keep the program of the host.
+
 ### Changed: the subordinate id range comes from pod-hostprobe, and the payload changes to its ids in pod-enter, 2026-12-08
 
 Record: T-2220 (PodUtils/podvm#754).

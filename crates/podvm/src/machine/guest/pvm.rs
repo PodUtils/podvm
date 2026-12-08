@@ -97,7 +97,7 @@ pub fn of_run(
     let kvm = podvm_probe::kvm::backend();
     let places = candidates(
         std::env::var_os(QBOOT).map(PathBuf::from),
-        std::env::var_os("PODVM_QEMU_SHARE").map(PathBuf::from),
+        Some(crate::qemu_choice::share_of(qemu)), // T-2284
         qemu,
     );
     firmware(

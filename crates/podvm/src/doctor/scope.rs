@@ -167,21 +167,13 @@ fn landlock(report: &mut Doctor) {
     }
 }
 
-/// A program on PATH.
-fn on_path(name: &str) -> Option<std::path::PathBuf> {
-    std::env::var_os("PATH").and_then(|p| {
-        std::env::split_paths(&p)
-            .map(|d| d.join(name))
-            .find(|f| f.is_file())
-    })
-}
-
 /// User-mode networking of the machine tier: the emulator's `user` netdev.
 fn user_net(report: &mut Doctor) {
     // TODO/machine.md T-1875: the store copy counts where it is there; a
     // run fetches it where the host has no QEMU.
-    let store = podvm_windows::tools::bin(&podvm_windows::tools::root(), "qemu-system-x86_64");
-    let Some(q) = on_path("qemu-system-x86_64").or_else(|| store.is_file().then_some(store)) else {
+    // T-2284: the rule of a run: PODVM_QEMU, the store copy, then PATH.
+    let host = crate::qemu_choice::Host::here("PODVM_QEMU", "qemu-system-x86_64");
+    let Some(q) = crate::qemu_choice::look(&host, "qemu-system-x86_64").map(|c| c.program) else {
         report.missing(
             "scope.user-net",
             "no qemu-system-x86_64 on PATH and no store copy yet".into(),

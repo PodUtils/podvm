@@ -755,14 +755,25 @@ linux/ppc64le (`qemu-system-ppc64 -M pseries`, `hvc0`) or linux/s390x
 the `ccw` bus) runs under TCG with the same limits as an arm64 guest.
 `PODVM_MACHINE_KERNEL_ARM64`, `_RISCV64`, `_LOONG64`, `_PPC64LE` and
 `_S390X` name a kernel file in place of the podos kernel. The emulator of
-a foreign guest is the one on PATH where its version is at least the
-minimum of the architecture (7.1 for arm64, 11.1 for loong64, any for the
-others); else podvm fetches the static emulator of PodUtils/podos
+a foreign guest is the static emulator of PodUtils/podos in the store
+(the store copy wins over PATH, T-2284); the one on PATH serves only where
+the fetch fails and its version is at least the minimum of the
+architecture (7.1 for arm64, 11.1 for loong64, any for the others), and
+the run prints one line that names it. podvm fetches the static emulator
 (QEMU 11.1.3, `podos-qemu-system`, and `qemu-system-aarch64` of
 `podos-qemu`) with the firmware of the guest (OpenSBI, SLOF,
 `s390-ccw.img`, `efi-virtio.rom`) into `store/machine/qemu/`, each archive
 pinned by SHA-256 (T-2121). Where neither serves, the run exits 125 with
-the name of the package. Under TCG an arm64 guest
+the name of the package.
+
+The QEMU of an x86_64 guest (the Linux machine tier, `machine ssh`, a
+Windows or DOS guest, the firmware search of PVM, and `podvm doctor`)
+comes from one rule (T-2284): the program of `PODVM_QEMU`; else the static
+QEMU of podos in the store, which podvm fetches where it is not there;
+else the program on PATH, only where the fetch fails, with one line that
+names it. `PODVM_QEMU_SHARE` defaults to the data of that program: the
+share of the store, the `../share/qemu` beside the program, or
+`/usr/share/qemu`. `PODVM_QEMU=OCI:PATH` of pod-enter is a different use. Under TCG an arm64 guest
 has `-cpu max,pauth=off,sve=off,sme=off` (QEMU before 7.1 has no SME and
 refuses `sme`: the line drops `,sme=off`) and a riscv64 guest `-cpu rv64`
 (the `max` of QEMU 8.2 has Zkr, and the Alpine 6.12 kernel then stops

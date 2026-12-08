@@ -22,7 +22,7 @@ pub(crate) fn ensure(verb: &str) -> Result<PathBuf, i32> {
         return Ok(root);
     }
     eprintln!(
-        "podvm {verb}: this host has no QEMU; podvm fetches the static QEMU {} and its \
+        "podvm {verb}: the store has no QEMU; podvm fetches the static QEMU {} and its \
          firmware ({} MiB) into {} (TODO/machine.md T-1875)",
         tools::QEMU_VERSION,
         tools::total_bytes() >> 20,
@@ -49,15 +49,22 @@ pub(crate) fn ensure(verb: &str) -> Result<PathBuf, i32> {
     Ok(root)
 }
 
-/// TODO/machine.md T-1875: the emulator of the Linux guest of the machine
-/// tier: the host one on PATH, else the store copy, fetched where it is
-/// not there.
+/// TODO/machine.md T-1875, T-2284: the emulator of the Linux guest of the
+/// machine tier, by the one rule of [`crate::qemu_choice`]: `PODVM_QEMU`,
+/// then the store copy (fetched where it is not there), then PATH where
+/// the fetch fails. A PATH choice prints one line.
 pub(crate) fn emulator_for(verb: &str) -> Result<PathBuf, i32> {
-    if let Some(p) = crate::tier::which_qemu("qemu-system-x86_64") {
-        return Ok(p);
+    const NAME: &str = "qemu-system-x86_64";
+    let host = crate::qemu_choice::Host::here("PODVM_QEMU", NAME);
+    let c = crate::qemu_choice::pick(
+        host.var,
+        || ensure(verb).map(|root| tools::bin(&root, NAME)),
+        host.path,
+    )?;
+    if let Some(line) = c.notice(verb, "the fetch failed") {
+        eprintln!("{line}");
     }
-    let root = ensure(verb)?;
-    Ok(tools::bin(&root, "qemu-system-x86_64"))
+    Ok(c.program)
 }
 
 /// Each archive of the table into `part`: the download, its check, and

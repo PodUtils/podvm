@@ -184,7 +184,7 @@ pub fn ensure(store_root: &Path, verb: &str, spec: &Spec) -> Result<PathBuf, Str
         )
     };
     eprintln!(
-        "podvm {verb}: machine tier: no {wanted} on PATH; podvm fetches the static {} of \
+        "podvm {verb}: machine tier: the store has no {wanted}; podvm fetches the static {} of \
          PodUtils/podos and its firmware ({} MiB, pinned by SHA-256) into {} \
          (TODO/machine.md T-2121)",
         spec.emulator,

@@ -260,60 +260,7 @@ pub fn accel(arch: Arch, want: Option<&str>, kvm_opens: bool) -> Result<Accel, S
     }
 }
 
-/// The emulator of a guest of `arch` and its version, where podvm knows
-/// it: for x86_64 the host one or the store copy (T-1875); for each other
-/// architecture the one on PATH where its version is at least the minimum
-/// of the row, else the static store copy of `store_root`
-/// ([`super::qemu_store`], T-2121).
-pub fn emulator(
-    verb: &str,
-    arch: Arch,
-    store_root: &Path,
-) -> Result<(PathBuf, Option<(u32, u32)>), String> {
-    if arch == Arch::Amd64 {
-        return crate::windows::tools::emulator_for(verb)
-            .map(|p| (p, None))
-            .map_err(|_| "no qemu-system-x86_64 and no store copy".to_string());
-    }
-    let s = arch.spec();
-    let on_path = crate::tier::which_qemu(s.emulator).map(|p| {
-        let v = super::qemu_store::version_of(&p);
-        (p, v)
-    });
-    if let Some((p, v)) = &on_path
-        && (s.min_qemu == (0, 0) || v.is_some_and(|v| v >= s.min_qemu))
-    {
-        return Ok((p.clone(), *v));
-    }
-    match super::qemu_store::ensure(store_root, verb, s) {
-        Ok(p) => {
-            let v = super::qemu_store::version_of(&p);
-            Ok((p, v))
-        }
-        // No store copy for this host: the emulator on PATH, with a CPU line
-        // for its version ([`cpu_for_version`]), or the refusal by name.
-        Err(e) => match on_path {
-            Some((p, v)) if s.min_qemu == (0, 0) || arch == Arch::Arm64 => Ok((p, v)),
-            Some((p, v)) => Err(format!(
-                "a linux/{} guest needs {} {} or later, {} is {}, and the store copy failed: \
-                 {e} (TODO/machine.md T-2121)",
-                s.oci,
-                s.emulator,
-                super::qemu_store::version_text(s.min_qemu),
-                p.display(),
-                v.map_or(
-                    "of no known version".to_string(),
-                    super::qemu_store::version_text
-                )
-            )),
-            None => Err(format!(
-                "a linux/{} guest needs {} on PATH (the package {}) or the static store copy, \
-                 and both failed: {e} (TODO/machine.md T-1890, T-2121)",
-                s.oci, s.emulator, s.package
-            )),
-        },
-    }
-}
+pub use super::emulator::emulator;
 
 /// TODO/machine.md T-2121: the CPU line of an arm64 guest under TCG for an
 /// emulator older than [`ARM64_CPU_QEMU`]: its `max` has no SME, and it
