@@ -40,12 +40,13 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First the defects of the machine tier that PodUtils/podvm#782 gives (2026-12-07):
-   [T-2276](deps.md) (take podcrates `v0.90.0`), [T-2270](machine.md) (`/tmp` and
-   `/dev/pts` in `/podvm-init`) and [T-2269](machine.md) (the built-in drivers of a
-   kernel of `PODVM_MACHINE_KERNEL`). The features of #783 to #786
-   ([T-2272](cli.md), [T-2273](cli.md), [T-2274](cli.md), [T-2275](machine.md),
-   [T-2271](machine.md)) come after item 4 of this list, in that order.
+1. First the rest of PodUtils/podvm#782 (2026-12-07): [T-2269](machine.md) (the
+   built-in drivers of a kernel of `PODVM_MACHINE_KERNEL`: the KVM rows on the head
+   and a PVM host), then the work that podcrates `v0.90.0` opens (the batches of
+   the takes and the removal of second copies; COORD-316, #789). The features of
+   #783 to #786 ([T-2272](cli.md), [T-2273](cli.md), [T-2274](cli.md),
+   [T-2275](machine.md), [T-2271](machine.md)) come after item 4 of this list, in
+   that order.
    Then the faults of `kvm.yml` that `v0.2.0-beta.43` keeps,
    [T-2262](machine.md) and [T-2265](machine.md); then the rest of the thirteenth outside
    pass, [T-2250](cli.md) (QA-B43-02 and
