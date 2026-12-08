@@ -6591,6 +6591,8 @@ Read the result in both paths. On a failure, the child writes one line and ends 
 
 **Done (2026-12-03).** `handler.rs`: `clone` ends a fork child whose arm fails (`arm_failed`), and the trampoline jumps to a path in assembly that writes the line and calls `exit_group(125)`. The probe has the verbs `deny-arm-fork` and `deny-arm-thread`. Without the fix the test failed: the fork child printed `child unarmed ERR No such file or directory`, that is, it looked up `/etc/podvm-marker` on the host, and exited 7. With the fix, `parent status 125` and the exit code 125 of the thread case, each with the line `podvm: a child process or thread could not arm syscall user dispatch; it stops with 125`. The leg of `pod-hostprobe` is asked of podcrates.
 
+**Amended (2026-12-08).** `43b4b8f9`: on x86_64, the dispatch fact of `podvm probe` reads the census row `prctl(PR_SET_SYSCALL_USER_DISPATCH)` of `pod-hostprobe` (podcrates `v0.90.0`, COORD-286, #731), which runs in a child, arms a real range and gives the errno and the value of `kernel.syscall_user_dispatch`. A refusal reads, for example, "prctl(PR_SET_SYSCALL_USER_DISPATCH) gives EPERM (sysctl 0)". On this cloud host the row is `ok`, `sysctl absent`. The table test of the fact has 5 rows.
+
 # T-2163: Record the interception routes that no target host gives: page 0, and the arm of Syscall User Dispatch
 
 **Source:** the triage of the breakthrough kit of 2026-12-02 (research tracks 02, 04 and 12, and its master synthesis, section 1)

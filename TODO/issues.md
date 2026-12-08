@@ -629,7 +629,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #728 | COORD-283: the kernel parts of the breakthrough kit of 2026-12-02: static UML, BBRv3, an LKL target, pvm-artifacts, a tuning profile (to podos) | closed (2026-12-03: PodUtils/podos#4 answered each ask in release podos-20261203-ac8389b) | T-2141 |
 | #729 | COORD-284: donor code for pod-microvm (UML launcher), one reader of podos release manifests, and the home of an LKL runner (to podcrates) | open | T-2131, T-2132, T-2134 |
 | #730 | COORD-285: a shared trial record and validator for measurements (to podcrates) | open | T-2162 |
-| #731 | COORD-286: a Syscall User Dispatch leg of pod-hostprobe, with kernel.syscall_user_dispatch (to podcrates) | open | T-2160 |
+| #731 | COORD-286: a Syscall User Dispatch leg of pod-hostprobe, with kernel.syscall_user_dispatch (to podcrates) | closed (2026-12-08: `probe --json` reads the census row of `v0.90.0`) | T-2160 |
 | #732 | COORD-287: the podinit CLI patch of the breakthrough kit of 2026-12-02, and AC 1 of podinit#5 (to podinit) | open | T-2141 |
 | #733 | COORD-288: the breakthrough kit's QEMU cross-LKL patch is not for the static QEMU series (to static-pkgs) | closed (2026-12-03: PodUtils/static-pkgs#7 read it) | T-2141 |
 | #734 | [test machine] requested: Gate of 0.2.0-beta.42: experiments 489 and 490 as root, as uid 1000 and as uid 0 of a user namespace, and a blind QA as uid 1000 on a host that holds no checkout | closed (released after the twelfth outside pass; Destroyed: eph-12030237-c2d3) | |
