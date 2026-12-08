@@ -7,18 +7,31 @@ use super::*;
 use crate::machine::guest::{arch::Arch, Request};
 
 /// The lines of `native-x86_64-config` of podos-20261205-1ba8863 (SHA-256
-/// 6ced784c...) that the groups of a guest read, as the release has them.
+/// 6ced784c...) that the groups of a guest read, as the release has them,
+/// the modules of netfilter (`=m`) and the absent symbols included. The
+/// symbol of the architecture comes from [`native`].
 const NATIVE: &str = "\
 CONFIG_MODULES=y
 CONFIG_BRIDGE_NETFILTER=y
 CONFIG_NF_TABLES=y
 CONFIG_NFT_MASQ=y
 CONFIG_NFT_NAT=y
+# CONFIG_NFT_REJECT is not set
 CONFIG_NFT_COMPAT=y
+CONFIG_NETFILTER_XTABLES=y
+CONFIG_NETFILTER_XT_MARK=m
+CONFIG_NETFILTER_XT_NAT=m
 CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
 CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+# CONFIG_NETFILTER_XT_MATCH_COMMENT is not set
 CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
+CONFIG_NF_REJECT_IPV4=m
 CONFIG_IP_NF_IPTABLES=m
+CONFIG_IP_NF_FILTER=m
+CONFIG_IP_NF_NAT=m
+CONFIG_IP6_NF_IPTABLES=y
+CONFIG_IP6_NF_FILTER=m
+# CONFIG_IP6_NF_NAT is not set
 CONFIG_BRIDGE=y
 CONFIG_NET_9P=y
 CONFIG_NET_9P_VIRTIO=y
@@ -32,6 +45,29 @@ CONFIG_OVERLAY_FS=y
 CONFIG_9P_FS=y
 # CONFIG_CRYPTO_CRC32C is not set
 ";
+
+/// The netfilter lines of [`NATIVE`] that are not `=y`, each set to `y`:
+/// a kernel that serves an engine.
+const ENGINE_Y: [(&str, &str); 10] = [
+    ("# CONFIG_NFT_REJECT is not set", "CONFIG_NFT_REJECT=y"),
+    ("CONFIG_NETFILTER_XT_MARK=m", "CONFIG_NETFILTER_XT_MARK=y"),
+    ("CONFIG_NETFILTER_XT_NAT=m", "CONFIG_NETFILTER_XT_NAT=y"),
+    (
+        "# CONFIG_NETFILTER_XT_MATCH_COMMENT is not set",
+        "CONFIG_NETFILTER_XT_MATCH_COMMENT=y",
+    ),
+    ("CONFIG_NF_REJECT_IPV4=m", "CONFIG_NF_REJECT_IPV4=y"),
+    ("CONFIG_IP_NF_IPTABLES=m", "CONFIG_IP_NF_IPTABLES=y"),
+    ("CONFIG_IP_NF_FILTER=m", "CONFIG_IP_NF_FILTER=y"),
+    ("CONFIG_IP_NF_NAT=m", "CONFIG_IP_NF_NAT=y"),
+    ("CONFIG_IP6_NF_FILTER=m", "CONFIG_IP6_NF_FILTER=y"),
+    ("# CONFIG_IP6_NF_NAT is not set", "CONFIG_IP6_NF_NAT=y"),
+];
+
+/// [`NATIVE`] for a guest of the architecture of this host.
+fn native() -> String {
+    format!("{NATIVE}CONFIG_{}=y\n", arch_symbol(Arch::host()))
+}
 
 fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!(
@@ -86,6 +122,13 @@ fn kernel_dir(name: &str, config: Option<&str>, trusted: bool) -> PathBuf {
     d
 }
 
+/// What podvm knows of the kernel of `d`, with the config `c`.
+fn known(d: &Path, c: Option<&Path>) -> Known {
+    let k = d.join("native-x86_64-bzImage");
+    let s = sha(&std::fs::read(&k).unwrap());
+    of_kernel_with(&k, &s, "PODVM_MACHINE_KERNEL", Arch::host(), c).unwrap()
+}
+
 fn assets(known: Known) -> Assets {
     Assets {
         kernel: PathBuf::from("/k"),
@@ -129,17 +172,19 @@ fn request() -> Request<'static> {
     }
 }
 
-/// What the host does with each ask of a run on an x86_64 guest of an
-/// x86_64 host: `Ok(())` where it serves the ask, else the line of the
-/// refusal (or of the copy, for `-v`).
-fn ask(s: &Serves, what: &str) -> Result<(), String> {
+/// What the host does with each ask of a run on a guest of the
+/// architecture of this host, by the calls of `guest::boot`: `Ok(())`
+/// where it serves the ask, else the line of the refusal (or of the copy,
+/// for `-v`).
+fn ask(a: &Assets, what: &str) -> Result<(), String> {
     use super::super::{archive, disk, state, vol};
+    let arch = Arch::host();
+    let s = serves(a, false, arch);
     let vol = vec![(PathBuf::from("/h"), "/g".to_string(), false)];
-    let copy = vol::copy_cause(&vol, true, s.no_9p.as_deref(), "amd64");
-    let native = disk::Guest {
-        arch: Arch::Amd64,
-        host: Arch::Amd64,
-    };
+    let copy = vol::copy_cause(&vol, arch == Arch::host(), s.no_9p.as_deref(), arch.oci());
+    let guest = disk::Guest { arch, host: arch };
+    let mut r = request();
+    r.arch = arch;
     match what {
         "-v" => copy.map_or(Ok(()), Err),
         ":mapped" => match copy {
@@ -148,21 +193,26 @@ fn ask(s: &Serves, what: &str) -> Result<(), String> {
             Some(c) => vol::check_mapped(&vol, &["/g".to_string()], Some(&c)),
         },
         "-t" | "--podvm-init=image" => {
-            let mut r = request();
             r.tty = what == "-t";
-            match s.podvm {
+            s.check(&r, &a.known)?;
+            // `archive::tools` gives podvm with no module file where
+            // `podvm_in` says so; the module lists of these rows are empty.
+            match s.podvm_in(arch) || !a.modules.is_empty() {
                 true => Ok(()),
                 false => archive::needs_tools(&r, !r.tty).map_or(Ok(()), Err),
             }
         }
         "size=" => disk::refusal(true, s.no_disk.as_deref(), 64 << 20).map_or(Ok(()), Err),
         "ROOT=disk" => {
-            disk::root_choice(Some("disk"), native, s.no_disk.as_deref(), false).map(drop)
+            disk::root_choice(Some("disk"), guest, s.no_disk.as_deref(), false).map(drop)
         }
-        "--podvm-engine" => s.engine.clone().map(drop),
+        "--podvm-engine" => {
+            r.engine = true;
+            s.check(&r, &a.known)
+        }
         "state" => {
-            let a = state::Asks::of(&request(), true, s.holds_state());
-            state::refusal(&a).map_or(Ok(()), Err)
+            let pinned = s.holds_state(a, arch, false);
+            state::refusal(&state::Asks::of(&r, true, pinned)).map_or(Ok(()), Err)
         }
         _ => panic!("no ask {what}"),
     }
@@ -179,47 +229,65 @@ const ASKS: [&str; 8] = [
     "state",
 ];
 
-/// One table: the kernel (the podos pin; a kernel of the variable with a
-/// podos manifest beside it; with `PODVM_MACHINE_KERNEL_CONFIG` of a config
-/// with no 9p; with a manifest whose config has other bytes; with nothing)
-/// and each ask, allowed or refused with words of a true line. Before
-/// T-2269 each kernel of the variable was `built_in: false` with no
-/// module: each of its rows refused as the last row does, with lines that
-/// named the variable and no cause.
+/// One table: the kernel (the podos pin; a kernel of the variable with the
+/// podos manifest of the native kernel beside it; with
+/// `PODVM_MACHINE_KERNEL_CONFIG` of a config that serves an engine, of one
+/// with no 9p, of one with no virtio console; with a manifest whose config
+/// has other bytes; with nothing) and each ask, allowed or refused with
+/// words of a true line. Before T-2269 each kernel of the variable was
+/// `built_in: false` with no module: each of its rows refused as the last
+/// row does, with lines that named the variable and no cause. The column
+/// of the saved state needs an x86_64 host; elsewhere it is not read.
 #[test]
 fn each_ask_of_a_kernel_of_the_variable_follows_its_config() {
-    if Arch::host() != Arch::Amd64 {
-        return; // the state row needs an x86_64 host
-    }
-    let var = "PODVM_MACHINE_KERNEL";
-    let native = kernel_dir("native", Some(NATIVE), true);
-    let no9p = NATIVE.replace("CONFIG_9P_FS=y", "# CONFIG_9P_FS is not set");
-    let cfg = native.join("no9p.config");
-    std::fs::write(&cfg, &no9p).unwrap();
-    let wrong = kernel_dir("wrong", Some(NATIVE), false);
+    let text = native();
+    let native_dir = kernel_dir("native", Some(&text), true);
+    let config = |name: &str, body: String| {
+        let p = native_dir.join(name);
+        std::fs::write(&p, body).unwrap();
+        p
+    };
+    let engine = config(
+        "engine.config",
+        ENGINE_Y
+            .iter()
+            .fold(text.clone(), |t, (a, b)| t.replace(a, b)),
+    );
+    let no9p = config(
+        "no9p.config",
+        text.replace("CONFIG_9P_FS=y", "# CONFIG_9P_FS is not set"),
+    );
+    let nocon = config(
+        "nocon.config",
+        text.replace("CONFIG_VIRTIO_CONSOLE=y", "CONFIG_VIRTIO_CONSOLE=m"),
+    );
+    let wrong = kernel_dir("wrong", Some(&text), false);
     let bare = kernel_dir("bare", None, true);
-    let k = |d: &Path| d.join("native-x86_64-bzImage");
-    let known = |d: &Path, c: Option<&Path>| of_kernel_with(&k(d), var, c).unwrap();
     const OK: &str = "";
     let no_9p_line = "does not build in 9p (CONFIG_9P_FS is not set) for a -v volume";
+    let no_engine = "does not build in nft_reject (CONFIG_NFT_REJECT is not set) for \
+                     --podvm-engine, nf_reject_ipv4 (CONFIG_NF_REJECT_IPV4=m)";
+    let no_console = "-t needs a virtio console in the guest, and the kernel config";
     let unknown = "no podos manifest (*-artifact.json) beside it names its SHA-256";
     let untrusted = "podvm does not trust the config";
+    let pin_engine = "only the podos kernel";
     // (the kernel, its known drivers, then the words of each ask of ASKS;
     // "" is allowed)
     let rows: Vec<(&str, Known, [&str; 8])> = vec![
-        (
-            "pin",
-            Known::Pin,
-            [OK, OK, OK, OK, OK, OK, "only the podos kernel", OK],
-        ),
+        ("pin", Known::Pin, [OK, OK, OK, OK, OK, OK, pin_engine, OK]),
         (
             "manifest",
-            known(&native, None),
+            known(&native_dir, None),
+            [OK, OK, OK, OK, OK, OK, no_engine, OK],
+        ),
+        (
+            "engine",
+            known(&native_dir, Some(&engine)),
             [OK, OK, OK, OK, OK, OK, OK, OK],
         ),
         (
-            "config without 9p",
-            known(&native, Some(&cfg)),
+            "no 9p",
+            known(&native_dir, Some(&no9p)),
             [
                 no_9p_line,
                 no_9p_line,
@@ -227,9 +295,14 @@ fn each_ask_of_a_kernel_of_the_variable_follows_its_config() {
                 OK,
                 OK,
                 OK,
-                OK,
+                no_engine,
                 "no podvm or no 9p in it",
             ],
+        ),
+        (
+            "no console",
+            known(&native_dir, Some(&nocon)),
+            [OK, OK, no_console, OK, OK, OK, no_engine, OK],
         ),
         (
             "config of other bytes",
@@ -245,9 +318,12 @@ fn each_ask_of_a_kernel_of_the_variable_follows_its_config() {
         ),
     ];
     for (name, known, want) in rows {
-        let s = serves(&assets(known), false, Arch::Amd64);
+        let a = assets(known);
         for (what, w) in ASKS.iter().zip(want) {
-            match (ask(&s, what), w) {
+            if *what == "state" && Arch::host() != Arch::Amd64 {
+                continue; // a saved state serves an x86_64 host only
+            }
+            match (ask(&a, what), w) {
                 (Ok(()), OK) => {}
                 (Err(line), w) if w != OK => assert!(
                     line.contains(w) && !line.contains("names another kernel"),
@@ -257,14 +333,13 @@ fn each_ask_of_a_kernel_of_the_variable_follows_its_config() {
             }
         }
     }
-    for d in [native, wrong, bare] {
+    for d in [native_dir, wrong, bare] {
         let _ = std::fs::remove_dir_all(d);
     }
 }
 
 /// The config of `PODVM_MACHINE_KERNEL_CONFIG` that does not serve is one
-/// line that names the variable; a config that the run did not name never
-/// stops a run.
+/// line that names the variable.
 #[test]
 fn a_config_that_does_not_serve_is_one_line() {
     let d = kernel_dir("bad", None, true);
@@ -273,139 +348,57 @@ fn a_config_that_does_not_serve_is_one_line() {
     std::fs::write(d.join("prose"), "no config here\n").unwrap();
     let big = vec![b'#'; (MAX_CONFIG + 1) as usize];
     std::fs::write(d.join("big"), big).unwrap();
+    std::fs::write(d.join("other-arch"), NATIVE).unwrap();
+    std::os::unix::fs::symlink(d.join("other-arch"), d.join("link")).unwrap();
     // (the file, the words of the line)
     for (f, w) in [
         ("latin1", "is not UTF-8 text"),
         ("prose", "has no CONFIG_ line"),
         ("big", "over 4194304"),
-        ("absent", "absent"),
+        ("absent", "No such file"),
         (".", "is not a regular file"),
+        ("link", "is a symbolic link"),
+        ("other-arch", "is not a config of a linux/"),
     ] {
-        let e = of_kernel_with(&k, "PODVM_MACHINE_KERNEL", Some(&d.join(f))).unwrap_err();
+        let e = of_kernel_with(
+            &k,
+            "ab",
+            "PODVM_MACHINE_KERNEL",
+            Arch::host(),
+            Some(&d.join(f)),
+        )
+        .unwrap_err();
         assert!(e.starts_with(CONFIG_VAR) && e.contains(w), "{f}: {e}");
     }
-    let gone = of_kernel_with(&d.join("absent"), "PODVM_MACHINE_KERNEL", None).unwrap();
-    assert!(matches!(gone, Known::Unknown(ref w) if w.contains("cannot read the kernel")));
     let _ = std::fs::remove_dir_all(d);
 }
 
-/// The real manifest of the release parses with the reader of podcrates,
-/// and a group of `=m` is not built in.
+/// A group of `=m` is not built in, and each name of the module list of
+/// the engine has its symbol.
 #[test]
 fn a_set_reads_each_group_of_a_config() {
-    let s = Set::parse(NATIVE, "/c", "ab").unwrap();
+    let host = Arch::host();
+    let y = ENGINE_Y.iter().fold(native(), |t, (a, b)| t.replace(a, b));
+    let s = Set::parse(&y, "/c", "ab", host).unwrap();
     for g in GROUPS {
         assert_eq!(s.lack(g), None, "{g:?}");
     }
-    let m = NATIVE.replace("CONFIG_VIRTIO_NET=y", "CONFIG_VIRTIO_NET=m");
-    let s = Set::parse(&m, "/c", "ab").unwrap();
+    let m = y.replace("CONFIG_VIRTIO_NET=y", "CONFIG_VIRTIO_NET=m");
+    let s = Set::parse(&m, "/c", "ab", host).unwrap();
     let line = s.lack(Group::Net).unwrap();
     assert!(line.contains("virtio_net (CONFIG_VIRTIO_NET=m)"), "{line}");
-    let e = Set::parse(&NATIVE.replace("CONFIG_VETH=y\n", ""), "/c", "ab").unwrap();
-    assert!(e
-        .lack(Group::Engine)
-        .unwrap()
-        .contains("veth (CONFIG_VETH is not set)"));
+    let e = Set::parse(&y.replace("CONFIG_VETH=y\n", ""), "/c", "ab", host).unwrap();
+    let line = e.lack(Group::Engine).unwrap();
+    assert!(line.contains("veth (CONFIG_VETH is not set)"), "{line}");
     assert!(e.lack(Group::Nine).is_none());
-}
-
-/// TODO/machine.md T-2269: a step of the guest loads only the drivers
-/// that the kernel does not have; a probed driver with no driver and no
-/// module file is one line.
-#[test]
-fn a_step_of_the_guest_loads_only_what_is_not_there() {
-    let fs_9p = "nodev\tsysfs\nnodev\t9p\n";
-    let fs_none = "nodev\tsysfs\n";
-    let v = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-    let all = |_: &str| true;
-    let none = |_: &str| false;
-    let only_9p = |n: &str| n == "9p";
-    type Row<'a> = (
-        &'a str,
-        &'a [(&'static str, Probe)],
-        &'a str,
-        Vec<String>,
-        &'a dyn Fn(&str) -> bool,
-        Result<Vec<&'static str>, &'a str>,
-    );
-    let rows: Vec<Row> = vec![
-        // A kernel that builds each driver in: no file, no load.
-        (
-            "built in",
-            &NINE_STEP,
-            fs_9p,
-            v(&["9pnet_virtio"]),
-            &none,
-            Ok(vec![]),
-        ),
-        (
-            "net built in",
-            &NET_STEP,
-            "",
-            v(&["virtio_net"]),
-            &none,
-            Ok(vec![]),
-        ),
-        // The Alpine pin: each driver is a module file.
-        (
-            "modules",
-            &NINE_STEP,
-            fs_none,
-            v(&[]),
-            &all,
-            Ok(vec!["netfs", "9pnet", "9pnet_virtio", "9p"]),
-        ),
-        (
-            "net modules",
-            &NET_STEP,
-            "",
-            v(&["virtio_blk"]),
-            &all,
-            Ok(vec!["failover", "net_failover", "virtio_net"]),
-        ),
-        // One driver built in, the other a file.
-        (
-            "partial",
-            &NINE_STEP,
-            fs_none,
-            v(&["9pnet_virtio"]),
-            &only_9p,
-            Ok(vec!["9p"]),
-        ),
-        (
-            "absent",
-            &NINE_STEP,
-            fs_none,
-            v(&["9pnet_virtio"]),
-            &none,
-            Err("9p is not in /proc/filesystems and /podvm/modules/9p.ko is absent"),
-        ),
-        (
-            "net absent",
-            &NET_STEP,
-            "",
-            v(&[]),
-            &none,
-            Err("virtio_net is not in /sys/bus/virtio/drivers and /podvm/modules/virtio_net.ko"),
-        ),
-    ];
-    for (name, step, fs, virtio, ko, want) in rows {
-        match (missing(step, fs, &virtio, ko), want) {
-            (Ok(got), Ok(w)) => assert_eq!(got, w, "{name}"),
-            (Err(got), Err(w)) => {
-                assert!(got.contains(w) && got.contains("T-2269"), "{name}: {got}")
-            }
-            (got, w) => panic!("{name}: want {w:?}, got {got:?}"),
-        }
+    // The real native config: the engine lacks its modules of =m.
+    let n = Set::parse(&native(), "/c", "ab", host).unwrap();
+    let line = n.lack(Group::Engine).unwrap();
+    for w in [
+        "xt_nat (CONFIG_NETFILTER_XT_NAT=m)",
+        "ip6table_nat (CONFIG_IP6_NF_NAT is not set)",
+    ] {
+        assert!(line.contains(w), "{w}: {line}");
     }
-    // The steps name the modules that the host packs, in their order.
-    fn names(s: &[(&'static str, Probe)]) -> Vec<&'static str> {
-        s.iter().map(|(n, _)| *n).collect()
-    }
-    assert_eq!(names(&NINE_STEP), super::super::vol::MODULES);
-    let pin: Vec<&str> = super::super::kernel::modules()
-        .iter()
-        .map(|(n, _)| *n)
-        .collect();
-    assert_eq!(names(&NET_STEP), pin);
+    assert!(!line.contains("crc32c"), "a soft dependency only: {line}");
 }

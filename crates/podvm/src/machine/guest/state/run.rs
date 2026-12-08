@@ -123,6 +123,8 @@ pub struct Ctx<'a> {
     /// podvm goes into the guest with no module file (TODO/machine.md
     /// T-2197, T-2269: a kernel that builds its drivers in).
     pub podvm: bool,
+    /// The SHA-256 of a kernel of a variable (TODO/machine.md T-2269).
+    pub kernel_sha256: Option<&'a str>,
     /// The stderr of the guest goes over a virtio port (T-2121).
     pub virtio_err: bool,
     /// The guest has the virtio balloon (TODO/machine.md T-2123).
@@ -200,6 +202,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
         qemu: c.qemu,
         kernel: c.kernel,
         release: c.image_kernel,
+        variable: c.kernel_sha256,
         mem: r.mem,
         line: &line(r, c.accel, 0, Path::new("KERNEL"), &fixed),
         script: &template("NONCE"),

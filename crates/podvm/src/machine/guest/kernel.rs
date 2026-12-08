@@ -160,10 +160,10 @@ pub fn ensure(store_root: &Path) -> Result<Assets, String> {
         return if p.is_file() {
             // TODO/cli.md T-1667: a kernel of the caller has no pin, so its
             // first use is recorded and a change refuses.
-            crate::assets::verify(store_root, "machine-kernel", &p, None)
-                .map_err(|e| format!("PODVM_MACHINE_KERNEL: {e}"))?;
             // TODO/machine.md T-2269: the drivers of its config.
-            let known = super::drivers::of_kernel_file(&p, "PODVM_MACHINE_KERNEL")?;
+            let var = "PODVM_MACHINE_KERNEL";
+            let amd64 = super::arch::Arch::Amd64;
+            let known = super::drivers::of_variable(store_root, "machine-kernel", &p, var, amd64)?;
             Ok(Assets {
                 kernel: p,
                 modules: Vec::new(),

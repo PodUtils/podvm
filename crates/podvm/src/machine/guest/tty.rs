@@ -236,8 +236,8 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// `podvm guest-tty [ROWSxCOLS] -- CMD...` in a guest: a session with
-/// `/dev/hvc0` as its terminal, then the command. Exit 127 where it does not
-/// start.
+/// `/dev/hvc0` as its terminal, then the command. Exit 125 where the
+/// kernel has no `/dev/hvc0`, 127 where the command does not start.
 pub fn guest_main(args: &[String]) -> i32 {
     let (size, cmd) = match args.iter().position(|a| a == "--") {
         Some(i) => (args.first().filter(|_| i == 1), &args[i + 1..]),
@@ -253,6 +253,15 @@ pub fn guest_main(args: &[String]) -> i32 {
         .open(GUEST_DEV)
     {
         Ok(f) => f,
+        // TODO/machine.md T-2269: a kernel of a variable with no virtio
+        // console has no node; the run ends as a failure of podvm.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!(
+                "podvm guest-tty: {GUEST_DEV} is absent: the kernel has no virtio console \
+                 (CONFIG_VIRTIO_CONSOLE), which -t needs (TODO/machine.md T-2269)"
+            );
+            return 125;
+        }
         Err(e) => {
             eprintln!("podvm guest-tty: {GUEST_DEV}: {e}");
             return 127;

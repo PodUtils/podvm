@@ -123,6 +123,12 @@ fn up(modules: &[&str], lowerdir: &str, upper: Upper) -> Result<(), String> {
     for m in modules {
         crate::machine::guest::net::load(m)?;
     }
+    // TODO/machine.md T-2269: a kernel with no module set of podvm.
+    let fs: &[&str] = match upper {
+        Upper::Disk => &["ext4", "overlay"],
+        Upper::Tmpfs => &["overlay"],
+    };
+    crate::machine::guest::drivers::fs_there(fs)?;
     let base = match upper {
         Upper::Disk => {
             let dev = device(super::SERIAL)?;
@@ -216,6 +222,7 @@ fn root_up(modules: &[&str], upper: Upper) -> Result<(), String> {
     for m in modules {
         crate::machine::guest::net::load(m)?;
     }
+    crate::machine::guest::drivers::fs_there(&["ext4", "overlay"])?; // T-2269
     let dev = device(super::ROOT_SERIAL)?;
     mkdir(LOWER)?;
     mount_at(&dev, LOWER, "ext4", MS_RDONLY, "")?;

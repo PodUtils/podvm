@@ -346,7 +346,10 @@ fn port() -> Option<PathBuf> {
 /// `podvm guest-channel exec`, in the guest: serve the commands of the port.
 pub fn guest_main() -> i32 {
     let Some(dev) = port() else {
-        eprintln!("podvm guest-exec: no port {PORT_NAME}");
+        eprintln!(
+            "podvm guest-exec: no port {PORT_NAME}: the kernel has no virtio console \
+             (CONFIG_VIRTIO_CONSOLE), or the port did not come (TODO/machine.md T-2269)"
+        );
         return 1;
     };
     // A virtio port opens one time (a second open is EBUSY): one open, and

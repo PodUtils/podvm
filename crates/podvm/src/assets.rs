@@ -74,7 +74,18 @@ pub fn verify(
     path: &Path,
     pin: Option<&str>,
 ) -> Result<Proof, String> {
-    let got = sha256_file(path)?;
+    verify_hashed(store_root, name, path, pin, &sha256_file(path)?)
+}
+
+/// [`verify`] of a file whose SHA-256 the caller has (`got`), so that a
+/// caller that needs the hash reads the file once (TODO/machine.md T-2269).
+pub fn verify_hashed(
+    store_root: &Path,
+    name: &str,
+    path: &Path,
+    pin: Option<&str>,
+    got: &str,
+) -> Result<Proof, String> {
     if let Some(want) = pin {
         return if got == want {
             Ok(Proof::Pinned)

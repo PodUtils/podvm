@@ -244,6 +244,9 @@ pub struct Shape<'a> {
     /// (TODO/machine.md T-1994): the length of the file alone does not
     /// tell two kernels apart.
     pub release: Option<&'a str>,
+    /// The SHA-256 of a kernel of a variable (TODO/machine.md T-2269): a
+    /// path and a length do not tell two kernels apart.
+    pub variable: Option<&'a str>,
     /// `--podvm-mem`, or none for the size that the initrd gives.
     pub mem: Option<u64>,
     /// The machine line with each path of a run as a fixed name.
@@ -286,8 +289,11 @@ pub fn fingerprint(s: &Shape) -> Result<String, String> {
         .with("kernel", format!("{} {kernel}", s.kernel.display()))
         .with(
             "kernel-of",
-            s.release
-                .map_or("the pin".to_string(), |r| format!("the image, release {r}")),
+            match (s.release, s.variable) {
+                (Some(r), _) => format!("the image, release {r}"),
+                (None, Some(sha)) => format!("variable {sha}"),
+                (None, None) => "the pin".to_string(),
+            },
         )
         .with(
             "image",

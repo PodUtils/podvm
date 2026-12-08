@@ -16,12 +16,16 @@
 //! image ([`super::kernel_image`]). A driver is built in where its symbol
 //! is `y`. A driver of `=m` is not there: podvm has no module file of
 //! such a kernel. A config that does not match its manifest is refused,
-//! not trusted. A wrong config only changes what podvm tries: each step of
-//! the guest probes its drivers again ([`to_load`]).
+//! not trusted, and a config of another architecture is refused too. A
+//! wrong config only changes what podvm tries: the steps of the guest
+//! probe the drivers again ([`probe`]).
 //!
 //! In the guest, `guest-9p` and `guest-net` read `/proc/filesystems` and
 //! `/sys/bus/virtio/drivers` first, and load a module of `/podvm/modules`
-//! only for a driver that is not there ([`missing`]).
+//! only for a driver that is not there ([`missing`]). `guest-disk` and
+//! `guest-root` read `/proc/filesystems` for ext4 and overlay before they
+//! mount the root ([`fs_there`]); `guest-tty` names the absent virtio
+//! console.
 
 use std::io::Read;
 use std::path::Path;
@@ -51,8 +55,21 @@ pub enum Known {
     Modules,
     /// A kernel of a variable whose config podvm read.
     Config(Set),
-    /// A kernel of a variable whose drivers podvm cannot read: the cause.
-    Unknown(String),
+    /// A kernel of a variable whose drivers podvm cannot read: the cause,
+    /// and the SHA-256 of the kernel file.
+    Unknown { why: String, sha256: String },
+}
+
+impl Known {
+    /// The SHA-256 of a kernel of a variable, for the fingerprint of a
+    /// saved state (TODO/machine.md T-2269); none for a pinned kernel.
+    pub fn sha256(&self) -> Option<&str> {
+        match self {
+            Known::Config(s) => Some(&s.sha256),
+            Known::Unknown { sha256, .. } => Some(sha256),
+            Known::Pin | Known::Modules => None,
+        }
+    }
 }
 
 /// A group of drivers of a step of a guest.
@@ -74,23 +91,6 @@ pub const GROUPS: [Group; 5] = [
     Group::Engine,
 ];
 
-/// What a container engine needs built in (iptables-nft): the netfilter
-/// fragment of podos (`netfilter.config`) and overlayfs. The names are not
-/// in `pod_guest::modloop::symbol`, so each has its symbol.
-const ENGINE: &[(&str, &str)] = &[
-    ("bridge", "BRIDGE"),
-    ("br_netfilter", "BRIDGE_NETFILTER"),
-    ("veth", "VETH"),
-    ("overlay", "OVERLAY_FS"),
-    ("nf_tables", "NF_TABLES"),
-    ("nft_chain_nat", "NFT_NAT"),
-    ("nft_masq", "NFT_MASQ"),
-    ("nft_compat", "NFT_COMPAT"),
-    ("xt_MASQUERADE", "NETFILTER_XT_TARGET_MASQUERADE"),
-    ("xt_addrtype", "NETFILTER_XT_MATCH_ADDRTYPE"),
-    ("xt_conntrack", "NETFILTER_XT_MATCH_CONNTRACK"),
-];
-
 impl Group {
     fn wants(self) -> Vec<Want> {
         use super::kernel_image as k;
@@ -99,11 +99,16 @@ impl Group {
             Group::Root => &k::ROOT,
             Group::Net => &k::NET,
             Group::Console => &k::CONSOLE,
+            // The module list of the engine, one table with its symbols.
+            // `crc32c_generic` is a soft dependency only (engine::TOP).
             Group::Engine => {
                 let by = "--podvm-engine";
-                return ENGINE
+                return super::engine::TOP
                     .iter()
-                    .map(|(n, s)| Want::need(n, by).with_symbol(s))
+                    .map(|(n, s)| match *n {
+                        "crc32c_generic" => Want::optional(n, by).with_symbol(s),
+                        _ => Want::need(n, by).with_symbol(s),
+                    })
                     .collect();
             }
         };
@@ -124,8 +129,8 @@ pub struct Set {
 
 impl Set {
     /// The drivers of the config text `config` (of the file `source`) of
-    /// the kernel of SHA-256 `sha256`.
-    pub fn parse(config: &str, source: &str, sha256: &str) -> Result<Set, String> {
+    /// the kernel of SHA-256 `sha256` of a guest of `arch`.
+    pub fn parse(config: &str, source: &str, sha256: &str, arch: Arch) -> Result<Set, String> {
         if !config.lines().any(|l| l.starts_with("CONFIG_")) {
             return Err(format!(
                 "{source} is not a kernel config: it has no CONFIG_ line"
@@ -133,6 +138,13 @@ impl Set {
         }
         let tree = Tree::parse("", None, Some(config))
             .map_err(|f| format!("{source}: {}", f.failure()))?;
+        let symbol = arch_symbol(arch);
+        if tree.config(symbol) != Some("y") {
+            return Err(format!(
+                "{source} is not a config of a linux/{} kernel: CONFIG_{symbol} is not y",
+                arch.oci()
+            ));
+        }
         let mut lack: [Option<String>; 5] = Default::default();
         for (i, g) in GROUPS.iter().enumerate() {
             let c = tree
@@ -160,21 +172,41 @@ impl Set {
     }
 }
 
-/// A regular file of at most `max` bytes. A FIFO or a device is refused
-/// before its open, so that the open does not wait.
+/// The config symbol of the architecture of a guest of `arch`.
+pub fn arch_symbol(arch: Arch) -> &'static str {
+    match arch {
+        Arch::Amd64 => "X86_64",
+        Arch::Arm64 => "ARM64",
+        Arch::Riscv64 => "RISCV",
+        Arch::Loong64 => "LOONGARCH",
+        Arch::Ppc64le => "PPC64",
+        Arch::S390x => "S390",
+    }
+}
+
+/// A regular file of at most `max` bytes, opened with no wait (a FIFO or a
+/// device does not hold the run) and with no link followed at its last
+/// part; each check is made on the open file.
 fn read_plain(p: &Path, max: u64) -> Result<Vec<u8>, String> {
-    let regular = |m: std::fs::Metadata| {
-        if !m.is_file() {
-            Err(format!("{} is not a regular file", p.display()))
-        } else if m.len() > max {
-            Err(format!("{}: {} bytes, over {max}", p.display(), m.len()))
-        } else {
-            Ok(())
-        }
-    };
-    regular(std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?)?;
-    let f = std::fs::File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    regular(f.metadata().map_err(|e| format!("{}: {e}", p.display()))?)?;
+    use podvm_probe::sys::{O_NOFOLLOW, O_NONBLOCK};
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags((O_NONBLOCK | O_NOFOLLOW) as i32)
+        .open(p)
+        .map_err(|e| match e.raw_os_error() {
+            Some(40) => format!(
+                "{} is a symbolic link, which podvm does not follow",
+                p.display()
+            ),
+            _ => format!("{}: {e}", p.display()),
+        })?;
+    let m = f.metadata().map_err(|e| format!("{}: {e}", p.display()))?;
+    if !m.is_file() {
+        return Err(format!("{} is not a regular file", p.display()));
+    } else if m.len() > max {
+        return Err(format!("{}: {} bytes, over {max}", p.display(), m.len()));
+    }
     let mut v = Vec::new();
     f.take(max + 1)
         .read_to_end(&mut v)
@@ -269,31 +301,48 @@ pub fn of_manifest(dir: &Path, sha: &str) -> Result<Option<(String, String)>, St
     Ok(None)
 }
 
-/// What podvm knows of the drivers of the kernel file `kernel` that the
-/// variable `var` names. `Err` only where [`CONFIG_VAR`] is set and its
-/// file does not serve: the caller asked for it by name.
-pub fn of_kernel_file(kernel: &Path, var: &str) -> Result<Known, String> {
+/// The kernel file `kernel` that the variable `var` names for a guest of
+/// `arch`: hashed once, checked against the record of its first use
+/// (`label`, TODO/cli.md T-1667), and what podvm knows of its drivers.
+/// `Err` where the file does not read or changed, and where [`CONFIG_VAR`]
+/// is set and its file does not serve: the caller asked for it by name.
+pub fn of_variable(
+    store_root: &Path,
+    label: &str,
+    kernel: &Path,
+    var: &str,
+    arch: Arch,
+) -> Result<Known, String> {
+    let sha = sha256_of(kernel).map_err(|e| format!("{var}: {e}"))?;
+    crate::assets::verify_hashed(store_root, label, kernel, None, &sha)
+        .map_err(|e| format!("{var}: {e}"))?;
     let config = std::env::var_os(CONFIG_VAR).filter(|v| !v.is_empty());
-    of_kernel_with(kernel, var, config.as_deref().map(Path::new))
+    of_kernel_with(kernel, &sha, var, arch, config.as_deref().map(Path::new))
 }
 
-/// [`of_kernel_file`] with the value of [`CONFIG_VAR`] (`config`).
-pub fn of_kernel_with(kernel: &Path, var: &str, config: Option<&Path>) -> Result<Known, String> {
-    let sha = match sha256_of(kernel) {
-        Ok(s) => s,
-        Err(e) if config.is_some() => return Err(format!("{var}: {e}")),
-        Err(e) => return Ok(Known::Unknown(format!("podvm cannot read the kernel: {e}"))),
-    };
+/// The drivers of the kernel file `kernel` of SHA-256 `sha`, with the
+/// value of [`CONFIG_VAR`] (`config`).
+pub fn of_kernel_with(
+    kernel: &Path,
+    sha: &str,
+    var: &str,
+    arch: Arch,
+    config: Option<&Path>,
+) -> Result<Known, String> {
+    let sha = sha.to_string();
     if let Some(p) = config {
         let text = config_text(p).map_err(|e| format!("{CONFIG_VAR}: {e}"))?;
-        let set = Set::parse(&text, &p.display().to_string(), &sha)
+        let set = Set::parse(&text, &p.display().to_string(), &sha, arch)
             .map_err(|e| format!("{CONFIG_VAR}: {e}"))?;
         return Ok(Known::Config(set));
     }
     let dir = kernel.parent().unwrap_or(Path::new("."));
-    let unknown = |why: String| Known::Unknown(why);
+    let unknown = |why: String| Known::Unknown {
+        why,
+        sha256: sha.clone(),
+    };
     Ok(match of_manifest(dir, &sha) {
-        Ok(Some((source, text))) => match Set::parse(&text, &source, &sha) {
+        Ok(Some((source, text))) => match Set::parse(&text, &source, &sha, arch) {
             Ok(set) => Known::Config(set),
             Err(e) => unknown(format!("podvm cannot read the drivers of {var}: {e}")),
         },
@@ -305,191 +354,10 @@ pub fn of_kernel_with(kernel: &Path, var: &str, config: Option<&Path>) -> Result
     })
 }
 
-/// What the kernel of a run serves, for the steps of the host
-/// (`super::guest_run`). `own`: the kernel of the image
-/// ([`super::kernel_image`]) with its own modules.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Serves {
-    /// Why a `-v` of a guest of the host architecture is a copy and not a
-    /// 9p mount, or `None`.
-    pub no_9p: Option<String>,
-    /// Why the guest cannot hold the root disk or a sized disk, or `None`.
-    pub no_disk: Option<String>,
-    /// podvm goes into a guest of the host architecture also where no
-    /// module file goes.
-    pub podvm: bool,
-    /// The drivers of the disk are built in: the disk loads no module.
-    pub disk_built_in: bool,
-    /// `--podvm-engine`: `Ok(true)` loads the engine modules of the Alpine
-    /// pin, `Ok(false)` needs none (built in), `Err` refuses.
-    pub engine: Result<bool, String>,
-    /// The stderr of the guest goes over a virtio port ([`super::arch::err_port`]).
-    pub virtio_err: bool,
-}
-
-impl Serves {
-    /// A guest of the host architecture has podvm and 9p with no module
-    /// file, as a saved state needs (TODO/machine.md T-2008).
-    pub fn holds_state(&self) -> bool {
-        self.podvm && self.no_9p.is_none()
-    }
-}
-
-/// [`Serves`] of the kernel of `a` for a guest of `arch`.
-pub fn serves(a: &Assets, own: bool, arch: Arch) -> Serves {
-    let modules = || {
-        let none =
-            |what: &str| format!("the kernel of this guest brings no {what} module of podvm");
-        Serves {
-            no_9p: (!own && a.volume_modules.is_empty()).then(|| none("9p")),
-            no_disk: (!own && a.modules.is_empty()).then(|| none("ext4, virtio disk and overlay")),
-            podvm: false,
-            disk_built_in: false,
-            engine: Ok(true),
-            virtio_err: false,
-        }
-    };
-    match &a.known {
-        Known::Modules => modules(),
-        Known::Pin => Serves {
-            no_9p: None,
-            no_disk: None,
-            podvm: true,
-            disk_built_in: true,
-            engine: Err(format!(
-                "--podvm-engine needs the Alpine kernel with its engine modules, and a linux/{} \
-                 guest has only the podos kernel {} (TODO/machine.md T-1780, T-2197)",
-                arch.oci(),
-                arch.spec().podos
-            )),
-            virtio_err: super::arch::virtio_err_of_pin(arch, true),
-        },
-        Known::Config(s) => Serves {
-            no_9p: s.lack(Group::Nine).map(str::to_string),
-            no_disk: s.lack(Group::Root).map(str::to_string),
-            podvm: true,
-            disk_built_in: s.lack(Group::Root).is_none(),
-            engine: match s.lack(Group::Engine) {
-                None => Ok(false),
-                Some(why) => Err(format!("--podvm-engine: {why} (TODO/machine.md T-2269)")),
-            },
-            virtio_err: super::arch::virtio_err(
-                arch,
-                s.lack(Group::Console).is_none(),
-                Some(&s.sha256),
-            ),
-        },
-        Known::Unknown(why) => Serves {
-            no_9p: Some(why.clone()),
-            no_disk: Some(why.clone()),
-            podvm: true,
-            disk_built_in: false,
-            engine: Err(format!(
-                "--podvm-engine needs netfilter, the bridge and veth in the kernel, and {why} \
-                 (TODO/machine.md T-2269)"
-            )),
-            virtio_err: false,
-        },
-    }
-}
-
-/// How a step of the guest sees that a module is built in or loaded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Probe {
-    /// A file system of `/proc/filesystems`.
-    Fs(&'static str),
-    /// A driver of `/sys/bus/virtio/drivers`.
-    Virtio(&'static str),
-    /// No probe: a dependency, loaded only where its file is there.
-    Dep,
-}
-
-/// The modules of `guest-9p`, in their order ([`super::vol::MODULES`]).
-pub const NINE_STEP: [(&str, Probe); 4] = [
-    ("netfs", Probe::Dep),
-    ("9pnet", Probe::Dep),
-    ("9pnet_virtio", Probe::Virtio("9pnet_virtio")),
-    ("9p", Probe::Fs("9p")),
-];
-/// The modules of `guest-net`, in the order that their symbols need.
-pub const NET_STEP: [(&str, Probe); 3] = [
-    ("failover", Probe::Dep),
-    ("net_failover", Probe::Dep),
-    ("virtio_net", Probe::Virtio("virtio_net")),
-];
-
-/// The modules of `step` that the guest loads: none where each probed
-/// driver is there; else each module whose file is there (`ko`) and whose
-/// driver is not. A probed driver that is not there and has no file is
-/// the one line of `Err`. `filesystems` is the text of
-/// `/proc/filesystems`; `virtio` the names of `/sys/bus/virtio/drivers`.
-pub fn missing(
-    step: &[(&'static str, Probe)],
-    filesystems: &str,
-    virtio: &[String],
-    ko: &dyn Fn(&str) -> bool,
-) -> Result<Vec<&'static str>, String> {
-    let there = |p: Probe| match p {
-        Probe::Fs(n) => filesystems
-            .lines()
-            .any(|l| l.split_whitespace().last() == Some(n)),
-        Probe::Virtio(n) => virtio.iter().any(|v| v == n),
-        Probe::Dep => true,
-    };
-    if step.iter().all(|(_, p)| there(*p)) {
-        return Ok(Vec::new());
-    }
-    let mut load = Vec::new();
-    let mut absent = Vec::new();
-    for (name, p) in step {
-        if *p != Probe::Dep && there(*p) {
-            continue;
-        }
-        if ko(name) {
-            load.push(*name);
-        } else if let Probe::Fs(n) | Probe::Virtio(n) = p {
-            let place = match p {
-                Probe::Fs(_) => "/proc/filesystems",
-                _ => "/sys/bus/virtio/drivers",
-            };
-            absent.push(format!(
-                "{n} is not in {place} and {}/{name}.ko is absent",
-                super::net::DIR
-            ));
-        }
-    }
-    if absent.is_empty() {
-        Ok(load)
-    } else {
-        Err(format!(
-            "{}: the kernel does not have the driver (TODO/machine.md T-2269)",
-            absent.join("; ")
-        ))
-    }
-}
-
-/// [`missing`] in this guest. None where `guest-root` loaded the modules
-/// of the kernel of the image ([`super::kernel_image::MARK`]) or the guest
-/// boots the pvm tier ([`super::pvm_host::MARK`]).
-pub(crate) fn to_load(step: &[(&'static str, Probe)]) -> Result<Vec<&'static str>, String> {
-    if [super::kernel_image::MARK, super::pvm_host::MARK]
-        .iter()
-        .any(|m| Path::new(m).exists())
-    {
-        return Ok(Vec::new());
-    }
-    let filesystems = read_plain(Path::new("/proc/filesystems"), 1 << 16)
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
-    let virtio: Vec<String> = std::fs::read_dir("/sys/bus/virtio/drivers")
-        .map(|d| {
-            d.filter_map(|e| e.ok()?.file_name().into_string().ok())
-                .collect()
-        })
-        .unwrap_or_default();
-    let ko = |n: &str| Path::new(&format!("{}/{n}.ko", super::net::DIR)).is_file();
-    missing(step, &filesystems, &virtio, &ko)
-}
+mod probe;
+mod serves;
+pub use probe::*;
+pub use serves::*;
 
 #[cfg(test)]
 #[path = "drivers_tests.rs"]

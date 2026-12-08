@@ -75,18 +75,26 @@ Deployed: not deployed; no version change.
   has the SHA-256 of the kernel, with its `kconfig` file checked against
   the manifest. A kernel that builds 9p in (the podos `native-x86_64`
   kernel) gives a 9p mount of `-v` and `:mapped`; ext4, the virtio disk
-  and overlay give the root disk and `--storage-opt size=`; the netfilter
-  of an engine gives `--podvm-engine`; 9p gives the saved states. podvm
-  now goes into an x86_64 guest of such a kernel also where podvm cannot
-  read its drivers, so `-t`, `--podvm-init=image`, `--podvm-sealed` and the
-  network of the guest work there. Each refusal names the true cause. A
-  config that does not match its manifest is refused, not trusted.
+  and overlay give the root disk and `--storage-opt size=`; 9p gives the
+  saved states, whose fingerprint holds the SHA-256 of the kernel.
+  `--podvm-engine` needs each module of the engine list built in; the
+  podos `native-x86_64` kernel of podos-20261205-1ba8863 has `xt_nat`,
+  `ip_tables` and `iptable_nat` as modules and no `ip6table_nat`, so podvm
+  refuses the engine on it by name. `-t`, `run -d`, `--podvm-channel` and
+  `--podvm-sealed` need a virtio console: a config without it refuses
+  them. podvm now goes into an x86_64 guest of such a kernel also where
+  podvm cannot read its drivers: `--podvm-init=image` and the network of
+  the guest are tried there, and a step that finds no driver (no 9p, no
+  ext4, no `/dev/hvc0`) ends the run with one line and exit 125. Each
+  refusal names the true cause. A config that does not match its manifest
+  or the architecture of the guest is refused, not trusted.
   `--storage-opt size=` with such a kernel now refuses after the pull, not
   before it.
 - `guest-9p` and `guest-net` in the guest read `/proc/filesystems` and
   `/sys/bus/virtio/drivers` first and load a module only for a driver that
-  is not there; a driver with no module file is one line. The mark
-  `/podvm/built-in` is gone.
+  is not there; a driver with no module file is one line. `guest-disk` and
+  `guest-root` check `/proc/filesystems` for ext4 and overlay before the
+  mount of the root. The mark `/podvm/built-in` is gone.
 
 ## 0.2.0-beta.43 (2026-12-05)
 

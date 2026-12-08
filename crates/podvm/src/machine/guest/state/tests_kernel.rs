@@ -14,13 +14,14 @@ fn the_release_of_the_kernel_of_the_image_changes_the_state() {
     let qemu = emulator(&d, "9.9.9 (test)");
     let kernel = d.join("vmlinuz-image");
     let line = vec!["-m".to_string(), "0M".to_string()];
-    let print = |release: Option<&str>| {
+    let print = |(release, variable): (Option<&str>, Option<&str>)| {
         fingerprint(&Shape {
             digest: "sha256:aa",
             accel: Accel::Tcg,
             qemu: &qemu,
             kernel: &kernel,
             release,
+            variable,
             mem: None,
             line: &line,
             script: "s",
@@ -28,21 +29,28 @@ fn the_release_of_the_kernel_of_the_image_changes_the_state() {
         })
         .unwrap()
     };
-    // (the release, the bytes of the kernel file, the line of the text)
-    let rows: [(Option<&str>, &[u8], &str); 4] = [
-        (None, b"kernel", "kernel-of \"the pin\"\n"),
+    // TODO/machine.md T-2269: two kernels of a variable of one length at
+    // one path are two states, by their SHA-256.
+    let (a, b) = (Some("aa11"), Some("bb22"));
+    // (the release and the SHA-256 of a kernel of a variable, the bytes of
+    // the kernel file, the line of the text)
+    type Row<'a> = ((Option<&'a str>, Option<&'a str>), &'a [u8], &'a str);
+    let rows: [Row; 6] = [
+        ((None, None), b"kernel", "kernel-of \"the pin\"\n"),
+        ((None, a), b"kernel", "kernel-of \"variable aa11\"\n"),
+        ((None, b), b"kernel", "kernel-of \"variable bb22\"\n"),
         (
-            Some("6.12.117+deb13-amd64"),
+            (Some("6.12.117+deb13-amd64"), None),
             b"kernel",
             "kernel-of \"the image, release 6.12.117+deb13-amd64\"\n",
         ),
         (
-            Some("6.12.117+deb13-cloud-amd64"),
+            (Some("6.12.117+deb13-cloud-amd64"), None),
             b"kernel",
             "kernel-of \"the image, release 6.12.117+deb13-cloud-amd64\"\n",
         ),
         (
-            Some("6.12.117+deb13-amd64"),
+            (Some("6.12.117+deb13-amd64"), None),
             b"kernel 2",
             "kernel-of \"the image, release 6.12.117+deb13-amd64\"\n",
         ),

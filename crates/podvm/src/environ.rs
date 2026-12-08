@@ -241,8 +241,10 @@ pub const USER: &[Group] = &[
                  PODVM_MACHINE_KERNEL_CONFIG, else from the podos manifest \
                  (TARGET-artifact.json) beside the kernel that names its SHA-256 (T-2269). \
                  With built-in 9p, -v is a 9p mount; with ext4, the virtio disk and overlay, \
-                 the root disk and --storage-opt size= work; with the netfilter of an engine, \
-                 --podvm-engine works. podvm goes into an x86_64 guest on an x86_64 host. \
+                 the root disk and --storage-opt size= work; with each module of the engine \
+                 built in, --podvm-engine works; without a virtio console, -t, run -d, \
+                 --podvm-channel and --podvm-sealed exit 125. podvm goes into an x86_64 \
+                 guest on an x86_64 host. \
                  Where podvm cannot read the drivers, -v is a copy, and the root disk, \
                  --storage-opt size=, --podvm-engine and the saved states exit 125 or are \
                  not used, each with the cause.",
@@ -254,8 +256,10 @@ pub const USER: &[Group] = &[
                  PODVM_MACHINE_KERNEL or of PODVM_MACHINE_KERNEL_<ARCH> (T-2269). It has \
                  priority over a podos manifest beside the kernel. A driver of =y is built in; \
                  a driver of =m is not there, as podvm has no module file of that kernel. A \
-                 file that is not a regular file, is over 4 MiB, is not UTF-8 or has no \
-                 CONFIG_ line exits 125 with one line. Each step of the guest probes its \
+                 file that is a symbolic link or not a regular file, is over 4 MiB, is not \
+                 UTF-8, has no CONFIG_ line or is of another architecture than the guest \
+                 exits 125 with one line. Set with no kernel variable, it gives one line \
+                 and podvm does not read it. Each step of the guest probes its \
                  drivers again, so a wrong config gives one line in the guest.",
             ),
             v(

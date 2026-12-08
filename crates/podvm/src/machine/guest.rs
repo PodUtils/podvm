@@ -176,8 +176,8 @@ pub fn boot(r: &Request) -> i32 {
     // runs in a guest of the architecture of the host only.
     let serves = drivers::serves(&assets, own.is_some(), r.arch);
     let podvm_in_guest = r.arch == arch::Arch::host();
-    if let (true, Err(e)) = (r.engine, &serves.engine) {
-        return fail(e.clone());
+    if let Err(e) = serves.check(r, &assets.known) {
+        return fail(e);
     }
     // TODO/machine.md T-2112: qboot on a PVM /dev/kvm, or the refusal of
     // the Alpine kernel, which is no PVM guest kernel.
@@ -226,7 +226,7 @@ pub fn boot(r: &Request) -> i32 {
         &modules,
         engine_names,
         own.as_ref().map(|o| o.release.clone()),
-        serves.podvm && podvm_in_guest,
+        serves.podvm_in(r.arch),
     ) {
         Ok(t) => t.map(|t| archive::Tools { pvm: r.pvm, ..t }),
         Err(e) => return fail(e),
@@ -235,7 +235,7 @@ pub fn boot(r: &Request) -> i32 {
     // in the guest.
     let boxed = r.keeper.is_some() && tools.is_some();
     let pvm_names: Vec<&str> = assets.modules.iter().map(|(n, _)| *n).collect();
-    let kernel = assets.kernel;
+    let kernel = assets.kernel.clone();
     let init_image = r.env.iter().any(|e| e == crate::initns::MARK);
     // T-1994: the unit of the run writes to `ttyS0`, which arm64 lacks.
     let pid1 = match pid1::of(r.rootfs, init_image, on_disk && r.arch == arch::Arch::Amd64) {
@@ -244,9 +244,8 @@ pub fn boot(r: &Request) -> i32 {
     };
     // The guest of a state has podvm and 9p: the pin, or the kernel of the
     // image with 9p, whose modules `guest-root` of systemd as PID 1 loads.
-    let pinned = (!assets.volume_modules.is_empty() && !assets.modules.is_empty())
-        || (serves.holds_state() && podvm_in_guest)
-        || (own.as_ref().is_some_and(|o| o.nine) && pid1.is_some() && on_disk);
+    let own_root = own.as_ref().is_some_and(|o| o.nine) && pid1.is_some() && on_disk;
+    let pinned = serves.holds_state(&assets, r.arch, own_root);
     // The saved state first where it serves the run (call C27, T-2008);
     // on the root disk its guest has systemd as PID 1 (T-1994).
     let by_state = !r.pvm && init_image && state::serves(r, pinned);
@@ -304,9 +303,10 @@ pub fn boot(r: &Request) -> i32 {
             modules: &all,
             pinned_kernel: pinned,
             image_kernel: own.as_ref().map(|o| o.release.as_str()), // T-1994
-            podvm: serves.podvm && podvm_in_guest,
-            virtio_err: serves.virtio_err, // T-2121, T-2269
-            balloon,                       // T-2123
+            podvm: serves.podvm_in(r.arch),
+            kernel_sha256: assets.known.sha256(), // T-2269
+            virtio_err: serves.virtio_err,        // T-2121, T-2269
+            balloon,                              // T-2123
             engine: tools.as_ref().map_or(&[][..], |t| t.engine.as_slice()),
             notice: &notice,
         };

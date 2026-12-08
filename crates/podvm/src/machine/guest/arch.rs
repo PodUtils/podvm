@@ -355,9 +355,9 @@ pub fn kernel(store_root: &Path, arch: Arch, verb: &str, engine: bool) -> Result
         } else {
             format!("machine-kernel-{}", s.oci)
         };
-        crate::assets::verify(store_root, &label, &p, None).map_err(|e| format!("{var}: {e}"))?;
+        let known = super::drivers::of_variable(store_root, &label, &p, var, arch)?;
         return Ok(Assets {
-            known: super::drivers::of_kernel_file(&p, var)?,
+            known,
             kernel: p,
             modules: Vec::new(),
             volume_modules: Vec::new(),

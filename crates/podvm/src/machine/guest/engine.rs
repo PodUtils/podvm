@@ -21,31 +21,36 @@ use std::path::{Path, PathBuf};
 /// `modules.dep` does not name (`modules.softdep`), and its load fails with
 /// ENOENT before it. The generic form needs no SSE4.2, which a CPU of TCG
 /// may not have.
-pub const TOP: &[&str] = &[
-    "crc32c_generic",
-    "bridge",
-    "br_netfilter",
-    "veth",
-    "overlay",
-    "nf_tables",
-    "nft_chain_nat",
-    "nft_masq",
-    "nft_compat",
-    "nft_reject",
-    "nf_reject_ipv4",
-    "xt_MASQUERADE",
-    "xt_addrtype",
-    "xt_conntrack",
-    "xt_nat",
-    "xt_tcpudp",
-    "xt_comment",
-    "xt_mark",
-    "ip_tables",
-    "iptable_nat",
-    "iptable_filter",
-    "ip6_tables",
-    "ip6table_nat",
-    "ip6table_filter",
+///
+/// TODO/machine.md T-2269: each name has its config symbol (without
+/// `CONFIG_`), so that a kernel of a variable with each of them `=y` serves
+/// the engine with no module ([`super::drivers`]). `xt_tcpudp` is a part of
+/// `x_tables`, so its symbol is `NETFILTER_XTABLES`.
+pub const TOP: &[(&str, &str)] = &[
+    ("crc32c_generic", "CRYPTO_CRC32C"),
+    ("bridge", "BRIDGE"),
+    ("br_netfilter", "BRIDGE_NETFILTER"),
+    ("veth", "VETH"),
+    ("overlay", "OVERLAY_FS"),
+    ("nf_tables", "NF_TABLES"),
+    ("nft_chain_nat", "NFT_NAT"),
+    ("nft_masq", "NFT_MASQ"),
+    ("nft_compat", "NFT_COMPAT"),
+    ("nft_reject", "NFT_REJECT"),
+    ("nf_reject_ipv4", "NF_REJECT_IPV4"),
+    ("xt_MASQUERADE", "NETFILTER_XT_TARGET_MASQUERADE"),
+    ("xt_addrtype", "NETFILTER_XT_MATCH_ADDRTYPE"),
+    ("xt_conntrack", "NETFILTER_XT_MATCH_CONNTRACK"),
+    ("xt_nat", "NETFILTER_XT_NAT"),
+    ("xt_tcpudp", "NETFILTER_XTABLES"),
+    ("xt_comment", "NETFILTER_XT_MATCH_COMMENT"),
+    ("xt_mark", "NETFILTER_XT_MARK"),
+    ("ip_tables", "IP_NF_IPTABLES"),
+    ("iptable_nat", "IP_NF_NAT"),
+    ("iptable_filter", "IP_NF_FILTER"),
+    ("ip6_tables", "IP6_NF_IPTABLES"),
+    ("ip6table_nat", "IP6_NF_NAT"),
+    ("ip6table_filter", "IP6_NF_FILTER"),
 ];
 
 /// The modules of `top` and of their dependencies, in an order where each
@@ -86,7 +91,7 @@ pub fn ensure(store_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     set(
         store_root,
         "engine",
-        TOP,
+        &TOP.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
         "--podvm-engine needs the modules of the pinned kernel, and PODVM_MACHINE_KERNEL \
          names another kernel (TODO/machine.md T-1780)",
     )
