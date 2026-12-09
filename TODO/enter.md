@@ -7013,6 +7013,8 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 
 **Amended (2026-12-09), the run on the fleet machine.** Commit `4b5e691a` (holds `773d7dd`), Incus container with Debian 13, runsc release-20261207.2, platform systrap, rootless. `--podvm-init=image` with nginxinc/nginx-unprivileged:alpine: no `-u` gives `CapInh/CapPrm/CapEff/CapAmb` 0 and `CapBnd 0xa80405fb`; `-u 0` gives `CapPrm/CapEff/CapBnd 0xa80405fb`. Docker (`--user 101`) gives 0 and `CapBnd 0xa80425fb`. The bounding set of gVisor lacks bit 13 (NET_RAW) against docker; the same value shows with no init (alpine, uid 0). `--cap-drop ALL` with no init gives all zero; `--cap-add NET_ADMIN` with no init gives `0xa80415fb` (bit 12 added). With `--podvm-init=image`, `--cap-add`, `--cap-drop` and `--privileged` exit with the T-1729 line. The Prove holds except for the NET_RAW bit.
 
+**Checks added (2026-12-09).** The runsc section of `scripts/dev/colab-like.sh` (job `colab.yml`, recorded only) prints a PASS or FAIL line for CapInh and CapEff 0 of the user 101 and for CapEff equal to CapBnd with `-u 0`.
+
 # T-2294: The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
 
 **Source:** the work on T-2280 (2026-12-08)
