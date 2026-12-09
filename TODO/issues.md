@@ -709,6 +709,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #810 | COORD-326: podvm takes podcrates v0.91.0 (to podcrates) | open | T-2297 |
 | #811 | COORD-327: pod-services: the QEMU of podos with host-loopback (podos-20261208-22f8048 or later) for podos-qemu and podos-qemu-system (to podcrates) | open | T-2296 |
 | #812 | A gVisor systrap rung (gvx) for hosts with no KVM where runsc cannot start (Colab-like): measured, and what it needs; PodUtils/static-pkgs#33 (patched `rungvx`), gfire-sigs/gvx#472 to #478 | open | T-2301, T-2281 |
+| #813 | [test machine] requested: the pty tests of T-2299 on an Incus container host, and KVM runs of the machine tier for T-2294 (USER with --podvm-init=image) | open | T-2299, T-2294 |
 
 ## Messages whose title does not start with COORD-NNN
 
