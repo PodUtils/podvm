@@ -7065,11 +7065,13 @@ Resolve the `USER` of the image (or `-u`) as T-2280 does, and give the uid and g
 
 ## Prove
 
-`podvm run --rm --podvm-tier=incus --podvm-init=image nginxinc/nginx-unprivileged:alpine id` prints `uid=101` on a host with incusd, and the table test fails on the old code.
+On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image IMAGE id` of an image with systemd and `USER 101` (the fixture of experiment 520) logs `uid=101`, and the table test fails on the old code.
 
 ## Done
 
 **Partial (2026-12-09).** The worker commit of T-2294 on branch `t2294`. `incus::Cmd` has `user` (the JSON key only where the user is not root). `run -d` and `create` of the incus tier (also with `--podvm-vm`) write `-u`, else the `USER` of the image (`run::runsc::user_of`, the rule of T-2294). podvm in the instance resolves it against the files of the instance (`Cmd::ids`, `lifecycle::ids_of` at `/`). `guest-hold --run --detach` refuses a user that the image lacks before its fork, with exit 125 and docker's words: the start ends with that line, and the instance goes. The command gets the ids and the groups in `pre_exec` (`initns::join::take_ids`), after its `oom_score_adj`. The incus rows of the table test of T-2294 read the ids back from the JSON of `/.podvm/cmd`; `incus::tests::the_command_file_reads_back` has a row with `user` and a row without. Remaining: the run of the Prove on a host with incusd. The worker host and the KVM test machine have no incusd, and the `incus` job of `kvm.yml` has no step with `--podvm-init=image`.
+
+**CI step (2026-12-09).** The Prove as first written cannot run: the incus tier refuses `--podvm-init=image` on a foreground run (exit 125, `run/parse/opts.rs`), and it waits for `systemctl is-system-running`, which the busybox init of `nginxinc/nginx-unprivileged:alpine` does not answer. The Prove now names an image with systemd. `experiments/520-incus-user.sh` builds that fixture with docker (Debian 12, `systemd-sysv`, the account `nginx` of uid 101 with home `/var/cache/nginx` and the group `www`, `USER 101`), serves it on a registry on loopback, and checks on the incus tier: no `-u` logs `uid=101(nginx)` with `www` and that `HOME`; `-u nobody` gives uid 65534; `-u ghost` ends with 125 and docker's words, and no instance stays. It also holds the Prove of T-2302. The step "experiment 520" of the job `incus` of `kvm.yml` (`gh workflow run kvm.yml -R PodUtils/podvm --ref main -f only=incus`) runs it, and the artifact `incus-usage-v2` keeps its result (`incus-user.txt`). Remaining: that run.
 
 # T-2302: The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run
 
@@ -7078,7 +7080,7 @@ Resolve the `USER` of the image (or `-u`) as T-2280 does, and give the uid and g
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7098,4 +7100,8 @@ The resolver of T-2294 (`lifecycle/command_user.rs`) gives the ids and the group
 
 ## Prove
 
-On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image nginxinc/nginx-unprivileged:alpine sleep 600`, then `podvm exec NAME sh -c 'id; echo $HOME'` prints `uid=101` and the home of `nginx`; the same on the machine tier under KVM; the table test passes.
+On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image IMAGE sleep 600` of an image with systemd and `USER 101` (the fixture of experiment 520), then `podvm exec NAME sh -c 'id -u; echo $HOME'` prints `101` and the home of `nginx`; on the machine tier under KVM the same with `nginxinc/nginx-unprivileged:alpine`; the table test passes.
+
+## Done
+
+**Partial (2026-12-09).** The worker commit on branch `t2302`. (1) `HOME`: `run::home::home_at` gives the home of a user in the `/etc/passwd` of a tree (`docker_home` takes it). `guest-hold` gives the command of the incus tier `docker_home` at `/` for `Cmd.user` where `Cmd.env` has no `HOME` (root: `/root`). The machine tier already gave the run the `HOME` of its user (`run/machine.rs`, T-2260): no gap there. (2) `exec`: on the incus tier, `incus::exec::as_user` wraps the command in `guest-exec --user SPEC` with `-u`, else `Cmd.user`, and sends an empty `HOME` where none is given, so that incusd adds no `/root`; a run of root with no `-u` is as before. On the machine tier, `exec::with_server_if` starts `guest-channel exec` with `--ids --groups` of the run (`r.ids`), and the request carries `user` for `-u` (`exec/tty.rs` refuses `-u` for a Windows guest only). One helper serves both: `lifecycle::exec_ids` (the ids in the files at `/`, the home where no `HOME` is given, exit 126 with docker's words for a user that is not there, as docker's `exec`). (3) `Ids::root` is uid 0 and gid 0 with no group: `-u 0` gets the groups of root (`guest-init --ids 0:0 --groups`, `Cmd::ids`, `exec -u 0`); `lifecycle::guest_ids` keeps the ids of the init where there is no user. The table test `machine::guest::exec::user_tests::an_exec_runs_as_the_user_of_the_run_with_the_home_of_its_user` (14 rows, incus and machine) covers the user and the `HOME` of `exec` and the `HOME` of `guest-hold`; the table test of T-2294 has a check of the groups of `-u 0`. On the KVM test machine eph-12091220-ab72 (root, Debian 13) with `nginxinc/nginx-unprivileged:alpine`: `run --rm --podvm-tier=machine --podvm-init=image` gave `uid=101(nginx)` and `home=/var/cache/nginx`, `-u 0` `uid=0(root)` with the groups 0, 1, 2, 3, 4, 6, 10, 11, 20, 26 and 27 and `home=/root`; after `run -d ... sleep 600`, `exec m2302 sh -c 'id; echo home=$HOME'` gave `uid=101(nginx)` and `home=/var/cache/nginx`, `exec -u 0` root with its groups and `/root`, `exec -u nobody` uid 65534 and `/`, `exec -u ghost` exit 126 and "--user ghost: unable to find user ghost: no matching entries in passwd file", `exec -e HOME=/x -u nobody` `/x`; no QEMU stayed. Remaining: the run of experiment 520 in the job `incus` of `kvm.yml` (the Prove on incusd); on the machine tier `exec -u` gives the home of the user also where the `Env` of the image sets `HOME` (docker keeps that one, T-2261): the server of the guest cannot tell it from the `HOME` of the run.

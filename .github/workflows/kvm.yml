@@ -360,11 +360,13 @@ jobs:
   # of an incus instance on cgroup v2, with the system incusd of apt and
   # AppArmor, as podrunner's hosted runner has it. The cloud host has
   # cgroup v1 and an incusd with no AppArmor. No KVM is used.
+  # TODO/enter.md T-2295, T-2302: the user of the command of
+  # --podvm-init=image and of exec (experiment 520).
   incus:
     if: inputs.only == '' || inputs.only == 'incus'
     name: incus tier on cgroup v2 (experiment 471)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -390,6 +392,12 @@ jobs:
           cp target/x86_64-unknown-linux-musl/release/podvm-interpose-build target/release/
           ./target/release/podvm-interpose-build
           cargo build --release -p podvm
+
+      - name: experiment 520 (the user of --podvm-init=image and of exec)
+        run: |
+          rc=0
+          timeout -k 30 30m sh experiments/520-incus-user.sh || rc=$?
+          exit "$rc"
 
       - name: experiment 475 (OCI layer stream)
         run: sh experiments/475-incus-layer-stream.sh
@@ -425,6 +433,7 @@ jobs:
             experiments/results/incus-usage-v2.txt
             experiments/results/incus-live-limits.txt
             experiments/results/incus-root-quota.txt
+            experiments/results/incus-user.txt
           if-no-files-found: warn
 
   # TODO/machine.md T-1998 (PodUtils/podrunner#316): `run -d

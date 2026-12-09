@@ -1050,7 +1050,11 @@ before the boot (T-1808). With `--podvm-init=image` the guest honours
 with the supplementary groups that the image gives that user. podvm
 resolves the user in the files of the image before the boot; a user or a
 group that the image does not have refuses with docker's words and exit
-125 (T-2294). With podvm's own init the command runs as root.
+125 (T-2294). With podvm's own init the command runs as root. `exec` into
+a guest of `run -d` runs as `--user` of `exec`, else as the user of the
+run, and `--user 0` gets the groups of root in the image. A user that the
+guest does not have ends `exec` with docker's words and exit 126
+(T-2302).
 
 `run --podvm-tier=emulate IMAGE CMD` runs the command under a static
 qemu-user of `PATH` (`qemu-ARCH-static`, else `qemu-ARCH`), else the
@@ -1099,7 +1103,13 @@ else the `USER` of the image, in the files of the instance when the
 command starts, and the command runs with those ids and the
 supplementary groups of the image. A user that the image does not have
 ends the start with docker's words and exit 125, and the instance goes
-(T-2295). With podvm's own init the command runs as root.
+(T-2295). With podvm's own init the command runs as root. Where the image
+and `-e` give no `HOME`, the command gets the home of its user in the
+`/etc/passwd` of the instance, as in docker. `exec` runs as `--user` of
+`exec`, else as the user of the run, with the home of that user where no
+`HOME` is given; `--user 0` gets the groups of root in the image, and a
+user that the instance does not have ends `exec` with docker's words and
+exit 126 (T-2302).
 
 A session can start a KVM guest where `/dev/kvm` exists, with a timeout,
 and no emulator may stay after the run ([decisions](decisions.md), 2026-11-09).

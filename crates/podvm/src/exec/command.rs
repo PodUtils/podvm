@@ -59,7 +59,7 @@ pub fn exec(args: &[String]) -> i32 {
         let name = o.image.clone().unwrap_or_default();
         return crate::incus::exec::exec(
             &name,
-            &o.command,
+            (&o.command, o.user.as_deref()), // T-2302
             &o.env,
             o.workdir.as_deref(),
             o.interactive, // T-2080

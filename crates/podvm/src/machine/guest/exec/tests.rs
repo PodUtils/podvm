@@ -23,7 +23,12 @@ fn machine_exec_frames_round_trip() {
         stdin: true,
         size: Some((40, 120)),
     };
-    let q = request(&s(&["sh", "-c", "exit 3"]), &s(&["A=1"]), "/w", mode);
+    let q = request(
+        (&s(&["sh", "-c", "exit 3"]), Some("nobody")),
+        &s(&["A=1"]),
+        "/w",
+        mode,
+    );
     assert!(q.ends_with('\n') && !q.trim().contains('\n'));
     assert_eq!(
         parse(q.trim().as_bytes()),
@@ -34,10 +39,11 @@ fn machine_exec_frames_round_trip() {
             tty: true,
             stdin: true,
             size: Some((40, 120)),
+            user: Some("nobody".into()),
         }
     );
     // No size, and a line that is no request: no command, no mode.
-    let q = request(&[], &[], "", Mode::default());
+    let q = request((&[], None), &[], "", Mode::default());
     assert_eq!(parse(q.trim().as_bytes()), Req::default());
     assert_eq!(parse(b"not json"), Req::default());
     assert_eq!(
@@ -214,10 +220,10 @@ fn the_exec_port_serves_each_mode_with_one_exit_code() {
                 .map_or(0, |d| d.as_nanos())
         ));
         let file = std::fs::File::create(&path).unwrap();
-        let line = request(&s(c.argv), &[], "", c.mode);
+        let line = request((&s(c.argv), None), &[], "", c.mode);
         let input: Vec<u8> = c.input.concat();
         let mut port = &input[..];
-        serve(line.trim().as_bytes(), &mut port, &file);
+        serve(line.trim().as_bytes(), &mut port, &file, None);
         drop(file);
         let bytes = std::fs::read(&path).unwrap();
         let _ = std::fs::remove_file(&path);

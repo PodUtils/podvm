@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::{frame, read_frame, PORT_NAME};
+use crate::lifecycle::Ids;
 
 /// How long the output of a pty can still come after its command ended:
 /// a process that the command left behind can hold the slave, and the
@@ -47,6 +48,8 @@ pub(super) struct Req {
     pub tty: bool,
     pub stdin: bool,
     pub size: Option<(u16, u16)>,
+    /// The `-u` of `exec` (TODO/enter.md T-2302).
+    pub user: Option<String>,
 }
 
 /// The request of `line`. A line that is not a request of podvm gives no
@@ -77,6 +80,7 @@ pub(super) fn parse(line: &[u8]) -> Req {
         tty: v["tty"].as_bool().unwrap_or(false),
         stdin: v["stdin"].as_bool().unwrap_or(false),
         size: side("rows").zip(side("cols")),
+        user: v["user"].as_str().map(String::from),
     }
 }
 
@@ -203,9 +207,24 @@ fn spawn_tty(req: &Req, mut cmd: Command) -> std::io::Result<(Child, std::fs::Fi
     Ok((child, master))
 }
 
-/// Start the command of `req`; `None` where it did not start, after its
-/// line and its exit code went out.
-fn start(req: &Req, out: &Out) -> Option<Job> {
+/// The ids and the `HOME` of the command of `req` in the tree `root`: its
+/// `-u` ([`crate::lifecycle::exec_ids`]), else the ids of the run (`run`,
+/// with the `HOME` of the run). TODO/enter.md T-2302.
+pub(super) fn user_of(
+    req: &Req,
+    run: Option<&Ids>,
+    root: &str,
+) -> Result<crate::lifecycle::ExecUser, (i32, String)> {
+    let Some(spec) = req.user.as_deref() else {
+        return Ok((run.cloned(), None));
+    };
+    let given = (req.env.iter()).any(|e| e.strip_prefix("HOME=").is_some_and(|h| !h.is_empty()));
+    crate::lifecycle::exec_ids(spec, root, given)
+}
+
+/// Start the command of `req` as its user (`run`: the ids of the run); `None`
+/// where it did not start, after its line and its exit code went out.
+fn start(req: &Req, out: &Out, run: Option<&Ids>) -> Option<Job> {
     let Some(prog) = req.argv.first() else {
         out.send(b'2', b"podvm guest-exec: no command\n");
         out.end(125);
@@ -220,6 +239,24 @@ fn start(req: &Req, out: &Out) -> Option<Job> {
     }
     if let Some(d) = &req.workdir {
         cmd.current_dir(d);
+    }
+    match user_of(req, run, "/") {
+        Ok((ids, home)) => {
+            if let Some(h) = home {
+                cmd.env("HOME", h);
+            }
+            if let Some(ids) = ids {
+                let (uid, gid, list) = (ids.uid, ids.gid, ids.list());
+                // SAFETY: three system calls on values that the closure
+                // owns (`initns::join::take_ids`).
+                unsafe { cmd.pre_exec(move || crate::initns::join::take_ids(uid, gid, &list)) };
+            }
+        }
+        Err((code, line)) => {
+            out.send(b'2', format!("podvm exec: {line}\n").as_bytes());
+            out.end(code);
+            return None;
+        }
     }
     let started = if req.tty {
         spawn_tty(req, cmd).map(|(c, m)| (c, Some(m)))
@@ -323,11 +360,11 @@ fn feed(r: &mut impl Read, job: Option<&mut Job>, out: &Out) {
 
 /// Serve the request `line`: start its command, give it the stdin frames
 /// that follow where it asks for them, and wait for its exit code.
-pub(super) fn serve(line: &[u8], port: &mut impl Read, answer: &std::fs::File) {
+pub(super) fn serve(line: &[u8], port: &mut impl Read, answer: &std::fs::File, run: Option<&Ids>) {
     let req = parse(line);
     // Where no answer can go out, the stdin frames still go off the port.
     let out = Out::new(answer.try_clone().ok());
-    let mut job = start(&req, &out);
+    let mut job = start(&req, &out, run);
     if req.stdin {
         feed(port, job.as_mut(), &out);
     }
@@ -348,8 +385,17 @@ fn port() -> Option<PathBuf> {
         .map(|e| Path::new("/dev").join(e.file_name()))
 }
 
-/// `podvm guest-channel exec`, in the guest: serve the commands of the port.
-pub fn guest_main() -> i32 {
+/// `podvm guest-channel exec [--ids UID:GID [--groups GID,GID]]`, in the
+/// guest: serve the commands of the port, as the user of the run.
+pub fn guest_main(args: &[String]) -> i32 {
+    let args: Vec<String> = args.iter().cloned().chain(["--".to_string()]).collect();
+    let run = match crate::incus::guest_exec::parse(&args) {
+        Ok(s) if s.user.is_none() && s.cwd.is_empty() => s.ids,
+        _ => {
+            eprintln!("podvm guest-exec: usage: podvm guest-channel exec [--ids UID:GID [--groups GID,GID]]");
+            return 1;
+        }
+    };
     let Some(dev) = port() else {
         eprintln!(
             "podvm guest-exec: no port {PORT_NAME}: the kernel has no virtio console \
@@ -385,7 +431,7 @@ pub fn guest_main() -> i32 {
                 long = false;
             }
             Ok(_) if b[0] == b'\n' => {
-                serve(&line, &mut r, &w);
+                serve(&line, &mut r, &w, run.as_ref());
                 line.clear();
             }
             // A line has a bound: past it, the bytes are no request.

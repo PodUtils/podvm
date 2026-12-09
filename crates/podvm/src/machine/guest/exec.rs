@@ -6,7 +6,9 @@
 //! connects to the socket ([`client`]).
 //!
 //! The request is one line of JSON: `{"argv": [...], "env": [...],
-//! "workdir": "...", "tty": B, "stdin": B, "rows": N, "cols": N}`. The
+//! "workdir": "...", "tty": B, "stdin": B, "rows": N, "cols": N, "user":
+//! "..."}`. With no `user` (`exec -u`) the command runs as the user of the
+//! run, whose ids the server takes at its start (TODO/enter.md T-2302). The
 //! answer is frames: a tag byte, a length (u32, big-endian) and the bytes:
 //! `1` stdout, `2` stderr, `X` the exit code (i32, big-endian).
 //!
@@ -65,14 +67,18 @@ pub fn keeper_args(k: &Keeper) -> Vec<String> {
 }
 
 /// The init of a detached guest (`on`) starts the exec server before the
-/// payload; each other init stays as it is.
-pub fn with_server_if(script: String, on: bool) -> String {
+/// payload, with the ids of the command of the run (`ids`, TODO/enter.md
+/// T-2302); each other init stays as it is.
+pub fn with_server_if(script: String, on: bool, ids: &crate::lifecycle::Ids) -> String {
     if !on {
         return script;
     }
     script.replacen(
         "mkfifo /podvm-out",
-        "/podvm/podvm guest-channel exec >/dev/null 2>&1 &\nmkfifo /podvm-out",
+        &format!(
+            "/podvm/podvm guest-channel exec{} >/dev/null 2>&1 &\nmkfifo /podvm-out",
+            ids.words()
+        ),
         1,
     )
 }
@@ -110,8 +116,13 @@ pub struct Mode {
     pub size: Option<(u16, u16)>,
 }
 
-/// The request of one command.
-pub fn request(argv: &[String], env: &[String], workdir: &str, mode: Mode) -> String {
+/// The request of one command; `user` is the `-u` of `exec`.
+pub fn request(
+    (argv, user): (&[String], Option<&str>),
+    env: &[String],
+    workdir: &str,
+    mode: Mode,
+) -> String {
     let mut v = serde_json::json!({
         "argv": argv,
         "env": env,
@@ -122,6 +133,9 @@ pub fn request(argv: &[String], env: &[String], workdir: &str, mode: Mode) -> St
     if let Some((rows, cols)) = mode.size {
         v["rows"] = rows.into();
         v["cols"] = cols.into();
+    }
+    if let Some(u) = user {
+        v["user"] = u.into();
     }
     let mut s = v.to_string();
     s.push('\n');
@@ -176,7 +190,7 @@ fn send_stdin(to: Input, tty: bool) {
 pub fn client(
     verb: &str,
     sock: &Path,
-    argv: &[String],
+    argv: (&[String], Option<&str>),
     env: &[String],
     workdir: &str,
     mode: Mode,
@@ -251,7 +265,7 @@ fn relay(verb: &str, s: &mut impl Read) -> i32 {
 /// machine takes it through its QEMU Guest Agent (T-1868).
 pub fn exec_machine(
     r: &podvm_windows::machines::Record,
-    argv: &[String],
+    (argv, user): (&[String], Option<&str>),
     env: &[String],
     workdir: Option<&str>,
     mode: Mode,
@@ -282,7 +296,14 @@ pub fn exec_machine(
         return podvm_image::error::EXIT_FLAG_ERROR;
     }
     let sock = podvm_windows::machines::exec_socket(&podvm_windows::machines::root(), &r.name);
-    client("exec", &sock, argv, env, workdir.unwrap_or(""), mode)
+    client(
+        "exec",
+        &sock,
+        (argv, user),
+        env,
+        workdir.unwrap_or(""),
+        mode,
+    )
 }
 
 /// The guest side: `podvm guest-channel exec`.
@@ -291,3 +312,5 @@ pub use serve::guest_main;
 mod serve;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod user_tests; // TODO/enter.md T-2302

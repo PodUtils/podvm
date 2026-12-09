@@ -45,21 +45,23 @@ pub fn wrap(argv: &[String], cwd: &str) -> Vec<String> {
 
 /// The arguments of [`VERB`]: the working directory (empty: this one),
 /// the ids of the command (TODO/enter.md T-2294: the machine tier with
-/// systemd of the image as PID 1 of the guest; `None`: these), and the
-/// command.
+/// systemd of the image as PID 1 of the guest; `None`: these), the
+/// `--user` that podvm resolves in the instance (TODO/enter.md T-2302:
+/// `exec` of the incus tier), and the command.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Start<'a> {
     pub cwd: String,
     pub ids: Option<crate::lifecycle::Ids>,
+    pub user: Option<&'a str>,
     pub argv: &'a [String],
 }
 
-/// The [`Start`] of `[--ids UID:GID [--groups GID,GID]] [--cwd DIR] --
-/// PROG [ARG...]`, each flag at most once.
+/// The [`Start`] of `[--ids UID:GID [--groups GID,GID] | --user SPEC]
+/// [--cwd DIR] -- PROG [ARG...]`, each flag at most once.
 pub fn parse(args: &[String]) -> Result<Start<'_>, String> {
-    const USAGE: &str =
-        "usage: podvm guest-exec [--ids UID:GID [--groups GID,GID]] [--cwd DIR] -- PROG [ARG...]";
-    let (mut cwd, mut ids, mut groups) = (None, None, None);
+    const USAGE: &str = "usage: podvm guest-exec [--ids UID:GID [--groups GID,GID] | --user \
+                         SPEC] [--cwd DIR] -- PROG [ARG...]";
+    let (mut cwd, mut ids, mut groups, mut user) = (None, None, None, None);
     let mut i = 0;
     let argv = loop {
         let slot = match args.get(i).map(String::as_str) {
@@ -67,6 +69,7 @@ pub fn parse(args: &[String]) -> Result<Start<'_>, String> {
             Some("--cwd") => &mut cwd,
             Some("--ids") => &mut ids,
             Some("--groups") => &mut groups,
+            Some("--user") => &mut user,
             _ => return Err(USAGE.to_string()),
         };
         match (args.get(i + 1), slot.is_none()) {
@@ -77,6 +80,7 @@ pub fn parse(args: &[String]) -> Result<Start<'_>, String> {
     };
     let ids = match (ids, groups) {
         (None, Some(_)) => return Err(USAGE.to_string()),
+        (Some(_), _) if user.is_some() => return Err(USAGE.to_string()),
         (None, None) => None,
         (Some(v), g) => {
             let (uid, gid) = crate::lifecycle::parse_ids(v)?;
@@ -91,6 +95,7 @@ pub fn parse(args: &[String]) -> Result<Start<'_>, String> {
     Ok(Start {
         cwd: cwd.unwrap_or_default().to_string(),
         ids,
+        user,
         argv,
     })
 }
@@ -205,9 +210,24 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("podvm: exec: {line}");
         code
     };
-    let Start { cwd, ids, argv } = match parse(args) {
+    let Start {
+        cwd,
+        ids,
+        user,
+        argv,
+    } = match parse(args) {
         Ok(p) => p,
         Err(e) => return say((126, e)),
+    };
+    // TODO/enter.md T-2302: the user of `exec` in the files of the
+    // instance, with docker's code of `exec` (126) for one that is not
+    // there, and its `HOME` where the exec gives none (podvm sends an
+    // empty one: incusd gives `/root` where the call names no `HOME`).
+    let given = std::env::var_os("HOME").is_some_and(|h| !h.is_empty());
+    let (ids, home) = match user.map(|u| crate::lifecycle::exec_ids(u, "/", given)) {
+        None => (ids, None),
+        Some(Ok(u)) => u,
+        Some(Err(refused)) => return say(refused),
     };
     if !cwd.is_empty() {
         if let Err(e) = std::fs::create_dir_all(&cwd) {
@@ -225,6 +245,9 @@ pub fn main(args: &[String]) -> i32 {
         return say(not_found(prog));
     };
     let mut command = std::process::Command::new(&file);
+    if let Some(h) = home {
+        command.env("HOME", h);
+    }
     if let Some(ids) = ids {
         // T-2294: the ids of the user, after the working directory and the
         // look-up of the program (as root), before the exec.

@@ -22,10 +22,12 @@ pub struct Ids {
 }
 
 impl Ids {
-    /// True for uid 0 and gid 0: the command keeps the ids of the init
-    /// that starts it, as on the namespace rung (`initns::host_args`).
+    /// True for uid 0 and gid 0 with no supplementary group: the command
+    /// keeps the ids of the init that starts it, as on the namespace rung
+    /// (`initns::host_args`). Root with the groups of the image (`-u 0`)
+    /// takes them, as in docker (TODO/enter.md T-2302).
     pub fn root(&self) -> bool {
-        (self.uid, self.gid) == (0, 0)
+        (self.uid, self.gid) == (0, 0) && self.groups.is_empty()
     }
 
     /// The arguments of the podvm in a guest, each after a space:
@@ -85,6 +87,30 @@ pub fn command_ids(verb: &str, spec: Option<&str>, rootfs: &str) -> Result<Ids, 
         eprintln!("podvm {verb}: {line}");
         super::user_refusal_code(verb)
     })
+}
+
+/// [`command_ids`] for a guest (the machine and pvm tiers): no `--user`
+/// keeps the ids of the init ([`Ids::root`]), as [`crate::incus::Cmd::ids`]
+/// does in an instance (TODO/enter.md T-2302).
+pub fn guest_ids(verb: &str, spec: Option<&str>, rootfs: &str) -> Result<Ids, i32> {
+    match spec {
+        None => Ok(Ids::default()),
+        Some(_) => command_ids(verb, spec, rootfs),
+    }
+}
+
+/// TODO/enter.md T-2302: the ids of the `--user` of an `exec` in the
+/// files of the tree `root` (`/` in an incus instance or a guest of the
+/// machine tier), `None` for root with no group, and the `HOME` of that
+/// user where the exec gives none (`home_given` false). The refusal of a
+/// user that the image lacks is docker's: its line and the code of `exec`.
+pub type ExecUser = (Option<Ids>, Option<String>);
+
+/// See [`ExecUser`].
+pub fn exec_ids(spec: &str, root: &str, home_given: bool) -> Result<ExecUser, (i32, String)> {
+    let ids = ids_of(Some(spec), root).map_err(|l| (super::user_refusal_code("exec"), l))?;
+    let home = (!home_given).then(|| crate::run::home::home_at(root, Some(spec)));
+    Ok(((!ids.root()).then_some(ids), home))
 }
 
 /// The value of `--ids UID:GID`.
