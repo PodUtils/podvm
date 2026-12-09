@@ -3,9 +3,8 @@ use podvm_enter::ExitCode as _;
 
 mod init_image; // TODO/enter.md T-2002
 mod pid_ns; // TODO/enter.md T-2054 item 1
-mod tee;
-
 mod record;
+mod tee;
 use record::*;
 
 /// `run`. With `--report PATH`, one JSON document of the run goes to PATH

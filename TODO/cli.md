@@ -6842,6 +6842,8 @@ Fix the two P1 findings and the P2 findings that the lead marked "fix"; give OR-
 
 **Partial (2026-11-23; measured again 2026-12-03 and 2026-12-04).** No P0 or P1 finding is open. The state of each finding:
 
+**Amended (2026-12-09), #751 ask 3.** `2c45aaa7` takes `Plan::caps` of podcrates `v0.90.0`: `--cap-add`, `--cap-drop` and `--privileged` give the capability sets of docker (`podvm_enter::caps::of_flags`: `--privileged` gives all; `--cap-add ALL` minus each drop; `--cap-drop ALL` only the adds; else the default of docker minus the drops plus the adds; a name with or without `CAP_`, in any case; an unknown name exits 125 with "unknown capability: \"CAP_FOO\""). The foreground run, the launcher of `run -d`, `create` and `start`, and `exec` carry the set; with no `CAP_SETPCAP` the plan keeps the sets of the caller where no flag is given, and adds `no_new_privs` where one is. The runsc tier writes `process.capabilities`; the machine, pvm, incus and unkernel tiers and `--podvm-init=image` refuse the three flags by name. On the cloud host with `alpine:3.20`: the default gives `00000000a80425fb` (the set of docker); `--cap-drop ALL` gives CapPrm, CapEff and CapBnd 0, as root and as uid 1000 in a user namespace; `--cap-add NET_ADMIN` gives `00000000a80435fb`; with `--cap-drop ALL --cap-add CHOWN`, `chown` works and `mknod` fails with EPERM; `-u 1000` gives CapEff 0 and the bounding set of docker. The table test `the_flags_give_docker_s_capability_set` (22 cases) and `each_plan_of_a_payload_carries_the_capability_set` pass. A plain run now gets the default set of docker in place of each capability of its namespace.
+
 | Finding | Sev | Triage | Entry | State |
 | --- | --- | --- | --- | --- |
 | OR-B38-01, `exec -it CTR sh` takes no input after the first chunk | P1 | fix | [T-2071](cli.md) | done |
@@ -8292,7 +8294,7 @@ The fault is easy to hit: a launcher of machine guests on a Colab runtime runs a
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8324,6 +8326,10 @@ T-2273 (#784) gives `doctor --json` with `available` as true, false or "not_test
 ## Prove
 
 With an empty store and a network, `podvm doctor; echo $?` prints 0, the machine profile says fetchable, and no line starts with `fail`. After `podvm doctor --fetch`, the profile says available and the next machine-tier run needs no network. With no network and no store copy, `podvm doctor` exits 1 and names the missing pieces. The table test fails on the old code.
+
+## Done
+
+**Done (2026-12-09).** `6c2128f0` and `669318d8`: the machine profile of `doctor` has the states `available` (a QEMU of the run is there), `fetchable` (no QEMU yet, and the store has a pin for this host: "available after a fetch (QEMU 11.1.3, N MiB with its firmware; the network is not tested)", exit 0) and `refused` (no pin and no QEMU on PATH, a failed fetch, or another leg; exit 1, with the missing parts named). A check that did not run prints `skip` and does not move the exit code. `doctor --json` has the key `machine_state`, and its machine rows read `not_tested` with the reason where the QEMU is fetchable. `doctor --fetch` fetches the pinned QEMU with its firmware and the default guest kernel, then checks again. The table test `the_machine_profile_has_four_states` (the store, PATH only, fetchable only, none) passes. On the cloud host, `PODVM_STORE=$(mktemp -d) PATH=/usr/bin:/bin podvm doctor` exits 0 with the line of a fetch and `machine_state` "fetchable".
 
 # T-2292: `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers
 

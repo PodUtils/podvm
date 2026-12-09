@@ -9758,7 +9758,7 @@ The store before PATH applies the ruling of 2026-12-03 (a call of the lead; the 
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9784,3 +9784,7 @@ The facts must stay available in a form that a program reads. The 9p mount on th
 ## Prove
 
 `podvm run --rm --podvm-tier=machine -v /tmp/x:/x:mapped,ro mirror.gcr.io/library/alpine:3.20 true 2>&1 >/dev/null | wc -c` prints 0 once QEMU and the kernel are in the store. With `--verbose` it prints one line for each volume, with no clause on ownership for `ro`. `podvm inspect` of a detached machine container lists each volume with its mode. The table test fails on the old code.
+
+## Done
+
+**Partial (2026-12-09).** `73b2f963` and `19284180`: a 9p mount that works as asked (plain, `:ro`, `:mapped`, `:mapped,ro`) gives its line only under `--verbose`; a `-v` that became a copy keeps its line by default (a write does not return to the host), with its reference to the record only under `--verbose`; `:mapped,ro` has its own text (the guest sees the owners of `user.virtfs.*` and writes nothing). The table test `the_line_of_a_volume_tells_the_true_cause_of_a_copy` covers each kind of volume with and without `--verbose`. Remaining: the mode of each volume in `inspect` and `--report`, and a guest run of the Prove on KVM.
