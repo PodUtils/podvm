@@ -106,18 +106,17 @@ fn sweep(dir: &Path) {
     }
 }
 
-/// Early in `prepare`, before anything is fetched: the guest tiers refuse
-/// the limits (the machine tier takes `--podvm-mem` and `--podvm-cpus`);
-/// a native tier checks the delegation and enables the controllers, or
-/// refuses by name.
-pub(super) fn limits(
+/// The answer of `tier` alone to the limits, or `None` where the host
+/// decides (a native tier). TODO/cli.md T-2292: the table of the flags is
+/// checked against it.
+pub(super) fn tier_rule(
     verb: &str,
     tier: crate::tier::Tier,
     limits: &[(String, &'static str, String)],
-) -> Result<(), i32> {
+) -> Option<Result<(), i32>> {
     use crate::tier::Tier;
     if limits.is_empty() {
-        return Ok(());
+        return Some(Ok(()));
     }
     // TODO/machine.md T-1964, T-1968: the size of a root disk is a device
     // of an incus instance or the sized disk of a machine guest; no other
@@ -133,7 +132,7 @@ pub(super) fn limits(
              (--podvm-tier=machine); this tier has no root disk to size \
              (TODO/machine.md T-1964, T-1968)"
         );
-        return Err(EXIT_FLAG_ERROR);
+        return Some(Err(EXIT_FLAG_ERROR));
     }
     // PodUtils/podrunner#296 ask 4 (TODO/machine.md T-1967): the init of a
     // machine guest holds `--pids-limit` in a cgroup of the guest, and asks
@@ -145,10 +144,25 @@ pub(super) fn limits(
             .filter(|(_, k, _)| *k != "limits.processes" && *k != super::parse::limits::ROOT_SIZE)
             .cloned()
             .collect();
-        return super::parse::limits::refuse_off_incus(verb, &rest);
+        return Some(super::parse::limits::refuse_off_incus(verb, &rest));
     }
     if matches!(tier, Tier::Incus | Tier::Runsc | Tier::Unkernel) {
-        return super::parse::limits::refuse_off_incus(verb, limits);
+        return Some(super::parse::limits::refuse_off_incus(verb, limits));
+    }
+    None
+}
+
+/// Early in `prepare`, before anything is fetched: the guest tiers refuse
+/// the limits (the machine tier takes `--podvm-mem` and `--podvm-cpus`);
+/// a native tier checks the delegation and enables the controllers, or
+/// refuses by name.
+pub(super) fn limits(
+    verb: &str,
+    tier: crate::tier::Tier,
+    limits: &[(String, &'static str, String)],
+) -> Result<(), i32> {
+    if let Some(r) = tier_rule(verb, tier, limits) {
+        return r;
     }
     if verb == "create" {
         return Err(refuse(

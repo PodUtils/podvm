@@ -217,10 +217,7 @@ fn parse_flags_with(
             // TODO/cli.md T-2070 (decision C34): `-h` is `--hostname`, as
             // in docker's `run` and `create`; `--help` is the help
             // (`parity::help_spellings`).
-            "--help" => {
-                print!("{}", usage(verb));
-                return Err(0);
-            }
+            "--help" => return Err(super::help::print(verb, args)),
             "--rm" => o.rm = true,
             "--init" => o.init = true, // TODO/cli.md T-2087 (OR-B40-06)
             "-d" | "--detach" => o.detach = true,
@@ -484,6 +481,8 @@ pub(crate) mod envfile;
 pub(super) mod values; // TODO/cli.md T-2070
 pub(crate) use envfile::{read_env_file, read_env_file0};
 pub(crate) use values::env_arg;
+#[cfg(test)]
+pub use values::long_usage;
 pub(crate) use values::stdin_of; // TODO/cli.md T-2070
 pub use values::usage;
 use values::*;

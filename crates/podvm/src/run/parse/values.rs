@@ -359,47 +359,16 @@ pub(super) fn detached_tty(verb: &str, o: &Opts) -> std::result::Result<(), i32>
 /// --no-such-flag` answered `podvm run: unknown option` and printed
 /// `usage: podvm run`, naming a verb the caller had not typed. A diagnostic
 /// that names the wrong operation is the class TODO/cli.md T-0805 exists to
-/// close, and T-0804 forbids outright.
+/// close, and T-0804 forbids outright. TODO/cli.md T-2292: one line of
+/// each flag of the table, with its tiers.
 pub fn usage(verb: &str) -> String {
-    let mut s = format!("usage: podvm {verb} [options] <image> [command] [arg...]\n\n");
-    if verb != "run" {
-        // ⭐ Said rather than implied. The option set below is `run`'s, because
-        // one parser serves both, and `podvm system info` says the same thing
-        // about the same rows instead of holding a second copy of them.
-        s.push_str(&format!(
-            "  note: podvm {verb} takes podvm run's option set, listed below, because one\n    \
-             parser serves both. `podvm system info` lists those rows under `run`.\n\n"
-        ));
-    }
-    // TODO/cli.md T-1831: `create` starts nothing and writes no report, so
-    // its help lists neither -d nor --report.
-    if verb == "create" {
-        s.push_str(&without_blocks(RUN_OPTIONS, &["-d, --detach", "--report"]));
-    } else {
-        s.push_str(RUN_OPTIONS);
-    }
-    s
+    crate::run::help::short(verb, None)
 }
 
-/// The option text with each block whose first line starts with one of
-/// `heads` left out. A block is its first line (`  -x` or `  --x`) and the
-/// lines that continue it (indented deeper).
-fn without_blocks(text: &str, heads: &[&str]) -> String {
-    let mut out = String::new();
-    let mut skip = false;
-    for line in text.lines() {
-        // The first line of the text has no indent: the string's `\`
-        // continuation eats it. A block starts with an option either way.
-        let t = line.trim_start();
-        if t.starts_with('-') && line.len() - t.len() <= 2 {
-            skip = heads.iter().any(|h| t.starts_with(h));
-        }
-        if !skip {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    out
+/// The long help of `verb`: the whole text of each flag (T-2292).
+#[cfg(test)]
+pub fn long_usage(verb: &str) -> String {
+    crate::run::help::long(verb, None)
 }
 
 /// TODO/cli.md T-1829: no image: the usage line and the cause on stderr,

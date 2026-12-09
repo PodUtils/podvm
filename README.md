@@ -92,8 +92,10 @@ docker run --rm ghcr.io/podutils/podvm:vTAG --version
 Each binary is static: it needs no library of the host. The release has
 binaries for x86_64, aarch64, armv7, i686, loongarch64, powerpc64le and
 riscv64gc; the interposer of the userland rung is in the x86_64 and
-aarch64 binaries. `podvm run --help` and `podvm man` list each flag, with
-the parity of each docker flag.
+aarch64 binaries. `podvm run --help` gives one line for each flag, with
+the tiers that take it; `podvm run --help --long` and `podvm man` give the
+whole text, and `podvm system info --format '{{json .Flags}}'` gives the
+tiers of each flag as data.
 
 ## Report a problem
 

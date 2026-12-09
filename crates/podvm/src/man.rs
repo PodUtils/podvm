@@ -72,19 +72,17 @@ pub(crate) fn alias_help(verb: &str, rest: &[String]) -> Option<std::process::Ex
 }
 
 /// Capture what `podvm <argv...> --help` prints on stdout: the same bytes
-/// the caller sees, so the manual cannot drift from them. Empty (a refusal,
-/// which goes to stderr) is `None`.
+/// the caller sees, so the manual cannot drift from them; for `run` and
+/// `create`, `--help --long`, the whole text of each flag (TODO/cli.md
+/// T-2292). Empty (a refusal, which goes to stderr) is `None`.
 fn help_of(verb: &str) -> Option<String> {
     let mut cmd = help_argv(verb);
-    cmd.push("--help");
+    let long = usize::from(matches!(verb, "run" | "create"));
+    cmd.extend(&["--help", "--long"][..1 + long]);
     let exe = std::env::current_exe().ok()?;
     let out = std::process::Command::new(exe).args(&cmd).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    if text.trim().is_empty() {
-        None
-    } else {
-        Some(text)
-    }
+    (!text.trim().is_empty()).then_some(text)
 }
 
 /// The command-list summary: the note's first sentence. The notes are

@@ -57,9 +57,13 @@ usage: podvm system info [--format T]
                Exit 0 it may, 1 it may not and the reason is on stderr, 2 a
                file could not be read.
 
-  Fields: .Parity .ParityRows .ExitCodes .Version .Rung .EnteredRung
+  Fields: .Parity .Flags .ParityRows .ExitCodes .Version .Rung .EnteredRung
           .StrictOk .Store .StoreSource .Banner .Platform .Kernel .Verbs .VerbsNative
           .VerbsDegraded .VerbsStub .VerbsNone .VolumeOverlay
+
+  .Flags       the flags of run and the tiers that take each one: one object
+               with flag, value, summary, tiers (each tier native, degraded
+               or refused) and refusal (TODO/cli.md T-2292)
 
   .VolumeOverlay  {\"rungs\":[\"namespace\"],\"held\":B}: the rungs that hold
                -v H:G:overlay, and B true where the rung of this host is
@@ -100,6 +104,7 @@ usage: podvm system info [--format T]
 // `{{json .StrictOk}}` is `true` and not the string `"true"`.
 const DOCUMENTS: &[&str] = &[
     "Parity",
+    "Flags",
     "ExitCodes",
     "StrictOk",
     "ParityRows",
@@ -113,6 +118,8 @@ const DOCUMENTS: &[&str] = &[
 
 pub const FIELDS: &[&str] = &[
     "Parity",
+    // TODO/cli.md T-2292: the tiers of each flag of `run`.
+    "Flags",
     "ParityRows",
     // ⭐ T-0802. docker's exit codes as data, for the same reason the parity
     // table is data: a caller decides from it, and a measurement asserts

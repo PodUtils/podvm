@@ -185,5 +185,7 @@ fn the_cap_comes_from_the_record_of_the_tier() {
 #[test]
 fn the_help_states_the_default_cap_of_tmp() {
     let text = format!("/tmp of {} MiB", TMP_CAP >> 20);
-    assert!(crate::run::RUN_OPTIONS.contains(&text), "{text}");
+    let long = crate::run::long_usage("run");
+    let long = long.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(long.contains(&text), "{text}");
 }

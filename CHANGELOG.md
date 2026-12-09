@@ -8,6 +8,32 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `run --help` is one line for each flag, with the tiers that take it, 2026-12-09
+
+Record: T-2292 (PodUtils/podvm#805).
+Deployed: not deployed; no version change.
+
+- `podvm run --help` printed 374 lines of prose for the flags of `run`, and
+  the tier of each flag was in the middle of a sentence. Now it prints one
+  line for each flag in at most 80 columns, with a tag of the tiers that
+  take it (`[all]`, `[machine]`, `[rungs,syscall]`, `[all but
+  machine,incus]`). `run --help --long`, `podvm help run --long` and `podvm
+  man` give the whole text. `run --help --podvm-tier T` lists only the
+  flags that the tier T takes.
+- `podvm system info --format '{{json .Flags}}'` is new: one object for
+  each flag of `run`, with `flag`, `value`, `summary`, `tiers` (namespace,
+  chroot, userland, syscall, machine, runsc, incus and unkernel, each
+  `native`, `degraded` or `refused`) and `refusal`. `.Parity` does not
+  change.
+- One table in the parity module holds the flags and their tiers. A unit
+  test runs the refusal checks of each tier on an example of each flag, and
+  fails where a cell of the table and the code disagree.
+- `exec --help` said that `exec -t` is refused in a guest of the machine
+  tier. A Linux guest of the machine tier opens a pty; the help now says
+  so, and names the Windows guest and the incus instance, which refuse it.
+  The `exec` row of `.Parity` now names `exec` into a running guest of the
+  machine tier and into an incus instance.
+
 ### Fixed: `exec` into a run of the incus or machine tier runs as the user of the run, and the incus tier gives the command its `HOME`, 2026-12-09
 
 Record: T-2302.

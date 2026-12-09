@@ -163,6 +163,60 @@ fn each_verb_keeps_its_contract() {
     );
 }
 
+/// TODO/cli.md T-2292 (PodUtils/podvm#805): `run --help` is one line of
+/// each flag, in at most 80 columns and under 120 lines, with the tiers
+/// that take it; `system info --format '{{json .Flags}}'` gives the tiers
+/// of each flag of `run` from the same table, and a record for each row of
+/// `run` that podvm serves.
+#[test]
+fn run_help_is_one_line_of_each_flag_with_its_tiers() {
+    let dir = std::env::temp_dir().join(format!("podvm-t2292-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = |args: &[&str]| {
+        let o = podvm(args, &dir);
+        assert_eq!(o.status.code(), Some(0), "{args:?}");
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    let help = text(&["run", "--help"]);
+    assert!(help.lines().count() < 120, "{} lines", help.lines().count());
+    let wide: Vec<&str> = help.lines().filter(|l| l.len() > 80).collect();
+    assert!(wide.is_empty(), "lines over 80 columns: {wide:#?}");
+    let flags: Vec<serde_json::Value> =
+        serde_json::from_str(&text(&["system", "info", "--format", "{{json .Flags}}"])).unwrap();
+    let words = ["native", "degraded", "refused"];
+    for f in &flags {
+        let flag = f["flag"].as_str().unwrap();
+        let tiers = f["tiers"].as_object().unwrap();
+        assert_eq!(tiers.len(), 8, "{flag}");
+        assert!(
+            tiers.values().all(|t| words.contains(&t.as_str().unwrap())),
+            "{f}"
+        );
+        assert!(
+            help.contains(&format!("\n  {flag}")),
+            "{flag}: no line in run --help"
+        );
+    }
+    let rows = table(&dir);
+    let (_, run) = rows.iter().find(|(v, _)| v == "run").unwrap();
+    for r in run {
+        assert!(
+            flags.iter().any(|f| f["flag"] == r.as_str()),
+            "{r}: no .Flags row"
+        );
+    }
+    let mem = flags.iter().find(|f| f["flag"] == "--podvm-mem").unwrap();
+    for (tier, want) in mem["tiers"].as_object().unwrap() {
+        let takes = matches!(tier.as_str(), "machine" | "unkernel");
+        assert_eq!(want, if takes { "native" } else { "refused" }, "{tier}");
+    }
+    let machine = text(&["run", "--help", "--podvm-tier=machine"]);
+    assert!(machine.contains("\n  --podvm-mem ") && !machine.contains("\n  --init "));
+    assert!(text(&["run", "--help", "--long"]).contains("qemu-system-x86_64"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_row_gives_each_of_its_spellings() {
     assert_eq!(spellings("-f, --force"), ["-f", "--force"]);

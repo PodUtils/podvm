@@ -61,6 +61,54 @@ pub(crate) fn incus_unhonoured(o: &Opts) -> Vec<&'static str> {
     u
 }
 
+/// The words of the refusal of a guest tier for `--device`, and for `-v`
+/// of a verb other than `run` (`create` of the incus tier takes -v,
+/// T-1722), or `None`. ⛔ Refused, not dropped (T-0501, T-1653); #542: the
+/// flag given only.
+pub(crate) fn host_paths_unserved(
+    verb: &str,
+    tier: crate::tier::Tier,
+    o: &Opts,
+) -> Option<&'static str> {
+    let volumes = verb != "run" && !o.volumes.is_empty() && tier != crate::tier::Tier::Incus;
+    let dev = usize::from(!o.devices.is_empty());
+    (tier.guest() && (dev == 1 || volumes)).then(|| {
+        ["-v needs", "--device needs", "--device and -v need"][dev + dev * usize::from(volumes)]
+    })
+}
+
+/// TODO/machine.md T-1751: a sealed run takes each value of the run from
+/// the bundle; a flag would put it in the argv of podvm. The refusal, or
+/// `None`.
+pub(crate) fn sealed_unserved(o: &Opts) -> Option<&'static str> {
+    let given = !o.command.is_empty()
+        || !o.env.is_empty()
+        || o.workdir.is_some()
+        || !o.volumes.is_empty()
+        || o.tty
+        || o.broker;
+    (o.sealed && given).then_some(
+        "--podvm-sealed takes the command, the environment, the working directory and the \
+         files from the bundle on stdin: it refuses a command, -e, -w, -v, -t and --network \
+         broker (TODO/machine.md T-1751)",
+    )
+}
+
+/// The flags of a guest that the incus tier does not take yet
+/// (TODO/machine.md T-1718), or `None`.
+pub(crate) fn incus_unserved(o: &Opts) -> Option<&'static str> {
+    let given = o.mem.is_some()
+        || o.cpus.is_some()
+        || !o.qemu_args.is_empty()
+        || o.broker
+        || o.sealed
+        || o.balloon.is_some();
+    given.then_some(
+        "--podvm-tier=incus takes no --podvm-mem, --podvm-cpus, --podvm-qemu-arg, \
+         --podvm-sealed, --podvm-balloon or --network broker yet (TODO/machine.md T-1718)",
+    )
+}
+
 /// TODO/machine.md T-2112: why `--podvm-tier=pvm` refuses the run before
 /// the pull and the boot, or `None`. The guest boots a PVM host kernel
 /// under TCG with its root in the initramfs, so nothing of the pinned
