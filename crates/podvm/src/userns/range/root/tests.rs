@@ -65,12 +65,12 @@ fn uid_0_gets_its_range_only_where_it_asks_and_else_one_line() {
             Want::Plan("0 200000 10\n", "0 300000 20\n", 9),
         ),
         (
-            Some("500000:65536"),
+            Some("400000:65536"),
             Ok(None),
             Ok(None),
             initial,
             ok,
-            Want::Plan("0 500000 65536\n", "0 500000 65536\n", 65535),
+            Want::Plan("0 400000 65536\n", "0 400000 65536\n", 65535),
         ),
         (
             Some("1"),
