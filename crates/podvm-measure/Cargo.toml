@@ -32,8 +32,8 @@ name = "podvm-trial"
 path = "src/trial.rs"
 
 [dependencies]
-pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0" }
-pod-trial = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0" }
+pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0" }
+pod-trial = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0" }
 
 [dev-dependencies]
 # The forger of the negative table edits the JSON records of the evidence.
