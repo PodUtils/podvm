@@ -170,6 +170,16 @@ fn of_status(status: i32) -> Fresh {
     }
 }
 
+/// Does pod-enter try a fresh proc for this entry? Where the image has a
+/// `/proc` directory, the proc state is `Unchecked` (the bit `Part::Proc`
+/// comes only from an outcome), and pod-enter still tries the mount: the
+/// check must run then, or `PODVM_PROC=require` never refuses first
+/// (T-2285). Only an image with no directory (`NoDir`) or a known refusal
+/// skips it.
+fn probes(rung: &str, opened: podvm_probe::isolation::Opened, own_entry: bool) -> bool {
+    rung == podvm_probe::select::Rung::Namespace.word() && !own_entry && opened.proc().possible()
+}
+
 /// Stop a run of the namespace rung whose payload would get no `/proc`.
 /// `opened` is what the entry opens; `own_entry` is a forced launch rung
 /// or an init of the image, which mount their own proc.
@@ -181,12 +191,9 @@ pub(super) fn check_rung(
     rootfs: &str,
 ) -> Result<(), i32> {
     use podvm_probe::isolation::Part;
-    // podvm's own user namespace mounted its proc already (`userns::trial`).
-    if rung != podvm_probe::select::Rung::Namespace.word()
-        || own_entry
-        || !opened.has(Part::Proc)
-        || crate::userns::active()
-    {
+    if !probes(rung, opened, own_entry) || crate::userns::active() {
+        // `userns::active`: podvm's own user namespace mounted its proc
+        // already (`userns::trial`).
         return Ok(());
     }
     let shape = Shape {
@@ -253,6 +260,22 @@ mod tests {
             (perm, ROOT, false, 'W', "EPERM (1)"),
             (perm, ROOT, true, 'R', "uid 0 of the host"),
         ];
+        // The guard of `check_rung`: a directory in the image (`Unchecked`)
+        // is probed, as `PODVM_PROC=require` needs; no directory is not.
+        use podvm_probe::isolation::{Opened, Part, Proc};
+        let ns = podvm_probe::select::Rung::Namespace.word();
+        let unchecked = Opened::of(&[Part::Mount, Part::User, Part::Pid]);
+        assert!(!probes(ns, unchecked, false), "no proc state, no probe");
+        let with_dir = podvm_probe::isolation::of_entry(
+            podvm_probe::select::Rung::Namespace,
+            podvm_probe::isolation::Facts {
+                proc: Proc::Unchecked,
+                ..Default::default()
+            },
+        );
+        assert!(probes(ns, with_dir, false), "Unchecked is probed");
+        assert!(!probes(ns, with_dir, true), "an own entry is not");
+        assert!(!probes("chroot", with_dir, false));
         for (fresh, shape, require, want, words) in rows {
             let v = decide(*fresh, *shape, *require);
             let (got, line) = match &v {
