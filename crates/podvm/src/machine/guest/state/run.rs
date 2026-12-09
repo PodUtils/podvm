@@ -299,6 +299,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 root: root_line.clone(),
                 virtio_err: c.virtio_err,
                 balloon: c.balloon,
+                net: super::super::loopback::Net::of(c.qemu, &r.env),
             };
             let argv = line(r, c.accel, meta.mem_mib << 20, c.kernel, &paths);
             let warm = Warm {
@@ -347,6 +348,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 root: root_line.clone(),
                 virtio_err: c.virtio_err,
                 balloon: c.balloon,
+                net: super::super::loopback::Net::of(c.qemu, &r.env),
             };
             let argv = line(r, c.accel, mem, c.kernel, &paths);
             let warm = Warm {

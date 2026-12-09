@@ -21,8 +21,8 @@
 #      user that is not root fetches http://broker.podrunner.test/ through
 #      the proxy variable, gets the answer, and reads the `:ro` volume; the
 #      host socket logs the request with its full URL.
-#   3. with the default network, the proxy variable is still the gateway
-#      10.0.2.2 (T-1665).
+#   3. with the default network, the proxy variable is the forward address
+#      10.0.2.101 of the host loopback (T-1665, T-2296).
 #   4. no emulator of the runs stays.
 #
 # Each run has a bound of 300 s. Exit: 0 each clause matched, 1 one or
@@ -90,7 +90,7 @@ cred-444" ] && grep -q "request http://broker.podrunner.test/two" "$W/srv.log"' 
 
 out=$(timeout 300 "$PB" run --rm $M -e http_proxy=http://127.0.0.1:3128 "$A" sh -c 'echo "$http_proxy"' 2>"$W/e3")
 printf '%s\n' "$out" | sed 's/^/  3| /'
-verdict 3 '[ "$out" = "http://10.0.2.2:3128" ]' "with the default network the proxy variable is the gateway"
+verdict 3 '[ "$out" = "http://10.0.2.101:3128" ]' "with the default network the proxy variable is the forward address of the host loopback (T-2296)"
 
 sleep 1
 left=$(pgrep -f "qemu-system" 2>/dev/null | wc -l)

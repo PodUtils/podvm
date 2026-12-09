@@ -37,6 +37,9 @@ pub(super) struct Paths<'a> {
     /// the device is the same at the save and the load, so it is part of
     /// the shape.
     pub balloon: bool,
+    /// The change of the user-mode NIC (TODO/machine.md T-2296). The fixed
+    /// line has none, so the fingerprint of a state does not change.
+    pub net: super::super::loopback::Net,
 }
 
 impl<'a> Paths<'a> {
@@ -60,6 +63,7 @@ impl<'a> Paths<'a> {
             }),
             virtio_err: false,
             balloon: false,
+            net: Default::default(),
         }
     }
 }
@@ -112,6 +116,7 @@ pub(super) fn line(r: &Request, accel: Accel, mem: u64, kernel: &Path, p: &Paths
     if r.net_none {
         super::super::no_nic(&mut argv);
     }
+    p.net.apply(&mut argv);
     super::super::with_cpus(&mut argv, r.cpus);
     super::super::with_balloon(&mut argv, r.arch, p.balloon);
     argv
