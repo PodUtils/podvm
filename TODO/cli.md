@@ -8434,3 +8434,4 @@ record), `--podvm-volume-base`. Refused on unkernel: `--ulimit`,
 `run::runsc::unserved`, `run::unkernel::unserved`. The table has `n` or `r`
 in these cells; the drift test and the unit tests of the bundle hold them.
 Checks: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 850 passed, 0 failed; `cargo test --release -p podvm --test cli_contract` 5 passed. A run of runsc and of unkernel-oci did not happen: this host has neither. Remaining: a run on a host with runsc and one with the unkernel runner (the Prove); this host has neither.
+Checks added (2026-12-09): the runsc section of `scripts/dev/colab-like.sh` prints a PASS or FAIL line for `--hostname`, `--add-host`, `--ulimit`, `--security-opt no-new-privileges` and the refusal of `--label` (recorded only, in `colab.yml`).

@@ -107,6 +107,50 @@ say "== runsc tier (T-2281): recorded only"
   >"$out/runsc.out" 2>"$out/runsc.err"
 say "runsc rc=$? (not a gate)"
 
+# T-2303 and T-2293 on the runsc tier: recorded only. Each clause prints one
+# PASS or FAIL line and never sets $fail. stdout and stderr go to $out.
+unpriv=mirror.gcr.io/nginxinc/nginx-unprivileged:alpine
+# rs NAME GREP-PATTERN ARG...: run podvm with ARG, PASS when stdout matches.
+rs() {
+  rs_name=$1 rs_pat=$2
+  shift 2
+  timeout 300 "$podvm" run --rm --podvm-tier=runsc "$@" \
+    >"$out/runsc-$rs_name.out" 2>"$out/runsc-$rs_name.err"
+  rs_rc=$?
+  if [ "$rs_rc" -eq 0 ] && grep -Eq "$rs_pat" "$out/runsc-$rs_name.out"; then
+    say "runsc PASS: $rs_name"
+  else
+    say "runsc FAIL: $rs_name (rc $rs_rc, expected match $rs_pat)"
+  fi
+}
+rs hostname '^h$' --hostname h "$image" hostname
+rs add-host '10\.9\.8\.7[[:space:]]+foo' --add-host foo:10.9.8.7 "$image" cat /etc/hosts
+rs ulimit '^512$' --ulimit nofile=512:512 "$image" sh -c 'ulimit -n'
+rs no-new-privs 'NoNewPrivs:[[:space:]]+1' --security-opt no-new-privileges "$image" grep NoNewPrivs /proc/self/status
+timeout 300 "$podvm" run --rm --podvm-tier=runsc --label a=b "$image" true \
+  >"$out/runsc-label.out" 2>"$out/runsc-label.err"
+rc=$?
+if [ "$rc" -eq 125 ] && grep -q -- '--label' "$out/runsc-label.err"; then
+  say "runsc PASS: label refused"
+else
+  say "runsc FAIL: label refused (rc $rc, expected 125 and a line naming --label)"
+fi
+# T-2293: capability sets of the command of runsc exec.
+rs cap-user 'CapInh:[[:space:]]+0+$' --podvm-init=image "$unpriv" grep Cap /proc/self/status
+if grep -Eq 'CapEff:[[:space:]]+0+$' "$out/runsc-cap-user.out"; then
+  say "runsc PASS: cap-user CapEff 0"
+else
+  say "runsc FAIL: cap-user CapEff is not 0"
+fi
+rs cap-root 'CapBnd:' --podvm-init=image -u 0 "$unpriv" grep Cap /proc/self/status
+eff=$(sed -n 's/^CapEff:[[:space:]]*//p' "$out/runsc-cap-root.out")
+bnd=$(sed -n 's/^CapBnd:[[:space:]]*//p' "$out/runsc-cap-root.out")
+if [ -n "$eff" ] && [ "$eff" = "$bnd" ]; then
+  say "runsc PASS: cap-root CapEff equals CapBnd"
+else
+  say "runsc FAIL: cap-root CapEff '$eff' differs from CapBnd '$bnd'"
+fi
+
 say "== stderr files"
 for f in "$out"/*.err; do say "--- $f"; cat "$f"; done
 exit "$fail"
