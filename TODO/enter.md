@@ -7015,6 +7015,8 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 
 **Checks added (2026-12-09).** The runsc section of `scripts/dev/colab-like.sh` (job `colab.yml`, recorded only) prints a PASS or FAIL line for CapInh and CapEff 0 of the user 101 and for CapEff equal to CapBnd with `-u 0`.
 
+**Amended (2026-12-09), in CI.** `colab.yml` run 48339040812 holds the same clauses on each run of the job: with `--podvm-init=image` the user of the image has CapEff 0 and CapInh 0, and `-u 0` has CapEff equal to CapBnd.
+
 # T-2294: The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
 
 **Source:** the work on T-2280 (2026-12-08)
