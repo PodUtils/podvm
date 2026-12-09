@@ -28,13 +28,6 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * T-2285 stays partial: the guard of `PODVM_PROC=require` and the single
   `/proc` line for uid 0 are done (`9fcb5706`); the bind at EACCES,
   `--podvm-proc`, the `proc:` field and the run of uid 1000 remain.
-* T-2262 (the Windows guest of the mailbox): run 48262945939 showed a new
-  form, the firmware finds no root NVMe (`Boot0002 ... Not Found`). The
-  watch now ends that form and a boot with no line of the firmware, takes
-  the second boot, and keeps `vars.fd` and the overlay; a signal keeps the
-  evidence too (`d34c908`). The cause is not known (-): read the kept
-  evidence of the next miss. Three `kvm.yml` `only=windows` passes in a row
-  remain.
 * The owner filed #812 (a gVisor systrap rung, T-2301) and measured the UML
   rung on Colab (#715, #716, #729, #793, #801). The work order has T-2131
   and T-2301 after the current faults.
@@ -47,9 +40,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. T-2262: `kvm.yml` `only=windows` three passes in a row; the cause.
-3. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
+2. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
    #794 and #806 where their use is on `main`; and the pin of #811.
-4. The rest of the work order of `TODO/PROGRESS.md` (T-2269 criterion 4,
-   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2289 to T-2295, T-2298,
-   T-2299, then T-2131 and T-2301).
+3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269 criterion 4,
+   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2289, T-2292 to T-2295,
+   T-2299, then T-2131 and T-2301). T-2290 waits for a guest run on KVM;
+   T-2294 and T-2299 have workers of this session (branches `t2294`,
+   `t2299`).
