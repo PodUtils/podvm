@@ -288,8 +288,22 @@ mod tests {
             .spawn()
             .expect("sleep starts");
         let me = i64::from(std::process::id());
-        let tree = tree_of(Path::new("/proc"), me).expect("/proc gives a tree");
         let kid = i64::from(child.id());
+        // T-2299: `spawn` can return while `/proc/PID/exe` of the child
+        // still names the test binary (the kernel wakes the parent before
+        // it sets the program of the new image: 12 runs in 1000 in an
+        // Incus container), and `tree_of` then counts the child as podvm.
+        // The rule under test starts when the child runs its program.
+        let own = std::fs::read_link("/proc/self/exe").expect("own program");
+        let settled = (0..400).any(|_| {
+            let now = std::fs::read_link(format!("/proc/{kid}/exe"));
+            now.as_ref().is_ok_and(|p| *p != own) || {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                false
+            }
+        });
+        assert!(settled, "the child did not run `sleep` within 2 s");
+        let tree = tree_of(Path::new("/proc"), me).expect("/proc gives a tree");
         assert!(
             tree.iter().any(|p| p.pid == kid),
             "the child is in the tree"
