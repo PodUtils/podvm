@@ -703,6 +703,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
+| #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | open | T-2289, T-2262 |
 
 ## Messages whose title does not start with COORD-NNN
 
