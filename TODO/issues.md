@@ -711,6 +711,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #812 | A gVisor systrap rung (gvx) for hosts with no KVM where runsc cannot start (Colab-like): measured, and what it needs; PodUtils/static-pkgs#33 (patched `rungvx`), gfire-sigs/gvx#472 to #478 | open | T-2301, T-2281 |
 | #813 | [test machine] requested: the pty tests of T-2299 on an Incus container host, and KVM runs of the machine tier for T-2294 (USER with --podvm-init=image) | closed (released; Destroyed: eph-12091220-ab72, 2026-12-09) | T-2299, T-2294 |
 | #814 | COORD-328: pod_release::manifest lacks boot_requirements and the L1/L2 role names (to podcrates) | open | T-2134 |
+| #815 | COORD-329: a light writer of /etc/hosts and /etc/hostname for a tree (to podcrates) | open | T-2303 |
 
 ## Messages whose title does not start with COORD-NNN
 

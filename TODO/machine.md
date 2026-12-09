@@ -9987,3 +9987,5 @@ A second PATCH of the same count sends no event (incusd sends one only for a cha
 ## Prove
 
 Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, with podvm alone sending the new events.
+
+**Amended (2026-12-09), pass 1 of 5.** `kvm.yml` run 48362924836 (`only=incus`, `5ee4116`, with the check and the new event of `podvm update --cpus`) passed experiment 479 and experiment 520.
