@@ -237,6 +237,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
             }
         }
     }
+    let caps = p.hardening.caps_entry(); // PodUtils/podvm#751 ask 3: the sets
     let pid_init = pid_ns::wanted(&p);
     let ctty = super::pty::session::ctty(p.tty && p.interactive, crate::initns::takes(&p.env));
     let mut plan = Plan {
@@ -249,7 +250,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         path_dirs: podvm_enter::path_from(&p.env),
         names: podvm_enter::NAMES,
         limits: p.hardening.limits(),
-        no_new_privs: p.hardening.no_new_privs,
+        no_new_privs: p.hardening.no_new_privs || caps.no_new_privs,
         // TODO/supervise.md T-1748: the payload gets SIGKILL when this
         // podvm dies (a caller's SIGKILL on a timeout), as the payload of
         // `run -d` does with its launcher (T-1732). The fork below is on
@@ -289,7 +290,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
             None => podvm_enter::PtsSource::New,
         },
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
-        caps: None,                               // podcrates `v0.90.0` (T-2276)
+        caps: caps.caps, // podcrates `v0.90.0`: docker's sets (PodUtils/podvm#751)
     };
     // ⭐ T-0204 and T-0211. The lock is handed to the payload immediately
     // before the fork that leads to its exec, and to nothing else.

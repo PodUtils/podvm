@@ -124,20 +124,18 @@ pub(super) fn security_opt(verb: &str, a: &str) -> Result<bool, i32> {
     }
 }
 
-/// One `--cap-drop`: `ALL` sets no-new-privileges in the child, which is
-/// what podvm can enforce without a privilege; a named capability is
-/// refused by name, because podvm does not change the capability sets.
-/// TODO/cli.md T-1655.
-pub(super) fn cap_drop(verb: &str, a: &str) -> Result<bool, i32> {
-    if a.eq_ignore_ascii_case("all") {
-        return Ok(true);
+/// One `--cap-add` or `--cap-drop` (PodUtils/podvm#751 ask 3): `ALL` or
+/// a capability of Linux, with or without `CAP_`, in each case, as docker
+/// reads it. The record keeps the word; `Hardening::caps` gives the set,
+/// which pod-enter applies before the exec. An unknown name is refused
+/// with docker's words and 125.
+pub(super) fn cap(verb: &str, flag: &str, a: &str, list: &mut Vec<String>) -> Result<(), i32> {
+    if let Err(why) = podvm_enter::caps::name(flag, a) {
+        eprintln!("podvm {verb}: {why}");
+        return Err(EXIT_FLAG_ERROR);
     }
-    eprintln!(
-        "podvm {verb}: --cap-drop {a:?} is refused: podvm takes ALL only, as \
-         no-new-privileges in the payload; it does not change the capability \
-         sets (TODO/cli.md T-1655)"
-    );
-    Err(EXIT_FLAG_ERROR)
+    list.push(a.to_string());
+    Ok(())
 }
 
 /// One `--tmpfs PATH[:OPTIONS]`. TODO/cli.md T-1655. PATH is an absolute

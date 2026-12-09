@@ -36,6 +36,7 @@ enum Route {
 
 const RO: &str = "read-only bind does not refuse a write";
 const CONFINE: &str = "--podvm-confine is refused";
+const CAPS: &str = "--cap-add, --cap-drop and --privileged are refused";
 const WRITE_ONLY: &str = "served by the interposer";
 
 /// Each flag, and what the namespace rung, the userland rung and the init
@@ -49,7 +50,9 @@ const TABLE: &[(&[&str], Out, Out, Out)] = &[
         Taken,
         Taken,
     ),
-    (&["--cap-drop", "ALL"], Taken, Taken, Taken),
+    (&["--cap-drop", "ALL"], Taken, Taken, Refused(CAPS)),
+    (&["--cap-add", "NET_ADMIN"], Taken, Taken, Refused(CAPS)),
+    (&["--privileged"], Taken, Taken, Refused(CAPS)),
     (
         &["--podvm-confine", "read=/usr"],
         Taken,
@@ -84,7 +87,13 @@ const TABLE: &[(&[&str], Out, Out, Out)] = &[
 /// `prepare` that read the flag, else the round trip of the supervisor.
 fn answer(mut o: Opts, route: Route) -> Result<(), String> {
     let init = matches!(route, Route::Init);
-    if init && let Some(why) = crate::initns::stays::unserved(o.confine.is_some(), &o.devices) {
+    if init
+        && let Some(why) = crate::initns::stays::unserved(
+            o.confine.is_some(),
+            &o.devices,
+            o.hardening.caps_asked(),
+        )
+    {
         return Err(why);
     }
     devices::fold(&mut o);
@@ -174,6 +183,7 @@ fn each_flag_that_limits_a_run_is_taken_or_refused_on_each_route() {
             // would pass each route with no check.
             let asked = !o.hardening.ulimits.is_empty()
                 || o.hardening.no_new_privs
+                || o.hardening.caps_asked()
                 || o.confine.is_some()
                 || !o.devices.is_empty()
                 || !o.volumes.is_empty();

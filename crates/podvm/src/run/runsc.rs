@@ -15,6 +15,13 @@ pub(crate) fn unserved(verb: &str, o: &Opts) -> Option<&'static str> {
     if o.tty {
         return Some("takes no -t: the bundle has no terminal");
     }
+    if o.init_image && o.hardening.caps_asked() {
+        // PodUtils/podvm#751 ask 3: the init keeps the set that systemd needs.
+        return Some(
+            "takes no --cap-add, --cap-drop or --privileged with --podvm-init=image: the \
+             init of the image keeps its own capability set",
+        );
+    }
     if o.mem.is_some()
         || o.cpus.is_some()
         || !o.qemu_args.is_empty()
@@ -87,6 +94,14 @@ pub(super) fn runsc_tier(
     if let Some(what) = unserved(verb, o) {
         return refuse(what);
     }
+    // PodUtils/podvm#751 ask 3: the set of the flags, else docker's.
+    let caps = match o.hardening.caps() {
+        Ok(c) => c.unwrap_or(podvm_enter::caps::CapSet::DOCKER),
+        Err(e) => {
+            eprintln!("podvm {verb}: {e}");
+            return EXIT_FLAG_ERROR;
+        }
+    };
     // The checks of the host come before the pull: a host with no user
     // namespaces fetches nothing, and a host with no runsc takes the pinned
     // gVisor of the store (TODO/enter.md T-2009).
@@ -144,6 +159,7 @@ pub(super) fn runsc_tier(
             init: o
                 .init_image
                 .then(|| podvm_extract::paths(store, &p.digest).1), // T-2007
+            caps,
         },
         &runsc,
     )

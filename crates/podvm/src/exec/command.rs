@@ -418,6 +418,9 @@ pub fn exec(args: &[String]) -> i32 {
     let mut pass = vec![(podvm_supervise::table::MEMO_CHILD_FD, memo_host)];
     pass.extend(term.as_ref().map(tty::Term::pass).into_iter().flatten());
     let ctty = tty::ctty(term.as_ref(), o.interactive); // T-2171
+                                                        // PodUtils/podvm#751 ask 3: an entry of an image has no run, and gets
+                                                        // docker's default sets, as `run` with no flag.
+    let caps = podvm_enter::caps::entry(None);
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(argv),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none(), &mut pass)), // T-2054
@@ -427,7 +430,7 @@ pub fn exec(args: &[String]) -> i32 {
         path_dirs,
         names: podvm_enter::NAMES,
         limits: Vec::new(),
-        no_new_privs: false,
+        no_new_privs: caps.no_new_privs,
         die_with_parent: false,
         confine: None,
         hostname: None,      // T-1908: the name rides in the env of the record
@@ -440,7 +443,7 @@ pub fn exec(args: &[String]) -> i32 {
         qemu: None,          // podcrates `v0.88.0` (T-2200)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
-        caps: None,          // podcrates `v0.90.0` (T-2276)
+        caps: caps.caps,     // podcrates `v0.90.0` (PodUtils/podvm#751)
     };
     if let Err(c) = serve_devices(&mut plan) {
         drop(memo);

@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `--cap-add`, `--cap-drop` and `--privileged` set the capabilities of the payload, 2026-12-08
+
+Record: T-2070 (PodUtils/podvm#751 ask 3, podcrates `v0.90.0` `Plan::caps`).
+Deployed: not deployed; no version change.
+
+- A payload now gets docker's capability sets. pod-enter sets the
+  bounding, permitted and effective sets before the exec: docker's
+  default set (`00000000a80425fb`), or the set of `--cap-add`,
+  `--cap-drop` and `--privileged`, as docker makes it. A payload of a
+  user that is not root has 0 in `CapPrm` and `CapEff`. Before, the
+  payload of a user namespace held each capability of the namespace,
+  and `--cap-drop ALL` set only `no_new_privs`.
+- `--cap-add` and a named `--cap-drop` are no longer refused. A name
+  takes `CAP_` or not, in each case; an unknown name is refused with 125.
+  `--cap-drop ALL` gives 0 in `CapPrm`, `CapEff` and `CapBnd`, and no
+  longer sets `no_new_privs`.
+- `run -d`, `create` and `start` keep the flags in the record; `exec`
+  gets the set of the run. The runsc tier writes the set into
+  `process.capabilities`. The machine, pvm, incus and unkernel tiers and
+  `--podvm-init=image` refuse the three flags by name.
+- Where podvm holds no `CAP_SETPCAP`, a run with no flag keeps the sets
+  of the caller, and a run with a flag also gets `no_new_privs`.
+
 ### Fixed: the machine tier prints a 9p notice for a `-v` only under `--verbose`, 2026-12-09
 
 Record: T-2290.

@@ -23,10 +23,10 @@ pub(crate) fn unhonoured_flags(o: &Opts) -> Vec<&'static str> {
         (o.read_only, "--read-only"),
         (!o.tmpfs.is_empty(), "--tmpfs"),
         (!h.ulimits.is_empty(), "--ulimit"),
-        (
-            h.no_new_privs,
-            "--security-opt no-new-privileges or --cap-drop ALL",
-        ),
+        (h.no_new_privs, "--security-opt no-new-privileges"),
+        // PodUtils/podvm#751 ask 3: the guest runs its command as root with
+        // each capability of the guest.
+        (h.caps_asked(), "--cap-add, --cap-drop or --privileged"),
         (!h.labels.is_empty(), "--label"),
         (o.volume_base.is_some(), "--podvm-volume-base"),
     ]

@@ -200,6 +200,8 @@ fn enter_in_launcher(
     if container.userland_exec.is_empty() {
         table::for_a_root(&mut env, &mut pass); // T-2054: an entry with a root
     }
+    // PodUtils/podvm#751 ask 3: the capability sets of the run.
+    let caps = container.of.hardening.caps_entry();
     let mut plan = Plan {
         argv: container.argv.clone(),
         env: env.clone(),
@@ -212,7 +214,7 @@ fn enter_in_launcher(
         path_dirs: podvm_enter::path_from(&env),
         names: podvm_enter::NAMES,
         limits: container.of.hardening.limits(),
-        no_new_privs: container.of.hardening.no_new_privs,
+        no_new_privs: container.of.hardening.no_new_privs || caps.no_new_privs,
         // podcrates v0.22.0 (COORD-046, T-205): the payload gets SIGKILL
         // when this launcher dies, so it never outlives a killed
         // supervisor. The launcher forks from its one thread.
@@ -258,7 +260,7 @@ fn enter_in_launcher(
         qemu,                                     // podcrates `v0.88.0` (T-2118)
         pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
-        caps: None,                               // podcrates `v0.90.0` (T-2276)
+        caps: caps.caps, // podcrates `v0.90.0`: the sets of the run (PodUtils/podvm#751)
     };
     // TODO/probe.md T-1911: the user namespace with the range (PodUtils/podvm#754).
     let ask = RangeAsk {

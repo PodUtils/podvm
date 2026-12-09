@@ -412,7 +412,7 @@ pub(super) fn enter(
         path_dirs,
         names: podvm_enter::NAMES,
         limits: Vec::new(),
-        no_new_privs: false,
+        no_new_privs: container.of.hardening.caps_entry().no_new_privs, // #751: of the run
         die_with_parent: false,
         confine,
         hostname: None, // T-1908: `exec` joins the UTS namespace of the run
@@ -434,7 +434,7 @@ pub(super) fn enter(
         qemu: None,                               // podcrates `v0.88.0` (T-2200)
         pts: podvm_enter::PtsSource::New,         // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
-        caps: None,                               // podcrates `v0.90.0` (T-2276)
+        caps: container.of.hardening.caps_entry().caps, // docker's `exec` (PodUtils/podvm#751)
     };
     let sealed = |p: &Plan| super::ns::seal_for_join(p, &container_env, rootfs); // T-2108
     if let Err(c) = serve_devices(&mut plan).and_then(|()| sealed(&plan)) {

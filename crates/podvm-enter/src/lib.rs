@@ -24,7 +24,7 @@ pub use pod_enter::{
 mod exec_workdir; // TODO/cli.md T-2100 (OR-B41-17)
 pub use exec_workdir::{check_container_workdir, check_exec_workdir};
 pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0 // the devpts of `run -t`, podcrates v0.88.0
-
+pub mod caps; // PodUtils/podvm#751 ask 3: `Plan::caps` of docker's flags
 pub mod envvar; // podcrates v0.88.0: the environment as bytes
 pub mod umask; // TODO/deps.md T-2236: `Plan::umask`; `mount_ns` above (#742 ask 1)
 

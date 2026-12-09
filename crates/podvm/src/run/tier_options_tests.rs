@@ -21,6 +21,8 @@ const TABLE: &[(&[&str], bool, bool)] = &[
     (&["--ulimit", "nofile=512:512"], true, true),
     (&["--security-opt", "no-new-privileges"], true, true),
     (&["--cap-drop", "ALL"], true, true),
+    (&["--cap-add", "NET_ADMIN"], true, true),
+    (&["--privileged"], true, true),
     (&["--label", "a=b"], true, true),
     (&["--timeout", "5"], false, true),
     (&["-t"], false, true),

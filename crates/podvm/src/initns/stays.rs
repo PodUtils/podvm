@@ -20,7 +20,7 @@ pub fn check(verb: &str, o: &crate::run::Opts) -> Result<(), i32> {
     // rung (a tier was set by `route` else), in the foreground too.
     if o.init_image
         && o.tier.is_none()
-        && let Some(why) = unserved(o.confine.is_some(), &o.devices)
+        && let Some(why) = unserved(o.confine.is_some(), &o.devices, o.hardening.caps_asked())
     {
         eprintln!(
             "podvm {verb}: --podvm-init=image: {why}; podvm starts no run with a limit that it \
@@ -47,8 +47,11 @@ pub fn check(verb: &str, o: &crate::run::Opts) -> Result<(), i32> {
 /// Why a run with the init of the image on the namespace rung cannot keep
 /// a flag that it asks for, or none. Its supervisor applies `--ulimit`,
 /// `--security-opt no-new-privileges` and each `--device` that reads (a
-/// bind on the `/dev` of the init); two flags stay refused:
+/// bind on the `/dev` of the init); three flags stay refused:
 ///
+/// * `caps`, a capability set of `--cap-add`, `--cap-drop` or
+///   `--privileged` (PodUtils/podvm#751): the supervisor does not change
+///   the sets, and the init can give the command a process with each one;
 /// * `confine`, the confine layer of `--podvm-confine`: its seccomp filter
 ///   denies each mount call and each new namespace, and its Landlock domain
 ///   each change of the mounts. The init mounts file systems as PID 1 and
@@ -57,7 +60,18 @@ pub fn check(verb: &str, o: &crate::run::Opts) -> Result<(), i32> {
 ///   with no layer (`systemd-run`);
 /// * a `--device` of `devices` with `w` and no `r`: the descriptor serve
 ///   of the interposer holds it, and no interposer loads in the init.
-pub fn unserved(confine: bool, devices: &[String]) -> Option<String> {
+pub fn unserved(confine: bool, devices: &[String], caps: bool) -> Option<String> {
+    if caps {
+        // PodUtils/podvm#751 ask 3: systemd needs the capabilities that
+        // docker's default set lacks, and a set on the command only does
+        // not hold, as the command can ask the init for a process.
+        return Some(
+            "--cap-add, --cap-drop and --privileged are refused: the supervisor of the init \
+             does not change the capability sets, and a set on the command only does not \
+             hold, as the command can ask the init for a process with each capability"
+                .to_string(),
+        );
+    }
     if confine {
         return Some(
             "--podvm-confine is refused: the init of the image mounts file systems and \

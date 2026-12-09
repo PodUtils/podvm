@@ -475,7 +475,7 @@ fn one_step(
         qemu: None,            // podcrates `v0.88.0` (T-2200)
         pts: podvm_enter::PtsSource::New, // podcrates `v0.88.0` (T-2200)
         umask: Some(podvm_enter::umask::PAYLOAD), // podcrates `v0.89.0` (T-2236)
-        caps: None,            // podcrates `v0.90.0` (T-2276)
+        caps: None,            // a step of podvm, not the payload: it keeps the sets (#751)
     };
     let mut sink = std::io::sink();
     let spawned = podvm_enter::spawn(root, &plan, &mut sink);

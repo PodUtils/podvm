@@ -2,7 +2,7 @@
 //! flag that podvm does not honour.
 //!
 //! A script that writes docker's default out (`--restart no`,
-//! `--sig-proxy=true`, `--privileged=false`) asks for nothing that podvm
+//! `--sig-proxy=true`, `--oom-kill-disable=false`) asks for nothing that podvm
 //! does not do already, so the flag with that value is accepted and
 //! changes nothing. Each other value is refused by name, with the note of
 //! its row. The note of each row here says "docker's default" and names
@@ -73,12 +73,6 @@ pub const DOCKER_DEFAULTS: &[DockerDefault] = &[
     DockerDefault {
         verb: "run",
         flag: "-P, --publish-all",
-        takes: Takes::Bool,
-        values: &["false"],
-    },
-    DockerDefault {
-        verb: "run",
-        flag: "--privileged",
         takes: Takes::Bool,
         values: &["false"],
     },

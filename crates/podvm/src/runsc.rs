@@ -86,6 +86,10 @@ pub struct Job<'a> {
     /// `--podvm-init=image`: the sidecar of the image; the init of the
     /// image is then PID 1 of the sandbox (TODO/enter.md T-2007).
     pub init: Option<PathBuf>,
+    /// The capability set of the command (PodUtils/podvm#751 ask 3): that
+    /// of `--cap-add`, `--cap-drop` and `--privileged`, else docker's
+    /// default. With an init the init keeps its own set.
+    pub caps: podvm_enter::caps::CapSet,
 }
 
 /// The `runsc` of the host: [`VAR`], else `runsc` on `PATH`; `None` where
@@ -181,6 +185,7 @@ pub fn spec(job: &Job) -> serde_json::Value {
             "args": job.argv,
             "env": job.env,
             "cwd": job.workdir,
+            "capabilities": capabilities(job),
             "rlimits": [{"type": "RLIMIT_NOFILE", "hard": 1024, "soft": 1024}],
         },
         "root": {"path": job.rootfs, "readonly": job.read_only},
@@ -189,6 +194,21 @@ pub fn spec(job: &Job) -> serde_json::Value {
         "linux": {"namespaces": [{"type": "pid"}, {"type": "network"}, {"type": "ipc"},
                                  {"type": "uts"}, {"type": "mount"}]},
     })
+}
+
+/// The `capabilities` of the OCI process of `job`, as docker gives them
+/// (PodUtils/podvm#751 ask 3): the set in the bounding set, and in the
+/// permitted and the effective sets of uid 0 only; no inheritable and no
+/// ambient capability.
+fn capabilities(job: &Job) -> serde_json::Value {
+    let names = podvm_enter::caps::names_of(job.caps);
+    let held = if job.user.0 == 0 {
+        names.clone()
+    } else {
+        Vec::new()
+    };
+    serde_json::json!({"bounding": names, "effective": held, "permitted": held,
+                       "inheritable": [], "ambient": []})
 }
 
 /// The `user` of the OCI process of `job`, with its supplementary groups

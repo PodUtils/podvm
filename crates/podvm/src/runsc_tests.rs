@@ -19,6 +19,7 @@ fn job<'a>(
         user: (1000, 100),
         groups: Vec::new(),
         init: None,
+        caps: podvm_enter::caps::CapSet::DOCKER,
     }
 }
 

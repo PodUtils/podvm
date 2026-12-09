@@ -160,7 +160,8 @@ fn parse_flags_with(
                 "--tmpfs" => tmpfs(verb, a, &mut o)?,
                 "--ulimit" => o.hardening.ulimits.push(ulimit(verb, a)?),
                 "--security-opt" => o.hardening.no_new_privs |= security_opt(verb, a)?,
-                "--cap-drop" => o.hardening.no_new_privs |= cap_drop(verb, a)?,
+                "--cap-drop" => cap(verb, flag, a, &mut o.hardening.cap_drop)?, // #751
+                "--cap-add" => cap(verb, flag, a, &mut o.hardening.cap_add)?,   // #751
                 "--device" => match podvm_enter::device::parse(a) {
                     Ok(_) => o.devices.push(a.clone()),
                     Err(why) => {
@@ -299,9 +300,8 @@ fn parse_flags_with(
             "--ulimit" => expecting = Some("--ulimit"),
             "--security-opt" => expecting = Some("--security-opt"),
             "--cap-drop" => expecting = Some("--cap-drop"),
-            other if other.starts_with("--cap-drop=") => {
-                o.hardening.no_new_privs |= cap_drop(verb, &other["--cap-drop=".len()..])?
-            }
+            "--cap-add" => expecting = Some("--cap-add"),
+            "--privileged" => o.hardening.privileged = true, // #751: each capability
             other if other.starts_with("--ulimit=") => o
                 .hardening
                 .ulimits

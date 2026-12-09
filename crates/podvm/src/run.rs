@@ -236,8 +236,17 @@ pub const RUN_OPTIONS: &str = "\
                    else through the interposer of the userland loader
                    family; elsewhere it is refused by name (TODO/cli.md
                    T-1655, T-2064)
-  --cap-drop ALL   the same bit; a named capability is refused
-                   (TODO/cli.md T-1655)
+  --cap-add CAP    a capability of Linux (NET_ADMIN, CAP_NET_ADMIN, in
+                   each case) or ALL, repeatable: added to docker's default
+                   set. pod-enter sets the bounding, permitted and effective
+                   sets before the exec; a user that is not root gets none
+                   in the last two, as in docker. An unknown name is refused
+                   with 125 (PodUtils/podvm#751)
+  --cap-drop CAP   the same names: removed from the set; ALL empties it
+                   before each --cap-add
+  --privileged     each capability, as --cap-add ALL; not docker's devices.
+                   The machine, pvm and incus tiers and --podvm-init=image
+                   refuse each of the three flags by name
   --timeout S      podman's: at S seconds the payload and its tree are
                    killed with SIGKILL; `.End.Reason` reads wall. S is
                    from 1 to 18446744073709551 (TODO/cli.md T-1655)
@@ -403,43 +412,8 @@ pub(crate) mod home; // TODO/enter.md T-1986, TODO/cli.md T-2261
 mod tree;
 pub(crate) use tree::drop_unrecorded;
 
-/// The image's entrypoint and `--entrypoint` for `Plan::argv_for`.
-/// docker's `--entrypoint ""` clears the image's entrypoint: the command
-/// (or the image's `Cmd`) runs alone (TODO/cli.md T-1661).
-fn entrypoints<'a>(
-    image: Option<&'a [String]>,
-    o: &'a Opts,
-) -> (Option<&'a [String]>, Option<&'a str>) {
-    match o.entrypoint.as_deref() {
-        Some("") => (None, None),
-        // PodUtils/podrunner#325 (TODO/machine.md T-1993): with
-        // `--podvm-init=image` the init of the image boots as PID 1 and
-        // stands for its Entrypoint (an image made for an init declares
-        // `/sbin/init`). The command runs beside it with no such prefix:
-        // before, the instance ran `/sbin/init CMD...` as a second process,
-        // which printed "Too many arguments." and ran nothing.
-        None if o.init_image => (None, None),
-        given => (image, given),
-    }
-}
-
-/// The refusal of a run with no command. With `--podvm-init=image` the
-/// Entrypoint of the image is its init, never the command
-/// (PodUtils/podrunner#325).
-fn nothing_to_run(verb: &str, image: &str, init_image: bool) -> String {
-    if init_image {
-        format!(
-            "podvm {verb}: --podvm-init=image boots the Entrypoint of {image} as its init, \
-             and the image declares no Cmd and no command was given. There is nothing to \
-             run beside the init"
-        )
-    } else {
-        format!(
-            "podvm {verb}: {image} declares neither an Entrypoint nor a Cmd, and no \
-             command was given. There is nothing to run"
-        )
-    }
-}
+mod entrypoint; // `--entrypoint` and the refusal of a run with no command
+use entrypoint::{entrypoints, nothing_to_run};
 
 /// The command under the profile's `fs.wrap` (TODO/cli.md T-1654) or its
 /// runtime (T-1661). An empty command stays empty, so that its refusal
@@ -478,6 +452,8 @@ pub(crate) use runsc::unserved as runsc_unserved; // T-2007
 // TODO/cli.md T-1706: the reason of a SIGXFSZ death.
 mod exit_note;
 
+#[cfg(test)]
+mod caps_tests; // PodUtils/podvm#751 ask 3
 #[cfg(test)]
 mod flag_file_tests; // TODO/cli.md T-2250 (QA-B43-05)
 #[cfg(test)]

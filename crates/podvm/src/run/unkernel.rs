@@ -43,6 +43,12 @@ pub(super) fn unkernel_tier(
              --podvm-init yet",
         );
     }
+    if o.hardening.caps_asked() {
+        return refuse(
+            "takes no --cap-add, --cap-drop or --privileged: unkernel-oci does not change \
+             the capability sets (PodUtils/podvm#751)",
+        );
+    }
     let user = match crate::runsc::numeric_user(o.user.as_deref()) {
         Ok(u) => u,
         Err(e) => return refuse(&e.replace("runsc tier", "unkernel tier")),
@@ -106,6 +112,7 @@ pub(super) fn unkernel_tier(
             user,
             groups: Vec::new(),
             init: None,
+            caps: podvm_enter::caps::CapSet::DOCKER, // unkernel-oci does not read it
         },
         &o.tmpfs,
         mem,

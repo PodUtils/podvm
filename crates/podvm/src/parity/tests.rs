@@ -61,7 +61,7 @@ fn a_flag_is_found_under_every_spelling_the_parser_accepts() {
         Some(Status::Native)
     );
     assert_eq!(
-        flag("run", "--privileged").map(|r| r.status),
+        flag("run", "--oom-kill-disable").map(|r| r.status),
         Some(Status::None)
     );
     assert!(flag("run", "--nope").is_none());

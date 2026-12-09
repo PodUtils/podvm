@@ -429,6 +429,24 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   run on a refusing host (-).
   `exec` and `cp` join the namespaces of a running payload that differ
   from the caller's (T-1910).
+- The capability sets of a payload (PodUtils/podvm#751 ask 3, podcrates
+  `v0.90.0` `Plan::caps`). pod-enter sets them in its child after the
+  root change and before the exec, on each rung: docker's default set
+  (`CapBnd` `00000000a80425fb`), or the set of `--cap-add`, `--cap-drop`
+  and `--privileged`, as docker's `TweakCapabilities` makes it. A
+  payload of uid 0 holds the set in `CapPrm` and `CapEff`; a payload of
+  another uid holds none. `run -d` keeps the flags in its record, and
+  `exec` gets the set of the run, as in docker. An unknown name is
+  refused with 125. Where podvm holds no `CAP_SETPCAP` (a caller with no
+  root and no user namespace of podvm), the bounding set cannot change:
+  a run with no flag keeps the sets of the caller, and a run with a flag
+  also gets `no_new_privs`, so that no exec gives the payload a
+  capability out of the set. `--privileged` gives the capabilities only,
+  not docker's devices and no change of seccomp or AppArmor. The machine,
+  pvm, incus and unkernel tiers and `--podvm-init=image` refuse each of
+  the three flags by name; the runsc tier writes the set into
+  `process.capabilities`. A step of the completion keeps the sets of
+  podvm.
 - The subordinate id range (T-1911). For a user with no root, where
   `newuidmap`, `newgidmap` and a range of the caller in `/etc/subuid` and
   `/etc/subgid` exist, the user namespace of a foreground `run` and of the
@@ -994,8 +1012,8 @@ states:
   (T-2269), with the cause.
 
 The guest does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
-`--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-drop` or
-`--label`, so the machine tier refuses each by name with exit 125,
+`--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-add`,
+`--cap-drop`, `--privileged` or `--label`, so the machine tier refuses each by name with exit 125,
 before the boot (T-1808).
 
 `run --podvm-tier=emulate IMAGE CMD` runs the command under a static
@@ -1037,8 +1055,8 @@ id map, `/dev/fuse` and an empty machine-id (T-1996), and the import of an
 image streams the unified tarball into incusd with no file between
 (T-1997). The tarball carries `security.capability` and `user.*` records
 of the image (T-1999). The instance does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
-`--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-drop`,
-`--label`, `--timeout`, `-t`, `--device` or `--ports`, so the incus tier
+`--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-add`,
+`--cap-drop`, `--privileged`, `--label`, `--timeout`, `-t`, `--device` or `--ports`, so the incus tier
 refuses each by name with exit 125 (T-1854).
 
 A session can start a KVM guest where `/dev/kvm` exists, with a timeout,
@@ -1115,7 +1133,8 @@ C26). Experiment 465 measures each line below as uid 1000.
 - A run with the init on the namespace rung, in the foreground or as a
   container that stays, refuses `--podvm-confine`, `--ulimit`,
   `--security-opt no-new-privileges` and `--device` by name with 125
-  (T-2017): the supervisor of the init starts the init and the command
+  (T-2017), and `--cap-add`, `--cap-drop` and `--privileged`
+  (PodUtils/podvm#751): the supervisor of the init starts the init and the command
   with no entry of pod-enter. The runsc tier and the machine tier are not
   measured for these flags.
 - With `-t`, the command of a run with the init on the namespace rung

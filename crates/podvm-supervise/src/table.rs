@@ -72,6 +72,17 @@ pub struct Hardening {
     /// `--security-opt no-new-privileges`.
     #[serde(default)]
     pub no_new_privs: bool,
+    /// Each `--cap-add` of the run, as the caller wrote it, checked at the
+    /// parse (PodUtils/podvm#751 ask 3): the launcher of `run -d` and each
+    /// `exec` give the payload the set of [`Hardening::caps`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cap_add: Vec<String>,
+    /// Each `--cap-drop` of the run, as [`Hardening::cap_add`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cap_drop: Vec<String>,
+    /// `--privileged`: each capability (PodUtils/podvm#751 ask 3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub privileged: bool,
     /// The SPEC of `--podvm-confine` (TODO/enter.md T-1658): the launcher of
     /// `run -d` and each `exec` apply the same layer.
     #[serde(default)]
@@ -185,6 +196,36 @@ impl Hardening {
             &ask,
             std::path::Path::new(rootfs),
         )))
+    }
+
+    /// The capability set that the flags of the run ask for
+    /// (`podvm_enter::caps::of_flags`), or `None` where no flag asks for
+    /// one. An error is the refusal of a name that does not parse: the
+    /// parse at `run` refused it, so a record of another podvm gives it.
+    pub fn caps(&self) -> Result<Option<podvm_enter::caps::CapSet>, String> {
+        podvm_enter::caps::of_flags(podvm_enter::caps::Flags {
+            add: &self.cap_add,
+            drop: &self.cap_drop,
+            privileged: self.privileged,
+        })
+    }
+
+    /// The sets of a `Plan` of this process for the run
+    /// (`podvm_enter::caps::entry`): the set of the flags, else docker's
+    /// default where the child can drop its bounding set. The parse of
+    /// `run` refused each name that does not parse, so only a record of
+    /// another podvm holds one: it gets the empty set and `no_new_privs`,
+    /// never more than it asked.
+    pub fn caps_entry(&self) -> podvm_enter::caps::Entry {
+        let asked = self
+            .caps()
+            .unwrap_or(Some(podvm_enter::caps::CapSet::EMPTY));
+        podvm_enter::caps::entry(asked)
+    }
+
+    /// Does a flag of the run ask for a capability set?
+    pub fn caps_asked(&self) -> bool {
+        self.privileged || !self.cap_add.is_empty() || !self.cap_drop.is_empty()
     }
 
     /// The limits of the specs. A spec that no longer parses (a record of
