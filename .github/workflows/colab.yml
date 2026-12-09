@@ -77,10 +77,37 @@ jobs:
             --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
             -v "$PWD/target/x86_64-unknown-linux-musl/release/podvm:/usr/local/bin/podvm:ro" \
             -v "$PWD/scripts/dev/colab-like.sh:/colab-like.sh:ro" \
+            -v "$PWD/scripts/dev/pivot-probe.sh:/pivot-probe.sh:ro" \
             -v "$RUNNER_TEMP/colab-out:/out" \
             ubuntu:24.04 sh /colab-like.sh /usr/local/bin/podvm /out \
             2>&1 | tee "$RUNNER_TEMP/colab-out/transcript.txt"
           exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      # T-2288: which layer refuses pivot_root (EPERM at uid 0, run
+      # 48279904708)? The same container, the same caps and image, with ONE
+      # layer relaxed in each leg. The probe lines of the leg where the
+      # refusal goes away name the layer. Not a gate.
+      - name: pivot probe, one layer relaxed in each leg
+        if: always()
+        continue-on-error: true
+        run: |
+          leg() {
+            echo "::group::pivot-probe leg: $1"
+            echo "=== pivot-probe leg: $1 ==="
+            shift
+            timeout 120 docker run --rm --init \
+              --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
+              -v "$PWD/scripts/dev/pivot-probe.sh:/pivot-probe.sh:ro" \
+              "$@" ubuntu:24.04 sh /pivot-probe.sh || echo "leg stopped (rc $?)"
+            echo "::endgroup::"
+          }
+          leg "1 seccomp=unconfined, AppArmor podvm-colab-like" \
+            --security-opt seccomp=unconfined --security-opt apparmor=podvm-colab-like
+          leg "2 apparmor=unconfined, default seccomp" \
+            --security-opt apparmor=unconfined
+          leg "3 both default (the original: podvm-colab-like, default seccomp)" \
+            --security-opt apparmor=podvm-colab-like
         shell: bash
 
       - name: keep the stderr and the transcript

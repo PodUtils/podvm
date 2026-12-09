@@ -8,6 +8,7 @@
 # Each check writes its stderr to OUTDIR. The script exits 1 where a check
 # that must hold fails, and 2 where the profile does not hold (the host is
 # then not Colab-like, and the other checks mean nothing).
+# The pivot probe (pivot-probe.sh, next to this script) is recorded only.
 # The runsc check (T-2281) is recorded only: it never fails the script.
 set -u
 podvm=${1:?usage: colab-like.sh PODVM_BINARY OUTDIR}
@@ -17,6 +18,13 @@ mkdir -p "$out" /mnt/probe || exit 2
 fail=0
 say() { printf '%s\n' "$*"; }
 bad() { say "FAIL: $*"; fail=1; }
+
+say "== pivot probe (recorded only: which layer refuses pivot_root)"
+if [ -r "$(dirname "$0")/pivot-probe.sh" ]; then
+  timeout 120 sh "$(dirname "$0")/pivot-probe.sh" || say "pivot-probe: stopped (rc $?)"
+else
+  say "pivot-probe: script not mounted next to $0"
+fi
 
 say "== profile holds: fresh proc denied, bind of /proc allowed"
 cat /proc/self/attr/current 2>/dev/null | sed 's/^/profile: /' || true
