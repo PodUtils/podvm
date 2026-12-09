@@ -15,7 +15,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   not exist, read the run of `release.yml` first. Push nothing to `main`
   while it runs (call C22).
 * The branch `t2272` (local in the session of 2026-12-09, not pushed) holds
-  `podvm box` (T-2305, T-2306, T-2310 partial); it puts the binary 31 640
+  `podvm box` (the first children of T-2272); it puts the binary 31 640
   bytes under the ceiling. Push it as a branch before the session ends, or
   apply it to `main` after the release with a call on the ceiling.
 * podvm takes podcrates `v0.91.0` (T-2297 done; COORD-326, #810). podcrates
