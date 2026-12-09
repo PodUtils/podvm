@@ -9847,7 +9847,7 @@ On a fleet machine with a listener on `127.0.0.1:PORT`, `podvm run --rm --podvm-
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9868,6 +9868,10 @@ The test resets the signals that it sends to their default in its child (`pre_ex
 ## Prove
 
 `nohup cargo test -p podvm --test save_outputs < /dev/null` passes in well under 5 minutes, with SIGHUP and SIGINT ignored by the shell, and fails (hangs past its bound) on the old code.
+
+## Done
+
+**Done (2026-12-09).** The cause was the test, not the product. `podvm save` keeps a SIGHUP or SIGINT that its caller ignored (`nohup` does so on purpose, `save_load/interrupt.rs`), and the test spawned podvm with the ignore of its own shell, so the signal had no effect and `wait()` never returned. Before: with `trap '' HUP INT` around the test binary (not `timeout`, which resets the actions), `a_signal_of_save_removes_its_temporary_file_and_keeps_the_output` hung until killed after 20 s of the harness. After: `tests/save_signals.rs` starts the child with `pre_exec` that sets SIG_DFL for SIGHUP and SIGINT, and its wait stops after 20 s (it kills the child and fails). The new test `a_signal_that_the_caller_ignored_stays_ignored_in_save` pins the class: the child ignores both signals, a SIGHUP and a SIGINT change nothing, and a SIGTERM still ends the save and removes its temporary file. Both tests pass in 0.6 s under `trap '' HUP INT`; `save_outputs` passes in 0.09 s. The helpers moved to `tests/save_common/mod.rs` (the file had 519 lines).
 
 # T-2300: The host rung serves `podinit adopt`: the trusted image runs as the host with shared namespaces
 

@@ -849,14 +849,14 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2295](enter.md) | P2 | S | none | machine | open | The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 | [T-2296](machine.md) | P1 | S | none | machine | partial | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
 | [T-2297](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.91.0` |
-| [T-2298](machine.md) | P2 | S | none | gate | open | A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT |
+| [T-2298](machine.md) | P2 | S | none | gate | done | A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT |
 | [T-2299](gate.md) | P2 | M | none | gate | open | Three pty tests fail on a host that runs in an Incus container, on main and on older bases |
 | [T-2300](machine.md) | P2 | M | none | machine | open | The host rung serves `podinit adopt`: the trusted image runs as the host with shared namespaces |
 | [T-2301](machine.md) | P2 | L | none | machine | open | A gVisor systrap rung (`--podvm-tier gvx`) for hosts with no KVM where runsc cannot start |
 
 ## Counts
 
-787 entries: 42 open, 55 partial, 9 blocked, 681 done.
+787 entries: 41 open, 55 partial, 9 blocked, 682 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -867,9 +867,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
-| P2 | 31 | 25 | 5 | 248 | 309 |
+| P2 | 30 | 25 | 5 | 249 | 309 |
 | P3 | 10 | 6 | 4 | 54 | 74 |
-| **All** | 42 | 55 | 9 | 681 | 787 |
+| **All** | 41 | 55 | 9 | 682 | 787 |
 
 ## Work order
 
