@@ -19,7 +19,7 @@ Deployed: not deployed; no version change.
   The line of `:mapped,ro` says that the guest writes nothing.
 - A `-v` that became a copy still prints its line by default, because a
   write in the guest does not return to the host. The reference to the
-  record (`TODO/...`) shows only under `--verbose`.
+  record (a path under `TODO`) shows only under `--verbose`.
 - `podvm inspect` and `--report` do not list the mode of each volume yet.
 
 ### Fixed: `ps`, `logs` and `stop` say where a container is when the store differs, 2026-12-08

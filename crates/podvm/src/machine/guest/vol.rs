@@ -404,7 +404,11 @@ pub fn notice_lines(
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest} is a copy into the guest: {why}, \
                  so writes in the guest do not return to the host{}",
-                if loud { " (TODO/machine.md T-1723)" } else { "" }
+                if loud {
+                    " (TODO/machine.md T-1723)"
+                } else {
+                    ""
+                }
             ));
         } else if !loud {
         } else if mapped.contains(guest) && *ro {

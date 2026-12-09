@@ -386,7 +386,14 @@ pub fn boot(r: &Request) -> i32 {
         }
     };
     notice.say(); // once: a state route that fell back said it already
-    vol::notices(r.verb, &r.volumes, &r.mapped, &copy, r.disk.is_some(), r.loud);
+    vol::notices(
+        r.verb,
+        &r.volumes,
+        &r.mapped,
+        &copy,
+        r.disk.is_some(),
+        r.loud,
+    );
     let sock = stderr::socket_path(&nonce);
     let _ = std::fs::remove_file(&sock);
     let mut extra = stderr::argv(&sock);
