@@ -8,6 +8,20 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the machine tier prints a 9p notice for a `-v` only under `--verbose`, 2026-12-09
+
+Record: T-2290.
+Deployed: not deployed; no version change.
+
+- Each `-v` printed one notice on stderr on every run, also for a 9p mount
+  that works as asked, and `:mapped,ro` got the text on the owners that a
+  guest writes. Now a 9p mount prints its line only under `--verbose`.
+  The line of `:mapped,ro` says that the guest writes nothing.
+- A `-v` that became a copy still prints its line by default, because a
+  write in the guest does not return to the host. The reference to the
+  record (a path under `TODO`) shows only under `--verbose`.
+- `podvm inspect` and `--report` do not list the mode of each volume yet.
+
 ### Changed: `--cap-add`, `--cap-drop` and `--privileged` set the capabilities of the payload, 2026-12-08
 
 Record: T-2070 (PodUtils/podvm#751 ask 3, podcrates `v0.90.0` `Plan::caps`).
@@ -30,20 +44,6 @@ Deployed: not deployed; no version change.
   `--podvm-init=image` refuse the three flags by name.
 - Where podvm holds no `CAP_SETPCAP`, a run with no flag keeps the sets
   of the caller, and a run with a flag also gets `no_new_privs`.
-
-### Fixed: the machine tier prints a 9p notice for a `-v` only under `--verbose`, 2026-12-09
-
-Record: T-2290.
-Deployed: not deployed; no version change.
-
-- Each `-v` printed one notice on stderr on every run, also for a 9p mount
-  that works as asked, and `:mapped,ro` got the text on the owners that a
-  guest writes. Now a 9p mount prints its line only under `--verbose`.
-  The line of `:mapped,ro` says that the guest writes nothing.
-- A `-v` that became a copy still prints its line by default, because a
-  write in the guest does not return to the host. The reference to the
-  record (a path under `TODO`) shows only under `--verbose`.
-- `podvm inspect` and `--report` do not list the mode of each volume yet.
 
 ### Fixed: `ps`, `logs` and `stop` say where a container is when the store differs, 2026-12-08
 
