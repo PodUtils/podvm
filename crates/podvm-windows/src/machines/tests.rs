@@ -22,6 +22,7 @@ fn windows_lifecycle_record_round_trips() {
         command: "sh -c echo \"hi\"".into(),
         net: "none".into(),
         volumes: "9p,ro\t/h\t/g\ncopy\t/a b\t/c".into(),
+        grade: "hardware_vm".into(),
     };
     assert_eq!(Record::from_json(&r.to_json()), Some(r));
     assert_eq!(Record::from_json("{\"name\":\"../x\"}"), None);

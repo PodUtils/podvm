@@ -281,12 +281,7 @@ pub fn boot(r: &Request) -> i32 {
         r.pvm.then_some(kernel.as_path()),
     );
     let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
-    crate::run::report::note_vm(crate::run::report::Vm {
-        accel: if accel == Accel::Kvm { "kvm" } else { "tcg" },
-        kvm_backend: (accel == Accel::Kvm).then(|| kvm.word()),
-        grade: podvm_probe::kvm::grade(accel == Accel::Kvm, kvm),
-        guest_kvm: None,
-    });
+    super::detach::note_vm(accel == Accel::Kvm, kvm); // T-2112, TODO/cli.md T-2305
     let notice = line::Notice::new(line::notice_of(r, accel, kvm, &source)); // T-1994
                                                                              // T-2008: the run from a saved state, or with the save of one.
     if by_state {

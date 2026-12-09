@@ -61,6 +61,9 @@ stdout are terminals.
 The store keeps a record of each box: its directory, its image, its
 rung, and why it stopped. A box that podvm box stop stopped is refused
 until podvm box start; a box that stopped in another way starts again.
+A guest of the machine tier has the image as its root, so a box on the
+machine tier that stopped gets a new guest of its directory and image:
+only the directory stays.
 A signal or an error during the make of a box removes its container and
 its record.
 

@@ -8,6 +8,24 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a stopped box on the machine tier, and the grade of a kept box, 2026-12-09
+
+Record: T-2305 and T-2310 (PodUtils/podvm#783).
+Deployed: not deployed; no version change.
+
+- `podvm box start`, `podvm box exec` and `podvm box -- COMMAND` of a box
+  on the machine tier that stopped exited 125, because `podvm start`
+  refuses a stopped Linux guest (T-1750). podvm box now removes the
+  stopped guest and makes a new one from the record of the box: the
+  directory and the image. Only the directory stays, as the root of a
+  guest is the image.
+- The line of a kept box on the machine tier said `grade -`. The keeper
+  of a guest now writes its isolation grade into the record of the
+  machine, and the line of a new box and of a kept box read it there.
+- A `podvm box start` that fails no longer leaves `stopped_reason: user`
+  in the record: the next `podvm box exec` names the failure of the
+  start, not `start it with: podvm box start`.
+
 ## 0.2.0-beta.44 (2026-12-09)
 
 ### Known gaps: what the checks of 0.2.0-beta.44 prove, and what stays open, 2026-12-09

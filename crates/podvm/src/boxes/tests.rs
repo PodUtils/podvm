@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::keep::{binds, enter_argv, machine_binds, make_argv};
 use super::name::{of_dir, refusal, slug};
-use super::rung::{banner, route, Route};
+use super::rung::{banner, grade, route, Route};
 use super::{parse, Args, Parsed};
 
 fn s(v: &[&str]) -> Vec<String> {
@@ -232,28 +232,68 @@ fn the_route_and_the_line_come_from_the_ladder() {
     ] {
         assert_eq!(route(&ladder(kvm, tcg)), want, "kvm {kvm} tcg {tcg}");
     }
-    let host = ladder(false, true);
-    let line = banner("b", "namespace", Some(&host));
-    assert_eq!(
-        line,
-        "podvm box: b: new box on the rung namespace (grade cooperative_only); machine/kvm: kvm=ENOENT"
-    );
-    let kvm = ladder(true, true);
-    assert_eq!(
-        banner("b", "machine", Some(&kvm)),
-        "podvm box: b: new box on the rung machine (grade hardware_vm)"
-    );
-    // A kept box: the record names no accelerator of a guest.
-    assert_eq!(
-        banner("b", "machine", None),
-        "podvm box: b: kept box on the rung machine (grade -)"
-    );
-    assert_eq!(
-        banner("b", "chroot", None),
-        "podvm box: b: kept box on the rung chroot (grade cooperative_only)"
-    );
-    assert_eq!(
-        banner("b", "supervise", None),
-        "podvm box: b: kept box on the rung supervise (grade -)"
-    );
+    let (host, kvm) = (ladder(false, true), ladder(true, true));
+    // TODO/cli.md T-2305: the grade of a new box and of a kept one come
+    // from one source, the record ([`grade`]): the rung of a container,
+    // the grade that the keeper of a guest wrote. (the rung, the grade of
+    // the record of the machine, the ladder of a new box, the line)
+    let cases: [(&str, Option<&str>, Option<&Ladder>, &str); 8] = [
+        (
+            "namespace",
+            None,
+            Some(&host),
+            "new box on the rung namespace (grade cooperative_only); machine/kvm: kvm=ENOENT",
+        ),
+        (
+            "machine",
+            Some("hardware_vm"),
+            Some(&kvm),
+            "new box on the rung machine (grade hardware_vm)",
+        ),
+        // The kept box of experiment 521, clause 3: it said "grade -".
+        (
+            "machine",
+            Some("hardware_vm"),
+            None,
+            "kept box on the rung machine (grade hardware_vm)",
+        ),
+        (
+            "machine",
+            Some("emulated_vm"),
+            Some(&kvm),
+            "new box on the rung machine (grade emulated_vm)",
+        ),
+        (
+            "machine",
+            Some(""),
+            None,
+            "kept box on the rung machine (grade -)",
+        ),
+        (
+            "machine",
+            None,
+            None,
+            "kept box on the rung machine (grade -)",
+        ),
+        (
+            "chroot",
+            Some("hardware_vm"),
+            None,
+            "kept box on the rung chroot (grade cooperative_only)",
+        ),
+        (
+            "supervise",
+            None,
+            Some(&host),
+            "new box on the rung supervise (grade -); machine/kvm: kvm=ENOENT",
+        ),
+    ];
+    for (rung, machine, new, want) in cases {
+        let g = grade(rung, machine);
+        assert_eq!(
+            banner("b", rung, g.as_deref(), new),
+            format!("podvm box: b: {want}"),
+            "{rung} {machine:?}"
+        );
+    }
 }

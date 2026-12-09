@@ -161,14 +161,37 @@ fn wait_up(root: &Path, r: Record, dir: &Path, keeper: u32) -> Result<(), String
 /// TODO/cli.md T-2100 (OR-B41-17): in the keeper, before the boot, write
 /// the command of the guest into the record, so that `ps` shows it.
 pub fn note_command(argv: &[String]) {
+    note(|r| r.command = argv.join(" "));
+}
+
+/// In the keeper, change the record of the machine with `change`; nothing
+/// outside a keeper.
+fn note(change: impl FnOnce(&mut Record)) {
     let Ok(name) = std::env::var(KEEPER_ENV) else {
         return;
     };
     let root = machines::root();
     if let Some(mut r) = machines::read(&root, &name) {
-        r.command = argv.join(" ");
+        change(&mut r);
         let _ = machines::write(&root, &r);
     }
+}
+
+/// The accelerator of the guest, before the boot: `kvm` is true under
+/// KVM, false under TCG, and `backend` is the backend of `/dev/kvm`. The
+/// report of `--report` notes it (TODO/machine.md T-2112), and the keeper
+/// writes its isolation grade into the record (TODO/cli.md T-2305), so
+/// that `podvm box` names the grade of a kept box from the record, as of
+/// a new one.
+pub(crate) fn note_vm(kvm: bool, backend: podvm_probe::kvm::Backend) {
+    let grade = podvm_probe::kvm::grade(kvm, backend);
+    crate::run::report::note_vm(crate::run::report::Vm {
+        accel: if kvm { "kvm" } else { "tcg" },
+        kvm_backend: kvm.then(|| backend.word()),
+        grade,
+        guest_kvm: None,
+    });
+    note(|r| r.grade = grade.to_string());
 }
 
 /// TODO/machine.md T-2290: in the keeper, before the boot, write the mode
@@ -178,19 +201,14 @@ pub fn note_volumes(
     volumes: &[(std::path::PathBuf, String, bool)],
     modes: &[super::guest::vol::Mode],
 ) {
-    let Ok(name) = std::env::var(KEEPER_ENV) else {
-        return;
-    };
-    let root = machines::root();
-    if let Some(mut r) = machines::read(&root, &name) {
+    note(|r| {
         r.volumes = volumes
             .iter()
             .zip(modes)
             .map(|((h, g, _), m)| format!("{}\t{}\t{g}", m.word(), h.display()))
             .collect::<Vec<_>>()
             .join("\n");
-        let _ = machines::write(&root, &r);
-    }
+    });
 }
 
 /// In the keeper, after the boot: write how the guest ended.

@@ -33,6 +33,9 @@ pub struct Kept {
     pub binds_dir: bool,
     /// The image of the record of the container or the machine.
     pub image: String,
+    /// The isolation grade from the record ([`rung::grade`]); `None`
+    /// where the record names none.
+    pub grade: Option<String>,
 }
 
 /// True where `mounts` has a bind of `dir` at `dir`.
@@ -63,6 +66,7 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
                 rung: c.of.rung.clone(),
                 binds_dir: binds(c.of.hardening.mounts.as_deref(), dir),
                 image: c.of.image.clone(),
+                grade: rung::grade(&c.of.rung, None),
             }));
         }
         Err(e) if e.1 == Some(pod_core::Class::NotFound) => {}
@@ -73,6 +77,7 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
         rung: "machine".into(),
         binds_dir: machine_binds(&r.volumes, dir),
         image: r.image.clone(),
+        grade: rung::grade("machine", Some(&r.grade)),
     }))
 }
 
@@ -226,9 +231,9 @@ pub fn ready(
     };
     let root = store.root();
     let _lock = record::lock(root, name).map_err(fail)?;
-    let rec = record::read(root, name).map_err(fail)?;
+    let mut rec = record::read(root, name).map_err(fail)?;
     let mut new = None;
-    let kept = match find(store, name, dir).map_err(fail)? {
+    let mut kept = match find(store, name, dir).map_err(fail)? {
         Some(k) => k,
         None => {
             let (k, ladder) = make(store, name, dir, image)?;
@@ -244,7 +249,6 @@ pub fn ready(
         );
         return Err(EXIT_RUNTIME_ERROR);
     }
-    let mut rung_now = kept.rung.clone();
     if !kept.running {
         if want == Want::Enter
             && rec
@@ -254,24 +258,38 @@ pub fn ready(
             eprintln!("{}", refusal_of_stopped(name));
             return Err(EXIT_RUNTIME_ERROR);
         }
-        let code = step(&["start".to_string(), name.to_string()], false).map_err(fail)?;
-        if code != 0 {
-            eprintln!(
-                "podvm box: podvm start {name} ended with {code}; `podvm logs {name}` shows \
-                 the box, and `podvm box rm {name}` lets the next podvm box make a new one"
-            );
-            return Err(code);
+        // TODO/cli.md T-2310: a start revokes the reason of the stop
+        // before it runs, so that a start that fails leaves no record
+        // whose next line is "start it with: podvm box start".
+        if let Some(r) = rec.as_mut().filter(|r| r.stopped.is_some()) {
+            r.stopped = None;
+            record::write(root, r).map_err(fail)?;
         }
-        // The launcher selects the rung again at each start.
-        if let Some(k) = find(store, name, dir).map_err(fail)? {
-            rung_now = k.rung;
+        if kept.rung == "machine" {
+            let (k, ladder) = again(store, name, dir, &kept.image)?;
+            new = Some(ladder);
+            kept = k;
+        } else {
+            let code = step(&["start".to_string(), name.to_string()], false).map_err(fail)?;
+            if code != 0 {
+                eprintln!(
+                    "podvm box: podvm start {name} ended with {code}; `podvm logs {name}` \
+                     shows the box, and `podvm box rm {name}` lets the next podvm box make \
+                     a new one"
+                );
+                return Err(code);
+            }
+            // The launcher selects the rung again at each start.
+            if let Some(k) = find(store, name, dir).map_err(fail)? {
+                kept = k;
+            }
         }
     }
     // A box of T-2305 has no record: the store keeps one from now.
     if new.is_none() {
         let want_rec = match &rec {
             Some(r) => Record {
-                rung: rung_now.clone(),
+                rung: kept.rung.clone(),
                 stopped: None,
                 ..r.clone()
             },
@@ -279,7 +297,7 @@ pub fn ready(
                 name: name.to_string(),
                 dir: dir.to_string(),
                 image: kept.image.clone(),
-                rung: rung_now.clone(),
+                rung: kept.rung.clone(),
                 created: record::now(),
                 stopped: None,
             },
@@ -288,8 +306,42 @@ pub fn ready(
             record::write(root, &want_rec).map_err(fail)?;
         }
     }
-    eprintln!("{}", rung::banner(name, &rung_now, new.as_ref()));
+    let line = rung::banner(name, &kept.rung, kept.grade.as_deref(), new.as_ref());
+    eprintln!("{line}");
     Ok(())
+}
+
+/// TODO/cli.md T-2305: a box on the machine tier that stopped. `podvm
+/// start` refuses a stopped Linux guest (TODO/machine.md T-1750): the
+/// guest has no disk of its own to boot again, as its root is the image
+/// under a layer that ended with the guest. The box is its record (the
+/// directory and the image), so podvm box removes the stopped guest with
+/// `podvm rm -f` and makes a new one with `run -d`, as for a box whose
+/// container is gone. The directory of the box is on the host and stays.
+fn again(
+    store: &podvm_image::Store,
+    name: &str,
+    dir: &str,
+    image: &str,
+) -> Result<(Kept, Ladder), i32> {
+    eprintln!(
+        "podvm box: {name} is a stopped guest of the machine tier, whose root is the image \
+         (TODO/machine.md T-1750); podvm box makes a new guest with the directory and the \
+         image of the box, and a write of the old guest outside {dir} did not stay"
+    );
+    let rm = ["rm".to_string(), "-f".to_string(), name.to_string()];
+    let code = step(&rm, false).map_err(|e| {
+        eprintln!("podvm box: {e}");
+        EXIT_RUNTIME_ERROR
+    })?;
+    if code != 0 {
+        eprintln!(
+            "podvm box: podvm rm -f {name} of the stopped guest ended with {code}; the record \
+             of the box stays, and `podvm box rm {name}` removes the box"
+        );
+        return Err(code);
+    }
+    make(store, name, dir, image)
 }
 
 /// Replace this process with `podvm exec` of `cmd` in the box: its exit

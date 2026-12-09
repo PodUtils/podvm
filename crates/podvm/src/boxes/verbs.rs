@@ -70,8 +70,10 @@ usage: podvm box start [NAME | --name NAME]
 Starts the box NAME with podvm start, whoever stopped it, and clears the
 reason of the stop in its record. Where the store has the record and no
 container or machine, it makes the box again from the record: the
-directory and the image. NAME is the box of the current directory where
-none is given. Prints NAME.
+directory and the image. A box on the machine tier gets a new guest in
+the same way (podvm rm -f, then podvm run -d), as the root of a guest is
+the image: only the directory stays. NAME is the box of the current
+directory where none is given. Prints NAME.
 
   --name NAME  the box NAME
   -h, --help   print this usage and exit 0

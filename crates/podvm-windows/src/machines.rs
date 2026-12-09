@@ -54,6 +54,11 @@ pub struct Record {
     /// the guest path, separated by a tab (TODO/machine.md T-2290); empty
     /// for none. `inspect` lists them in `.Mounts`.
     pub volumes: String,
+    /// The isolation grade of a Linux guest from its accelerator
+    /// (`hardware_vm`, `pvm_vm`, `unknown_vm` or `emulated_vm`), which the
+    /// keeper writes before the boot (TODO/cli.md T-2305); empty where
+    /// unknown.
+    pub grade: String,
 }
 
 /// The directory of all machines: `PODVM_MACHINES_DIR` where it is set,
@@ -184,7 +189,7 @@ impl Record {
 
     /// The JSON of the record: one object, each value a string.
     pub fn to_json(&self) -> String {
-        let pairs: [(&str, String); 17] = [
+        let pairs: [(&str, String); 18] = [
             ("name", self.name.clone()),
             ("id", self.id.clone()),
             ("image", self.image.clone()),
@@ -202,6 +207,7 @@ impl Record {
             ("command", self.command.clone()),
             ("net", self.net.clone()),
             ("volumes", self.volumes.clone()),
+            ("grade", self.grade.clone()),
         ];
         let body: Vec<String> = pairs
             .iter()
@@ -240,6 +246,7 @@ impl Record {
             command: s("command"),
             net: s("net"),
             volumes: s("volumes"),
+            grade: s("grade"),
         })
     }
 

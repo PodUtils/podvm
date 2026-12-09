@@ -69,8 +69,9 @@ pub fn ladder(findings: &podvm_probe::Findings) -> Ladder {
 }
 
 /// The rung of the ladder of the word `rung` of a container record, and
-/// its grade. `None` for `machine` (the record names no accelerator) and
-/// for a word that no rung of the ladder has.
+/// its grade. `None` for `machine` (the word names no accelerator: the
+/// record of the machine has the grade, [`grade`]) and for a word that no
+/// rung of the ladder has.
 pub fn of_record(rung: &str) -> Option<(Rung, Grade)> {
     let r = match rung {
         "namespace" => Rung::Namespace,
@@ -81,21 +82,32 @@ pub fn of_record(rung: &str) -> Option<(Rung, Grade)> {
     Some((r, pod_hostprobe::ladder::grade_of(r)))
 }
 
+/// The isolation grade of a box: for a container, the grade of the rung
+/// of the ladder of its record ([`of_record`]); for a guest of the
+/// machine tier, the grade that its keeper wrote into the record of the
+/// machine from the accelerator of the guest (`machine_grade`). `None`
+/// where the record names none.
+pub fn grade(rung: &str, machine_grade: Option<&str>) -> Option<String> {
+    match (rung, of_record(rung), machine_grade) {
+        (_, Some((_, g)), _) => Some(g.word().to_string()),
+        ("machine", None, Some(g)) if !g.is_empty() => Some(g.to_string()),
+        _ => None,
+    }
+}
+
 /// The line of the box `name` on stderr: what the record says after the
-/// entry, not what podvm asked for. `new` gives the grade of the rung of
-/// the ladder that made a machine box, and the reason of `machine/kvm`
-/// where the box is on a host rung.
-pub fn banner(name: &str, rung: &str, new: Option<&Ladder>) -> String {
+/// entry, not what podvm asked for. `grade` is the grade of the record
+/// ([`grade`]), the same source for a new box and a kept one. `new` is the
+/// ladder of a new box: it gives the reason of `machine/kvm` where the box
+/// is on a host rung.
+pub fn banner(name: &str, rung: &str, grade: Option<&str>, new: Option<&Ladder>) -> String {
     let age = if new.is_some() { "new" } else { "kept" };
-    let kvm = new.and_then(|l| l.get(Rung::MachineKvm));
-    let grade = match (rung, of_record(rung), kvm) {
-        (_, Some((_, g)), _) => g.word(),
-        ("machine", None, Some(a)) if a.available => a.isolation_grade.word(),
-        _ => "-",
-    };
+    let grade = grade.unwrap_or("-");
     let mut line = format!("podvm box: {name}: {age} box on the rung {rung} (grade {grade})");
     if rung != "machine"
-        && let Some(why) = kvm.and_then(|a| a.reason.as_deref())
+        && let Some(why) = new
+            .and_then(|l| l.get(Rung::MachineKvm))
+            .and_then(|a| a.reason.as_deref())
     {
         line.push_str(&format!("; machine/kvm: {why}"));
     }

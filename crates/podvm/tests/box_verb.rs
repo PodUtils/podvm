@@ -6,8 +6,9 @@
 //!    `podvm box` takes the same box (one container, the name from the
 //!    directory), and the box sees the directory at the same path.
 //! 3. TODO/cli.md T-2306 and T-2310: the verbs `ls`, `stop`, `exec`,
-//!    `start` and `rm` read the record of the box, and `exec` refuses a
-//!    box that `podvm box stop` stopped.
+//!    `start` and `rm` read the record of the box, `exec` refuses a box
+//!    that `podvm box stop` stopped, and a start that fails leaves a
+//!    record whose next line is true.
 
 mod host_image;
 use host_image::text;
@@ -227,6 +228,25 @@ fn the_verbs_of_a_box_follow_its_record() {
             text(&o.stderr)
         );
     }
+    // A start that fails (the directory of the bind is gone) revokes the
+    // stop of the user: the record says `stopped`, and the next exec names
+    // the failure of the start, not "start it with: podvm box start".
+    let moved = dir.join("proj.moved");
+    std::fs::rename(&work, &moved).unwrap();
+    let out = |args: &[&str]| podvm(&dir, &dir, Some(&store), args);
+    let failed = out(&["box", "start", &name]);
+    let ls = text(&out(&["box", "ls"]).stdout);
+    let again = out(&["box", "exec", &name, "--", "true"]);
+    std::fs::rename(&moved, &work).unwrap();
+    assert_eq!(failed.status.code(), Some(125), "{}", text(&failed.stderr));
+    assert!(ls.contains(&format!("{name}   stopped ")), "{ls}");
+    let err = text(&again.stderr);
+    assert_eq!(again.status.code(), Some(125), "{err}");
+    assert!(
+        err.contains(&format!("podvm start {name} ended with")),
+        "{err}"
+    );
+    assert!(!err.contains("start it with"), "{err}");
     let start = pv(&["box", "start", &name]);
     assert_eq!(start.status.code(), Some(0), "{}", text(&start.stderr));
     let ex = pv(&["box", "exec", &name, "--", "sh", "-c", "pwd; exit 4"]);
