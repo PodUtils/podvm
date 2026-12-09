@@ -552,7 +552,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #649 | COORD-233: the answer to PodUtils/podrunner#345: inspect of a stopped incus instance gives CpuSeconds, PeakMemoryBytes and OomKills on main (to podrunner) | closed (released in `v0.2.0-beta.39` (T-2076, T-2077); the use of an ended instance on cgroup v2 is #660) | T-2076, T-2077 |
 | #650 | COORD-234: a reader of the usage of a cgroup (CPU time, peak memory, OOM kills; v2 and v1) for pod-hostprobe::cgroup (to podcrates) | closed (podcrates v0.82.1 has pod_hostprobe::usage; taken in 39a85246 (#656); PodUtils/podcrates#257 lists the take) | T-2076, T-2084 |
 | #651 | COORD-235: an answer over the bound keeps its status, its size, the bound and its head; the resources of a storage pool (to podcrates) | closed (podcrates v0.83.0 has ErrorKind::TooLarge and the resources of a pool and of an image, PodUtils/podcrates#259; taken in a39f4c4f, #663) | T-2078 |
-| #652 | COORD-236: the answer to PodUtils/podrunner#346: a full storage pool gave "the response body is larger than allowed"; podvm now refuses an image that cannot fit and names the free space (to podrunner) | open | T-2078 |
+| #652 | COORD-236: the answer to PodUtils/podrunner#346: a full storage pool gave "the response body is larger than allowed"; podvm now refuses an image that cannot fit and names the free space (to podrunner) | closed (2026-12-09: PodUtils/podrunner#346 is closed, and the record of podrunner cites #652 and run 45731449004) | T-2078 |
 | #653 | COORD-237: pod-incus: the exit code of an exec that ends with 126 or 127, a bound of each answer, the answer after a failed write (to podcrates) | closed (podcrates v0.83.0 gives 126 and 127 and bounds each answer, PodUtils/podcrates#259; taken in a39f4c4f, #663) | T-2080, T-2082 |
 | #654 | COORD-238: v0.2.0-beta.39 is out (to podrunner) | closed (superseded by `v0.2.0-beta.40`) | T-1949, T-2076, T-2077, T-2078, T-2079, T-2080, T-2081, T-2082 |
 | #655 | COORD-239: the answer to PodUtils/podrunner#349: "offline" of systemd is not final for --podvm-init=image on the incus tier (to podrunner) | closed (in 0.2.0-beta.40, release run 45436996748; named in #662, COORD-246) | T-2083 |
@@ -704,6 +704,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
 | #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | closed (released; Destroyed: eph-12090715-80ea, 2026-12-09) | T-2289, T-2262 |
+| #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates) | open | T-2297, T-2287, T-2220 |
 
 ## Messages whose title does not start with COORD-NNN
 
