@@ -24,8 +24,9 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   that podvm makes on the host for such a verb (`--report`) takes the
   same umask. The machine
   tier gives the umask of the guest.
-- A host can refuse `pivot_root` on the namespace rung (Colab-like hosts:
-  AppArmor denies a fresh procfs with EACCES and `pivot_root` with EPERM).
+- A host can refuse `pivot_root` on the namespace rung with EPERM (the
+  confined container of `colab.yml` does; the Colab runtime of
+  PodUtils/podvm#798 allowed it, and the cause in the job is not known, -).
   A payload of host uid 0 then exits 125 with `a payload of uid 0 needs the
   pivot and the lock of the namespace rung, and the namespace rung refused
   at pivot_root into the root (EPERM (1)); it does not run on the chroot

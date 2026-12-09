@@ -386,8 +386,8 @@ pub const RUN_OPTIONS: &str = "\
     125 is podvm failing to run the command, 126 the command found and not
     invocable, 127 not found. Those are docker's.
 
-  note: On a host that refuses the namespace rung at pivot_root (AppArmor
-    that denies a fresh procfs and the pivot), a payload of uid 0 exits 125
+  note: On a host that refuses the namespace rung at pivot_root, a
+    payload of uid 0 exits 125
     with `a payload of uid 0 needs the pivot and the lock of the namespace
     rung ... it does not run on the chroot rung`. podvm refuses by design:
     a uid 0 payload on a plain chroot can leave the tree. Run the payload as
