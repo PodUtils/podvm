@@ -218,6 +218,12 @@ async fn apply(client: &Client, request: &Update) -> Result<(), String> {
             return Err(format!("{key} still limits CPU: read {got:?}"));
         }
     }
+    // T-2304: incusd applies a count of CPUs in a balancer that can miss.
+    if let Some(count) = request.config.get(CPU).and_then(|v| v.parse::<u32>().ok())
+        && count > 0
+    {
+        super::update_cpu::settle(client, name, count).await?;
+    }
     Ok(())
 }
 

@@ -266,7 +266,9 @@ Give one running container that podvm created and at least one limit.
 The flags use the values of `run`. A fractional CPU value sets the
 Incus scheduler share. An update to the CPU setting replaces the old
 CPU count or share. Podvm checks the instance version during the write
-and reads the limits back. It prints the instance name on success or
+and reads the limits back. For `--cpus N` it also reads the CPUs of
+the instance and, where incusd's CPU balancer did not apply the count,
+sets the count again (N+1 and N, at most 3 times; T-2304). It prints the instance name on success or
 gives exit 125 with the reason. If the instance config changed during
 the update, inspect it before issuing another update.
 

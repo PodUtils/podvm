@@ -102,25 +102,6 @@ init_pid() {
 pid=$(init_pid) || fail "Incus did not report a running instance and host init PID"
 show "instance  $name (host init PID $pid)"
 
-read_state() {
-    incus_call exec "local:$name" -- sh -ec '
-        read -r memory < /sys/fs/cgroup/memory.max
-        read -r pids < /sys/fs/cgroup/pids.max
-        cpus=-
-        if [ -n "$1" ]; then
-            cpus=$(awk "/^Cpus_allowed_list:/ {
-                n=split(\$2, ranges, \",\")
-                for (i=1; i<=n; i++) {
-                    count=split(ranges[i], limits, \"-\")
-                    total += count == 2 ? limits[2] - limits[1] + 1 : 1
-                }
-                if (total) print total
-            }" /proc/self/status)
-        fi
-        printf "%s %s %s\n" "$memory" "$pids" "$cpus"
-    ' sh "$cpus" 2>>"$out"
-}
-
 observe() {
     phase=$1 memory=$2 processes=$3 cpus=$4
     instance=$(config) || fail "$phase: Incus did not return the instance config"
@@ -136,30 +117,32 @@ EOF
         fail "$phase: podvm inspect failed"
     [ "$running" = "Running incus" ] || fail "$phase: podvm inspect gave $running"
 
-    # T-2304: incusd 6.0 applies a count of CPUs only in its balancer, which
-    # runs on an event (no timer): Update sends the event before it commits
-    # the new config to the database, the balancer reads the database, and
-    # the channel (2 slots) drops an event when it is full. A balancer that
-    # reads the old count, or misses the event, leaves the old cpuset for
-    # good, so a longer wait does not help. After 5 s with no match, send a
-    # new event: set the count to one CPU more, then back (a bounded 3 rounds).
+    # T-2304: incusd 6.0 applies a count of CPUs in a balancer that runs on an
+    # event and can miss it. podvm update checks the count and sends new events
+    # itself before it returns, so a bounded poll of 30 s proves its recovery
+    # and no step of this script repairs the count.
     want="$memory $processes ${cpus:--}"
-    round=0
-    while :; do
-        tries=0
-        while [ "$tries" -lt 5 ]; do
-            tries=$((tries + 1))
-            observed=$(read_state) || observed="<unreadable>"
-            [ "$observed" != "$want" ] || break 2
-            sleep 1
-        done
-        [ -n "$cpus" ] || break
-        [ "$round" -lt 3 ] || break
-        round=$((round + 1))
-        show "$phase retry $round: no balance after 5 s (observed $observed); sending a new CPU event"
-        podvm_call update --podvm-tier=incus --cpus "$((cpus + 1))" "$name" >>"$out" 2>&1 || true
-        podvm_call update --podvm-tier=incus --cpus "$cpus" "$name" >>"$out" 2>&1 ||
-            fail "$phase: podvm update of CPUs to $cpus failed"
+    tries=0
+    while [ "$tries" -lt 30 ]; do
+        tries=$((tries + 1))
+        observed=$(incus_call exec "local:$name" -- sh -ec '
+            read -r memory < /sys/fs/cgroup/memory.max
+            read -r pids < /sys/fs/cgroup/pids.max
+            cpus=-
+            if [ -n "$1" ]; then
+                cpus=$(awk "/^Cpus_allowed_list:/ {
+                    n=split(\$2, ranges, \",\")
+                    for (i=1; i<=n; i++) {
+                        count=split(ranges[i], limits, \"-\")
+                        total += count == 2 ? limits[2] - limits[1] + 1 : 1
+                    }
+                    if (total) print total
+                }" /proc/self/status)
+            fi
+            printf "%s %s %s\n" "$memory" "$pids" "$cpus"
+        ' sh "$cpus" 2>>"$out") || observed="<unreadable>"
+        [ "$observed" != "$want" ] || break
+        sleep 1
     done
     show "$phase cgroup memory.max pids.max allowed-CPU count: $observed"
     [ "$observed" = "$want" ] || fail "$phase: cgroup values differ (expected $want)"

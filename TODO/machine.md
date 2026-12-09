@@ -9982,8 +9982,8 @@ Read the code of incusd 6.0 for the balancer of `limits.cpu` (when it runs), and
 
 ## Decision
 
-podvm cannot make the count hold from the API: a second PATCH of the same count sends no event (the daemon sends one only for a changed key), and a pinned set goes through the same balancer. Experiment 479 now waits 5 s, then sends a new event (count + 1, then the count again), at most 3 rounds, and prints one line for each round. The product keeps its line: `podvm update` reports the config of incusd, which holds; the cpuset follows the next event of incusd. A user can set the count again. (Whether podvm should do the toggle itself is open: it needs a read of the cpuset in the instance; not done, P3.)
+A second PATCH of the same count sends no event (incusd sends one only for a changed key), and a pinned set goes through the same balancer, so podvm sends a changed count. After `podvm update --cpus N` on a running container, `incus/update_cpu.rs` reads `Cpus_allowed_list` of the init process of the instance (`pid` of `GET /1.0/instances/NAME/state`, then `/proc/PID/status`: no exec, no root). It polls 12 times each 250 ms (3 s, an estimate: the balancer runs within milliseconds of an event it gets). Where the count does not hold, it sets N+1 (N-1 where the host has no more CPUs), then N, at most 3 rounds. Where it still does not hold, `podvm update` writes one line (incusd's CPU balancer did not apply the count; set it again) and exits 125, as for each other limit that does not hold (`docs/incus.md`). Where `/proc` has no such process (podvm and incusd in different PID namespaces), podvm says so on stderr and exits 0: the config holds, the count is not checked. A table test pins the decision (held at once, after a round, never, a host of 1 CPU, a count above the host). Experiment 479 keeps its strict poll of 30 s and does not repair the count.
 
 ## Prove
 
-Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row.
+Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, with podvm alone sending the new events.

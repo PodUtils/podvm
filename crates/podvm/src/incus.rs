@@ -22,6 +22,7 @@ pub(crate) mod space; // TODO/machine.md T-2078
 pub(crate) mod systemd;
 pub(crate) mod target; // TODO/machine.md T-2078
 pub(crate) mod update; // TODO/machine.md T-2093
+mod update_cpu; // TODO/machine.md T-2304
 pub(crate) mod usage; // TODO/machine.md T-2076
 pub(crate) mod verbs;
 pub(crate) mod vm; // TODO/machine.md T-1998
