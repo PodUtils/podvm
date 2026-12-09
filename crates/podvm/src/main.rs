@@ -11,6 +11,7 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 mod assets;
+mod boxes; // TODO/cli.md T-2272, T-2305
 mod broker;
 mod complete;
 mod descriptors; // TODO/enter.md T-2246
@@ -173,6 +174,7 @@ fn main() -> std::process::ExitCode {
         Some("man") => exit(man::man(rest)),
         Some("profile") => exit(profile::main(rest)), // TODO/cli.md T-1654
         Some("notebook") => exit(notebook::main(rest)), // TODO/cli.md T-1660
+        Some("box") => exit(boxes::main(rest)),       // TODO/cli.md T-2305
         Some("lab") => exit(lab::main(rest)),         // TODO/net.md T-1662
         Some("probe-inside") => exit(sandprobe::probe_inside(rest)), // T-1666
         Some("compare") => exit(sandprobe::compare(rest)), // T-1666

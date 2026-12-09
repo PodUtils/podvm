@@ -293,7 +293,7 @@ pub(super) fn hostname_arg(verb: &str, a: &str) -> Result<String, i32> {
 /// `[a-zA-Z0-9][a-zA-Z0-9_.-]*`, as for the name of a machine, at most 64
 /// bytes. An empty name, a `/` or a space made a record that `ps` showed
 /// and `inspect` resolved, and a long name a path of the store.
-pub(super) fn name_arg(verb: &str, a: &str) -> Result<String, i32> {
+pub(crate) fn name_arg(verb: &str, a: &str) -> Result<String, i32> {
     if podvm_windows::machines::valid_name(a) {
         return Ok(a.to_string());
     }

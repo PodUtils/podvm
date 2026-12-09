@@ -494,4 +494,4 @@ mod opts; // TODO/machine.md T-1897 // PodUtils/podvm#513, #552
 mod volume_base;
 use access::report_path;
 pub(crate) mod publish; // TODO/machine.md T-1869
-pub(crate) use opts::Opts;
+pub(crate) use opts::{name_arg, Opts};

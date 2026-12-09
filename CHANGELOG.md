@@ -21,6 +21,24 @@ Deployed: not deployed; no version change.
 - `docs/limits.md` names the gap of `--network none` on the namespace
   rung.
 
+### Added: `podvm box`, a box that stays, named from the directory, 2026-12-09
+
+Record: T-2305 and T-2272 (PodUtils/podvm#783).
+Deployed: not deployed; no version change.
+
+- `podvm box -- COMMAND` runs COMMAND in the box of the current
+  directory, and `podvm box` gives `/bin/sh` there. The exit code is the
+  exit code of COMMAND. The box is a container that stays, named
+  `box-SLUG-HASH` from the path: a second `podvm box` in the same
+  directory takes the same box, and starts it again where it stopped.
+- The first `podvm box` makes the box with `podvm run -d`: the image
+  (`--image`, else `mirror.gcr.io/library/debian:trixie-slim`), the
+  directory at the same path, and the directory as the working
+  directory. It takes the machine tier where the rung `machine/kvm` is
+  available, else the rung that `podvm run` takes. One line on stderr
+  names the box, its rung and its isolation grade.
+- `podvm box --help` and a bad flag make no file and no directory.
+
 ### Added: a host root can run its payload in its subordinate id range, 2026-12-09
 
 Record: T-2286 (PodUtils/podvm#799).
