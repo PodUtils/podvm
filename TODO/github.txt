@@ -692,7 +692,7 @@
 800 issue open
 801 issue open
 802 issue closed
-803 issue open
+803 issue closed
 804 issue open
 805 issue open
 806 issue open
@@ -702,4 +702,4 @@
 810 issue open
 811 issue open
 812 issue open
-813 issue open
+813 issue closed

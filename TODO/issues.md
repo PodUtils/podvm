@@ -699,7 +699,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #800 | Banner counts /proc as provided when the proc mount failed (it checks the image's /proc directory) | open | T-2287, T-2285 |
 | #801 | CI has no Colab-like host: add an acceptance profile (AppArmor denying fresh proc, no NET_ADMIN, no loop, kvm or tun) | open | T-2288 |
 | #802 | ps, logs and stop read one store silently: an empty table when PODVM_STORE differs from the run's store | closed (2026-12-09: T-2289 done; the field Store, ps --all-stores, .StoreSource, exec and cp lines) | T-2289 |
-| #803 | Machine tier prints a 9p notice per -v on every run regardless of --verbose, including the mapped-xattr text for :mapped,ro | open | T-2290 |
+| #803 | Machine tier prints a 9p notice per -v on every run regardless of --verbose, including the mapped-xattr text for :mapped,ro | closed (2026-12-09: T-2290 done; the KVM run on the fleet machine of #813) | T-2290 |
 | #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
@@ -709,7 +709,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #810 | COORD-326: podvm takes podcrates v0.91.0 (to podcrates) | open | T-2297 |
 | #811 | COORD-327: pod-services: the QEMU of podos with host-loopback (podos-20261208-22f8048 or later) for podos-qemu and podos-qemu-system (to podcrates) | open | T-2296 |
 | #812 | A gVisor systrap rung (gvx) for hosts with no KVM where runsc cannot start (Colab-like): measured, and what it needs; PodUtils/static-pkgs#33 (patched `rungvx`), gfire-sigs/gvx#472 to #478 | open | T-2301, T-2281 |
-| #813 | [test machine] requested: the pty tests of T-2299 on an Incus container host, and KVM runs of the machine tier for T-2294 (USER with --podvm-init=image) | open | T-2299, T-2294 |
+| #813 | [test machine] requested: the pty tests of T-2299 on an Incus container host, and KVM runs of the machine tier for T-2294 (USER with --podvm-init=image) | closed (released; Destroyed: eph-12091220-ab72, 2026-12-09) | T-2299, T-2294 |
 
 ## Messages whose title does not start with COORD-NNN
 
