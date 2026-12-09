@@ -19,7 +19,9 @@ use podvm_probe::select::{Rung, Selection};
 use podvm_probe::verdict::Verdict;
 use podvm_probe::Findings;
 
+mod machine_assets;
 mod tiers;
+pub use machine_assets::MachineAssets;
 pub use tiers::assets;
 use tiers::{machine_rows, runsc};
 
@@ -97,6 +99,11 @@ impl Row {
         }
     }
 
+    fn fixed(mut self, fix: &str) -> Row {
+        self.fix = Some(fix.to_string());
+        self
+    }
+
     fn with(mut self, key: &'static str, value: impl Into<String>) -> Row {
         self.evidence.push((key, value.into()));
         self
@@ -138,7 +145,14 @@ pub const RUNGS: &[&str] = &[
 ];
 
 /// The names of the asset rows, in order.
-pub const ASSETS: &[&str] = &["interposer-glibc", "interposer-musl", "podos-kernel"];
+pub const ASSETS: &[&str] = &[
+    "interposer-glibc",
+    "interposer-musl",
+    "podos-kernel",
+    "qemu",
+    "qemu-firmware",
+    "guest-kernel",
+];
 
 /// The facts that the rows read, measured once by [`measure`].
 pub struct Facts<'a> {
@@ -166,6 +180,8 @@ pub struct Facts<'a> {
     pub interposer: (bool, bool),
     /// The standing of the machine tier (T-2291).
     pub machine: super::machine_state::Standing,
+    /// The QEMU, its firmware and the guest kernel (T-2273).
+    pub machine_assets: MachineAssets,
 }
 
 /// Run `f` in a thread and wait at most `bound`: `Err` with one line
@@ -194,6 +210,8 @@ pub fn measure<'a>(
     findings: &'a Findings,
     assessed: &'a Assessment,
     store_root: Option<&std::path::Path>,
+    qemu: &super::machine_state::Qemu,
+    host: &crate::qemu_choice::Host,
     report: &super::Doctor,
 ) -> Facts<'a> {
     let check = |name: &str| report.checks.iter().find(|c| c.name == name);
@@ -231,6 +249,7 @@ pub fn measure<'a>(
         machine: report.machine.clone().unwrap_or_else(|| {
             super::machine_state::Standing::Refused("the standing was not measured".into())
         }),
+        machine_assets: machine_assets::measure(qemu, host, store_root),
         interposer: (
             crate::interpose::object(crate::interpose::Libc::Gnu).is_some(),
             crate::interpose::object(crate::interpose::Libc::Musl).is_some(),

@@ -1,7 +1,7 @@
 //! The disk free against the file-size ceiling (TODO/cli.md T-1337,
 //! T-1690), a check of `podvm doctor`.
 
-use super::Doctor;
+use super::{nearest_existing, Doctor};
 
 /// The disk free against the file-size ceiling: a guest over the
 /// ceiling dies with SIGXFSZ (TODO/machine.md T-1301 leg 3), so free
@@ -12,12 +12,14 @@ use super::Doctor;
 /// compares the two. No ceiling (infinity) is a note. An unreadable
 /// limit or room is a note too: the legs already refuse those, and a
 /// second failure for one cause is noise.
-pub(super) fn examine_ceiling(report: &mut Doctor) {
+pub(super) fn examine_ceiling(root: Option<&std::path::Path>, report: &mut Doctor) {
     const NAME: &str = "disk free against the file-size ceiling";
-    let at = match podvm_image::open_store() {
-        Ok(s) => s.root().display().to_string(),
-        Err(_) => ".".to_string(),
-    };
+    // T-2273: the root is named, not opened; a root that is not there has
+    // the room of its nearest directory.
+    let at = root.map_or_else(
+        || ".".to_string(),
+        |r| nearest_existing(r).display().to_string(),
+    );
     // ⛔ T-1690 (issue 214): the kernel raises SIGXFSZ at the SOFT limit,
     // and every other reader (tier.rs, machine/ssh/qemu.rs, windows/plan.rs,
     // nongoals.rs, pod_hostprobe::space) judges the soft one. The hard limit

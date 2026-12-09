@@ -39,7 +39,8 @@ pub(super) fn runsc(x: &Facts) -> Row {
 }
 
 /// The fix of a refusal that no leg explains (T-2291).
-const FETCH_FIX: &str = "install a qemu-system-x86_64, or run `podvm doctor --fetch` where the \
+pub(super) const FETCH_FIX: &str =
+    "install a qemu-system-x86_64, or run `podvm doctor --fetch` where the \
      store pins a QEMU for this host";
 
 /// The machine tier with KVM and with TCG, and the pvm tier.
@@ -183,6 +184,8 @@ pub fn assets(x: &Facts) -> Vec<Row> {
                 .into(),
         ),
     ];
+    let mut v = v;
+    v.extend(super::machine_assets::rows(&x.machine_assets));
     debug_assert!(v.iter().map(|r| r.name).eq(ASSETS.iter().copied()));
     v
 }

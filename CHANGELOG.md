@@ -8,6 +8,22 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: `podvm doctor` writes nothing into the store; `doctor --json` has the assets of the machine tier, 2026-12-09
+
+Record: T-2273 (partial).
+Deployed: not deployed; no version change.
+
+- `podvm doctor` (text and `--json`) opened the store, which created its
+  root and its directories and swept its staging area. It now names the
+  root and reads it; only `doctor --fetch` creates it. A root that does not
+  exist gives the space of its nearest directory and a `store_mode` line
+  that says so.
+- `doctor --json` has three more `assets` rows (a key is only added):
+  `qemu` (`PODVM_QEMU`, the store copy or PATH; `not_tested` with the fix
+  `podvm doctor --fetch` where a run fetches it), `qemu-firmware` (the UEFI
+  pair) and `guest-kernel` (the pinned Alpine kernel of the store). Each
+  has `available`, `reason`, `fix` and `evidence`; none fetches.
+
 ### Fixed: `exec` into a run of the incus or machine tier runs as the user of the run, and the incus tier gives the command its `HOME`, 2026-12-09
 
 Record: T-2302.

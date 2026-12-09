@@ -168,12 +168,22 @@ fn the_store_mode_row_names_an_exposed_table_by_its_modes() {
     assert!(text.contains("table is mode 600"), "{text}");
     assert!(!text.contains("note store_mode"), "{text}");
 
+    // A root that exists and is closed; a root that is not there yet
+    // (T-2273: a doctor creates none).
+    let here = std::env::temp_dir();
+    let mut d = Doctor::default();
+    examine_store_mode(&here, None, &mut d);
+    assert_eq!(d.exit_code(false), 0);
+    let line = format!(
+        "ok store_mode: {} is reachable by its owner only",
+        here.display()
+    );
+    assert!(d.render("tcg").contains(&line));
     let mut d = Doctor::default();
     examine_store_mode(root, None, &mut d);
-    assert_eq!(d.exit_code(false), 0);
     assert!(d
         .render("tcg")
-        .contains("ok store_mode: /s/podvm is reachable by its owner only"));
+        .contains("ok store_mode: /s/podvm does not exist yet; podvm creates it"));
 }
 
 /// TODO/cli.md T-1667: a MISSING of the scope group fails only under
@@ -219,6 +229,15 @@ fn bare_facts<'a>(
         )),
         interposer: (true, false),
         machine: machine_state::standing(a, &machine_state::Qemu::OnPath),
+        machine_assets: rungs::MachineAssets {
+            qemu: machine_state::Qemu::OnPath,
+            program: Some("/usr/bin/qemu-system-x86_64".into()),
+            share: "/usr/share/qemu".into(),
+            firmware: [("edk2-x86_64-code.fd", true), ("edk2-i386-vars.fd", false)],
+            kernel_var: None,
+            kernel_held: None,
+            kernel_pinned: true,
+        },
     }
 }
 

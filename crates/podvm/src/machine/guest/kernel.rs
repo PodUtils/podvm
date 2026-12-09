@@ -152,6 +152,13 @@ fn cached(dir: &Path) -> Option<Assets> {
     })
 }
 
+/// The pinned kernel of the store, read with no fetch and no write: the
+/// file of the kernel where it and each module are there
+/// (TODO/cli.md T-2273, `podvm doctor`).
+pub fn held(store_root: &Path) -> Option<PathBuf> {
+    cached(&store_root.join("machine")).map(|a| a.kernel)
+}
+
 /// The guest's kernel and modules: the variable's kernel, or the pin in
 /// `store_root/machine/`, fetched where it is not there yet.
 pub fn ensure(store_root: &Path) -> Result<Assets, String> {

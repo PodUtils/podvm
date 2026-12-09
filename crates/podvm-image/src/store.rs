@@ -293,8 +293,15 @@ impl Store {
     /// local user. podvm does not change the mode of a root that it did
     /// not create; the banner and `podvm doctor` name it.
     pub fn exposed_mode(&self) -> Option<u32> {
+        Self::exposed_mode_of(&self.root)
+    }
+
+    /// [`Store::exposed_mode`] for a root that is not opened: a read that
+    /// creates nothing (TODO/cli.md T-2273, a `podvm doctor` with no side
+    /// effect). `None` for a root that does not exist.
+    pub fn exposed_mode_of(root: &std::path::Path) -> Option<u32> {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&self.root).ok()?.permissions().mode() & 0o777;
+        let mode = std::fs::metadata(root).ok()?.permissions().mode() & 0o777;
         (mode & 0o077 != 0).then_some(mode)
     }
 

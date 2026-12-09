@@ -267,31 +267,29 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     let profile = standing.line();
     report.machine = Some(standing);
     examine_legs(&assessed, &qemu, &mut report);
-    examine_ceiling(&mut report);
     examine_memfd_exec(
         podvm_probe::probes::chroot_usable(&findings),
         podvm_enter::memfd::memfd_exec(),
         &mut report,
     );
-    let store = podvm_image::open_store();
+    // T-2273: a doctor writes nothing into the store. It names the root
+    // and reads it where it exists; only `--fetch` opens (creates) it.
+    let store = podvm_image::default_root();
     match &store {
-        Ok(store) => examine_store_mode(
-            store.root(),
-            crate::store_reach::Reach::of(store),
-            &mut report,
-        ),
+        Ok(root) => examine_store_mode(root, crate::store_reach::Reach::at(root), &mut report),
         Err(e) => report.note(
             "store_mode",
-            format!("podvm cannot open its store to read the mode of its root: {e}"),
+            format!("podvm cannot name its store to read the mode of its root: {e}"),
         ),
     }
-    let store_root = store.as_ref().ok().map(|s| s.root());
+    let store_root = store.as_deref().ok();
+    examine_ceiling(store_root, &mut report);
     // T-1667: the scope group. T-2273: the rung group reads the same
     // findings and the scope rows.
     scope::examine(store_root, &qemu, &mut report);
     let selection = podvm_probe::select::Selection::choose(&findings);
     let selected = rungs::selected(&findings, &selection);
-    let facts = rungs::measure(&findings, &assessed, store_root, &report);
+    let facts = rungs::measure(&findings, &assessed, store_root, &qemu, &host, &report);
     report.rungs = rungs::rows(&facts, &selection, selected.rung);
     report.assets = rungs::assets(&facts);
     report.selected = Some(selected);
@@ -315,6 +313,14 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     report.exit_code(strict)
 }
 
+/// The root, or the nearest directory above it that exists: a place whose
+/// free space a doctor can read with no write (T-2273).
+fn nearest_existing(root: &std::path::Path) -> &std::path::Path {
+    root.ancestors()
+        .find(|p| p.exists())
+        .unwrap_or(std::path::Path::new("/"))
+}
+
 /// TODO/supervise.md T-1715. The store root keeps the container table, and
 /// the table keeps each `-e` value: a root that group or other can reach
 /// gives them to each local user. A note, not a failure: podvm runs, and
@@ -325,7 +331,14 @@ fn examine_store_mode(
     report: &mut Doctor,
 ) {
     let Some(r) = reach else {
-        let owner = format!("{} is reachable by its owner only", root.display());
+        let owner = if root.exists() {
+            format!("{} is reachable by its owner only", root.display())
+        } else {
+            format!(
+                "{} does not exist yet; podvm creates it for its owner only at its first write",
+                root.display()
+            )
+        };
         return report.ok("store_mode", owner);
     };
     // TODO/cli.md T-2108 (OR-B42-08): the modes of the parts decide.

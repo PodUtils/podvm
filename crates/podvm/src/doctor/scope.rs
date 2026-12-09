@@ -304,7 +304,10 @@ fn proxy(report: &mut Doctor) {
 
 /// The free space of the store against the floor.
 fn space(root: &std::path::Path, report: &mut Doctor) {
-    match podvm_image::space::read(&root.to_string_lossy()) {
+    // T-2273: a root that does not exist yet has the space of the nearest
+    // directory that does; a doctor creates nothing to measure it.
+    let at = super::nearest_existing(root);
+    match podvm_image::space::read(&at.to_string_lossy()) {
         Ok(h) if h.free.bytes >= SPACE_FLOOR => report.ok(
             "scope.space",
             format!(

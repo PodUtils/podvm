@@ -29,6 +29,13 @@ impl Reach {
         Some(Reach::read(store.root(), root))
     }
 
+    /// [`Reach::of`] for a root that is not opened (a read that creates
+    /// nothing, TODO/cli.md T-2273).
+    pub(crate) fn at(root: &Path) -> Option<Reach> {
+        let mode = podvm_image::Store::exposed_mode_of(root)?;
+        Some(Reach::read(root, mode))
+    }
+
     fn read(dir: &Path, root: u32) -> Reach {
         use std::os::unix::fs::PermissionsExt;
         let mode = |name: &str| {
