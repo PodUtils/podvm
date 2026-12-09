@@ -3362,7 +3362,7 @@ Move the pin and its SHA-256 to 0.17.1 (from static-pkgs where `pod-release veri
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
