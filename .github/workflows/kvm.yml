@@ -836,7 +836,7 @@ jobs:
   # under TCG (experiment 469).
   init:
     if: always() && (inputs.only == '' || inputs.only == 'init')
-    name: the saved state of an init guest under KVM (experiments 468 and 469)
+    name: the saved state of an init guest under KVM (experiments 468, 469 and 521)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -942,6 +942,18 @@ jobs:
           fi
           exit "$rc"
 
+      - name: experiment 521, podvm box on the machine tier (T-2305, T-2310)
+        if: always()
+        run: |
+          rc=0
+          timeout 30m sh experiments/521-box-kvm.sh || rc=$?
+          if pgrep -a qemu-system; then
+            echo "an emulator stayed after the run"
+            sudo pkill -9 qemu-system || true
+            rc=1
+          fi
+          exit "$rc"
+
       - name: keep the transcripts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -951,6 +963,7 @@ jobs:
             experiments/results/init-image.txt
             experiments/results/init-bench.txt
             experiments/results/tcg-smp-start.txt
+            experiments/results/box-kvm.txt
           if-no-files-found: warn
 
   # TODO/probe.md T-1907: under QEMU user mode the open of /dev/kvm and its
