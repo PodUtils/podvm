@@ -840,7 +840,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2286](probe.md) | P2 | L | none | probe | open | A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0 |
 | [T-2287](probe.md) | P1 | M | none | probe | partial | The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image |
 | [T-2288](gate.md) | P2 | L | none | gate | open | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
-| [T-2289](cli.md) | P2 | M | none | cli | open | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
+| [T-2289](cli.md) | P2 | M | none | cli | partial | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
 | [T-2290](machine.md) | P3 | S | none | machine | open | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
 | [T-2291](cli.md) | P2 | M | none | cli | open | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
 | [T-2292](cli.md) | P2 | L | none | cli | open | `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers |
@@ -850,7 +850,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-781 entries: 42 open, 51 partial, 10 blocked, 678 done.
+781 entries: 41 open, 52 partial, 10 blocked, 678 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -861,9 +861,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 303 | 327 |
-| P2 | 30 | 23 | 5 | 246 | 304 |
+| P2 | 29 | 24 | 5 | 246 | 304 |
 | P3 | 11 | 5 | 5 | 53 | 74 |
-| **All** | 42 | 51 | 10 | 678 | 781 |
+| **All** | 41 | 52 | 10 | 678 | 781 |
 
 ## Work order
 

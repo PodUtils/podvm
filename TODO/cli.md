@@ -8254,7 +8254,7 @@ The table test passes; `podvm box` in a checkout with a `.podvm.toml` takes its 
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8281,6 +8281,9 @@ The fault is easy to hit: a launcher of machine guests on a Colab runtime runs a
 
 `PODVM_STORE=/tmp/a podvm run -d --name x mirror.gcr.io/library/alpine:3.20 sleep 60`, then, with no variable, `podvm ps` prints the empty table on stdout and one stderr line that names the default store and says that `/tmp/a` holds 1 running container, `podvm stop x` exits 1 and names both stores and the variable to set, and the `--report` of the run has `"store": "/tmp/a"`. The table test fails on the old code.
 
+## Done
+
+**Partial (2026-12-09).** `1dc62c1d` to `acad59eb`: an empty table of `ps` (no filter) gives one line on stderr that names the store it read and the count of containers of another store of the caller ("podvm ps: no containers in store A; store B holds 1 container (set PODVM_STORE=B to read it)"), and `logs`, `stop`, `kill`, `wait`, `rm` and `inspect` of a NAME that only another store holds add "no container NAME in store A; one exists in store B (set PODVM_STORE=B)"; stdout and the exit codes do not change. The other stores are the roots of `PODVM_STORE`, XDG and HOME and an index of the stores that the verbs of the caller used (`$XDG_STATE_HOME/podvm/stores`, one file for each store, written by the verbs, not by `create` of the library). A store is read only where it is a real directory of the caller, with no lock and no write, and only a count or the one name asked for comes out. The table tests in `lifecycle/tests/other_store.rs` pass, and the `create` test of podvm-supervise checks that it writes nothing under the state dir of the caller. On the cloud host as root, `PODVM_STORE=B podvm run -d --name x ...` then `podvm ps` gave the line. Remaining: the field `Store` in `--report` and `inspect`, `ps --all-stores`, `system info '{{.StoreSource}}'`, the not-found lines of `exec` and `cp`, and a store of another user.
 
 # T-2291: `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet
 

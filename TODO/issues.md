@@ -687,7 +687,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | open | T-2265, T-2270, T-2269 |
 | #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos) | open | T-2270, T-2269 |
-| #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | open | T-2277 |
+| #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
 | #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281 |
 | #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
