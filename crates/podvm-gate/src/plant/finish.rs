@@ -50,13 +50,14 @@ pub(super) fn finish_run(plant: &mut Plant, root: &Path, scratch: &str) -> i32 {
         "prints U+26D4",
         scratch,
         &|| {
-            let text = read_file(root, "crates/podvm/src/run.rs");
+            // The help of run is in run/help.rs since T-2292.
+            let text = read_file(root, "crates/podvm/src/run/help.rs");
             let out = sub_first_per_line(
                 &text,
-                "refused: do not run any COMMAND",
-                &format!("refused: do not run any COMMAND {glyph}"),
+                "A line gives a flag, what it does",
+                &format!("A line gives a flag {glyph}, what it does"),
             );
-            write_file(root, "crates/podvm/src/run.rs", &out);
+            write_file(root, "crates/podvm/src/run/help.rs", &out);
             true
         },
     );
