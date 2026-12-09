@@ -8,6 +8,16 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the command of `--podvm-init=image` on the runsc tier gets the capabilities of the run, 2026-12-09
+
+Record: T-2293.
+Deployed: not deployed; no version change.
+
+`runsc exec` gave the command the capability sets of the init. podvm now
+starts the command with `runsc exec --process FILE`: the set of the run
+(docker default, `--cap-add`, `--cap-drop`, `--privileged`) is the bounding
+set, and only uid 0 holds it as permitted and effective. No inheritable set.
+
 ### Added: the store of a run in `--report` and `inspect`, `ps --all-stores`, `.StoreSource`, 2026-12-09
 
 Record: T-2289.

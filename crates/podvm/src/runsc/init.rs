@@ -350,18 +350,13 @@ fn boot_then_run(
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    // TODO/enter.md T-2280: the ids of `-u`, else of the `USER` of the
-    // image, with the groups that the image gives them.
-    let user = Some((job.user, job.groups.as_slice()));
+    // TODO/enter.md T-2280, T-2293: the command runs from a process file
+    // with the ids of `-u`, else of the `USER` of the image, its groups,
+    // and the capability sets of the run (not those of the init).
+    let file = log.with_file_name("process.json"); // in the bundle: it goes with the run
+    super::process::write(job, &file)?;
     let mut cmd = Command::new(runsc);
-    cmd.args(exec_args(
-        state,
-        id,
-        user,
-        &job.workdir,
-        &job.env,
-        &job.argv,
-    ));
+    cmd.args(super::process::exec_args(state, id, &file));
     if job.stdin.is_some() {
         cmd.stdin(Stdio::piped());
     }

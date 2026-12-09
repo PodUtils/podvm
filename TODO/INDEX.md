@@ -844,7 +844,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2290](machine.md) | P3 | S | none | machine | partial | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
 | [T-2291](cli.md) | P2 | M | none | cli | done | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
 | [T-2292](cli.md) | P2 | L | none | cli | open | `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers |
-| [T-2293](enter.md) | P3 | M | none | enter | open | A command of `runsc exec` keeps the capabilities of the init of the sandbox |
+| [T-2293](enter.md) | P3 | M | none | enter | partial | A command of `runsc exec` keeps the capabilities of the init of the sandbox |
 | [T-2294](enter.md) | P2 | M | none | machine | partial | The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 | [T-2295](enter.md) | P2 | S | none | machine | partial | The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 | [T-2296](machine.md) | P1 | S | none | machine | partial | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
@@ -857,7 +857,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-788 entries: 39 open, 55 partial, 9 blocked, 685 done.
+788 entries: 38 open, 56 partial, 9 blocked, 685 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -869,8 +869,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
 | P2 | 27 | 25 | 5 | 252 | 309 |
-| P3 | 11 | 6 | 4 | 54 | 75 |
-| **All** | 39 | 55 | 9 | 685 | 788 |
+| P3 | 10 | 7 | 4 | 54 | 75 |
+| **All** | 38 | 56 | 9 | 685 | 788 |
 
 ## Work order
 

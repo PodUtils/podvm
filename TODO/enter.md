@@ -6983,7 +6983,7 @@ On a host that denies a fresh proc (a Colab runtime, or the container of T-2288)
 **Milestone:** none
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7004,6 +7004,10 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 ## Prove
 
 `podvm run --rm --podvm-tier=runsc --podvm-init=image nginxinc/nginx-unprivileged:alpine grep Cap /proc/self/status` shows `CapInh: 0000000000000000` and the bounding set of docker, and the table test of the spec fails on the old code.
+
+## Done
+
+**Partial (2026-12-09).** The command of `--podvm-init=image` on the runsc tier now starts with `runsc exec --process FILE` (`runsc/process.rs`). The process file holds the argv, environment, directory, the user with its groups, and the capabilities of the run (`runsc::capabilities`, the same as the process of a run with no init): the set of the run is the bounding set, and uid 0 only holds it as permitted and effective; the inheritable and ambient sets are empty. The table test `the_command_takes_the_capability_sets_of_the_run` pins default, `--cap-add`, `--cap-drop`, `--cap-drop ALL`, `--privileged`, and `-u` of a user that is not root. Remaining: the run of the Prove on a host with the runsc tier (runsc is not installed in the worker's host). A capability that `--cap-add` gives and the init does not hold (CAP_NET_ADMIN and others of `CAPS` in `runsc/init.rs`) may be refused or dropped by gVisor: check it in that run.
 
 # T-2294: The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image
 
