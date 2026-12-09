@@ -363,18 +363,22 @@ pub fn main(args: &[String]) -> i32 {
     i32::from(!failed.is_empty())
 }
 
-/// The line of each `-v` of a run on stderr: a 9p mount where `copy` is
-/// `None`, else a copy into the guest, with its cause ([`copy_cause`]).
+/// The line of each `-v` of a run on stderr, TODO/machine.md T-2290. A
+/// copy into the guest (`copy` is its cause, [`copy_cause`]) prints always:
+/// docker would share the directory, so a write in the guest does not
+/// return to the host. A 9p mount that works as asked prints only with
+/// `loud` (`--verbose`, not `-q`), with the references to the record.
 /// TODO/machine.md T-1968: a sized disk (`disk`) holds the root and not a
-/// 9p mount, so the line says that the disk does not bound the volume.
+/// 9p mount, so a loud line says that the disk does not bound the volume.
 pub fn notices(
     verb: &str,
     volumes: &[(std::path::PathBuf, String, bool)],
     mapped: &[String],
     copy: &Option<String>,
     disk: bool,
+    loud: bool,
 ) {
-    for line in notice_lines(verb, volumes, mapped, copy.as_deref(), disk) {
+    for line in notice_lines(verb, volumes, mapped, copy.as_deref(), disk, loud) {
         eprintln!("{line}");
     }
 }
@@ -386,6 +390,7 @@ pub fn notice_lines(
     mapped: &[String],
     copy: Option<&str>,
     disk: bool,
+    loud: bool,
 ) -> Vec<String> {
     let mut lines = Vec::new();
     let unbounded = if disk {
@@ -398,15 +403,23 @@ pub fn notice_lines(
         if let Some(why) = copy {
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest} is a copy into the guest: {why}, \
-                 so writes in the guest do not return to the host (TODO/machine.md T-1723)"
+                 so writes in the guest do not return to the host{}",
+                if loud { " (TODO/machine.md T-1723)" } else { "" }
+            ));
+        } else if !loud {
+        } else if mapped.contains(guest) && *ro {
+            lines.push(format!(
+                "podvm {verb}: machine tier: -v {host}:{guest}:mapped,ro is a read-only 9p mount \
+                 with {MAPPED_MODEL}: the guest sees the owners and modes that user.virtfs.* \
+                 attributes of the host files hold, and writes nothing{unbounded} \
+                 (TODO/machine.md T-2103)"
             ));
         } else if mapped.contains(guest) {
             lines.push(format!(
-                "podvm {verb}: machine tier: -v {host}:{guest}:mapped{} is a 9p mount with \
+                "podvm {verb}: machine tier: -v {host}:{guest}:mapped is a 9p mount with \
                  {MAPPED_MODEL}: the owners and modes of the guest live in user.virtfs.* \
                  attributes of the host files, which the host user owns{unbounded} \
-                 (TODO/machine.md T-2103)",
-                if *ro { ",ro" } else { "" }
+                 (TODO/machine.md T-2103)"
             ));
         } else if *ro {
             lines.push(format!(

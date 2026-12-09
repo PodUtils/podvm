@@ -162,6 +162,13 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
             &["copy"],
         ),
         (None, false, true, &[":mapped is a 9p mount"], &["copy"]),
+        (
+            None,
+            true,
+            true,
+            &[":mapped,ro is a read-only 9p mount", "writes nothing"],
+            &["copy", "host user owns", "lands"],
+        ),
     ];
     for (copy, ro, is_mapped, has, not) in rows {
         let m = if *is_mapped {
@@ -169,7 +176,12 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
         } else {
             Vec::new()
         };
-        let lines = notice_lines("run", &vol(*ro), &m, *copy, false);
+        // T-2290: without --verbose only a copy prints, with no reference
+        // to the record.
+        let quiet = notice_lines("run", &vol(*ro), &m, *copy, false, false);
+        assert_eq!(quiet.len(), usize::from(copy.is_some()), "{quiet:?}");
+        assert!(quiet.iter().all(|l| !l.contains("TODO/")), "{quiet:?}");
+        let lines = notice_lines("run", &vol(*ro), &m, *copy, false, true);
         assert_eq!(lines.len(), 1, "{lines:?}");
         for w in *has {
             assert!(lines[0].contains(w), "no {w}: {}", lines[0]);
