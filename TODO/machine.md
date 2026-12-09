@@ -9974,7 +9974,7 @@ In 2 of 7 runs of the job, the phase "process-update" of experiment 479 lowered 
 
 ## Premise
 
-incusd applies a count of CPUs through its balancer, which runs after the change of the configuration and on other events; on a runner of 4 CPUs with one instance it may not rebalance in 30 s (an estimate). The cause is not known (-).
+Cause (read in lxc/incus `v6.0.0`): incusd applies a count of CPUs only in its balancer `deviceTaskBalance` (`cmd/incusd/devices.go:416`). The balancer has no timer. It runs on a CPU hotplug event or on a message of `cgroup.DeviceSchedRebalance` (`devices.go:679-692`). `lxc.Update` sends that message with `cgroup.TaskSchedulerTrigger` for a changed `limits.cpu` (`internal/server/instance/drivers/driver_lxc.go:4695-4697`) during the live apply, before it writes the new config to the database (`driver_lxc.go:4804`). The balancer loads the instances from the database (`devices.go:472`, `instance.LoadNodeAll`). It can read the old count, 2, and set the old cpuset. The send is non-blocking on a channel of 2 slots, and a full channel drops the event (`internal/server/cgroup/cgroup_cpu.go:10-19`), so a busy balancer can also miss it. Nothing runs the balancer again, so a longer wait cannot help (the log of the last miss: 30 s, 2 CPUs). The incusd log of the missing run has no line "re-balancing" after the change (the log level is not debug, so this is -).
 
 ## Approach
 
@@ -9982,8 +9982,8 @@ Read the code of incusd 6.0 for the balancer of `limits.cpu` (when it runs), and
 
 ## Decision
 
--
+podvm cannot make the count hold from the API: a second PATCH of the same count sends no event (the daemon sends one only for a changed key), and a pinned set goes through the same balancer. Experiment 479 now waits 5 s, then sends a new event (count + 1, then the count again), at most 3 rounds, and prints one line for each round. The product keeps its line: `podvm update` reports the config of incusd, which holds; the cpuset follows the next event of incusd. A user can set the count again. (Whether podvm should do the toggle itself is open: it needs a read of the cpuset in the instance; not done, P3.)
 
 ## Prove
 
-Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, or podvm sets a pinned set that applies at once and says so in its line.
+Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row.
