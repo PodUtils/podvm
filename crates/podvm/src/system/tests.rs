@@ -13,7 +13,7 @@ fn system_usage_is_plain_ascii() {
 /// and renders blank, which is the wrong answer that looks right.
 #[test]
 fn the_declared_fields_are_the_built_ones() {
-    let built: Vec<&str> = fields_from(Rung::Chroot, true, false, "/nowhere".into())
+    let built: Vec<&str> = fields_from(Rung::Chroot, true, false, "/nowhere".into(), "env")
         .iter()
         .map(|(k, _)| *k)
         .collect();
@@ -31,7 +31,7 @@ fn the_declared_fields_are_the_built_ones() {
 /// covered the other way by the userland test below.
 #[test]
 fn the_entered_rung_is_namespace_where_selected() {
-    let fields = fields_from(Rung::Namespace, true, true, "/nowhere".into());
+    let fields = fields_from(Rung::Namespace, true, true, "/nowhere".into(), "env");
     assert_eq!(pick(&fields, "Rung"), "namespace");
     assert_eq!(pick(&fields, "EnteredRung"), "namespace");
 }
@@ -41,10 +41,10 @@ fn the_entered_rung_is_namespace_where_selected() {
 /// selection: the field names what `run` enters with.
 #[test]
 fn the_entered_rung_is_userland_where_chroot_is_denied() {
-    let fields = fields_from(Rung::Interpose, false, false, "/nowhere".into());
+    let fields = fields_from(Rung::Interpose, false, false, "/nowhere".into(), "env");
     assert_eq!(pick(&fields, "Rung"), "interpose");
     assert_eq!(pick(&fields, "EnteredRung"), "userland");
-    let fields = fields_from(Rung::Chroot, true, false, "/nowhere".into());
+    let fields = fields_from(Rung::Chroot, true, false, "/nowhere".into(), "env");
     assert_eq!(pick(&fields, "EnteredRung"), "chroot");
 }
 
@@ -61,11 +61,11 @@ fn a_denied_chroot_reads_userland_whatever_the_selection() {
         Rung::Chroot,
         Rung::Interpose,
     ] {
-        let fields = fields_from(selection, false, false, "/nowhere".into());
+        let fields = fields_from(selection, false, false, "/nowhere".into(), "env");
         assert_eq!(pick(&fields, "Rung"), selection.word());
         assert_eq!(pick(&fields, "EnteredRung"), "userland", "{selection:?}");
     }
-    let fields = fields_from(Rung::Supervise, true, false, "/nowhere".into());
+    let fields = fields_from(Rung::Supervise, true, false, "/nowhere".into(), "env");
     assert_eq!(pick(&fields, "EnteredRung"), "chroot");
 }
 

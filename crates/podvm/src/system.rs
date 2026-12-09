@@ -58,12 +58,15 @@ usage: podvm system info [--format T]
                file could not be read.
 
   Fields: .Parity .ParityRows .ExitCodes .Version .Rung .EnteredRung
-          .StrictOk .Store .Banner .Platform .Kernel .Verbs .VerbsNative
+          .StrictOk .Store .StoreSource .Banner .Platform .Kernel .Verbs .VerbsNative
           .VerbsDegraded .VerbsStub .VerbsNone .VolumeOverlay
 
   .VolumeOverlay  {\"rungs\":[\"namespace\"],\"held\":B}: the rungs that hold
                -v H:G:overlay, and B true where the rung of this host is
                one of them (TODO/enter.md T-2101)
+
+  .StoreSource  where .Store comes from: `--store`, `env` (PODVM_STORE),
+               `xdg` (XDG_DATA_HOME) or `home` (HOME) (TODO/cli.md T-2289)
 
   --format T   the template language of `podvm images --help`, with no
                `table`. .Parity is already a JSON document, so {{.Parity}}
@@ -125,6 +128,7 @@ pub const FIELDS: &[&str] = &[
     "EnteredRung",
     "StrictOk",
     "Store",
+    "StoreSource",
     "Banner",
     "Platform",
     "Kernel",

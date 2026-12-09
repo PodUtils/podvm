@@ -358,6 +358,7 @@ fn collect() -> Vec<(&'static str, String)> {
         crate::ladder::ns_reachable(&findings),
         selection.exit_code(podvm_probe::select::Strictness::Refuse) == 0,
         store,
+        crate::names::store::source(),
     )
 }
 
@@ -403,6 +404,7 @@ pub(super) fn fields_from(
     chroot_usable: bool,
     strict_ok: bool,
     store: String,
+    store_source: &str,
 ) -> Vec<(&'static str, String)> {
     let count = |s: parity::Status| {
         parity::TABLE
@@ -427,6 +429,7 @@ pub(super) fn fields_from(
         ),
         ("StrictOk", strict_ok.to_string()),
         ("Store", store),
+        ("StoreSource", store_source.to_string()),
         // ⭐ T-0804 rule 1: the banner is suppressible by CONFIG and never by
         // the command line, and whether a machine has suppressed it is itself
         // reported. A silent banner nobody can tell from an absent one is the

@@ -4,6 +4,20 @@
 //! --store DIR`); a word further on belongs to the verb or the payload,
 //! and stays.
 
+/// TODO/cli.md T-2289: `--store` gave the store of this process (it sets
+/// `PODVM_STORE`, so the variable alone cannot tell the two apart).
+static FROM_FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The word for `system info '{{.StoreSource}}'`: `--store`, `env`, `xdg`
+/// or `home`.
+pub fn source() -> &'static str {
+    if FROM_FLAG.load(std::sync::atomic::Ordering::Relaxed) {
+        "--store"
+    } else {
+        podvm_image::Store::source_from(&|k| std::env::var_os(k))
+    }
+}
+
 /// Take `--store DIR` (or `--store=DIR`) out of `argv` and set
 /// `PODVM_STORE` to DIR. A `--store` with no value is a flag error.
 ///
@@ -34,6 +48,7 @@ pub fn take(mut argv: Vec<String>) -> Vec<String> {
         }
         // SAFETY: one thread (the contract of this function).
         unsafe { std::env::set_var("PODVM_STORE", &value) };
+        FROM_FLAG.store(true, std::sync::atomic::Ordering::Relaxed);
         break;
     }
     argv
