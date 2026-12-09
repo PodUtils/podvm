@@ -684,7 +684,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #785 | .podvm.toml: repository configuration for podvm box (podos set/image pin, siblings, caches, mounts, env, and guarded setup) | open | T-2274 |
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
-| #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | open | T-2265, T-2270, T-2269 |
+| #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | closed (released; Destroyed: eph-12080715-e206, 2026-12-09) | T-2265, T-2270, T-2269 |
 | #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos); answered by PodUtils/podos#31 (COORD-014 of podos: CONFIG_DUMMY=y in podos-20261208-766fa28) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
@@ -703,7 +703,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
-| #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | open | T-2289, T-2262 |
+| #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | closed (released; Destroyed: eph-12090715-80ea, 2026-12-09) | T-2289, T-2262 |
 
 ## Messages whose title does not start with COORD-NNN
 

@@ -677,7 +677,7 @@
 785 issue open
 786 issue open
 787 issue open
-788 issue open
+788 issue closed
 789 issue open
 790 issue open
 791 issue closed
@@ -696,4 +696,4 @@
 804 issue open
 805 issue open
 806 issue open
-807 issue open
+807 issue closed

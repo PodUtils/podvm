@@ -56,8 +56,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * T-2299 (new): three pty tests fail on a host in an Incus container (the
   test machines are of this kind), on old bases too. Do not take such a
   failure as a regression until T-2299 is done.
-* T-2285 (P1, #798) is done to the owner's acceptance: the run goes on
-  with no `/proc` and one line; `PODVM_PROC=require` stops it with 125.
+* T-2285 (P1, #798) stays partial. Its first step is done: the run goes
+  on with no `/proc` and one line. The bind at EACCES, `--podvm-proc`, the
+  `proc:` field of `--report` and `inspect`, and the run of uid 1000 on the
+  Colab-like host remain.
 * This session released the test machines of requests #788 and #807.
 * The issue catalogue is #787. Its comment of 2026-12-09 gives the state of
   each open COORD issue.
