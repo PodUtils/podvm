@@ -8439,3 +8439,47 @@ Checks added (2026-12-09): the runsc section of `scripts/dev/colab-like.sh` prin
 **Amended (2026-12-09), the runsc half.** `colab.yml` run 48339040812 (`069eb06`, runsc in the confined container of the job): `--hostname h`, `--add-host foo:10.9.8.7`, `--ulimit nofile=512:512` and `--security-opt no-new-privileges` hold in the payload, and `--label a=b` exits 125 with its line (`runsc PASS` for each). Remaining: a run of the unkernel tier.
 
 **Amended (2026-12-09), one writer.** The files `/etc/hostname` and `/etc/hosts` of a tree have one writer in podvm: `write_tree` in `crates/podvm/src/runsc/applied.rs`, which writes through `Root` of `pod-rootfs` (a link is replaced and never followed; no path leaves the tree) and keeps only the text of the lines. The own `unlink` and `create_new` code is gone. The namespace rung writes `/etc/hosts` in the completion of `pod-rootfs` (`net::hosts`), which `pod-rootfs` does not offer as a light entry: see the COORD `(to podcrates)` for it.
+
+# T-2314: The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`)
+
+**Source:** the seventeenth outside pass ([report](../docs/history/outside-pass-2026-12-09.md)); PodUtils/podvm#816
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The pass found no P0 and no P1: two P2 findings and eight P3 findings (QA-B44-01 to QA-B44-10, the report). The help of `--pids-limit` does not say that it needs a delegated cgroup2 subtree (QA-B44-03), and `rm -f` of a container that is not there prints a line that docker does not print (QA-B44-06).
+
+## Premise
+
+The tester was a fresh agent with the bundle and an SSH lane to a machine of the fleet. Its other tools could still reach the host of the checkout, so the pass is blind by its brief and not by its tools. Most findings are known differences with a reason in the record.
+
+## Approach
+
+Fix the two faults with a row in an existing table. Record the rest with a reason. QA-B44-02 (no network namespace on the namespace rung) belongs to T-2113 (#714).
+
+## Decision
+
+QA-B44-04: `/tmp` is the tmpfs of the rung, so it stays writable under `--read-only`; the gap is in `docs/limits.md` (T-2108). QA-B44-07 stays open: the notes are true; their text belongs to T-1911.
+
+## Prove
+
+Each finding has a disposition in this entry; each fixed one has its test; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Done (2026-12-09).** The dispositions:
+
+- QA-B44-01, not a fault: the bump of the version comes at the release.
+- QA-B44-02, open under T-2113 (#714): the namespace rung opens no network namespace, so `--network none` is refused by name. The gap is now in [Limits](../docs/limits.md).
+- QA-B44-03, fixed: the help of `--pids-limit` says "(cgroup2)" and that the run is refused by name where the host has no delegated subtree (`parity/flags.rs`; the drift test of the help and the manual passes).
+- QA-B44-04, documented, no change (see Decision).
+- QA-B44-05, documented difference: `start -a` is refused.
+- QA-B44-06, fixed: `rm -f NAME` of a container that is not there exits 0 and prints nothing (docker, since 23.0); `rm` with no `-f` keeps exit 1 and its line. Test: `lifecycle_exit_of_a_missing_name_is_dockers_code_with_one_line` (two rows for `rm -f`).
+- QA-B44-07, recorded (see Decision).
+- QA-B44-08, by design: the lines cite the record.
+- QA-B44-09, recorded: the inspect keys of podvm stay.
+- QA-B44-10, not a fault of podvm: the host has no `man`; `podvm man --no-pager` works.

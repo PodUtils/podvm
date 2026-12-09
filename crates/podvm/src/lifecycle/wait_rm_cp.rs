@@ -176,8 +176,8 @@ const RECONCILE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 /// The usage of `rm` (TODO/cli.md T-1831: `-v` is in it).
 pub(crate) const RM_USAGE: &str =
     "usage: podvm rm [-f|--force] [-v|--volumes] [--podvm-tier incus] <container> [container...]
-  -f, --force    kill a running container first; a name that is not there is named, not
-                 an error, as docker does
+  -f, --force    kill a running container first; a name that is not there is no error and
+                 prints nothing, as docker does
   -v, --volumes  taken and does nothing: podvm has no named or anonymous volume
   --podvm-tier incus  an instance of incus; of the other flags it takes -f only";
 
@@ -227,10 +227,10 @@ pub fn rm(args: &[String]) -> i32 {
         code = match remove_tree(&s, want, force) {
             Ok(None) => code,
             Ok(Some(c)) => c,
-            // TODO/cli.md T-2079 (OR-B39-19): docker's `rm -f` names a
-            // container that is not there and fails nothing for it.
+            // TODO/cli.md T-2314 (QA-B44-06): docker's `rm -f` (since 23.0)
+            // fails nothing and prints nothing for a container that is not
+            // there. The hint prints only where another store holds it.
             Err(e) if force && matches!(e.1, Some(pod_core::Class::NotFound)) => {
-                eprintln!("podvm rm: {e}");
                 super::other_store::hint("rm", Some(want));
                 code
             }

@@ -8,6 +8,19 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the findings of the seventeenth outside pass, 2026-12-09
+
+Record: T-2314 (PodUtils/podvm#816).
+Deployed: not deployed; no version change.
+
+- `podvm rm -f NAME` of a container that is not there exits 0 and prints
+  nothing, as docker does since 23.0. `rm` with no `-f` keeps its error.
+- The help of `--pids-limit` says that it needs a delegated cgroup2
+  subtree (as `--memory` and `--cpus` do), and the run is refused by name
+  where the host has none.
+- `docs/limits.md` names the gap of `--network none` on the namespace
+  rung.
+
 ### Added: a host root can run its payload in its subordinate id range, 2026-12-09
 
 Record: T-2286 (PodUtils/podvm#799).

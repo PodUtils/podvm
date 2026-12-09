@@ -1,8 +1,8 @@
 //! TODO/supervise.md T-1805: a name that resolves to nothing exits 1 on
 //! each lifecycle verb, with one line on stderr, as docker 29.9.2 does
 //! (measured 2026-11-14) and as podvm's own table of exit codes says.
-//! TODO/cli.md T-2079 (OR-B39-19): `rm -f` names the name and exits 0, as
-//! the CLI of docker does for a container that is not there.
+//! TODO/cli.md T-2314 (QA-B44-06): `rm -f` of a name that is not there
+//! exits 0 and prints nothing, as docker does.
 
 use std::process::{Command, Stdio};
 
@@ -39,7 +39,6 @@ fn lifecycle_exit_of_a_missing_name_is_dockers_code_with_one_line() {
         (&["stop", "nosuch"], 1),
         (&["restart", "nosuch"], 1),
         (&["rm", "nosuch"], 1),
-        (&["rm", "-f", "nosuch"], 0),
         (&["logs", "nosuch"], 1),
         (&["wait", "nosuch"], 1),
         (&["kill", "nosuch"], 1),
@@ -55,6 +54,16 @@ fn lifecycle_exit_of_a_missing_name_is_dockers_code_with_one_line() {
         assert_eq!(o.status.code(), Some(code), "{args:?}: {err}");
         assert_eq!(err.lines().count(), 1, "{args:?}: {err}");
         assert!(err.contains("nosuch"), "{args:?}: {err}");
+    }
+    // TODO/cli.md T-2314 (QA-B44-06): `rm -f` of a name that is not there
+    // exits 0 and prints nothing, as docker does since 23.0.
+    for args in [
+        &["rm", "-f", "nosuch"][..],
+        &["rm", "-f", "nosuch", "nosuch2"],
+    ] {
+        let o = podvm(args, &store);
+        assert_eq!(o.status.code(), Some(0), "{args:?}");
+        assert!(o.stderr.is_empty() && o.stdout.is_empty(), "{args:?}");
     }
     let _ = std::fs::remove_dir_all(&store);
 }

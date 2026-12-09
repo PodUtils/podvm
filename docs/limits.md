@@ -271,6 +271,11 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   them; an init that reaps late shows them as zombies until then.
 - A denied terminal operation produces a named refusal.
 - Host CA completion changes payload trust data and can be disabled.
+- `--network none` and `--network bridge` are refused with 125: the
+  namespace rung opens no network namespace of its own, so a payload there
+  shares the network of the host and has no way to run with no network
+  (QA-B44-02; T-2113, PodUtils/podvm#714). The machine tier with
+  `--podvm-net none` has no network.
 - `--network broker` (T-1665) holds a payload to an egress broker of the
   run: on the syscall tier the handler refuses each `connect` but the
   broker's, and on the machine tier the guest network is restricted to a

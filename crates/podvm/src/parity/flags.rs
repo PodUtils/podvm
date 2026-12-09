@@ -299,7 +299,8 @@ instance (TODO/cli.md T-1747, TODO/machine.md T-1897)\n\
 --cpus\tN\tnnnnrrnr\ta CPU limit (cgroup2 or incus)\tas -m. N is from 0.01 to 1024 (a whole \
 number is a count of CPUs, a part is a share of time); a value out of its range is a flag error \
 (TODO/machine.md T-1747, TODO/gate.md T-1947)\n\
---pids-limit\tN\tnnnnnrnr\ta process limit\tas -m; the init of a \
+--pids-limit\tN\tnnnnnrnr\ta process limit (cgroup2)\tas -m: pids.max of a leaf of the run where \
+the host delegates a cgroup2 subtree, else refused by name (QA-B44-03); the init of a \
 machine guest holds it in a cgroup of the guest (T-1967). N is from 1 to 4194304\n\
 --storage-opt\tsize=N\trrrrnrnr\tthe size of the root disk\tthe incus tier: a copy of the root \
 device of the default profile; a pool that holds no size (the driver dir) refuses the run \
