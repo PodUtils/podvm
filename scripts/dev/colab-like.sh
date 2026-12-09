@@ -1,0 +1,78 @@
+#!/bin/sh
+# TODO/gate.md T-2288 (PodUtils/podvm#801): the checks that run INSIDE the
+# Colab-like container of .github/workflows/colab.yml.
+#
+# The container is root with CAP_SYS_ADMIN and no NET_ADMIN, under an
+# AppArmor profile that denies a fresh proc mount. Usage:
+#   colab-like.sh PODVM_BINARY OUTDIR
+# Each check writes its stderr to OUTDIR. The script exits 1 where a check
+# that must hold fails, and 2 where the profile does not hold (the host is
+# then not Colab-like, and the other checks mean nothing).
+# The runsc check (T-2281) is recorded only: it never fails the script.
+set -u
+podvm=${1:?usage: colab-like.sh PODVM_BINARY OUTDIR}
+out=${2:?usage: colab-like.sh PODVM_BINARY OUTDIR}
+image=mirror.gcr.io/library/alpine:3.20
+mkdir -p "$out" /mnt/probe || exit 2
+fail=0
+say() { printf '%s\n' "$*"; }
+bad() { say "FAIL: $*"; fail=1; }
+
+say "== profile holds: fresh proc denied, bind of /proc allowed"
+cat /proc/self/attr/current 2>/dev/null | sed 's/^/profile: /' || true
+if unshare -m mount -t proc proc /mnt/probe 2>"$out/probe-fresh.err"; then
+  say "PROFILE DOES NOT HOLD: a fresh proc mounted"
+  exit 2
+fi
+say "fresh proc refused: $(cat "$out/probe-fresh.err")"
+grep -qi 'permission denied' "$out/probe-fresh.err" ||
+  { say "PROFILE DOES NOT HOLD: the refusal is not EACCES"; exit 2; }
+if ! unshare -m mount --bind /proc /mnt/probe 2>"$out/probe-bind.err"; then
+  say "PROFILE DOES NOT HOLD: the bind of /proc failed: $(cat "$out/probe-bind.err")"
+  exit 2
+fi
+for dev in /dev/kvm /dev/net/tun; do
+  [ -e "$dev" ] && { say "PROFILE DOES NOT HOLD: $dev exists"; exit 2; }
+done
+say "profile: ok"
+
+say "== run, default: rc 0 and the T-2285 line on stderr"
+out_run=$("$podvm" run --rm "$image" sh -c 'test -r /proc/self/status; echo $?' \
+  2>"$out/run-default.err")
+rc=$?
+say "rc=$rc stdout=$out_run"
+[ "$rc" -eq 0 ] || bad "default run rc $rc, expected 0"
+grep -q 'no /proc' "$out/run-default.err" ||
+  bad "stderr has no 'no /proc' line (T-2285)"
+
+say "== run, PODVM_PROC=require: rc 125"
+PODVM_PROC=require "$podvm" run --rm "$image" true 2>"$out/run-require.err"
+rc=$?
+say "rc=$rc"
+[ "$rc" -eq 125 ] || bad "require run rc $rc, expected 125 (T-2285)"
+
+say "== banner: proc field (T-2287)"
+"$podvm" run --verbose --rm "$image" true 2>"$out/run-verbose.err"
+rc=$?
+say "rc=$rc"
+grep -q 'proc:' "$out/run-verbose.err" || bad "banner has no 'proc:' field (T-2287)"
+
+say "== doctor --json: valid JSON (exit code recorded)"
+"$podvm" doctor --json >"$out/doctor.json" 2>"$out/doctor.err"
+say "doctor rc=$?"
+if command -v python3 >/dev/null 2>&1; then
+  python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$out/doctor.json" ||
+    bad "doctor --json is not valid JSON"
+else
+  # The runner image holds no python3: the container is plain ubuntu.
+  head -c1 "$out/doctor.json" | grep -q '[{[]' || bad "doctor --json is not JSON"
+fi
+
+say "== runsc tier (T-2281): recorded only"
+"$podvm" run --rm --podvm-tier=runsc "$image" true \
+  >"$out/runsc.out" 2>"$out/runsc.err"
+say "runsc rc=$? (not a gate)"
+
+say "== stderr files"
+for f in "$out"/*.err; do say "--- $f"; cat "$f"; done
+exit "$fail"

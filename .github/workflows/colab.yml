@@ -1,0 +1,92 @@
+# A Colab-like host on a hosted runner.
+#
+# TODO/gate.md T-2288 (PodUtils/podvm#801). A Google Colab CPU runtime is a
+# Docker container with CAP_SYS_ADMIN under an AppArmor profile that denies
+# a fresh proc mount (EACCES) while a bind of /proc works. It has no
+# NET_ADMIN, no /dev/kvm, no /dev/net/tun and no loop device. No hosted
+# runner is like it, so this job makes one: it loads the profile
+# `podvm-colab-like` with apparmor_parser and starts a container under it.
+# `scripts/dev/colab-like.sh` runs inside and checks T-2285 (the line and
+# `PODVM_PROC=require`), T-2287 (the banner), doctor and runsc (T-2281).
+# It is a new workflow, not a job of gate.yml: the gate runs on each push,
+# and this job needs a docker run with SYS_ADMIN, so it stays a job that the
+# lead dispatches by hand (AGENTS.md, section 9, item 5). It builds its own
+# static podvm: gate.yml keeps no build artifact.
+name: colab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: colab
+  cancel-in-progress: false
+
+jobs:
+  colab-like:
+    name: Colab-like host (AppArmor denies a fresh proc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Same path as gate.yml, "static build".
+      - name: bootstrap
+        run: ./scripts/common/bootstrap-env.sh rust bloat cc zig tools
+
+      # The two objects are an input to the binary (T-0702): build them first.
+      - name: interposer, one object per libc
+        run: |
+          cargo build --release -p podvm-gate --bin podvm-interpose-build
+          mkdir -p target/release
+          cp target/x86_64-unknown-linux-musl/release/podvm-interpose-build target/release/
+          ./target/release/podvm-interpose-build
+
+      - name: build
+        run: cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: no PT_INTERP
+        run: |
+          test "$(readelf -l target/x86_64-unknown-linux-musl/release/podvm | grep -c INTERP)" -eq 0
+
+      # The sketch of the issue: what Docker's default allows, plus mount,
+      # and no fresh proc.
+      - name: load the profile podvm-colab-like
+        run: |
+          sudo tee /etc/apparmor.d/podvm-colab-like >/dev/null <<'PROFILE'
+          #include <tunables/global>
+          profile podvm-colab-like flags=(attach_disconnected,mediate_deleted) {
+            #include <abstractions/base>
+            file, network, capability, unix, signal, ptrace, pivot_root, umount, mount,
+            deny mount fstype=proc,
+          }
+          PROFILE
+          sudo apparmor_parser -r -W /etc/apparmor.d/podvm-colab-like
+          sudo aa-status 2>/dev/null | grep podvm-colab-like || sudo cat /sys/kernel/security/apparmor/profiles | grep podvm-colab-like
+          docker version --format 'docker {{.Server.Version}}'
+
+      # Root with SYS_ADMIN and MKNOD, no NET_ADMIN, Docker's default seccomp
+      # profile, docker-init as PID 1, and no --device and no --privileged.
+      - name: checks inside the confined container
+        run: |
+          mkdir -p "$RUNNER_TEMP/colab-out"
+          docker run --rm --init \
+            --security-opt apparmor=podvm-colab-like \
+            --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
+            -v "$PWD/target/x86_64-unknown-linux-musl/release/podvm:/usr/local/bin/podvm:ro" \
+            -v "$PWD/scripts/dev/colab-like.sh:/colab-like.sh:ro" \
+            -v "$RUNNER_TEMP/colab-out:/out" \
+            ubuntu:24.04 sh /colab-like.sh /usr/local/bin/podvm /out \
+            2>&1 | tee "$RUNNER_TEMP/colab-out/transcript.txt"
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      - name: keep the stderr and the transcript
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: colab-like-stderr
+          path: ${{ runner.temp }}/colab-out/
+          if-no-files-found: warn
