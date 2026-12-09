@@ -685,14 +685,14 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
 | #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | closed (released; Destroyed: eph-12080715-e206, 2026-12-09) | T-2265, T-2270, T-2269 |
-| #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
+| #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates); asks 1 and 2 are taken with podcrates `v0.91.0` (T-2297), ask 4 is covered by `v0.91.0` (PodUtils/podcrates#323), ask 3 has an entry of podcrates (PodUtils/podcrates#323) | open | T-2276 |
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos); answered by PodUtils/podos#31 (COORD-014 of podos: CONFIG_DUMMY=y in podos-20261208-766fa28) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
 | #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281 |
 | #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
 | #795 | COORD-320: QEMU of podos: an option of -netdev user that sets disable_host_loopback of libslirp (to podos) | open | T-2283, T-2296 |
-| #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates) | open | T-2283 |
+| #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates); podcrates gives it an entry (PodUtils/podcrates#323) | open | T-2283 |
 | #797 | COORD-322: pod-enter: the payload of a new session gets the default SIGHUP (to podcrates) | open | T-2278 |
 | #798 | Namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES); the bind fallback never fires | open | T-2285, T-2281 |
 | #799 | No way for a host-root caller to get a mapped user namespace: the payload is always host uid 0 | open | T-2286 |
@@ -704,8 +704,8 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
 | #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | closed (released; Destroyed: eph-12090715-80ea, 2026-12-09) | T-2289, T-2262 |
-| #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates) | open | T-2297, T-2287, T-2220 |
-| #809 | COORD-325: pod-enter writes the line of a refused optional mount once for each entry; a payload of uid 0 where the host refuses the pivot (to podcrates) | open | T-2285, T-2288, T-2286 |
+| #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates); answered by PodUtils/podcrates#323 (COORD-179: `v0.92.0` comes next) | open | T-2297, T-2287, T-2220 |
+| #809 | COORD-325: pod-enter writes the line of a refused optional mount once for each entry; a payload of uid 0 where the host refuses the pivot (to podcrates); podcrates gives each ask an entry (PodUtils/podcrates#323) | open | T-2285, T-2288, T-2286 |
 
 ## Messages whose title does not start with COORD-NNN
 
