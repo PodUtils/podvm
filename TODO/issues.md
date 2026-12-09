@@ -707,6 +707,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates); answered by PodUtils/podcrates#323 (COORD-179: `v0.92.0` comes next) | open | T-2297, T-2287, T-2220 |
 | #809 | COORD-325: pod-enter writes the line of a refused optional mount once for each entry; a payload of uid 0 where the host refuses the pivot (to podcrates); podcrates gives each ask an entry (PodUtils/podcrates#323) | open | T-2285, T-2288, T-2286 |
 | #810 | COORD-326: podvm takes podcrates v0.91.0 (to podcrates) | open | T-2297 |
+| #811 | COORD-327: pod-services: the QEMU of podos with host-loopback (podos-20261208-22f8048 or later) for podos-qemu and podos-qemu-system (to podcrates) | open | T-2296 |
 
 ## Messages whose title does not start with COORD-NNN
 
