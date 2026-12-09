@@ -613,9 +613,9 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #712 | machine and incus: --disk HOST_EXT4:MOUNT[:ro] persistent virtio-blk disks, crash-consistent stop --sync (FIFREEZE), virtio-balloon free-page reporting, and persistent VM lifecycle | open | T-2110, T-2123 |
 | #713 | Interactive guest UX: --user on machine/incus, multiplexed pod-link/vsock exec with live stdin, PTY -t and SIGWINCH, and bidirectional --podvm-expose forwarding under --podvm-net none | open | T-2111 |
 | #714 | Hardened isolation defaults and typed podvm-api: CLONE_NEWNET/CLONE_NEWIPC and seccomp on namespace, non-host-net runsc, slirp restrict=on, WSL2 binfmt_misc guard, isolation_grade, and full lifecycle API | open | T-2113, T-2283 |
-| #715 | Trusted host rung (--podvm-tier host) and own-kernel rungs (PVM, UML, WASM) with measured cost per rung | open | T-2112, T-2122, T-2120, T-2124 |
+| #715 | Trusted host rung (--podvm-tier host) and own-kernel rungs (PVM, UML, WASM) with measured cost per rung; PodUtils/podinit#7 (adopt and replace) builds on the host rung (T-2300) | open | T-2112, T-2122, T-2120, T-2124, T-2300 |
 | #716 | Throwaway test machines from a podos image on every host, to replace Incus: what an Incus trial measured | open | T-2117, T-2123 |
-| #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos) | open | T-2120, T-2121, T-2122, T-2124 |
+| #717 | COORD-276: the unkernel bundle, a pvm-guest kernel and TCG guest kernels for podvm's cross-architecture rungs (to podos); answered by PodUtils/podos#2 (COORD-001 of podos) | open | T-2120, T-2121, T-2122, T-2124 |
 | #718 | COORD-277: static qemu-user for every target, more qemu-system guests, qboot and a static Node.js for podvm's cross-architecture rungs (to static-pkgs) | closed (2026-12-08: static-pkgs did its part, PodUtils/static-pkgs#29; #787) | T-2118, T-2119, T-2121 |
 | #719 | COORD-278: binfmt_misc in the caller's user namespace, one architecture table, and a header match of the host's registrations (to podcrates) | closed (2026-12-03: `podvm_enter::binfmt` of podcrates `v0.88.0` in `b505c5cd`; COORD-295) | T-2118 |
 | #720 | COORD-279: pod-services: static-pkgs qemu-11.1.3.1 (qemu-user and the foreign guests), static Node.js 26.14.0 and the podos kernels of 2026-12-02 (to podcrates) | closed (2026-12-08: each pin is a service of podcrates `v0.90.0`, read since `ba28e72e`) | T-2118, T-2119, T-2121, T-2122, T-2236 |
@@ -686,7 +686,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
 | #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | open | T-2265, T-2270, T-2269 |
 | #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates) | open | T-2276 |
-| #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos) | open | T-2270, T-2269 |
+| #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos); answered by PodUtils/podos#31 (COORD-014 of podos: CONFIG_DUMMY=y in podos-20261208-766fa28) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
 | #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281 |

@@ -9848,3 +9848,32 @@ The test resets the signals that it sends to their default in its child (`pre_ex
 ## Prove
 
 `nohup cargo test -p podvm --test save_outputs < /dev/null` passes in well under 5 minutes, with SIGHUP and SIGINT ignored by the shell, and fails (hangs past its bound) on the old code.
+
+# T-2300: The host rung serves `podinit adopt`: the trusted image runs as the host with shared namespaces
+
+**Source:** PodUtils/podinit#7 (the owner, 2026-11-28; comments of 2026-12-01 and 2026-12-06; to podvm)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podinit adopt` runs a trusted host image through `--podvm-tier host` (PodUtils/podvm#715, [T-2112](machine.md)). The rung does not exist yet. The image must see the network, PID, IPC and cgroup namespaces of the host and must run its own init as PID 1. `podinit verify --json` must read the rung and its `isolation_grade` from podvm. `podinit replace` needs no podvm code (it writes a kernel and an image to the disk of the host); it uses podvm only where the host has no root, and there podvm's own-kernel rungs run the same distribution as a guest.
+
+## Premise
+
+The issue is a request of podinit to podvm and to podos. PodUtils/podos#5 gives the images and kernels to podos ([T-2120](machine.md)). The boundary of `podnode` (in the image or installed by `adopt`) belongs to podinit and podos (podos#3). Related: #715 (T-2112, the rung), #714 ([T-2113](enter.md), the grade), #732 ([T-2141](machine.md), the podinit patch). Not measured by the issue: the trusted host rung itself.
+
+## Approach
+
+After the host rung of T-2112 exists: the rung shares the namespaces named above, runs the init of the image as PID 1, and leaves the removal of the shim to podinit (no state of the rung stays on the host after `podvm rm`). `probe --json` and `inspect` give the rung and its `isolation_grade` as fields that podinit reads. A host with no root gets a refusal that names the own-kernel rung. Answer the issue by a COORD issue `(to podinit)` when the rung runs.
+
+## Decision
+
+-
+
+## Prove
+
+On a root host, `podvm run --podvm-tier host IMAGE` runs the init of the image as PID 1, with the namespaces of the host shared (`readlink /proc/self/ns/net` equal to the host's), and `podvm probe --json` gives the rung and its grade. After `podvm rm`, the managed surface of the host is byte-identical to the one before the run.
