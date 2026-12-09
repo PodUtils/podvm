@@ -6188,7 +6188,7 @@ A Docker container on an ordinary Ubuntu runner (which has AppArmor) can imitate
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6220,6 +6220,8 @@ The cause is not known (-). Candidates, each unchecked (-): `/proc` of the conta
 On a test machine of kind `container`: `cargo test -p podvm --bin podvm run::pty::keys:: && cargo test -p podvm --test pid_init_hidden --test tty_ctty` exits 0 three times in a row, each test either passing or skipping with a line that names the missing host property; on a plain Linux host the same command passes with no skip.
 
 ## Done
+
+**Done (2026-12-09).** Gate run 48308216128 of `b755888` passed on a plain Linux runner of GitHub with the fix and no skip: the workspace and interposer tests, with the three tests, ran green. The fleet machine of #813 (an Incus container) passed them 3 of 3 (below).
 
 **Partial (2026-12-09).** Test machine `eph-12091220-ab72` (Incus system container, kernel 6.12.121+deb13-amd64, root, devpts with `ptmxmode=666`). Before: `pid_init_hidden` and `tty_ctty` failed 3 of 3 (`exec -t`: `tty` printed "not a tty"); `keys::the_tree_of_a_live_process_names_its_child` failed 12 of 1000 runs.
 
