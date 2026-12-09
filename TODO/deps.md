@@ -3436,3 +3436,32 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
   **Amended (2026-12-09).** `unkernel/node.rs` no longer keeps a copy of the pin, the tool, the store path, the length check and the fetch: it calls `static_pkgs::ensure` (service `static-pkgs-node`, endpoint `node-amd64` or `node-arm64`), so node takes `Tool::cached` and `member_sized` too. Same store path, pins and errors; the line before a fetch now gives the archive size in KiB, as for the emulators.
 
 Proof on the cloud host (x86_64, no `/dev/kvm`): `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --workspace --no-fail-fast` failed 3 targets: the pin test of the bundle (now fixed) and `volume_fixups` and `volumes_default_rung`, which need the interposer objects of `podvm-interpose-build`. With the fix and the objects, those three targets pass (829, 1 and 1 tests); each other target passed in the full run. The release `podvm` with the three interposer objects: 10 070 712 bytes at the take, 9 984 696 bytes at its parent `820e7bfe` (+86 016), 29 288 under the ceiling of 10 100 000 (call C37); no PT_INTERP. Remaining: the gate of the commit with its size step, and the COORD issue `(to podcrates)` that names the commit.
+
+# T-2315: Take podcrates `v0.92.0`
+
+**Source:** PodUtils/podcrates#328 (COORD-183 of podcrates, to all), 2026-12-09
+**Category:** deps
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podcrates `v0.92.0` (`7af2aed0`) holds each ask of COORD-324 (#808: the eight entries of podcrates that COORD-324 names) and the QEMU of `podos-20261209-fdc1262` with `host-loopback=off` (COORD-327, #811). podvm takes `v0.91.0`. Until it takes the tag, the QEMU of the store leaves the loopback of the host open to a guest (T-2296), and podvm keeps its own copies that the tag replaces.
+
+## Premise
+
+The release notes of podcrates are its file docs/releases/v0.92.0.md at the tag (https://github.com/PodUtils/podcrates/blob/v0.92.0/docs/releases/v0.92.0.md): the sections "Breaking changes" and "Other changes that need a step". The take of `v0.91.0` (T-2297) is the model: each `pod-*` dependency, both `Cargo.lock` files, `issue-sync.yml`, `docs/code-map.md` and `docs/hosted-sessions.md`, and the adoption files of `adoption/podvm/` where the tag has them.
+
+## Approach
+
+Bump each `pod-*` dependency to `v0.92.0` and handle each breaking change. Use what each ask of #808 gave and remove podvm's second copy: the handles of `pod_services::id::NAME` and the cut of the services that podvm links (#745, T-2203); the private scratch directory of the probe (#762, `crates/podvm-probe/src/scratch.rs`); the range of `ns_subid` with no range of the launcher (#794, the routes of T-2220 and T-2279); the outcome of the `/proc` step of pod-enter (#806: `isolation::Proc` from the outcome, `run/proc_mount.rs` goes). Take the QEMU pin of #811 and run the Prove of T-2296. Measure the size against the ceiling. Write the COORD issue `(to podcrates)` of the take, and a comment on PodUtils/podcrates#328 with the commit (the section "Takes" asks for it).
+
+## Decision
+
+-
+
+## Prove
+
+The gate of the commit passes with its size step; `podvm doctor` reads `host-loopback` of the store QEMU as accepted; `kvm.yml` (`only=guest`) runs experiment 444 with the store QEMU; #745, #762, #794, #806, #808 and #811 close with the commit as evidence.

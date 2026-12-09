@@ -866,10 +866,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2312](cli.md) | P2 | M | none | cli | open | The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation` |
 | [T-2313](enter.md) | P1 | S | none | enter | done | A line of pod-enter about the setup enters the log of a detached run |
 | [T-2314](cli.md) | P2 | S | none | cli | done | The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`) |
+| [T-2315](deps.md) | P1 | M | none | deps | open | Take podcrates `v0.92.0` |
 
 ## Counts
 
-800 entries: 38 open, 59 partial, 9 blocked, 694 done.
+801 entries: 39 open, 59 partial, 9 blocked, 694 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -879,10 +880,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 1 | 24 | 0 | 304 | 329 |
+| P1 | 2 | 24 | 0 | 304 | 330 |
 | P2 | 26 | 30 | 5 | 257 | 318 |
 | P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 38 | 59 | 9 | 694 | 800 |
+| **All** | 39 | 59 | 9 | 694 | 801 |
 
 ## Work order
 

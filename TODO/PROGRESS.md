@@ -7,7 +7,7 @@ start.
 
 ## State
 
-800 entries: 38 open, 59 partial, 9 blocked, 694 done.
+801 entries: 39 open, 59 partial, 9 blocked, 694 done.
 
 * The newest release is `v0.2.0-beta.44` (2026-12-09). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
@@ -40,7 +40,8 @@ first entry that is not done. Read its Prove before you start. Check
 each claim that an entry waits against the code and the crates. Set its
 status with `podvm-count` in the same commit as the work.
 
-1. First the rest of PodUtils/podvm#782 (2026-12-07): [T-2269](machine.md) (the
+1. First [T-2315](deps.md), the take of podcrates `v0.92.0` (the QEMU of the store
+   with `host-loopback`, the cut of the services that podvm links). Then the rest of PodUtils/podvm#782 (2026-12-07): [T-2269](machine.md) (the
    built-in drivers of a kernel of `PODVM_MACHINE_KERNEL`: the KVM rows on the head
    and a PVM host), then the work that podcrates `v0.90.0` opens (the batches of
    the takes and the removal of second copies; COORD-316, #789). The features of
