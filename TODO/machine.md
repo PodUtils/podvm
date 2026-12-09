@@ -8932,7 +8932,7 @@ On a root host (a test machine), `podvm run --podvm-tier=host IMAGE sh -c 'exit 
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8953,6 +8953,13 @@ COORD-284 asks podcrates for one reader that fails closed: a streamed SHA-256 wi
 ## Prove
 
 podvm takes the crate. One table-driven test refuses a hash that differs, a file over the size limit, a path out of the bundle, a manifest that nothing pins, a `cpu_isa_level` above the host's, `static_release_compliant: false` and a role that is not known, and passes the manifest of a podos release.
+
+## Done
+
+**Partial 2026-12-09.** Recon of the worktree at `7943acb7` against podcrates `v0.91.0` (T-2062, `v0.89.0`): podvm holds no second reader. The only parser of a podos manifest, `of_manifest` in `crates/podvm/src/machine/guest/drivers.rs` (T-2269), already calls `pod_release::manifest::{read, Manifest::of_role, Manifest::open}` with the size limit `manifest::MOST`, the manifest pinned by its own SHA-256, and the streamed check of each file. No other source of `crates/*/src` reads `artifact.json`. `unkernel/bundle.rs` names `distros.json` only as an asset of the unkernel release that `SHA256SUMS` pins; it is not a podos manifest. Nothing was removed, so the binary size is unchanged.
+
+Remaining: the checks of `boot_requirements` (`cpu_isa_level` against the host CPU, `static_release_compliant`, `isolation_grade`, `mode`, `ncpus_verified`) and the roles `l2_kernel`, `l1_host_kernel` and `l1_host_modules` are not in `pod_release::manifest` (`v0.91.0`: `Role` has no such role; the source has no `boot_requirements`). The ask is the draft COORD `(to podcrates)` that the lead opens. The use of `stage` by the machine tier launcher and the table test of the Prove section wait for that ask and for T-2131, T-2132 and T-2154.
+
 
 # T-2135: `kernel_image::Drivers` from the kconfig of a verified podos manifest
 

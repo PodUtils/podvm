@@ -770,7 +770,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2131](machine.md) | P2 | M | none | machine | open | `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm |
 | [T-2132](machine.md) | P3 | L | none | machine | blocked | An LKL lane for single-process programs, only as a static link |
 | [T-2133](machine.md) | P2 | M | none | machine | open | `--podvm-tier=host`: a trusted rung on the chroot entry of pod-enter |
-| [T-2134](machine.md) | P2 | S | none | machine | open | One reader of podos release manifests, from podcrates |
+| [T-2134](machine.md) | P2 | S | none | machine | partial | One reader of podos release manifests, from podcrates |
 | [T-2135](machine.md) | P3 | S | none | machine | open | `kernel_image::Drivers` from the kconfig of a verified podos manifest |
 | [T-2140](machine.md) | P2 | M | none | machine | open | qemu-user: a cheaper lookup of the next block at indirect branches |
 | [T-2141](machine.md) | P3 | S | none | machine | done | The record of the breakthrough kit of 2026-12-02 in docs/cross-arch.md |
@@ -858,7 +858,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-789 entries: 36 open, 56 partial, 9 blocked, 688 done.
+789 entries: 35 open, 57 partial, 9 blocked, 688 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -869,9 +869,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
-| P2 | 26 | 26 | 5 | 253 | 310 |
+| P2 | 25 | 27 | 5 | 253 | 310 |
 | P3 | 9 | 6 | 4 | 56 | 75 |
-| **All** | 36 | 56 | 9 | 688 | 789 |
+| **All** | 35 | 57 | 9 | 688 | 789 |
 
 ## Work order
 
