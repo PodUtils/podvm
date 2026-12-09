@@ -57,9 +57,36 @@ pub(super) fn dead_end_line(words: &str, phase: Phase, written: u64) -> String {
     )
 }
 
+/// TODO/machine.md T-2262: how the emulator ended, as `; exit status N`,
+/// `; killed by signal N` or nothing. A crash of the emulator, a kill and
+/// a power-off of the guest give different words.
+pub(super) fn exit_note(code: Option<i32>, signal: Option<i32>) -> String {
+    match (code, signal) {
+        (_, Some(s)) => format!("; killed by signal {s}"),
+        (Some(c), None) => format!("; exit status {c}"),
+        (None, None) => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TODO/machine.md T-2262: the line of an early exit says how the
+    /// emulator ended (run 48308776088 gave no word, so a crash and a
+    /// planned power-off looked the same).
+    #[test]
+    fn install_exit_note_tells_a_status_from_a_signal() {
+        for (code, signal, want) in [
+            (Some(0), None, "; exit status 0"),
+            (Some(1), None, "; exit status 1"),
+            (None, Some(11), "; killed by signal 11"),
+            (None, Some(9), "; killed by signal 9"),
+            (None, None, ""),
+        ] {
+            assert_eq!(exit_note(code, signal), want);
+        }
+    }
 
     /// TODO/machine.md T-2264: the line of each dead end of the firmware is
     /// one line that names what the firmware did, the phase and the bytes

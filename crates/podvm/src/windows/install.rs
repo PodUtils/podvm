@@ -55,6 +55,15 @@ impl Guest<'_> {
     fn exited(&mut self) -> bool {
         matches!(self.child().try_wait(), Ok(Some(_)))
     }
+
+    /// How the emulator ended, for the line of an early exit.
+    fn exit_note(&mut self) -> String {
+        use std::os::unix::process::ExitStatusExt;
+        match self.child().try_wait() {
+            Ok(Some(s)) => super::install_fail::exit_note(s.code(), s.signal()),
+            _ => String::new(),
+        }
+    }
 }
 
 impl Drop for Guest<'_> {
@@ -442,8 +451,9 @@ fn watch(
                 verb,
                 name,
                 format!(
-                    "the emulator exited in the phase \"{}\", before the install ended{}",
+                    "the emulator exited in the phase \"{}\", before the install ended{}{}",
                     phase.words(),
+                    guest.exit_note(),
                     log_tail(guest.plan)
                 ),
             ));
