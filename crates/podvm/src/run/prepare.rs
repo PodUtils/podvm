@@ -47,13 +47,7 @@ pub(crate) fn prepare(
         &o.insecure,
         o.tls_verify,
     )?;
-    let volumes_refused = // T-1722: `create` of the incus tier takes -v
-        verb != "run" && !o.volumes.is_empty() && tier != crate::tier::Tier::Incus;
-    if guest && (!o.devices.is_empty() || volumes_refused) {
-        // ⛔ Refused, not dropped (T-0501, T-1653); #542: the flag given only.
-        let dev = usize::from(!o.devices.is_empty());
-        let what = ["-v needs", "--device needs", "--device and -v need"]
-            [dev + dev * usize::from(volumes_refused)];
+    if let Some(what) = super::machine::host_paths_unserved(verb, tier, &o) {
         eprintln!(
             "podvm {verb}: {what} a rung of this host: the machine tier boots \
              a guest that no host descriptor reaches"
@@ -88,26 +82,9 @@ pub(crate) fn prepare(
         return Err(f(verb, store, &o, &platform, &policy));
     }
     super::devices::fold(&mut o); // TODO/enter.md T-1939: a device as a volume
-    if !o.qemu_args.is_empty() {
-        // ⛔ Refused rather than silently dropped. An emulator argument the
-        // chroot tier accepts and ignores is a limit the caller believes is
-        // set and podvm never passed anywhere.
-        eprintln!("podvm {verb}: --podvm-qemu-arg needs --podvm-tier=machine");
-        return Err(EXIT_FLAG_ERROR);
-    }
-    if o.mem.is_some() {
-        // ⛔ The same rule for the memory the machine tier judges against
-        // the file-size ceiling: accepted-and-ignored elsewhere would be a
-        // limit the caller believes is enforced. TODO/machine.md T-1305.
-        eprintln!("podvm {verb}: --podvm-mem needs --podvm-tier=machine");
-        return Err(EXIT_FLAG_ERROR);
-    }
-    if o.names_a_guest_flag() {
-        // ⛔ The same rule: a rootfs tier has no vCPU, NIC, channel or balloon.
-        eprintln!(
-            "podvm {verb}: --podvm-cpus, --podvm-sealed, --podvm-engine and --podvm-balloon need \
-             --podvm-tier=machine; --podvm-net and --podvm-channel need --podvm-tier=machine or incus"
-        );
+    if let Some(why) = o.guest_flag_on_a_rung() {
+        // ⛔ Refused rather than silently dropped (T-1305, T-1654, T-2123).
+        eprintln!("podvm {verb}: {why}");
         return Err(EXIT_FLAG_ERROR);
     }
     let image = o.image.clone().expect("checked in parse");

@@ -8345,7 +8345,7 @@ With an empty store and a network, `podvm doctor; echo $?` prints 0, the machine
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8375,3 +8375,45 @@ The question of a caller is "which flags work on the tier that this host gives m
 ## Prove
 
 `podvm run --help | wc -l` prints a number under 120, `podvm run --help | awk 'length > 80' | wc -l` prints 0, and `podvm system info --format '{{json .Flags}}' | jq '.[] | select(.flag=="--podvm-mem") | .tiers'` shows `machine: native` and each other tier `refused`. `cargo test -p podvm --test cli_contract` passes with the new test, and the test fails on the old code.
+
+## Done
+
+**Done (2026-12-09).** One table, `crates/podvm/src/parity/flags.rs`, holds each flag of `run`: its `flag` (the row of `run` in the parity table, as is), its value, one letter for each of the tiers `namespace`, `chroot`, `userland`, `syscall`, `machine`, `runsc`, `incus` and `unkernel` (`n` native, `d` degraded, `r` refused), a summary and the long text. The table is one string, not an array of structures, so that it adds no relocation to the binary.
+
+- `run --help` (`crates/podvm/src/run/help.rs`) gives one line for each record with a tag of the tiers that take the flag: 90 lines, none over 80 columns (before: 374 lines, 5 over 80). `run --help --long`, `podvm help run --long` and `podvm man run` give the whole text (411 lines, none over 80). `run --help --podvm-tier T` gives the flags of T (T is a tier above, `pvm` or `emulate`; another value exits 125).
+- `system info --format '{{json .Flags}}'` gives one object for each record: `flag`, `value`, `summary`, `tiers` and `refusal`. `.Parity` does not change. For `--podvm-mem` it gives `machine: native`, `unkernel: native` and `refused` on each other tier: the unkernel tier takes `--podvm-mem` (`crate::unkernel::mem_mib`), which the Prove clause did not know.
+- The drift test `run::flags_tests::each_tier_cell_agrees_with_the_refusal_checks_of_its_tier` parses an example of each record with the `--podvm-tier` of each column, in a foreground run and with `-d`, and runs the checks of `prepare` and of the tier: `cgroup::tier_rule`, `overlay::refuse_tier`, `machine::host_paths_unserved`, `windows::machine::publish_refused`, `machine::unhonoured_flags` and `sealed_unserved`, `incus_unserved` and `incus_unhonoured`, `runsc::unserved`, `unkernel::unserved`, `Opts::guest_flag_on_a_rung`, the broker rule, `initns::stays::check_rung` and `check_init`, and `lifecycle::volume::refuse_unserved` for the chroot rung. A cell `r` must be a refusal of the code in both runs; another cell must not. The inline checks of `prepare`, `machine_tier_of`, `incus_tier` and `unkernel_tier` moved into these functions with the same words and exit codes. A check that needs the host (a delegated cgroup2 subtree, a usable `/dev/ptmx`, Landlock) is no refusal of the tier. The first run of the test found 16 cells of the draft table that the code did not hold.
+- `each_served_row_of_run_has_a_record_and_each_record_a_row` holds the table against the parity table; `each_help_line_fits_in_80_columns` holds each help of `run` and `create`, short, long and for each tier; `crates/podvm/tests/cli_contract.rs` `run_help_is_one_line_of_each_flag_with_its_tiers` runs the binary. On the old code that test fails with "374 lines".
+- The two drifts: `exec --help` said that `exec -t` is refused in a guest of the machine tier; `exec/tty.rs` gives a Linux guest a pty and refuses a Windows guest and an incus instance. The text was wrong: it now says so. The `exec` row of the parity table now names `exec --podvm-tier=machine NAME` into a running guest (T-1750) and `exec --podvm-tier=incus NAME`. The test `exec::tty::tests::the_help_of_exec_t_agrees_with_its_refusals` holds the help against `refusal` for each target, and the row against the help.
+- Found by the table, not fixed here: the runsc and unkernel tiers take `--hostname`, `--add-host`, `--ulimit`, `--security-opt`, `--label`, `--label-file` and `--podvm-volume-base` with no refusal and do not apply them (the class of T-1808); the table marks them `d`, and the long text says so. `--unsafe-host-paths` changes nothing off the userland rung (`d`). `-p` is refused on each of the eight tiers (a detached Windows guest takes it): its tag is `[none]`.
+- Size (local build, no interposers, the same target directory): the stripped binary is 8,192 bytes larger (9,861,880 to 9,870,072, in steps of a page). `.text` is 6,144 bytes larger and `.eh_frame` 1,232; the text of the flags is 1,664 bytes smaller, and an alignment gap of `.rodata` takes it in this layout. With the CI figure of about 10,095,000 bytes, the release binary can pass the ceiling of 10,100,000 (C37): the lead decides a raise of 8 KiB, or a cut.
+- Checks: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 844 passed, 0 failed; `cargo test --release -p podvm --test cli_contract` 5 passed.
+
+# T-2303: The runsc and unkernel tiers take seven flags of `run` and do not apply them
+
+**Source:** the work on T-2292 (2026-12-09), the drift test of the table of the flags
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The runsc and unkernel tiers accept `--hostname`, `--add-host`, `--ulimit`, `--security-opt`, `--label`, `--label-file` and `--podvm-volume-base` with no refusal, and do not apply them. A user then believes that the flag holds. The table of T-2292 marks these cells `d` (degraded) and says so in the long text; this is the class of T-1808 (a flag taken in silence).
+
+## Premise
+
+Each tier has a function of its refusals since T-2292 (`runsc::unserved`, `unkernel::unserved`); the drift test `each_tier_cell_agrees_with_the_refusal_checks_of_its_tier` checks each cell against them.
+
+## Approach
+
+For each of the seven flags on each of the two tiers: apply it where the tier can (for example `--hostname` and `--add-host` in the process spec of runsc, `--label` in the record), else refuse it by name with exit 125 and one line. Change each cell to `n` or `r`, and the drift test holds it.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm run --rm --podvm-tier=runsc --hostname h mirror.gcr.io/library/alpine:3.20 hostname` prints `h` or exits 125 with the line, for each flag and tier; the table has no `d` cell for these flags on runsc and unkernel; the drift test passes.

@@ -12,7 +12,10 @@ use super::*;
 
 pub(super) mod checks;
 
+pub(super) use checks::host_paths_unserved;
 pub(super) use checks::{foreign_guest, in_a_volume, incus_unhonoured, unhonoured_flags};
+#[cfg(test)]
+pub(super) use checks::{incus_unserved, sealed_unserved}; // T-2292
 
 type Guest = fn(&str, &podvm_image::Store, &Opts, &Platform, &Policy) -> i32;
 
@@ -201,21 +204,8 @@ fn machine_tier_of(
         eprintln!("podvm {verb}: machine tier refused: {why}");
         return EXIT_FLAG_ERROR;
     }
-    // TODO/machine.md T-1751: a sealed run takes each value of the run
-    // from the bundle; a flag would put it in the argv of podvm.
-    if o.sealed
-        && (!o.command.is_empty()
-            || !o.env.is_empty()
-            || o.workdir.is_some()
-            || !o.volumes.is_empty()
-            || o.tty
-            || o.broker)
-    {
-        eprintln!(
-            "podvm {verb}: --podvm-sealed takes the command, the environment, the working \
-             directory and the files from the bundle on stdin: it refuses a command, -e, -w, \
-             -v, -t and --network broker (TODO/machine.md T-1751)"
-        );
+    if let Some(why) = checks::sealed_unserved(o) {
+        eprintln!("podvm {verb}: {why}"); // TODO/machine.md T-1751
         return EXIT_FLAG_ERROR;
     }
     // TODO/machine.md T-1968 (PodUtils/podrunner#296 ask 5): the sized
@@ -411,18 +401,8 @@ pub(super) fn incus_tier(
         );
         return EXIT_FLAG_ERROR;
     }
-    if o.mem.is_some()
-        || o.cpus.is_some()
-        || !o.qemu_args.is_empty()
-        || o.broker
-        || o.sealed
-        || o.balloon.is_some()
-    {
-        eprintln!(
-            "podvm {verb}: --podvm-tier=incus takes no --podvm-mem, --podvm-cpus, \
-             --podvm-qemu-arg, --podvm-sealed, --podvm-balloon or --network broker yet \
-             (TODO/machine.md T-1718)"
-        );
+    if let Some(why) = checks::incus_unserved(o) {
+        eprintln!("podvm {verb}: {why}");
         return EXIT_FLAG_ERROR;
     }
     // TODO/gate.md T-1854: the class of T-1808 on this tier. The job of an

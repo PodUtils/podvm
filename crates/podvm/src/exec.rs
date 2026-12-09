@@ -77,9 +77,12 @@ usage: podvm exec [options] <container|image> <command> [arg...]
                    docker's --volume (TODO/cli.md T-1416)
   -t, --tty        give the command a pty as its 0, 1 and 2, as run -t does
                    (TODO/cli.md T-2043), and TERM=xterm where the
-                   environment has no TERM (TODO/cli.md T-2261). REFUSED BY NAME where /dev/ptmx is
-                   unusable, and in a guest of the machine or incus tier,
-                   rather than silently degraded (TODO/enter.md T-0503)
+                   environment has no TERM (TODO/cli.md T-2261). A Linux
+                   guest of the machine tier opens a pty of its own.
+                   REFUSED BY NAME where /dev/ptmx is unusable, for a
+                   Windows guest and for an instance of the incus tier,
+                   rather than silently degraded (TODO/enter.md T-0503,
+                   TODO/cli.md T-2292)
   --podvm-tier T  `exec NAME` enters a running guest of `run -d
                    --podvm-tier=machine` (TODO/machine.md T-1750), and
                    `--podvm-tier=incus` an instance of podvm in incus;

@@ -154,6 +154,28 @@ impl Opts {
             || self.balloon.is_some()
     }
 
+    /// The refusal of a flag of a guest on a rootfs tier, or `None`. An
+    /// emulator argument or a memory that the chroot tier takes and drops is
+    /// a limit that the caller believes is set and podvm never passed
+    /// anywhere (TODO/machine.md T-1305); a rootfs tier has no vCPU, NIC,
+    /// channel or balloon. TODO/cli.md T-2292: the table of the flags is
+    /// checked against it.
+    pub(crate) fn guest_flag_on_a_rung(&self) -> Option<&'static str> {
+        if !self.qemu_args.is_empty() {
+            Some("--podvm-qemu-arg needs --podvm-tier=machine")
+        } else if self.mem.is_some() {
+            Some("--podvm-mem needs --podvm-tier=machine")
+        } else if self.names_a_guest_flag() {
+            Some(
+                "--podvm-cpus, --podvm-sealed, --podvm-engine and --podvm-balloon need \
+                 --podvm-tier=machine; --podvm-net and --podvm-channel need \
+                 --podvm-tier=machine or incus",
+            )
+        } else {
+            None
+        }
+    }
+
     /// TODO/cli.md T-1649. The first word of the caller where `argv[0]`
     /// is the Entrypoint of the image and the caller gave a command: the
     /// word that a refusal of that script names after `--entrypoint`.

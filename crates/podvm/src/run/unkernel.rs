@@ -5,24 +5,14 @@
 
 use super::*;
 
-/// The unkernel tier: a foreground `run` of a linux/arm64 image; each flag
-/// that the tier does not serve refuses by name.
-pub(super) fn unkernel_tier(
-    verb: &str,
-    store: &podvm_image::Store,
-    o: &Opts,
-    platform: &Platform,
-    policy: &Policy,
-) -> i32 {
-    let refuse = |what: &str| {
-        eprintln!("podvm {verb}: --podvm-tier=unkernel {what}");
-        EXIT_FLAG_ERROR
-    };
+/// What the tier does not serve of `o`, or `None` (TODO/cli.md T-2292: the
+/// table of the flags is checked against it).
+pub(super) fn unserved(verb: &str, o: &Opts) -> Option<String> {
     if verb != "run" || o.detach {
-        return refuse("serves a foreground run only: the bundle goes at its end");
+        return Some("serves a foreground run only: the bundle goes at its end".into());
     }
     if o.tty {
-        return refuse("takes no -t: unkernel-oci gives the payload no terminal");
+        return Some("takes no -t: unkernel-oci gives the payload no terminal".into());
     }
     if !o.qemu_args.is_empty()
         || o.broker
@@ -37,22 +27,42 @@ pub(super) fn unkernel_tier(
         || o.init
         || o.init_image
     {
-        return refuse(
+        return Some(
             "takes no --podvm-qemu-arg, --podvm-net, --podvm-channel, --podvm-sealed, \
-             --podvm-engine, --podvm-balloon, --network broker, --podvm-confine, --timeout, --tmpfs, --init or \
-             --podvm-init yet",
+             --podvm-engine, --podvm-balloon, --network broker, --podvm-confine, --timeout, \
+             --tmpfs, --init or --podvm-init yet"
+                .into(),
         );
     }
     if o.hardening.caps_asked() {
-        return refuse(
+        return Some(
             "takes no --cap-add, --cap-drop or --privileged: unkernel-oci does not change \
-             the capability sets (PodUtils/podvm#751)",
+             the capability sets (PodUtils/podvm#751)"
+                .into(),
         );
     }
-    let user = match crate::runsc::numeric_user(o.user.as_deref()) {
-        Ok(u) => u,
-        Err(e) => return refuse(&e.replace("runsc tier", "unkernel tier")),
+    crate::runsc::numeric_user(o.user.as_deref())
+        .err()
+        .map(|e| e.replace("runsc tier", "unkernel tier"))
+}
+
+/// The unkernel tier: a foreground `run` of a linux/arm64 image; each flag
+/// that the tier does not serve refuses by name.
+pub(super) fn unkernel_tier(
+    verb: &str,
+    store: &podvm_image::Store,
+    o: &Opts,
+    platform: &Platform,
+    policy: &Policy,
+) -> i32 {
+    let refuse = |what: &str| {
+        eprintln!("podvm {verb}: --podvm-tier=unkernel {what}");
+        EXIT_FLAG_ERROR
     };
+    if let Some(what) = unserved(verb, o) {
+        return refuse(&what);
+    }
+    let user = crate::runsc::numeric_user(o.user.as_deref()).unwrap_or_default();
     let mem = match crate::unkernel::mem_mib(o.mem) {
         Ok(m) => m,
         Err(e) => return refuse(&e),

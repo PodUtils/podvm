@@ -348,7 +348,7 @@ fn each_rule_is_in_the_parity_table_or_the_variables() {
 /// one list).
 #[test]
 fn the_help_names_each_range() {
-    let run = crate::run::usage("run");
+    let run = crate::run::long_usage("run"); // TODO/cli.md T-2292
     let rows: Vec<(&Rule, &str, &str)> = vec![
         (&CPUS, "run", &run),
         (&PIDS_LIMIT, "run", &run),

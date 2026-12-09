@@ -202,7 +202,7 @@ fn every_usage_string_is_plain_ascii() {
     // TODO/cli.md T-1336: every `--help` path prints bytes 0x00-0x7F
     // only. `run`'s usage is the shared one (`create` and `exec`
     // print it too), so holding this one holds all three.
-    let text = usage("run") + &usage("create") + RUN_OPTIONS;
+    let text = usage("run") + &usage("create") + &long_usage("run") + &long_usage("create");
     let bad = text.bytes().filter(|b| *b > 0x7F).count();
     assert_eq!(bad, 0, "run usage carries {bad} non-ASCII bytes");
 }
@@ -459,19 +459,22 @@ fn detach_tty_is_refused_by_name() {
 /// `--podvm-mem` sizes the virtual machine.
 #[test]
 fn machine_help_names_the_emulator_and_what_mem_sizes() {
-    let tier = RUN_OPTIONS
-        .split("--podvm-tier T")
+    // TODO/cli.md T-2292: the long help, with its line breaks as spaces.
+    let long = long_usage("run");
+    let long = long.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tier = long
+        .split("--podvm-tier T select")
         .nth(1)
-        .and_then(|t| t.split("\n  --").next())
+        .and_then(|t| t.split(" --podvm-").next())
         .unwrap();
     assert!(
         tier.contains("qemu-system-x86_64") && tier.contains("podvm doctor"),
         "{tier}"
     );
-    let mem = RUN_OPTIONS
-        .split("--podvm-mem S")
+    let mem = long
+        .split("--podvm-mem S the")
         .nth(1)
-        .and_then(|t| t.split("\n  --").next())
+        .and_then(|t| t.split(" --podvm-").next())
         .unwrap();
     assert!(
         mem.contains("memory of the virtual machine") && mem.contains("kernel keeps"),

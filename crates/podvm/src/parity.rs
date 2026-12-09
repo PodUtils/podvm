@@ -26,6 +26,7 @@
 
 mod status;
 pub use status::Status;
+pub mod flags; // TODO/cli.md T-2292: the flags of run and their tiers
 
 /// One row: a verb, or a flag of a verb.
 ///
@@ -91,7 +92,7 @@ pub use filter::*;
 pub const TABLE: &[Row] = &[
     // ------------------------------------------------------------- the verbs
     Row { verb: "run", flag: Option::None, status: Degraded, note: "enters the rung that the ladder selects (namespace, chroot or userland), which system info names as .EnteredRung. With --verbose, the banner names what the selected rung does not provide; a default run is quiet. A SIGHUP, SIGINT, SIGQUIT, SIGUSR1, SIGUSR2, SIGTERM, SIGALRM or SIGPWR to a foreground run is forwarded to the payload and named on stderr with the payload's exit; a SIGINT or SIGQUIT of the terminal reaches the payload once (TODO/supervise.md T-1335, TODO/cli.md T-2001 OP-05). On --podvm-tier=machine the signal goes to the command in the guest on its serial line; one that comes before the command starts, or to a guest with no podvm, ends podvm with it, as named on stderr (TODO/machine.md T-2041)" },
-    Row { verb: "exec", flag: Option::None, status: Degraded, note: "into a running container of the namespace rung, it joins the namespaces that the run opened (T-1765, T-1910): inspect gives .Exec.Mode join and .Exec.Shares, and the ISOLATION section of the manual names each part (T-2053); into an image or a container of another rung, a fresh chroot re-entry sharing only the filesystem (T-0505). A detached full Windows machine (run -d windows:2025) runs cmd.exe /d /c CMD through its QEMU Guest Agent, with the exit code in 0-124 and -e refused (TODO/machine.md T-1868). A container that ended (exited or dead) is refused with exit 1, as docker does: `exec` goes into a running container or one that was only created (TODO/cli.md T-2061)" },
+    Row { verb: "exec", flag: Option::None, status: Degraded, note: "into a running container of the namespace rung, it joins the namespaces that the run opened (T-1765, T-1910): inspect gives .Exec.Mode join and .Exec.Shares, and the ISOLATION section of the manual names each part (T-2053); into a running guest of `run -d --podvm-tier=machine`, the guest runs the command (exec --podvm-tier=machine NAME, T-1750), and into an instance of podvm in incus, incus runs it (exec --podvm-tier=incus NAME); into an image or a container of another rung, a fresh chroot re-entry sharing only the filesystem (T-0505, TODO/cli.md T-2292). A detached full Windows machine (run -d windows:2025) runs cmd.exe /d /c CMD through its QEMU Guest Agent, with the exit code in 0-124 and -e refused (TODO/machine.md T-1868). A container that ended (exited or dead) is refused with exit 1, as docker does: `exec` goes into a running container or one that was only created (TODO/cli.md T-2061)" },
     Row { verb: "pull", flag: Option::None, status: Native, note: "HTTPS only. A registry offering only http:// is a named refusal, never a downgrade" },
     Row { verb: "images", flag: Option::None, status: Native, note: "one record per platform of a tag" },
     Row { verb: "rmi", flag: Option::None, status: Native, note: "refuses an image any container references or a running container holds, and names it" },

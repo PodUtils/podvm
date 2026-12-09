@@ -415,6 +415,7 @@ pub(super) fn fields_from(
     };
     vec![
         ("Parity", parity::json()),
+        ("Flags", parity::flags::json()), // TODO/cli.md T-2292
         ("ParityRows", parity::TABLE.len().to_string()),
         ("ExitCodes", podvm_probe::exit::json()),
         ("Version", env!("CARGO_PKG_VERSION").to_string()),

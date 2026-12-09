@@ -35,6 +35,17 @@ pub fn help_verb(argv: Vec<String>) -> Vec<String> {
         [zero, help, verb] if help == "help" && !verb.starts_with('-') => {
             vec![zero.clone(), verb.clone(), "--help".to_string()]
         }
+        // TODO/cli.md T-2292: `help run --long` is `run --help --long`.
+        [zero, help, verb, long]
+            if help == "help" && matches!(verb.as_str(), "run" | "create") && long == "--long" =>
+        {
+            vec![
+                zero.clone(),
+                verb.clone(),
+                "--help".to_string(),
+                long.clone(),
+            ]
+        }
         _ => argv,
     }
 }
@@ -430,6 +441,10 @@ mod tests {
                 &["podvm", "help", "run", "x"],
             ),
             (&["podvm", "run", "help"], &["podvm", "run", "help"]),
+            (
+                &["podvm", "help", "run", "--long"],
+                &["podvm", "run", "--help", "--long"],
+            ),
         ] {
             assert_eq!(help_verb(v(given)), v(want), "{given:?}");
         }

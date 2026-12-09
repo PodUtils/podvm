@@ -275,6 +275,35 @@ mod tests {
         ));
     }
 
+    /// TODO/cli.md T-2292 (PodUtils/podvm#805): the help of `exec -t`
+    /// names each target that [`refusal`] refuses after "REFUSED BY NAME",
+    /// and each target that it serves before it; the row of `exec` in the
+    /// parity table names the entry into a guest, as the help does.
+    #[test]
+    fn the_help_of_exec_t_agrees_with_its_refusals() {
+        let usage = crate::exec::EXEC_USAGE;
+        let block = usage.split("-t, --tty").nth(1);
+        let block = block.and_then(|t| t.split("\n  --").next()).unwrap();
+        let block = block.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (served, refused) = block.split_once("REFUSED BY NAME").unwrap();
+        for (target, word) in [
+            (Target::Machine, "Linux guest"),
+            (Target::Windows, "Windows guest"),
+            (Target::Incus, "incus tier"),
+        ] {
+            let no = refusal(target, true).is_some();
+            assert_eq!(refused.contains(word), no, "{target:?}: {block}");
+            assert_eq!(served.contains(word), !no, "{target:?}: {block}");
+        }
+        let row = crate::parity::TABLE
+            .iter()
+            .find(|r| r.verb == "exec" && r.flag.is_none());
+        let note = row.unwrap().note;
+        for w in ["--podvm-tier=machine", "--podvm-tier=incus", "T-1750"] {
+            assert!(note.contains(w) && usage.contains(w), "{w}: {note}");
+        }
+    }
+
     /// T-2299: a run whose devpts does not open (no such process) gives
     /// one line that names the cause and the effect, not a silent pty of
     /// the host.

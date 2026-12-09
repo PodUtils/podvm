@@ -694,7 +694,7 @@
 802 issue closed
 803 issue closed
 804 issue open
-805 issue open
+805 issue closed
 806 issue open
 807 issue closed
 808 issue open

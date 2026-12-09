@@ -379,6 +379,13 @@ pub(crate) fn rm_if(want: &str, force: bool) -> Option<i32> {
     find(want).map(|r| rm(&r.name, force))
 }
 
+/// True where `o` gives `-p` to a run that is not `run -d windows:NAME`
+/// (TODO/machine.md T-1869, TODO/cli.md T-2292).
+pub(crate) fn publish_refused(verb: &str, o: &crate::run::Opts) -> bool {
+    let windows = verb == "run" && o.detach && super::named(o.image.as_deref());
+    !windows && !o.publish.is_empty()
+}
+
 /// `run -d windows:NAME`, where the run is detached and names the catalog.
 /// Each other run with `-p` is refused by name (TODO/machine.md T-1869).
 pub(crate) fn detach_if(verb: &str, o: &crate::run::Opts) -> Option<i32> {
@@ -400,7 +407,7 @@ pub(crate) fn detach_if(verb: &str, o: &crate::run::Opts) -> Option<i32> {
             &want,
         ));
     }
-    (!o.publish.is_empty()).then(|| {
+    publish_refused(verb, o).then(|| {
         eprintln!(
             "podvm {verb}: -p publishes a port of a detached Windows guest only (run -d -p \
              HOST:GUEST windows:NAME); this payload shares the network of this machine, so a \

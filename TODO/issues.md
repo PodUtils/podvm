@@ -701,7 +701,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #802 | ps, logs and stop read one store silently: an empty table when PODVM_STORE differs from the run's store | closed (2026-12-09: T-2289 done; the field Store, ps --all-stores, .StoreSource, exec and cp lines) | T-2289 |
 | #803 | Machine tier prints a 9p notice per -v on every run regardless of --verbose, including the mapped-xattr text for :mapped,ro | closed (2026-12-09: T-2290 done; the KVM run on the fleet machine of #813) | T-2290 |
 | #804 | doctor exits 1 with "machine profile: refused" when QEMU is only not fetched yet | open | T-2291, T-2273 |
-| #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | open | T-2292 |
+| #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | closed (2026-12-09: T-2292 done; run --help is one table of 90 lines) | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
 | #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | closed (released; Destroyed: eph-12090715-80ea, 2026-12-09) | T-2289, T-2262 |
 | #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates); answered by PodUtils/podcrates#323 (COORD-179: `v0.92.0` comes next) | open | T-2297, T-2287, T-2220 |
