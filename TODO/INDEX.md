@@ -847,10 +847,13 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2293](enter.md) | P3 | M | none | enter | open | A command of `runsc exec` keeps the capabilities of the init of the sandbox |
 | [T-2294](enter.md) | P2 | M | none | machine | open | The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 | [T-2295](enter.md) | P2 | S | none | machine | open | The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
+| [T-2296](machine.md) | P1 | S | none | machine | open | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
+| [T-2297](deps.md) | P2 | M | none | deps | open | Take podcrates `v0.91.0` |
+| [T-2298](machine.md) | P2 | S | none | gate | open | A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT |
 
 ## Counts
 
-781 entries: 39 open, 53 partial, 10 blocked, 679 done.
+784 entries: 42 open, 53 partial, 10 blocked, 679 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -860,10 +863,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 1 | 23 | 0 | 303 | 327 |
-| P2 | 28 | 24 | 5 | 247 | 304 |
+| P1 | 2 | 23 | 0 | 303 | 328 |
+| P2 | 30 | 24 | 5 | 247 | 306 |
 | P3 | 10 | 6 | 5 | 53 | 74 |
-| **All** | 39 | 53 | 10 | 679 | 781 |
+| **All** | 42 | 53 | 10 | 679 | 784 |
 
 ## Work order
 

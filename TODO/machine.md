@@ -9788,3 +9788,61 @@ The facts must stay available in a form that a program reads. The 9p mount on th
 ## Done
 
 **Partial (2026-12-09).** `73b2f963` and `19284180`: a 9p mount that works as asked (plain, `:ro`, `:mapped`, `:mapped,ro`) gives its line only under `--verbose`; a `-v` that became a copy keeps its line by default (a write does not return to the host), with its reference to the record only under `--verbose`; `:mapped,ro` has its own text (the guest sees the owners of `user.virtfs.*` and writes nothing). The table test `the_line_of_a_volume_tells_the_true_cause_of_a_copy` covers each kind of volume with and without `--verbose`. Remaining: the mode of each volume in `inspect` and `--report`, and a guest run of the Prove on KVM.
+
+# T-2296: The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos
+
+**Source:** PodUtils/podos#35 (COORD-015 of podos), the answer to COORD-320 (#795), 2026-12-09
+**Category:** machine
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A guest on the default network reaches the services of the host on `127.0.0.1` through the gateway `10.0.2.2` (T-2283). podos added the option `host-loopback` to `-netdev user` (a patch of `qapi/net.json` that sets `disable_host_loopback` of libslirp 4.9.7) in each QEMU build of `podos-20261208-22f8048`; its check in CI shows that with `host-loopback=off` a connect of the guest to `10.0.2.2:PORT` fails with `Network unreachable`, and `hostfwd` still works.
+
+## Premise
+
+podvm takes its QEMU from the store (T-2284), pinned through `pod-services` of podcrates; the pin must name `podos-20261208-22f8048` or later. A QEMU on PATH or in `PODVM_QEMU` may not know the option. The option closes the loopback part only; the addresses of the host itself stay for COORD-321 (#796).
+
+## Approach
+
+Pin the podos release (check it with `pod-release verify --repo PodUtils/podos --branch main --commit 22f80486970272f07b0aacd924b87015aaf5bd4b DIR`); give `host-loopback=off` to the default user-mode NIC where the QEMU knows the option (read `-netdev user,help` once, or the version of the podos build), else one line that the loopback of the host stays open with that QEMU; keep the exemption of the proxy of `machine/proxy.rs` (a forward of its own in place of `10.0.2.2`). A table test of the argv for each QEMU (podos, other) and network mode.
+
+## Decision
+
+-
+
+## Prove
+
+On a fleet machine with a listener on `127.0.0.1:PORT`, `podvm run --rm --podvm-tier=machine mirror.gcr.io/library/alpine:3.20 sh -c 'nc -z -w 2 10.0.2.2 PORT; echo $?'` prints 1 with the QEMU of podos, and `wget -q -O- http://example.com` works; the table test fails on the old argv.
+
+# T-2298: A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT
+
+**Source:** the builds of the workers on 2026-12-09 (the cloud host and the fleet machine of request #807)
+**Category:** gate
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`tests/save_outputs` (`a_signal_of_save_...`) hung for about 65 minutes in `podvm save` (`wait_for_partner`) under `cargo test --workspace` on the cloud host, and passed on a second run. On the fleet machine it hangs where the shell that starts the run ignores SIGHUP or SIGINT (`nohup`, or `&`). The test sends a signal that the inherited ignore hides, so it waits for an end that does not come. T-2278 is the same class in the code of a pty.
+
+## Premise
+
+The test expects the default action of the signal in its child.
+
+## Approach
+
+The test resets the signals that it sends to their default in its child (`pre_exec`), or ignores them on purpose in the test process and asserts the behaviour of podvm under it, and bounds its own wait. If `podvm save` itself keeps an ignored signal that it relies on, reset it there as T-2278 does.
+
+## Decision
+
+-
+
+## Prove
+
+`nohup cargo test -p podvm --test save_outputs < /dev/null` passes in well under 5 minutes, with SIGHUP and SIGINT ignored by the shell, and fails (hangs past its bound) on the old code.

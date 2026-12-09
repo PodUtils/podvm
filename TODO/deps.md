@@ -3354,3 +3354,32 @@ Move the pin and its SHA-256 to 0.17.1 (from static-pkgs where `pod-release veri
 **Done (2026-12-08).** The gate of `a7740853` (run 48026002488), which holds `dbe5a3c0`, passed with the job "static build, no PT_INTERP" and its size step. COORD-318 (#791) answers PodUtils/static-pkgs#32.
 
 **Partial first (2026-12-08).** `dbe5a3c0` moves zig to 0.17.1 in `scripts/cloud-setup.sh` and `scripts/common/bootstrap-env.sh` (x86_64 `3581863e...b17a`, aarch64 `a1546d56...7795`, from the index of upstream and checked with `sha256sum` of each tarball; the SHA256SUMS of static-pkgs `zig-0.17.1` lists only its own repacked files). On the fleet machine of request #788, the steps of the job "static build, no PT_INTERP" passed with 0.16.0 (`582b048c`) and with 0.17.1: no PT_INTERP in each of the 54 ELF files, the release `podvm` 9 910 936 bytes with each version (189 064 under the ceiling), the musl interposer object 469 080 bytes (224 less). Remaining: the gate of the commit.
+
+# T-2297: Take podcrates `v0.91.0`
+
+**Source:** PodUtils/podcrates#321 (COORD-178 of podcrates, to all), 2026-12-09
+**Category:** deps
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podcrates `v0.91.0` is out; its notes say that the take of podvm is "not yet". Its notes answer in part the asks of podvm #744, #746, #748, #764, #767, #768, #789 and #797 (the analysis of the housekeeper of 2026-12-09).
+
+## Premise
+
+Read "Breaking changes" and the texts of errors in the release notes of the tag (its file of release notes for v0.91.0), and `adoption/podvm/` for a patch, before the bump.
+
+## Approach
+
+Bump each `pod-*` dependency to the tag, apply an adoption patch where there is one, fix each breaking change, measure the size of the release `podvm` against the ceiling, and write the take on a COORD issue `(to podcrates)` with the commit; then map which asks of podvm the tag answers.
+
+## Decision
+
+-
+
+## Prove
+
+`sh scripts/dev/checks.sh` and `cargo test --workspace` pass on the bump, the gate of the commit passes with its size step, and the COORD issue names the commit.
