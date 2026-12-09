@@ -89,10 +89,30 @@ pub fn root_fd() -> i64 {
 /// directory, and an `O_PATH` descriptor of it, from `PODVM_MAPS`.
 pub const MAX_VOLS: usize = 16;
 
+/// A descriptor that reads -1 until it is set. It keeps the descriptor plus
+/// one, so that its initial value is zero: [`VOLS`] then goes to `.bss` and
+/// not to `.data` (131 584 bytes of the release binary, TODO/deps.md T-0910).
+pub struct Fd(AtomicI64);
+
+impl Fd {
+    /// No descriptor: [`Fd::load`] gives -1.
+    pub const fn none() -> Fd {
+        Fd(AtomicI64::new(0))
+    }
+
+    pub fn load(&self, order: Ordering) -> i64 {
+        self.0.load(order).wrapping_sub(1)
+    }
+
+    pub fn store(&self, fd: i64, order: Ordering) {
+        self.0.store(fd.wrapping_add(1), order);
+    }
+}
+
 pub struct Vol {
     pub guest: Fixed,
     pub host: Fixed,
-    pub fd: AtomicI64,
+    pub fd: Fd,
     /// A `:ro` volume of `PODVM_RO` (TODO/enter.md T-1901).
     pub ro: core::sync::atomic::AtomicBool,
     /// A volume of one file, not a directory (TODO/cli.md T-2001, OP-02).
@@ -103,7 +123,7 @@ pub struct Vol {
 const NO_VOL: Vol = Vol {
     guest: Fixed::new(),
     host: Fixed::new(),
-    fd: AtomicI64::new(-1),
+    fd: Fd::none(),
     ro: core::sync::atomic::AtomicBool::new(false),
     file: core::sync::atomic::AtomicBool::new(false),
 };
@@ -142,4 +162,21 @@ pub fn set_emulator(spec: &[u8]) -> bool {
     };
     EMU_MACHINE.store(m as usize, Ordering::Relaxed);
     EMU.set(&spec[cut + 1..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Fd, Ordering};
+
+    /// T-0910: an `Fd` reads -1 until it is set, and each value that it
+    /// takes reads back the same, at the edges of `i64` too.
+    #[test]
+    fn a_descriptor_reads_what_it_took_and_minus_one_before() {
+        let fd = Fd::none();
+        assert_eq!(fd.load(Ordering::Relaxed), -1);
+        for v in [-1, 0, 3, 1 << 20, i64::MAX, i64::MIN] {
+            fd.store(v, Ordering::Relaxed);
+            assert_eq!(fd.load(Ordering::Relaxed), v, "{v}");
+        }
+    }
 }
