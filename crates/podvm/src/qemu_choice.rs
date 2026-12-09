@@ -224,8 +224,6 @@ mod tests {
             let got = fetched.ok().map(|c| (c.source, c.program));
             assert_eq!(got, want, "pick {v:?} {has_store} {p:?}");
         }
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&empty);
     }
 
     /// T-2284: the variable stops the fetch, and the PATH choice has a line.
@@ -272,6 +270,5 @@ mod tests {
             share(None, own.to_str().unwrap()),
             d.join("bin/../share/qemu")
         );
-        let _ = std::fs::remove_dir_all(&d);
     }
 }
