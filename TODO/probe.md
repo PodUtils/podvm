@@ -2254,7 +2254,7 @@ As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subg
 
 ## Done
 
-**Partial (2026-12-09).** Commit `COMMIT` (worktree `t2286`). Runs as root on a cloud container (kernel 6.18), with `uidmap` installed and `root:1000000:1000000000` added to `/etc/subuid` and `/etc/subgid` of that host for the proof, `HOME` a directory of uid 1000000:
+**Partial (2026-12-09).** Commit `e05f18d9` (branch `t2286`, on `5ee41169`). Runs as root on a cloud container (kernel 6.18), with `uidmap` installed and `root:1000000:1000000000` added to `/etc/subuid` and `/etc/subgid` of that host for the proof, `HOME` a directory of uid 1000000:
 
 - `PODVM_USERNS_RANGE=1 podvm run --rm --verbose -v /tmp/rvol:/v alpine:3.20 sh -c 'cat /proc/self/uid_map; id; touch /v/made'`: banner `mode=namespace (namespaces: user+pid+uts+mount; ... ownership: mapped (0 -> 1000000, 1000000000 ids); ...)`, "does NOT provide: network isolation" only; `uid=0(root)`; the host shows `/tmp/rvol/made` as `1000000:1000000`. The payload reads its map as `0 0 1000000000` (pod-enter nests it in podvm's namespace); the host reads `/proc/PID/uid_map` of the payload as `0 1000000 1000000000` and its `Uid:` as 1000000. `-u 1234` gives host uid 1001234.
 - `nsenter -t PAYLOAD -U -S 0 -G 0 kill -0 1` (the user namespace of the payload, the PID namespace of the host): `Operation not permitted`.
