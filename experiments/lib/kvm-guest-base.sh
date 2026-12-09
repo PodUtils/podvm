@@ -214,7 +214,9 @@ say "== the podvm run seam"
 if [ "$fail" -eq 0 ]; then
   # The command status is read before any test. A status read inside a
   # then list is the status of the test itself, so it would always be 0.
-  timeout 600 "$PODVM" run --podvm-tier=machine --platform windows/amd64 "$PROV" cmd /c ver >"$KVM/seam.txt" 2>"$KVM/seam.err"
+  # The outer bound is past the bound of podvm (600 s), so its own line prints
+  # (T-2262: the seam of kvm run 48141799487 ended at the outer bound).
+  timeout 650 "$PODVM" run --podvm-tier=machine --platform windows/amd64 "$PROV" cmd /c ver >"$KVM/seam.txt" 2>"$KVM/seam.err"
   scode=$?
   tr -d '\r' <"$KVM/seam.txt"
   if [ "$scode" -eq 0 ]; then
