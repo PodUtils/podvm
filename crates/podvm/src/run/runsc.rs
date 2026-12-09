@@ -22,6 +22,23 @@ pub(crate) fn unserved(verb: &str, o: &Opts) -> Option<&'static str> {
              init of the image keeps its own capability set",
         );
     }
+    // TODO/cli.md T-2303: `runsc exec` sets no limit and no no_new_privs of
+    // the command, so with the init of the image the two are refused.
+    if o.init_image && (!o.hardening.ulimits.is_empty() || o.hardening.no_new_privs) {
+        return Some(
+            "takes no --ulimit or --security-opt with --podvm-init=image: `runsc exec` does \
+             not set them for the command",
+        );
+    }
+    if !o.hardening.labels.is_empty() {
+        return Some("takes no --label or --label-file: the run makes no record to hold them");
+    }
+    if o.volume_base.is_some() {
+        return Some(
+            "takes no --podvm-volume-base: a bind mount of the bundle does not open its \
+             source under a directory with no link",
+        );
+    }
     if o.mem.is_some()
         || o.cpus.is_some()
         || !o.qemu_args.is_empty()
@@ -124,13 +141,24 @@ pub(super) fn runsc_tier(
         Err(c) => return c,
     };
     let rootfs = std::path::PathBuf::from(tree.rootfs());
+    // TODO/cli.md T-2303: `--hostname` and `--add-host` in the files of the tree.
+    let mut env = p.env;
+    if let Some(n) = &o.hostname {
+        crate::runsc::applied::hostname_env(&mut env, n, &o.env);
+    }
+    if let Err(e) =
+        crate::runsc::applied::write_tree(&rootfs, o.hostname.as_deref(), &o.ask.add_hosts)
+    {
+        eprintln!("podvm {verb}: --podvm-tier=runsc: {e} (TODO/cli.md T-2303)");
+        return podvm_image::error::EXIT_RUNTIME_ERROR;
+    }
     crate::runsc::run(
         &crate::runsc::Job {
             verb,
             store_root: store.root(),
             rootfs: &rootfs,
             argv: p.argv,
-            env: p.env,
+            env,
             workdir: p.workdir,
             stdin: p.stdin,
             volumes: &o.volumes,
@@ -142,6 +170,11 @@ pub(super) fn runsc_tier(
                 .init_image
                 .then(|| podvm_extract::paths(store, &p.digest).1), // T-2007
             caps,
+            applied: crate::runsc::applied::Applied {
+                hostname: o.hostname.clone(),
+                ulimits: o.hardening.limits(),
+                no_new_privs: o.hardening.no_new_privs,
+            },
         },
         &runsc,
     )

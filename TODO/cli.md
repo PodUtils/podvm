@@ -8396,7 +8396,7 @@ The question of a caller is "which flags work on the tier that this host gives m
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8417,3 +8417,21 @@ For each of the seven flags on each of the two tiers: apply it where the tier ca
 ## Prove
 
 `podvm run --rm --podvm-tier=runsc --hostname h mirror.gcr.io/library/alpine:3.20 hostname` prints `h` or exits 125 with the line, for each flag and tier; the table has no `d` cell for these flags on runsc and unkernel; the drift test passes.
+
+## Done
+
+**Done (2026-12-09).** Each of the 14 pairs is applied or refused by name (exit 125).
+Applied on runsc: `--hostname` (`hostname` of the bundle, `/etc/hostname`
+and `/etc/hosts` of the tree, `HOSTNAME`), `--add-host` (`/etc/hosts` of the
+tree), `--ulimit` (`process.rlimits`), `--security-opt no-new-privileges`
+(`process.noNewPrivileges`); with `--podvm-init=image` the last two are
+refused, as `runsc exec` sets neither. Applied on unkernel: `--hostname`
+(`spec.hostname`, which unkernel-oci sets in the VM; and the files of the
+tree) and `--add-host`. Refused on runsc: `--label`, `--label-file` (no
+record), `--podvm-volume-base`. Refused on unkernel: `--ulimit`,
+`--security-opt` (unkernel-oci reads neither), `--label`, `--label-file`,
+`--podvm-volume-base`. Code: `crates/podvm/src/runsc/applied.rs`,
+`run::runsc::unserved`, `run::unkernel::unserved`. The table has `n` or `r`
+in these cells; the drift test and the unit tests of the bundle hold them.
+Checks: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 850 passed, 0 failed; `cargo test --release -p podvm --test cli_contract` 5 passed. A run of runsc and of unkernel-oci did not happen: this host has neither.
+

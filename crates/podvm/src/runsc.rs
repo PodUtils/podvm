@@ -23,6 +23,7 @@ use std::process::{Command, Stdio};
 
 use podvm_image::error::EXIT_RUNTIME_ERROR;
 
+pub mod applied; // TODO/cli.md T-2303
 pub mod init; // TODO/enter.md T-2007
 pub mod pinned; // TODO/enter.md T-2009
 pub mod process; // TODO/enter.md T-2293
@@ -91,6 +92,8 @@ pub struct Job<'a> {
     /// of `--cap-add`, `--cap-drop` and `--privileged`, else docker's
     /// default. With an init the init keeps its own set.
     pub caps: podvm_enter::caps::CapSet,
+    /// `--hostname`, `--ulimit` and `--security-opt` (TODO/cli.md T-2303).
+    pub applied: applied::Applied,
 }
 
 /// The `runsc` of the host: [`VAR`], else `runsc` on `PATH`; `None` where
@@ -187,10 +190,11 @@ pub fn spec(job: &Job) -> serde_json::Value {
             "env": job.env,
             "cwd": job.workdir,
             "capabilities": capabilities(job),
-            "rlimits": [{"type": "RLIMIT_NOFILE", "hard": 1024, "soft": 1024}],
+            "rlimits": job.applied.rlimits(),
+            "noNewPrivileges": job.applied.no_new_privs,
         },
         "root": {"path": job.rootfs, "readonly": job.read_only},
-        "hostname": "podvm",
+        "hostname": job.applied.name(),
         "mounts": mounts,
         "linux": {"namespaces": [{"type": "pid"}, {"type": "network"}, {"type": "ipc"},
                                  {"type": "uts"}, {"type": "mount"}]},

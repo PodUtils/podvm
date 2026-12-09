@@ -8,6 +8,22 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the runsc and unkernel tiers apply or refuse seven flags of `run`, 2026-12-09
+
+Record: T-2303.
+Deployed: not deployed; no version change.
+
+- Before, `--hostname`, `--add-host`, `--ulimit`, `--security-opt`,
+  `--label`, `--label-file` and `--podvm-volume-base` were accepted on the
+  runsc and unkernel tiers and did nothing. Now the runsc tier applies
+  `--hostname` (`hostname` of the bundle, `/etc/hostname`, `/etc/hosts`,
+  `HOSTNAME`), `--add-host` (`/etc/hosts` of the container's own tree),
+  `--ulimit` (`process.rlimits`) and `--security-opt no-new-privileges`
+  (`process.noNewPrivileges`). The unkernel tier applies `--hostname` and
+  `--add-host`. Each other pair ends with exit 125 and one line that names
+  the flag. `--ulimit` and `--security-opt` with `--podvm-init=image` on
+  runsc are refused too. The table of the flags has no `d` cell for them.
+
 ### Changed: `run --help` is one line for each flag, with the tiers that take it, 2026-12-09
 
 Record: T-2292 (PodUtils/podvm#805).

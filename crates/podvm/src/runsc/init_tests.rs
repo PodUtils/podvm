@@ -16,6 +16,7 @@ fn job<'a>(rootfs: &'a Path, volumes: &'a [podvm_enter::userland::Volume]) -> Jo
         groups: vec![4, 5],
         init: Some("/store/rootfs/x/.meta.jsonl".into()),
         caps: podvm_enter::caps::CapSet::DOCKER,
+        applied: Default::default(),
     }
 }
 

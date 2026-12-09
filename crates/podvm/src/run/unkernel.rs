@@ -41,6 +41,27 @@ pub(super) fn unserved(verb: &str, o: &Opts) -> Option<String> {
                 .into(),
         );
     }
+    // TODO/cli.md T-2303: unkernel-oci reads the name of the bundle and no
+    // limit, no no_new_privs and no label; it has no record to hold one.
+    if !o.hardening.ulimits.is_empty() || o.hardening.no_new_privs {
+        return Some(
+            "takes no --ulimit or --security-opt: unkernel-oci does not set the limits or \
+             no_new_privs of the payload"
+                .into(),
+        );
+    }
+    if !o.hardening.labels.is_empty() {
+        return Some(
+            "takes no --label or --label-file: the run makes no record to hold them".into(),
+        );
+    }
+    if o.volume_base.is_some() {
+        return Some(
+            "takes no --podvm-volume-base: the 9p mount of a volume does not open its source \
+             under a directory with no link"
+                .into(),
+        );
+    }
     crate::runsc::numeric_user(o.user.as_deref())
         .err()
         .map(|e| e.replace("runsc tier", "unkernel tier"))
@@ -107,13 +128,24 @@ pub(super) fn unkernel_tier(
         Err(c) => return c,
     };
     let rootfs = std::path::PathBuf::from(tree.rootfs());
+    // TODO/cli.md T-2303: `--hostname` and `--add-host` in the files of the tree.
+    let mut env = p.env;
+    if let Some(n) = &o.hostname {
+        crate::runsc::applied::hostname_env(&mut env, n, &o.env);
+    }
+    if let Err(e) =
+        crate::runsc::applied::write_tree(&rootfs, o.hostname.as_deref(), &o.ask.add_hosts)
+    {
+        eprintln!("podvm {verb}: --podvm-tier=unkernel: {e}");
+        return podvm_image::error::EXIT_RUNTIME_ERROR;
+    }
     crate::unkernel::run(
         &crate::runsc::Job {
             verb,
             store_root: store.root(),
             rootfs: &rootfs,
             argv: p.argv,
-            env: p.env,
+            env,
             workdir: p.workdir,
             stdin: p.stdin,
             volumes: &o.volumes,
@@ -123,6 +155,10 @@ pub(super) fn unkernel_tier(
             groups: Vec::new(),
             init: None,
             caps: podvm_enter::caps::CapSet::DOCKER, // unkernel-oci does not read it
+            applied: crate::runsc::applied::Applied {
+                hostname: o.hostname.clone(), // `spec.hostname`, set in the VM
+                ..Default::default()
+            },
         },
         &o.tmpfs,
         mem,

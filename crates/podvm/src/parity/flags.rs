@@ -230,8 +230,8 @@ the image or -e can set HOME. -u :5 is 0:5 and -u 5: is -u 5, as runc. The machi
 tiers take it with --podvm-init=image only; unkernel takes a numeric id only\n\
 --entrypoint\tP\tnnnnnnnn\treplace the image's entrypoint\tAs docker: this also drops the \
 image's Cmd, because those were that entrypoint's default arguments\n\
---add-host\tN:IP\tnnnnrdrd\tadd a name to /etc/hosts\tRepeatable. The runsc and unkernel \
-tiers do not write it yet\n\
+--add-host\tN:IP\tnnnnrnrn\tadd a name to /etc/hosts\tRepeatable. The runsc and unkernel \
+tiers write it in /etc/hosts of the container's own tree (T-2303)\n\
 --no-source-fixup\t\tnnnnnnnn\tleave the package sources as extracted\tpodvm rewrites \
 http:// to https:// for a mirror that answers over HTTPS, because tcp/80 HANGS on the runtimes \
 podvm targets. This turns that off, and UNDOES a rewrite an earlier container made in the same \
@@ -282,12 +282,12 @@ T-1657, T-1935); runsc runs it under gVisor (T-1729); unkernel runs a linux/arm6
 unkernel-oci. Each other value is a flag error. With no flag the ladder selects, under every \
 name the binary answers to, and `system info` names the entered rung (TODO/machine.md T-1302, \
 TODO/cli.md T-1712)\n\
---ulimit\tN=S[:H]\tnnnnrdrd\ta resource limit of the payload\tnofile, nproc, fsize, cpu, \
-as, core, ...; -1 for none; repeatable (TODO/cli.md T-1655). The runsc and unkernel tiers do \
-not set it yet\n\
--h, --hostname\tNAME\tndddrdrd\tthe host name of the payload\tuname, gethostname, \
+--ulimit\tN=S[:H]\tnnnnrnrr\ta resource limit of the payload\tnofile, nproc, fsize, cpu, \
+as, core, ...; -1 for none; repeatable (TODO/cli.md T-1655). The runsc tier sets it as `rlimits` of \
+the bundle and refuses it with --podvm-init=image; the unkernel tier refuses it (T-2303)\n\
+-h, --hostname\tNAME\tndddrnrn\tthe host name of the payload\tuname, gethostname, \
 /etc/hostname: a UTS namespace on the namespace rung (TODO/enter.md T-1908); the interposer or \
-the handler answers it on the other rungs. The runsc and unkernel tiers keep their own name. -h \
+the handler answers it on the other rungs. The runsc and unkernel tiers set `hostname` of the bundle, write /etc/hostname and /etc/hosts of the tree and set HOSTNAME (T-2303). -h \
 is this flag, as in docker's run and create (TODO/cli.md T-2070)\n\
 --profile\tNAME\tnnnnnnnn\ta TOML recipe of run flags\t`podvm profile list` names them. A \
 profile that names an image takes each positional as the command (TODO/cli.md T-1654)\n\
@@ -328,8 +328,8 @@ refused by name\n\
 --no-healthcheck\t\tnnnnnnnn\taccepted, changes nothing\tpodvm runs no health check\n\
 --sig-proxy\t=true\tnnnnnnnn\taccepted, changes nothing\ta foreground run forwards each \
 signal to the payload; false is refused (TODO/cli.md T-2250)\n\
---security-opt\tOPT\tnnnnrdrd\tno-new-privileges only\tPR_SET_NO_NEW_PRIVS in the payload; each \
-other option is refused by name (TODO/cli.md T-1655). The runsc and unkernel tiers do not set it yet\n\
+--security-opt\tOPT\tnnnnrnrr\tno-new-privileges only\tPR_SET_NO_NEW_PRIVS in the payload; each \
+other option is refused by name (TODO/cli.md T-1655). The runsc tier sets `noNewPrivileges` of the bundle and refuses it with --podvm-init=image; the unkernel tier refuses it (T-2303)\n\
 --tmpfs\tP[:O]\tnddnrrrr\ta tmpfs at P\twith size=N: a tmpfs in memory of N bytes on the \
 namespace rung, for run, run -d and create; a write past N gets ENOSPC, and each other rung \
 refuses it with 125 (TODO/machine.md T-1968). With no size=: a tmpfs of half the memory on the \
@@ -360,13 +360,13 @@ to MemTotal). A guest over the RLIMIT_FSIZE ceiling is refused before it starts,
 numbers (TODO/machine.md T-1305)\n\
 --podvm-cpus\tN\trrrrnrrn\tthe vCPUs of the guest, 1 to 64\tpodvm's own (TODO/cli.md \
 T-1654)\n\
---podvm-volume-base\tDIR\tnrnnrdrd\topen each -v under DIR\tpodvm's own: each -v \
+--podvm-volume-base\tDIR\tnrnnrrrr\topen each -v under DIR\tpodvm's own: each -v \
 source under DIR opens under it with no symbolic link; the bind or the handler takes that \
 descriptor, and the interposer of the loader family opens it so again at each path call. A link \
 under DIR at the start is a refusal (exit 125). A link in a volume after the start resolves in \
 guest names, as a link of the payload does, so it never reaches a host file out of DIR; a link \
 that the host makes between that walk and the call gives ELOOP (PodUtils/podrunner#277, #300). \
-The chroot rung and the runsc and unkernel tiers do not hold it yet\n\
+The chroot rung and the runsc and unkernel tiers refuse it (T-2303)\n\
 --podvm-net\tnone\trrrrnrnr\tthe guest has no NIC\tpodvm's own: `ip link` shows lo only \
 (TODO/machine.md T-1751, T-1779)\n\
 --podvm-channel\tH:127.0.0.1:P\trrrrnrnr\tguest port P reaches socket H\tpodvm's own: each \
@@ -396,10 +396,10 @@ T-1998)\n\
 .podvm-run.json (argv, env and workdir) and the files of the guest; it reaches the guest \
 through the channel only: no NIC, no host file of the run. An empty, missing or null argv runs \
 the command of the image (TODO/machine.md T-1751)\n\
--l, --label\tK[=V]\tnnnnrdrd\ta label of the container\trepeatable; a repeated key keeps its \
+-l, --label\tK[=V]\tnnnnrrrr\ta label of the container\trepeatable; a repeated key keeps its \
 last value. `ps --filter label=K[=V]` matches it and `inspect` prints .Labels (TODO/cli.md \
-T-1695, T-2250). The runsc and unkernel tiers make no record to hold it\n\
---label-file\tF\tnnnnrdrd\tread labels from F, a line each\tas --label\n\
+T-1695, T-2250). The runsc and unkernel tiers make no record to hold it and refuse it (T-2303)\n\
+--label-file\tF\tnnnnrrrr\tread labels from F, a line each\tas --label\n\
 --report\tPATH\tnnnnnnnn\tone JSON document of the run\tpodvm's own: written with a rename \
 at its end, also when podvm refuses before the start: the image and its digest, the rung, argv, \
 the exit code or the signal, the times, the CPU time and the peak resident set, the timeout, \

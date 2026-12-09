@@ -20,6 +20,7 @@ fn job<'a>(
         groups: Vec::new(),
         init: None,
         caps: podvm_enter::caps::CapSet::DOCKER,
+        applied: Default::default(),
     }
 }
 
@@ -112,4 +113,29 @@ fn the_extra_arguments_are_flags_before_the_verb() {
     for bad in ["run", "--a x", "-", "--ok delete"] {
         assert!(extra_args(Some(bad)).is_err(), "{bad}");
     }
+}
+
+/// TODO/cli.md T-2303: `--hostname`, `--ulimit` and `--security-opt` reach
+/// the bundle; with no flag the bundle keeps its name, 1024 files and
+/// `noNewPrivileges` false.
+#[test]
+fn the_spec_carries_the_hostname_the_limits_and_no_new_privileges() {
+    let rootfs = Path::new("/store/trees/t");
+    let mut j = job(rootfs, &[], &[]);
+    let s = spec(&j);
+    assert_eq!(s["hostname"], "podvm");
+    assert_eq!(s["process"]["noNewPrivileges"], false);
+    assert_eq!(s["process"]["rlimits"].as_array().map(Vec::len), Some(1));
+    j.applied = applied::Applied {
+        hostname: Some("h1".into()),
+        ulimits: vec![podvm_enter::ulimit("nproc=64").unwrap()],
+        no_new_privs: true,
+    };
+    let s = spec(&j);
+    assert_eq!(s["hostname"], "h1");
+    assert_eq!(s["process"]["noNewPrivileges"], true);
+    assert_eq!(
+        s["process"]["rlimits"][1],
+        serde_json::json!({"type": "RLIMIT_NPROC", "soft": 64, "hard": 64})
+    );
 }

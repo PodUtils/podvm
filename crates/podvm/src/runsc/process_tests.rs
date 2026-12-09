@@ -17,6 +17,7 @@ fn job(user: (u32, u32), caps: CapSet) -> Job<'static> {
         groups: vec![4],
         init: Some("m".into()),
         caps,
+        applied: Default::default(),
     }
 }
 
