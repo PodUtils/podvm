@@ -7081,6 +7081,8 @@ On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image IMAGE
 
 **CI step (2026-12-09).** The Prove as first written cannot run: the incus tier refuses `--podvm-init=image` on a foreground run (exit 125, `run/parse/opts.rs`), and it waits for `systemctl is-system-running`, which the busybox init of `nginxinc/nginx-unprivileged:alpine` does not answer. The Prove now names an image with systemd. `experiments/520-incus-user.sh` builds that fixture with docker (Debian 12, `systemd-sysv`, the account `nginx` of uid 101 with home `/var/cache/nginx` and the group `www`, `USER 101`), serves it on a registry on loopback, and checks on the incus tier: no `-u` logs `uid=101(nginx)` with `www` and that `HOME`; `-u nobody` gives uid 65534; `-u ghost` ends with 125 and docker's words, and no instance stays. It also holds the Prove of T-2302. The step "experiment 520" of the job `incus` of `kvm.yml` (`gh workflow run kvm.yml -R PodUtils/podvm --ref main -f only=incus`) runs it, and the artifact `incus-usage-v2` keeps its result (`incus-user.txt`). Remaining: that run.
 
+**Amended (2026-12-09), the first incus run.** `kvm.yml` run 48314433904 (`only=incus`, `4b5e691`, experiment 520 on incusd 6.0.0): the command of the `USER` of the image ran as `uid=101(nginx) gid=101(nginx) groups=101(nginx),82(www)`, `-u nobody` as 65534, and `-u ghost` stopped with docker's words and exit 125. The clauses of HOME failed (each user got `/root`): that is T-2302.
+
 # T-2302: The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run
 
 **Source:** the work on T-2294 and T-2295 (2026-12-09)
