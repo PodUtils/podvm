@@ -6,59 +6,68 @@ Read `AGENTS.md` first, then this file, `TODO/PROGRESS.md` and
 when no line is left. Git and the record keep finished work.
 Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
-## State (2026-12-08)
+## State (2026-12-09, the end of the session)
 
 * `v0.2.0-beta.43` is the newest release (2026-12-05). Each change after it
   is in the `## Unreleased` sections of `CHANGELOG.md`.
-* The session of 2026-12-08 can dispatch workflows directly (the probe of
-  `issue-sync.yml` started a run). A test machine still goes through an
-  issue `[test machine] requested` (`scripts/test-machine.sh`).
-* The test machine of request #788 (`eph-12080715-e206`, a container with
-  8 vCPU, 15 GiB, `/dev/kvm`) lives until 2026-12-09 07:15 UTC. It holds a
-  podos native kernel in `/root/podos`, `agent-box:debian13` loaded, and
-  the ValidationOS stack. Release it (`sh scripts/test-machine.sh release
-  PodUtils/podvm#788`) when its work is done.
-* podvm takes podcrates `v0.90.0` (T-2276, done; COORD-316, #789). The size
-  ceiling is 10 100 000 bytes (call C37); the gate measured 9 833 112.
-* The issue catalogue of 2026-12-08 is #787: each open issue to podvm, with
-  its state. Closed since: #718, #720, #727, #731, #737, #743, #749, #752,
-  #753, #755, #760, #775.
-* PodUtils/podvm#782 (the machine tier with a podos kernel): T-2270 is
-  done; T-2269 is proved on KVM (request #788) but for criterion 4 (a PVM
-  kernel with `qboot`, which needs a PVM host); T-2276 is done; T-2271 is
-  open. COORD-317 (#790) asks podos for `CONFIG_DUMMY`.
-* The work that podcrates `v0.90.0` opens is planned in batches B1 to B8
-  (the table is in the record of T-2276 and its COORD issues). Done: B1
-  (#743, #753), B2 (#755; #748 ask 1), B3 (#752), B4 (#742 asks 3 and 5,
-  #731), B5 (#730, T-2162), B6 (#749, T-2219 partial). B8 (#754, T-2220 partial; two
-  reviews and two QA rounds; the residual is COORD-319, #794). Open: B7 (#751
-  ask 3, the capability sets of `Plan::caps`).
-* T-2265 (a): the stall rule of a Windows install is on `main` and proved
-  on KVM with a bound of 300 s. T-2262: the silence watch of a mailbox run
-  is on `main` (`PODVM_WINDOWS_RUN_SILENCE`). The kept evidence of `kvm.yml`
-  run 48018370879 shows that the stop of both entries is the same: the
-  screen stays on the logo of the firmware after it starts the root disk,
-  and one vCPU spins.
-* `kvm.yml` run 48018370879 (`582b048c`): each job passed but two. The
-  Incus job passed again on `a7740853` (run 48026007607) after experiment
-  479 waits up to 30 s for the CPU count of Incus. The ValidationOS job
-  failed: runs through the mailbox that took 8 s at `43ef9b43` take about
-  50 s or hang. Suspects: the RAM object that `pod_guest::plan` adds to the
-  Windows argv since `v0.90.0`, or the watch of T-2262. A bisect on the
-  test machine runs.
-
-* New issues of the owner of 2026-12-08: #792 (T-2282), #793 (T-2281),
-  #798 to #805 (T-2285 to T-2292; P1: T-2285, the proc fallback where an LSM
-  denies a fresh procfs, and T-2287, the banner that counts a /proc that
-  failed). The comment of the owner on #714 is T-2283 (P1).
+* The owner stopped the session of 2026-12-09. Two workers stopped in the
+  middle of their work. Their trees are on the branches `wip/t2296` and
+  `wip/t2297` (one commit each on `8723b96c`). Nobody built or reviewed
+  them. Rebase each one onto `main`, finish it, run the checks and
+  `cargo test --workspace`, and apply it to `main`. Leave the `wip/*`
+  branches as they are (AGENTS.md section 3).
+  * `wip/t2296` (T-2296, P1 through T-2283): the default user-mode NIC of
+    the machine tier gets `host-loopback=off` where the QEMU has the option
+    (a new module `loopback` of the guest reads `-netdev user,help`
+    once for each QEMU). A proxy of the payload on `localhost` becomes
+    `10.0.2.101:PORT` with a forward. The CHANGELOG text is written. Open:
+    the build, the tests, experiment 444 on KVM, and the pin of the podos
+    release (`podos-20261208-22f8048` or later). podcrates pins the podos
+    release, so the store QEMU gets the option only through a podcrates
+    release; if `v0.91.0` does not pin it, ask by a COORD `(to podcrates)`.
+    Then close #795.
+  * `wip/t2297` (T-2297): the take of podcrates `v0.91.0`
+    (PodUtils/podcrates#321). Done: the bump of each `pod-*` dependency,
+    both `Cargo.lock` files, `issue-sync.yml`, `docs/code-map.md` and
+    `docs/hosted-sessions.md`. Open: the build, each breaking change of
+    the release notes of podcrates `v0.91.0`, the size against the ceiling of
+    10 100 000 bytes (experiment 110), the CHANGELOG section, and the
+    COORD `(to podcrates)` of the take. The tag settles #744, #764, #767,
+    #768, #797 and the asks 1 and 2 of #789; close each when its use is on
+    `main`.
+* Gate run 48260404488 (`8723b96c`) failed in "TODO index and citations":
+  plant 26a missed, because `2c45aaa7` (T-2070) admits `--privileged`.
+  The plant now names `--volumes-from`, which the parity table refuses. A
+  run by hand of the planted edit gives the line of the check.
+* T-2262 (the stall of a ValidationOS boot): the fix of the watch is on
+  `main` (`993ec989`: a stall against a slow boot, by the growth of the root
+  disk and the ticks of the vCPUs; a bounded stop; separate paths for the
+  second boot). The seam of experiment 392 has the outer bound 650 s
+  (`23aa6207`). `kvm.yml` `only=windows` run 48262945939 runs on
+  `23aa6207`: read it. The proof needs three passes in a row. Remaining: a
+  watch from the start of the emulator where the firmware prints no line,
+  and the evidence of a run that SIGTERM ends.
+* T-2288 (a Colab-like CI host, partial): `colab.yml` run 48260404466
+  failed in its own probe of the profile, not in podvm (see the entry). The
+  probe is fixed on `main`. Dispatch `colab.yml` again and read the result.
+* T-2299 (new): three pty tests fail on a host in an Incus container (the
+  test machines are of this kind), on old bases too. Do not take such a
+  failure as a regression until T-2299 is done.
+* T-2285 (P1, #798) is done to the owner's acceptance: the run goes on
+  with no `/proc` and one line; `PODVM_PROC=require` stops it with 125.
+* This session released the test machines of requests #788 and #807.
+* The issue catalogue is #787. Its comment of 2026-12-09 gives the state of
+  each open COORD issue.
 
 ## Next steps, in order
 
-1. The regression of the ValidationOS job (above): find the commit, fix it,
-   and run `kvm.yml` `only=windows` until experiments 392 and 450 pass.
-2. B7 of the takes of `v0.90.0` (#751). The security entries T-2279
-   (COORD-319), T-2280 and T-2283 (COORD-320, COORD-321) come first.
-3. COORD-318 (#791): close it when static-pkgs lists the take of zig 0.17.1.
-4. The features of #783 to #786 (T-2272, T-2273, T-2274, T-2275), after the
-   items of `TODO/PROGRESS.md` before them.
-5. The rest of the work order of `TODO/PROGRESS.md`.
+1. Read the gate run of `main` after this handoff, `kvm.yml` run
+   48262945939 and a new `colab.yml` run. A red run that the record does
+   not know is first.
+2. T-2297 (`wip/t2297`), then T-2296 (`wip/t2296`).
+3. T-2262: two more `kvm.yml` `only=windows` passes; the two remainders.
+4. The COORD answers that wait on podvm after the take (#744, #764, #767,
+   #768, #797, #789 asks 1 and 2; #790 through T-2269).
+5. The rest of the work order of `TODO/PROGRESS.md` (T-2269 criterion 4,
+   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2289 to T-2295, T-2298,
+   T-2299).

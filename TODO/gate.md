@@ -6146,7 +6146,7 @@ The validator that podvm uses refuses each row of the negative table (exit 1) an
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6170,3 +6170,43 @@ A Docker container on an ordinary Ubuntu runner (which has AppArmor) can imitate
 ## Prove
 
 `gh workflow run gate.yml -R PodUtils/podvm --ref main` starts the job "Colab-like host" (a job of `gate.yml`, or of a new workflow that the entry adds), and `gh run watch RUN_ID -R PodUtils/podvm --exit-status` exits 0 on the fixed code and 1 on a commit before T-2285, with the diff of a golden file in its log.
+
+**Partial (2026-12-09).** `4d476f76` adds the workflow `colab.yml` and `scripts/dev/colab-like.sh`. The first run, 48260404466, stopped in the probe of the profile with exit 2: mount(8) of util-linux tries again read-only after EACCES and prints "cannot mount proc read-only" with no errno text, so the check for "permission denied" failed. The probe now accepts both texts. Remaining: a green run on the fixed code, and a red run on a commit before T-2285.
+
+# T-2299: Three pty tests fail on a host that runs in an Incus container, on main and on older bases
+
+**Source:** the builds of the workers on 2026-12-09 (a host that runs in an Incus container; the test machines of requests #788 and #807 are system containers of this kind)
+**Category:** gate
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Three tests that start a pty fail on a host that runs in an Incus container. They fail on `main` and on older bases alike, so the cause is not a recent change:
+
+1. `run::pty::keys::tests::the_tree_of_a_live_process_names_its_child` (`crates/podvm/src/run/pty/keys.rs`). It is flaky: it passes on some runs.
+2. `the_init_and_the_join_show_no_argument_of_podvm_and_a_join_still_works` (`crates/podvm/tests/pid_init_hidden.rs`).
+3. `the_pty_of_run_it_and_exec_it_is_the_controlling_terminal` (`crates/podvm/tests/tty_ctty.rs`).
+
+A red test that no code change caused hides a real regression behind it, and a worker cannot tell the two apart.
+
+## Premise
+
+The cause is not known (-). Candidates, each unchecked (-): `/proc` of the container shows a changed view of the PID table (hidepid, a PID namespace of the container) so the tree of the test process misses its child; a devpts of the container refuses a new instance, so `setsid` and `TIOCSCTTY` fail; the AppArmor or LSM profile of an Incus container refuses a mount or an ioctl that the tests need. The class is the same as T-2285 (no fresh procfs under an LSM) and T-2288 (a host that looks like Colab).
+
+## Approach
+
+1. On a machine of kind `container` (request #807), run each test alone with `--nocapture` and save the first failing line of each (`cargo test -p podvm --bin podvm run::pty::keys:: ` and `cargo test -p podvm --test pid_init_hidden --test tty_ctty`). Record the host facts (`probe --json`, `/proc/self/status` `NSpid`, `mount | grep -E 'proc|devpts'`, the LSM profile).
+2. Name the cause for each test. Where the test assumes a host property that the container lacks, make the test check that property first and skip with one line that names it (the pattern of the tests that skip in an Incus container in podcrates `pod-enter`), or run the command inside podvm's own namespace so that it does not depend on the host.
+3. Where podvm itself is at fault (a pty that is not a controlling terminal in the container), fix podvm and keep the test.
+4. A skip prints one true line and never hides a pass on a host that can run the test.
+
+## Decision
+
+-
+
+## Prove
+
+On a test machine of kind `container`: `cargo test -p podvm --bin podvm run::pty::keys:: && cargo test -p podvm --test pid_init_hidden --test tty_ctty` exits 0 three times in a row, each test either passing or skipping with a line that names the missing host property; on a plain Linux host the same command passes with no skip.

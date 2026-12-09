@@ -25,7 +25,9 @@ if unshare -m mount -t proc proc /mnt/probe 2>"$out/probe-fresh.err"; then
   exit 2
 fi
 say "fresh proc refused: $(cat "$out/probe-fresh.err")"
-grep -qi 'permission denied' "$out/probe-fresh.err" ||
+# util-linux mount(8) tries again read-only after EACCES (or EROFS) and then
+# prints "cannot mount ... read-only" with no errno text (colab run 48260404466).
+grep -qiE 'permission denied|cannot mount proc read-only' "$out/probe-fresh.err" ||
   { say "PROFILE DOES NOT HOLD: the refusal is not EACCES"; exit 2; }
 if ! unshare -m mount --bind /proc /mnt/probe 2>"$out/probe-bind.err"; then
   say "PROFILE DOES NOT HOLD: the bind of /proc failed: $(cat "$out/probe-bind.err")"

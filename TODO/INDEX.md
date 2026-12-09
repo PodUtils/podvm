@@ -839,7 +839,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2285](enter.md) | P1 | L | none | enter | partial | The namespace rung runs with no /proc where the LSM denies a fresh procfs (EACCES): the bind fallback never fires |
 | [T-2286](probe.md) | P2 | L | none | probe | open | A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0 |
 | [T-2287](probe.md) | P1 | M | none | probe | partial | The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image |
-| [T-2288](gate.md) | P2 | L | none | gate | open | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
+| [T-2288](gate.md) | P2 | L | none | gate | partial | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
 | [T-2289](cli.md) | P2 | M | none | cli | partial | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
 | [T-2290](machine.md) | P3 | S | none | machine | partial | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
 | [T-2291](cli.md) | P2 | M | none | cli | done | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
@@ -850,10 +850,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2296](machine.md) | P1 | S | none | machine | open | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
 | [T-2297](deps.md) | P2 | M | none | deps | open | Take podcrates `v0.91.0` |
 | [T-2298](machine.md) | P2 | S | none | gate | open | A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT |
+| [T-2299](gate.md) | P2 | M | none | gate | open | Three pty tests fail on a host that runs in an Incus container, on main and on older bases |
 
 ## Counts
 
-784 entries: 42 open, 53 partial, 10 blocked, 679 done.
+785 entries: 42 open, 54 partial, 10 blocked, 679 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -864,9 +865,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 2 | 23 | 0 | 303 | 328 |
-| P2 | 30 | 24 | 5 | 247 | 306 |
+| P2 | 30 | 25 | 5 | 247 | 307 |
 | P3 | 10 | 6 | 5 | 53 | 74 |
-| **All** | 42 | 53 | 10 | 679 | 784 |
+| **All** | 42 | 54 | 10 | 679 | 785 |
 
 ## Work order
 
