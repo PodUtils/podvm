@@ -8,6 +8,27 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the watch of a Windows run tells a stall from a slow boot, and its stop has a bound, 2026-12-09
+
+Record: T-2262.
+Deployed: not deployed; no version change.
+
+- In `kvm.yml` run 48141799487 the watch ended boots that were alive and slow
+  (45 to 60 s under the QEMU 11.1.3 of podos with nested KVM). Now each look
+  also reads the size of the root disk and the CPU ticks of the vCPU threads
+  of the emulator over 4 s. A root disk that grows, or vCPUs that do not spin,
+  extend the bound. A boot ends after the bound with no such sign (each real
+  stall had one vCPU at 100 % and no growth of the root disk), or after 4
+  times the bound in all cases (180 s under KVM, an estimate). The line of a
+  stall says which rule ended the boot.
+- After the kill of the emulator, the watch waits at most 10 s for the run.
+  A run that does not end in that time stays in its thread until its own
+  bound; the line says so, and the second boot then takes other paths for
+  the mailbox, the QMP socket, the variable store, COM1 and the overlay.
+- `podvm run --verbose` prints one line where the watch stopped a boot and
+  the agent answered in the time of the stop, so that the evidence directory
+  of a run that passed has a cause.
+
 ### Fixed: the machine tier prints a 9p notice for a `-v` only under `--verbose`, 2026-12-09
 
 Record: T-2290.

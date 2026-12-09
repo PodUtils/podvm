@@ -138,6 +138,7 @@ pub(crate) fn run_windows(
     image: &str,
     argv: &[String],
     qemu_extra: &[String],
+    verbose: bool,
 ) -> i32 {
     // TODO/cli.md T-2087: the command goes to the agent as JSON text.
     let to = "the agent of the guest in a JSON request";
@@ -161,7 +162,7 @@ pub(crate) fn run_windows(
     // refusal belongs to the disk door alone.
     // TODO/machine.md T-1861: a name of the catalog, `windows:NAME`.
     if let Some(name) = podvm_windows::catalog::name_of(image) {
-        return named::run_named(verb, mem, name, argv, qemu_extra);
+        return named::run_named(verb, mem, name, argv, qemu_extra, verbose);
     }
     if image.is_empty() || !is_disk_request(image) {
         return dos::dos_run(verb, mem, None, qemu_extra, None, &argv.join(" "));
@@ -180,6 +181,7 @@ pub(crate) fn run_windows(
         timeout: None,
         emu_args: qemu_extra.to_vec(),
         command: podvm_windows::agent::command_from_argv(argv),
+        verbose,
         ..Default::default()
     };
     run::run(verb, &a)
@@ -459,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_non_amd64_arch_is_refused_naming_the_arch() {
-        let c = run_windows("run", None, "arm64", "", &[], &[]);
+        let c = run_windows("run", None, "arm64", "", &[], &[], false);
         assert_eq!(c, podvm_image::error::EXIT_RUNTIME_ERROR);
     }
 

@@ -25,6 +25,7 @@ pub(super) fn run_named(
     name: &str,
     argv: &[String],
     qemu_extra: &[String],
+    verbose: bool,
 ) -> i32 {
     let e = match podvm_windows::catalog::resolve(name) {
         Ok(e) => e,
@@ -66,6 +67,7 @@ pub(super) fn run_named(
         mem,
         emu_args: qemu_extra.to_vec(),
         command: podvm_windows::agent::command_from_argv(argv),
+        verbose,
         ..Default::default()
     };
     super::run::run(verb, &a)

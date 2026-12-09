@@ -118,7 +118,12 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
     // TODO/enter.md T-1953 (PodUtils/podvm#566): a signal ends the emulator,
     // then the run directory, then podvm with the signal.
     let stop = super::stop::Stop::arm(verb);
-    let run = boots(verb, &plan, &request, &image, silence, retries, &stop);
+    let watch = Watched {
+        silence,
+        retries,
+        verbose: a.verbose,
+    };
+    let run = boots(verb, &plan, &request, &image, &watch, &stop);
     if let Some(signo) = stop.signal() {
         after(&plan, kept, dir.as_deref());
         drop(work); // the end of podvm runs no destructor: the root disk goes now
@@ -153,6 +158,17 @@ pub(crate) fn run(verb: &str, a: &Args) -> i32 {
     }
 }
 
+/// TODO/machine.md T-2262: the settings of the watch of a run.
+pub(super) struct Watched {
+    /// The bound of a silence; `None` turns the watch off.
+    pub(super) silence: Option<Duration>,
+    /// The boots after the first that a silence can take.
+    pub(super) retries: u32,
+    /// `--verbose` of `podvm run`: a line where the watch stopped a boot
+    /// whose agent then answered.
+    pub(super) verbose: bool,
+}
+
 /// TODO/machine.md T-2262: the boots of one run. A boot that the watch
 /// ended with no sign of the agent did not run the command, so the run
 /// boots again, at most `retries` times
@@ -164,16 +180,22 @@ fn boots(
     plan: &Plan,
     request: &Request,
     image: &std::path::Path,
-    silence: Option<Duration>,
-    retries: u32,
+    w: &Watched,
     stop: &super::stop::Stop,
 ) -> Result<podvm_windows::Outcome, String> {
     use podvm_windows::silence::{boot_again, retry_line, silence_line, BootEnd};
     let mut first = None;
     let mut boot = 1u32;
+    let mut this = plan.clone();
     loop {
-        let stall = match super::run_watch::run(plan, request, silence, boot) {
+        let stall = match super::run_watch::run(&this, request, w.silence, boot) {
             super::run_watch::Ended::Run(r) => return r,
+            super::run_watch::Ended::Late(out, stall) => {
+                if w.verbose {
+                    eprintln!("podvm {verb}: {}{}", late_line(&stall), stall.more);
+                }
+                return Ok(out);
+            }
             super::run_watch::Ended::Silent(stall) => stall,
         };
         let end = if stop.signal().is_some() {
@@ -181,9 +203,13 @@ fn boots(
         } else {
             BootEnd::Silence
         };
-        if first.is_none() && boot_again(end, stall.sign, boot, retries) {
+        if first.is_none() && boot_again(end, stall.sign, boot, w.retries) {
             eprintln!("podvm {verb}: {}{}", retry_line(&stall.silence), stall.more);
-            if let Err(e) = restage(plan, request, image) {
+            // A run thread that stays holds the paths of its boot.
+            if stall.left {
+                this = moved(plan, boot + 1);
+            }
+            if let Err(e) = restage(&this, request, image) {
                 eprintln!(
                     "podvm {verb}: {}{}",
                     silence_line(&stall.silence, stall.growth, None),
@@ -204,6 +230,45 @@ fn boots(
         eprintln!("podvm {verb}: {line}{}", stall.more);
         return Err(String::new());
     }
+}
+
+/// TODO/machine.md T-2262: the `--verbose` line of a boot that the watch
+/// stopped and whose agent answered in the time of the stop: it explains
+/// the evidence directory of a run that passed.
+fn late_line(stall: &super::run_watch::Stall) -> String {
+    let s = &stall.silence;
+    format!(
+        "the watch stopped the boot {} after the firmware started it (no sign of the agent), \
+         and the agent answered in the time of the stop: the result is the guest's",
+        podvm_windows::install::elapsed(s.idle)
+    )
+}
+
+/// TODO/machine.md T-2262: the plan of boot `boot` where the run thread
+/// of the boot before stays ([`super::run_watch::Stall::left`]): the same
+/// plan with other paths for the mailbox, the QMP socket, the variable
+/// store, the serial log and the overlay (`NAME-bootN.EXT`), in the same
+/// directories. The thread that stays then reaches no file and no socket
+/// of this boot.
+pub(super) fn moved(plan: &Plan, boot: u32) -> Plan {
+    let other = |p: &std::path::Path| {
+        let stem = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = match p.extension() {
+            Some(e) => format!("{stem}-boot{boot}.{}", e.to_string_lossy()),
+            None => format!("{stem}-boot{boot}"),
+        };
+        p.with_file_name(name)
+    };
+    let mut next = plan.clone();
+    next.mailbox = other(&plan.mailbox);
+    next.monitor = other(&plan.monitor);
+    next.firmware_vars = other(&plan.firmware_vars);
+    next.serial = other(&plan.serial);
+    next.root = other(&plan.root);
+    next
 }
 
 /// Stage a run again for its next boot: a new copy of the UEFI variable

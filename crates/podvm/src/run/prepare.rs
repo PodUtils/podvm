@@ -79,10 +79,10 @@ pub(crate) fn prepare(
             o.image.as_deref().unwrap_or_default(),
             &o.command,
             &o.qemu_args,
+            o.ask.verbose,
         ));
     }
-    // ⭐ TODO/milestones.md T-1112. The OS gate sits before the tier dispatch
-    // and the fetch: a platform no tier can enter refuses naming it.
+    // ⭐ TODO/milestones.md T-1112. The OS gate, before the tier and the fetch.
     crate::lifecycle::ensure_linux_guest(verb, &platform.os, &platform.arch)?;
     if let Some(f) = super::machine::guest_tier(tier) {
         return Err(f(verb, store, &o, &platform, &policy));

@@ -69,6 +69,9 @@ pub(crate) struct Args {
     pub max_bytes: Option<u64>,
     /// TODO/machine.md T-1863: `fetch --extent FILE`.
     pub extent: Option<String>,
+    /// TODO/machine.md T-2262: `--verbose` of `podvm run` (no flag of
+    /// `podvm windows`): the lines of the watch of a run that passed.
+    pub verbose: bool,
 }
 
 /// One value after a flag, or the flag error that says which one is missing.
@@ -107,6 +110,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Option<Args>, i32> {
         sha256: None,
         max_bytes: None,
         extent: None,
+        verbose: false,
     };
     let mut words: Vec<String> = Vec::new();
     while let Some(arg) = it.next() {

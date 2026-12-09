@@ -3,7 +3,7 @@ use super::*;
 /// The serial log of the two runs of `kvm.yml` run 47475067942 that
 /// waited to their bound: the escapes of the console of OVMF, then the
 /// two lines of the start of the root disk.
-const MISS: &str = "\x1b[2J\x1b[001;001H\x1b[=3h\x1b[2J\x1b[001;001H\x1b[8;056;240t\x1b[2J\x1b[001;001H\
+pub(super) const MISS: &str = "\x1b[2J\x1b[001;001H\x1b[=3h\x1b[2J\x1b[001;001H\x1b[8;056;240t\x1b[2J\x1b[001;001H\
     BdsDxe: loading Boot0002 \"UEFI QEMU NVMe Ctrl wqroot 1\" from PciRoot(0x0)/Pci(0x2,0x0)/NVMe(0x1,00-00-00-00-00-00-00-00)\r\n\
     BdsDxe: starting Boot0002 \"UEFI QEMU NVMe Ctrl wqroot 1\" from PciRoot(0x0)/Pci(0x2,0x0)/NVMe(0x1,00-00-00-00-00-00-00-00)\r\n";
 
@@ -93,6 +93,7 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
         (
             "the largest time",
             vec![(0, MISS.to_string(), false), (u64::MAX, MISS.to_string(), false)],
+            // The hard bound of a time of 45 s * 4: the largest time ends.
             Some((1, root, 0, u64::MAX)),
         ),
         (
@@ -110,6 +111,7 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
                 Duration::from_secs(t),
                 serial.as_bytes(),
                 mbox,
+                Life::default(),
                 SILENCE_KVM,
             ) {
                 Ok(w) => watch = w,
@@ -128,6 +130,7 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
             Duration::ZERO,
             b"\xff\xfe",
             false,
+            Life::default(),
             SILENCE_KVM
         ),
         Ok(Watch::Firmware)
@@ -153,13 +156,30 @@ fn run_silence_ends_a_run_whose_agent_gives_no_sign_after_the_firmware() {
         boot: root.to_string(),
         started: Duration::from_secs(2),
         idle: SILENCE_KVM,
+        quiet: SILENCE_KVM,
+        hard: false,
     };
     let l = silence_line(&s, 3 << 19, None);
     assert_eq!(
         l,
         "the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 2s, and the agent gave no sign \
-         within 45s (no line \"wqagent\" on COM1, no write to the mailbox); the root disk grew by \
-         1.5 MiB in the run; the emulator is stopped"
+         within 45s (no line \"wqagent\" on COM1, no write to the mailbox; the guest gave no sign \
+         of life for 45s (no growth of the root disk, and a vCPU at 100 % or no sample of the \
+         vCPUs)); the root disk grew by 1.5 MiB in the run; the emulator is stopped"
+    );
+    let hard = Silence {
+        idle: SILENCE_KVM * HARD_FACTOR,
+        quiet: Duration::from_secs(3),
+        hard: true,
+        ..s.clone()
+    };
+    assert!(
+        silence_line(&hard, 0, None).contains(
+            "the guest gave a sign of life 3s before the stop (a growth of the root disk, or \
+             vCPUs that do not spin), and the hard bound of 3m00s ended the wait"
+        ),
+        "{}",
+        silence_line(&hard, 0, None)
     );
     let odd = Silence {
         boot: "a\r\nb\x1b".to_string(),
@@ -258,12 +278,15 @@ fn run_silence_boots_again_once_and_only_where_the_agent_gave_no_sign() {
         boot: "UEFI QEMU NVMe Ctrl wqroot 1".to_string(),
         started: Duration::from_secs(3),
         idle: SILENCE_KVM,
+        quiet: SILENCE_KVM,
+        hard: false,
     };
     assert_eq!(
         retry_line(&first),
         "the agent gave no sign 45s after the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" \
-         at 3s (no line \"wqagent\" on COM1, no write to the mailbox: the command did not run); \
-         podvm boots the guest a second time"
+         at 3s (no line \"wqagent\" on COM1, no write to the mailbox: the command did not run; \
+         the guest gave no sign of life for 45s (no growth of the root disk, and a vCPU at 100 % \
+         or no sample of the vCPUs)); podvm boots the guest a second time"
     );
     let second = Silence {
         started: Duration::from_secs(4),
@@ -272,9 +295,11 @@ fn run_silence_boots_again_once_and_only_where_the_agent_gave_no_sign() {
     assert_eq!(
         silence_line(&second, 0, Some(&first)),
         "the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 4s, and the agent gave no sign \
-         within 45s (no line \"wqagent\" on COM1, no write to the mailbox); the root disk grew by \
-         0.0 MiB in the second boot; the emulator is stopped; in the first boot, the agent gave \
-         no sign 45s after the firmware started \"UEFI QEMU NVMe Ctrl wqroot 1\" at 3s"
+         within 45s (no line \"wqagent\" on COM1, no write to the mailbox; the guest gave no sign \
+         of life for 45s (no growth of the root disk, and a vCPU at 100 % or no sample of the \
+         vCPUs)); the root disk grew by 0.0 MiB in the second boot; the emulator is stopped; in \
+         the first boot, the agent gave no sign 45s after the firmware started \"UEFI QEMU NVMe \
+         Ctrl wqroot 1\" at 3s"
     );
 }
 
