@@ -33,25 +33,80 @@ pub(crate) fn without_escapes(bytes: &[u8]) -> Vec<u8> {
 /// `BdsDxe: starting Boot0002 "UEFI QEMU NVMe Ctrl wqroot 1" from ...`.
 pub const FIRMWARE_START: &str = "BdsDxe: starting Boot";
 
-/// The names of the boot options that the firmware started, in the order
-/// of the serial log `serial` (the text between the first two quotes of
-/// each line of [`FIRMWARE_START`]; an empty name where the line has no
-/// quotes). The escapes of the terminal are removed first: OVMF can draw
-/// one inside a name. A byte that is not UTF-8 shows as U+FFFD.
-pub fn firmware_starts(serial: &[u8]) -> Vec<String> {
+/// TODO/machine.md T-2262: the line of OVMF when it did not load a boot
+/// option, with its status after the last `: `:
+/// `BdsDxe: failed to load Boot0002 "UEFI QEMU NVMe Ctrl wqroot 1" from
+/// PciRoot(0x0)/Pci(0x2,0x0)/NVMe(...): Not Found` (`kvm.yml` run
+/// 48262945939). With no `loading` line before it, the firmware read no
+/// boot loader from the device: OVMF prints the same line for a blank
+/// disk (T-2264).
+pub const FIRMWARE_FAIL: &str = "BdsDxe: failed to load Boot";
+
+/// The serial number of the root disk of a guest of `pod-guest`
+/// (`-device nvme,drive=root,serial=wqroot`): OVMF puts it in the name of
+/// the boot option of the disk (`UEFI QEMU NVMe Ctrl wqroot 1`).
+pub const ROOT_SERIAL: &str = "wqroot";
+
+/// One line of the firmware about a boot option.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Boot {
+    /// [`FIRMWARE_START`]: the name of the boot option.
+    Start(String),
+    /// [`FIRMWARE_FAIL`]: the name of the boot option, and the status that
+    /// the firmware printed (at most 40 characters, no control character;
+    /// empty where the line has none).
+    Fail(String, String),
+}
+
+/// The lines of the firmware about a boot option ([`Boot`]), in the order
+/// of the serial log `serial`. The name of a boot option is the text
+/// between the first two quotes after the word of the line (empty where
+/// the line has no two quotes). The escapes of the terminal are removed
+/// first: OVMF can draw one inside a name. A byte that is not UTF-8 shows
+/// as U+FFFD.
+pub fn firmware_lines(serial: &[u8]) -> Vec<Boot> {
     let text = without_escapes(serial);
+    let after = |l: &[u8], word: &str| -> Option<Vec<u8>> {
+        let at = l.windows(word.len()).position(|w| w == word.as_bytes())?;
+        Some(l[at + word.len()..].to_vec())
+    };
+    let name = |rest: &[u8]| -> String {
+        let mut parts = rest.splitn(3, |b| *b == b'"');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(_), Some(n), Some(_)) => String::from_utf8_lossy(n).trim().to_string(),
+            _ => String::new(),
+        }
+    };
     text.split(|b| *b == b'\n')
         .filter_map(|l| {
-            let at = l
-                .windows(FIRMWARE_START.len())
-                .position(|w| w == FIRMWARE_START.as_bytes())?;
-            let rest = &l[at + FIRMWARE_START.len()..];
-            let mut parts = rest.splitn(3, |b| *b == b'"');
-            let name = match (parts.next(), parts.next(), parts.next()) {
-                (Some(_), Some(name), Some(_)) => String::from_utf8_lossy(name).trim().to_string(),
-                _ => String::new(),
+            if let Some(rest) = after(l, FIRMWARE_START) {
+                return Some(Boot::Start(name(&rest)));
+            }
+            let rest = after(l, FIRMWARE_FAIL)?;
+            let line = String::from_utf8_lossy(&rest);
+            let status = match line.rfind(": ") {
+                Some(at) => line[at + 2..]
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(40)
+                    .collect::<String>()
+                    .trim()
+                    .to_string(),
+                None => String::new(),
             };
-            Some(name)
+            Some(Boot::Fail(name(&rest), status))
+        })
+        .collect()
+}
+
+/// The names of the boot options that the firmware started
+/// ([`Boot::Start`]), in the order of the serial log `serial`.
+pub fn firmware_starts(serial: &[u8]) -> Vec<String> {
+    firmware_lines(serial)
+        .into_iter()
+        .filter_map(|b| match b {
+            Boot::Start(n) => Some(n),
+            Boot::Fail(..) => None,
         })
         .collect()
 }

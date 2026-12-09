@@ -236,8 +236,10 @@ jobs:
           # TODO/machine.md T-2262: a run that fails keeps its screen, COM1,
           # the error stream of the emulator and the mailbox in
           # failed/timeout-TOKEN; a boot that the silence watch ends keeps
-          # them and a CPU sample of the emulator in
-          # failed/timeout-TOKEN-bootN, one directory for each boot.
+          # them, a CPU sample of the emulator, the UEFI variable store and
+          # the overlay of the root disk in failed/timeout-TOKEN-bootN, one
+          # directory for each boot; a boot that a signal ends keeps the
+          # files in failed/signal-TOKEN-bootN.
           PODVM_WINDOWS_KEEP_FAILED: ${{ runner.temp }}/shots/failed
         run: |
           mkdir -p "$PODVM_392_SHOTS"
@@ -288,6 +290,9 @@ jobs:
           ls -laR "$RUNNER_TEMP/shots" 2>/dev/null | grep -v '\.ppm$' | head -100 || true
           for f in "$RUNNER_TEMP"/shots/failed*/*/qemu-sample.txt; do
             [ -f "$f" ] && { echo "== $f"; cat "$f"; }
+          done
+          for f in "$RUNNER_TEMP"/shots/failed*/*/root.qcow2; do
+            [ -f "$f" ] && { echo "== $f"; qemu-img info "$f" || true; }
           done
           for f in "$RUNNER_TEMP"/shots/failed*/*/serial.log "$RUNNER_TEMP"/shots/*serial*.log; do
             [ -f "$f" ] && { echo "== $f"; tr -d '\r' <"$f" | tail -40; }

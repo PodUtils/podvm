@@ -174,7 +174,9 @@ pub(super) struct Watched {
 /// boots again, at most `retries` times
 /// ([`podvm_windows::silence::boot_again`]), on a new overlay, a new
 /// mailbox and a new copy of the variable store. A signal, or any sign of
-/// the agent, ends the run. The line of a last stall names each stall.
+/// the agent, ends the run; after a signal, `PODVM_WINDOWS_KEEP_FAILED`
+/// keeps the files of the boot (`signal-TOKEN-bootN`). The line of a last
+/// stall names each stall.
 fn boots(
     verb: &str,
     plan: &Plan,
@@ -188,7 +190,17 @@ fn boots(
     let mut boot = 1u32;
     let mut this = plan.clone();
     loop {
-        let stall = match super::run_watch::run(&this, request, w.silence, boot) {
+        let ended = super::run_watch::run(&this, request, w.silence, boot);
+        // TODO/machine.md T-2262: the signal watcher killed the emulator,
+        // and the run reaped it; the files of the boot go into the
+        // evidence before the run removes its directories.
+        if let Some(signo) = stop.signal() {
+            let name = crate::machine::guest::signals::name(signo).unwrap_or("a signal");
+            if let Some(line) = super::run_watch::on_signal(&this, &request.token, boot, name) {
+                eprintln!("podvm {verb}: {line}");
+            }
+        }
+        let stall = match ended {
             super::run_watch::Ended::Run(r) => return r,
             super::run_watch::Ended::Late(out, stall) => {
                 if w.verbose {

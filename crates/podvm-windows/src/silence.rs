@@ -14,12 +14,17 @@
 //! that do not spin), does not come back, so the host stops it and keeps
 //! the evidence. `kvm.yml` run 48141799487 showed slow boots of 45 to 60 s
 //! that were alive; each real stall had one vCPU at 100 % and no growth of
-//! the root disk.
+//! the root disk. In `kvm.yml` run 48262945939 the firmware printed no
+//! start: it did not find a boot loader on the root disk ("failed to load
+//! ... wqroot 1 ...: Not Found"), and the run waited 600 s. The clock now
+//! also starts at that line ([`Form::RootNotLoaded`]), and at the start of
+//! the emulator where the firmware prints no line of a boot option
+//! ([`Form::NoLine`]).
 
 use std::time::Duration;
 
 use crate::install::{deadline, elapsed};
-use crate::serial::{agent_wrote, firmware_starts};
+use crate::serial::{agent_wrote, firmware_lines, Boot, ROOT_SERIAL};
 use crate::Accel;
 
 /// The time after the start of the root disk by the firmware in which the
@@ -112,21 +117,66 @@ pub fn pinned(before: &[Ticks], after: &[Ticks], span: Duration, hz: u64) -> Opt
     seen.then_some(false)
 }
 
+/// TODO/machine.md T-2262: what the firmware printed on COM1 when the
+/// clock of the watch started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Form {
+    /// No line of a boot option: the clock runs from the start of the
+    /// emulator. Under KVM the firmware starts the root disk about 3 s
+    /// after the spawn (runs 47475067942 and 48141799487), so the bound
+    /// of the run (45 s, 6 min under TCG; estimates) is a large margin.
+    NoLine,
+    /// The firmware started a boot option ([`Boot::Start`]).
+    Started,
+    /// The firmware did not load the boot option of the root disk
+    /// ([`Boot::Fail`] of a name with [`ROOT_SERIAL`], and no start of the
+    /// root disk after it), with the status that it printed. Windows does
+    /// not start in such a boot, so a sign of life ([`Life`]) does not
+    /// extend the bound.
+    RootNotLoaded(String),
+}
+
+/// The name of the boot option and the [`Form`] of the serial log
+/// `serial`: a failure to load the root disk that no start of the root
+/// disk follows, else the last start, else no line.
+fn form_of(serial: &[u8]) -> (String, Form) {
+    let (mut last, mut failed) = ((String::new(), Form::NoLine), None);
+    for line in firmware_lines(serial) {
+        match line {
+            Boot::Start(name) => {
+                if name.contains(ROOT_SERIAL) {
+                    failed = None;
+                }
+                last = (name, Form::Started);
+            }
+            Boot::Fail(name, status) if name.contains(ROOT_SERIAL) => {
+                failed = Some((name, Form::RootNotLoaded(status)));
+            }
+            Boot::Fail(..) => {}
+        }
+    }
+    failed.unwrap_or(last)
+}
+
 /// What the host saw of a run so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Watch {
-    /// The firmware did not start a boot option yet.
+    /// No sample yet.
     Firmware,
-    /// The firmware started the boot option `boot` at `at` since the start
-    /// of the run, and the agent gave no sign yet.
+    /// The clock runs since `at` (since the start of the run), and the
+    /// agent gave no sign yet.
     Started {
-        /// The name of the last boot option that the firmware started.
+        /// The name of the boot option of the last line of the firmware
+        /// (empty for [`Form::NoLine`]).
         boot: String,
-        /// The time of the first sample that showed the start.
+        /// The time of the first sample that showed `form`; 0 for
+        /// [`Form::NoLine`] from the first sample.
         at: Duration,
         /// The time of the last sign of life of the guest ([`Life`]), or
         /// `at`.
         life: Duration,
+        /// What the firmware printed.
+        form: Form,
     },
     /// The agent wrote a line on COM1 or wrote the mailbox: the run waits
     /// to its own bound.
@@ -137,9 +187,11 @@ pub enum Watch {
 /// start, and the time with no sign after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Silence {
-    /// The name of the last boot option that the firmware started.
+    /// The name of the boot option of the last line of the firmware.
     pub boot: String,
-    /// The time of the start since the start of the run.
+    /// What the firmware printed.
+    pub form: Form,
+    /// The time of the start of the clock since the start of the run.
     pub started: Duration,
     /// The time with no sign of the agent after the start.
     pub idle: Duration,
@@ -157,12 +209,14 @@ pub struct Silence {
 /// `mailbox_written` (the mailbox changed since the host wrote it) and
 /// `life`, the signs of life of the emulator. A line of the agent or a
 /// write to the mailbox makes the run [`Watch::Alive`] for good. Else the
-/// first start of a boot option by the firmware starts the clock. A time
-/// of `bound` or more with no sign of life ([`Life::alive`]), at least
+/// clock starts at the first sample: at 0 where the firmware printed no
+/// line of a boot option, else at the sample. It starts again where the
+/// [`Form`] changes (the firmware printed its first line, or did not load
+/// the root disk). A time of `bound` or more with no sign of life
+/// ([`Life::alive`]; none counts for [`Form::RootNotLoaded`]), at least
 /// `bound` after the start, is a [`Silence`]; so is a time of
 /// [`HARD_FACTOR`] times `bound` after the start, with signs of life or
-/// not. A time that goes back gives no silence. A guest whose firmware
-/// starts nothing is not this rule's: the run waits to its bound.
+/// not. A time that goes back gives no silence.
 pub fn silence_step(
     watch: Watch,
     at: Duration,
@@ -174,40 +228,44 @@ pub fn silence_step(
     if watch == Watch::Alive || mailbox_written || agent_wrote(serial) {
         return Ok(Watch::Alive);
     }
-    let last = firmware_starts(serial).pop();
-    match watch {
-        Watch::Firmware => Ok(match last {
-            Some(boot) => Watch::Started { boot, at, life: at },
-            None => Watch::Firmware,
-        }),
+    let (boot, form) = form_of(serial);
+    let kind = std::mem::discriminant(&form);
+    let (started, seen) = match watch {
         Watch::Started {
+            at: s,
+            life: l,
+            form: f,
+            ..
+        } if std::mem::discriminant(&f) == kind => (s, l),
+        Watch::Firmware if form == Form::NoLine => (Duration::ZERO, Duration::ZERO),
+        _ => (at, at),
+    };
+    let counts = !matches!(form, Form::RootNotLoaded(_));
+    let seen = if counts && life.alive() && at > seen {
+        at
+    } else {
+        seen
+    };
+    let idle = at.saturating_sub(started);
+    let quiet = at.saturating_sub(seen);
+    // `seen` is never before `started`: a quiet time of `bound` is also an
+    // idle time of `bound`.
+    if quiet >= bound || idle >= bound.saturating_mul(HARD_FACTOR) {
+        Err(Silence {
+            boot,
+            form,
+            started,
+            idle,
+            quiet,
+            hard: quiet < bound,
+        })
+    } else {
+        Ok(Watch::Started {
             boot,
             at: started,
             life: seen,
-        } => {
-            let boot = last.unwrap_or(boot);
-            let seen = if life.alive() && at > seen { at } else { seen };
-            let idle = at.saturating_sub(started);
-            let quiet = at.saturating_sub(seen);
-            // `seen` is never before `started`: a quiet time of `bound` is
-            // also an idle time of `bound`.
-            if quiet >= bound || idle >= bound.saturating_mul(HARD_FACTOR) {
-                Err(Silence {
-                    boot,
-                    started,
-                    idle,
-                    quiet,
-                    hard: quiet < bound,
-                })
-            } else {
-                Ok(Watch::Started {
-                    boot,
-                    at: started,
-                    life: seen,
-                })
-            }
-        }
-        Watch::Alive => Ok(Watch::Alive),
+            form,
+        })
     }
 }
 
@@ -228,10 +286,41 @@ fn boot_of(s: &Silence) -> String {
     }
 }
 
+/// What the firmware printed in a [`Silence`], for a line: the event
+/// after which the agent gave no sign.
+fn event_of(s: &Silence) -> String {
+    match &s.form {
+        Form::Started => format!(
+            "the firmware started {} at {}",
+            boot_of(s),
+            elapsed(s.started)
+        ),
+        Form::RootNotLoaded(status) => {
+            let status: String = status.chars().filter(|c| !c.is_control()).collect();
+            format!(
+                "the firmware did not {} the root disk at {} (it failed to load {}: {})",
+                if status == "Not Found" {
+                    "find"
+                } else {
+                    "load"
+                },
+                elapsed(s.started),
+                boot_of(s),
+                if status.is_empty() { "-" } else { &status }
+            )
+        }
+        Form::NoLine => {
+            "the start of the emulator (the firmware printed no line of a boot option)".to_string()
+        }
+    }
+}
+
 /// What the host saw of the life of the guest in a [`Silence`], for a
 /// line.
 fn life_of(s: &Silence) -> String {
-    if s.hard {
+    if matches!(s.form, Form::RootNotLoaded(_)) {
+        "Windows did not start, so a sign of life of the guest does not extend the wait".to_string()
+    } else if s.hard {
         format!(
             "the guest gave a sign of life {} before the stop (a growth of the root disk, or \
              vCPUs that do not spin), and the hard bound of {} ended the wait",
@@ -247,20 +336,19 @@ fn life_of(s: &Silence) -> String {
     }
 }
 
-/// The line of a [`Silence`]: the boot option and the time of its start,
-/// the time with no sign of the agent, and the growth of the root disk
-/// in the boot (`root_growth` bytes; Windows writes it as it boots, the
-/// firmware does not). `first` is the silence of the boot before, where
-/// the run booted a second time ([`boot_again`]): the line names it too.
-/// The line does not name a cause: the host sees only COM1 and the disks.
+/// The line of a [`Silence`]: what the firmware printed and when, the
+/// time with no sign of the agent, and the growth of the root disk in the
+/// boot (`root_growth` bytes; Windows writes it as it boots, the firmware
+/// does not). `first` is the silence of the boot before, where the run
+/// booted a second time ([`boot_again`]): the line names it too. The line
+/// names no cause that the host did not see: it sees only COM1, the disks
+/// and the threads of the emulator.
 pub fn silence_line(s: &Silence, root_growth: u64, first: Option<&Silence>) -> String {
     let mib = root_growth as f64 / f64::from(1u32 << 20);
     let mut line = format!(
-        "the firmware started {} at {}, and the agent gave no sign within {} (no line \
-         \"{}\" on COM1, no write to the mailbox; {}); the root disk grew by {mib:.1} MiB in \
-         the {}; the emulator is stopped",
-        boot_of(s),
-        elapsed(s.started),
+        "{}, and the agent gave no sign within {} (no line \"{}\" on COM1, no write to the \
+         mailbox; {}); the root disk grew by {mib:.1} MiB in the {}; the emulator is stopped",
+        event_of(s),
         elapsed(s.idle),
         crate::serial::AGENT_WORD.trim_end(),
         life_of(s),
@@ -272,10 +360,9 @@ pub fn silence_line(s: &Silence, root_growth: u64, first: Option<&Silence>) -> S
     );
     if let Some(f) = first {
         line.push_str(&format!(
-            "; in the first boot, the agent gave no sign {} after the firmware started {} at {}",
+            "; in the first boot, the agent gave no sign {} after {}",
             elapsed(f.idle),
-            boot_of(f),
-            elapsed(f.started),
+            event_of(f),
         ));
     }
     line
@@ -290,8 +377,8 @@ pub const RETRIES: u32 = 1;
 /// How one boot of a run ended, as the host saw it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BootEnd {
-    /// The watch ended the boot: the firmware started a boot option, and
-    /// the agent gave no sign within the bound ([`silence_step`]).
+    /// The watch ended the boot: the agent gave no sign within the bound
+    /// after the start of the clock ([`silence_step`]).
     Silence,
     /// Each other end: the guest powered off, the run reached its own
     /// bound, the emulator failed, or a signal came.
@@ -314,12 +401,10 @@ pub fn boot_again(end: BootEnd, sign: bool, boots: u32, retries: u32) -> bool {
 /// podvm boots the guest a second time.
 pub fn retry_line(s: &Silence) -> String {
     format!(
-        "the agent gave no sign {} after the firmware started {} at {} (no line \"{}\" on \
-         COM1, no write to the mailbox: the command did not run; {}); podvm boots the guest a \
-         second time",
+        "the agent gave no sign {} after {} (no line \"{}\" on COM1, no write to the \
+         mailbox: the command did not run; {}); podvm boots the guest a second time",
         elapsed(s.idle),
-        boot_of(s),
-        elapsed(s.started),
+        event_of(s),
         crate::serial::AGENT_WORD.trim_end(),
         life_of(s),
     )

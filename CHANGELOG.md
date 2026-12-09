@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the watch of a Windows run also ends a boot whose firmware did not load the root disk, 2026-12-09
+
+Record: T-2262.
+Deployed: not deployed; no version change.
+
+- In `kvm.yml` run 48262945939 the firmware printed "failed to load Boot0002
+  \"UEFI QEMU NVMe Ctrl wqroot 1\" ...: Not Found" and no start, and the run
+  waited 600 s. The watch now also starts its clock at that line, and at the
+  start of the emulator where the firmware prints no line of a boot option.
+  A boot whose firmware did not load the root disk ends 45 s after the line
+  (a sign of life does not extend it); the line of the stop names the form,
+  for example "the firmware did not find the root disk at 3s (it failed to
+  load ...: Not Found)". Such a boot takes the second boot, as a stall does.
+- The evidence of a boot that the watch ends now also holds `vars.fd` (the
+  copy of the UEFI variable store) and `root.qcow2` (the overlay of the root
+  disk, up to 64 MiB).
+- A signal that ends a run of a Windows guest now keeps the files of its
+  boot in `PODVM_WINDOWS_KEEP_FAILED/signal-TOKEN-bootN` before the run
+  removes its directories. Before, the run removed them and kept nothing.
+
 ### Changed: the default NIC of a machine guest closes the loopback of the host, 2026-12-09
 
 Record: T-2296 (PodUtils/podos#35).

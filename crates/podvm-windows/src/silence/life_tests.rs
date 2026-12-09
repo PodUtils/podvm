@@ -1,16 +1,18 @@
 //! TODO/machine.md T-2262: the signs of life of a boot ([`Life`]).
 
-use super::tests::MISS;
+use super::tests::{MISS, NOT_FOUND};
 use super::*;
 
 /// TODO/machine.md T-2262: the rule of a stall and a slow boot. `kvm.yml`
 /// run 48141799487 (QEMU 11.1.3 of podos, nested KVM) ended boots that
 /// were alive and slow at 45 s; each real stall had one vCPU at 100 % and
 /// no growth of the root disk. Each row: the signs of life at each second
-/// from the start of the root disk at 2 s (MISS on COM1, no mailbox), the
-/// time of a line of the agent (or none), and the end: the sample, the
-/// quiet time and the hard bound. On `bf59da54` (no sign of life) each
-/// row with a slow boot ends at 47 s.
+/// from the start of the root disk at 2 s (the serial log of the row on
+/// COM1 from 2 s, no mailbox), the time of a line of the agent (or none),
+/// and the end: the sample, the start of the clock, the quiet time and the
+/// hard bound. On `bf59da54` (no sign of life) each row with a slow boot
+/// ends at 47 s; on `993ec989` the rows of run 48262945939 and of no line
+/// never end.
 #[test]
 fn run_silence_tells_a_stall_from_a_slow_boot() {
     let b = SILENCE_KVM.as_secs();
@@ -33,43 +35,50 @@ fn run_silence_tells_a_stall_from_a_slow_boot() {
     };
     type Row = (
         &'static str,
+        &'static str,
         fn(u64) -> Life,
         Option<u64>,
-        Option<(u64, u64, bool)>,
+        Option<(u64, u64, u64, bool)>,
     );
     let rows: &[Row] = &[
         (
             "the stall of run 48141799487: a vCPU at 100 %, no growth",
+            MISS,
             |_| SPIN,
             None,
-            Some((2 + b, b, false)),
+            Some((2 + b, 2, b, false)),
         ),
         (
             "a slow boot that grows its root disk each 5 s, the agent at 58 s",
+            MISS,
             |t| if t % 5 == 0 { GREW } else { SPIN },
             Some(58),
             None,
         ),
         (
             "a slow boot whose vCPUs do not spin, the agent at 60 s",
+            MISS,
             |_| RESTS,
             Some(60),
             None,
         ),
         (
             "alive to 30 s, then a vCPU at 100 % and no growth",
+            MISS,
             |t| if t <= 30 { GREW } else { SPIN },
             None,
-            Some((30 + b, b, false)),
+            Some((30 + b, 2, b, false)),
         ),
         (
             "alive all the time with no agent: the hard bound ends it",
+            MISS,
             |_| RESTS,
             None,
-            Some((2 + hard, 0, true)),
+            Some((2 + hard, 2, 0, true)),
         ),
         (
             "one sign of life a second before the bound gives one more bound",
+            MISS,
             |t| {
                 if t == 1 + SILENCE_KVM.as_secs() {
                     GREW
@@ -78,30 +87,60 @@ fn run_silence_tells_a_stall_from_a_slow_boot() {
                 }
             },
             None,
-            Some((1 + 2 * b, b, false)),
+            Some((1 + 2 * b, 2, b, false)),
         ),
         (
             "no sample of the vCPUs: the bound, as before the sample",
+            MISS,
             |_| BLIND,
             None,
-            Some((2 + b, b, false)),
+            Some((2 + b, 2, b, false)),
         ),
         (
             "signs of life in the firmware, before the start of the boot option, are no sign",
+            MISS,
             |t| if t < 2 { RESTS } else { SPIN },
             None,
-            Some((2 + b, b, false)),
+            Some((2 + b, 2, b, false)),
+        ),
+        (
+            "run 48262945939, vCPUs that rest: no sign of life counts",
+            NOT_FOUND,
+            |_| RESTS,
+            None,
+            Some((2 + b, 2, b, false)),
+        ),
+        (
+            "run 48262945939, a root disk that grows: no sign of life counts",
+            NOT_FOUND,
+            |_| GREW,
+            None,
+            Some((2 + b, 2, b, false)),
+        ),
+        (
+            "no line of the firmware, vCPUs that rest: the hard bound from the spawn",
+            "",
+            |_| RESTS,
+            None,
+            Some((hard, 0, 0, true)),
+        ),
+        (
+            "no line of the firmware, a vCPU at 100 %: the bound from the spawn",
+            "",
+            |_| SPIN,
+            None,
+            Some((b, 0, b, false)),
         ),
     ];
-    let good = format!("{MISS}12:00:01.50 wqagent start\r\n");
-    for (what, life, agent, want) in rows {
+    for (what, from_2, life, agent, want) in rows {
+        let good = format!("{from_2}12:00:01.50 wqagent start\r\n");
         let mut watch = Watch::Firmware;
         let mut got = None;
         for t in 0..=hard + 10 {
             let serial = match (t, agent) {
                 (0..=1, _) => "",
                 (_, Some(a)) if t >= *a => good.as_str(),
-                _ => MISS,
+                _ => *from_2,
             };
             match silence_step(
                 watch.clone(),
@@ -113,8 +152,7 @@ fn run_silence_tells_a_stall_from_a_slow_boot() {
             ) {
                 Ok(w) => watch = w,
                 Err(s) => {
-                    assert_eq!(s.started, Duration::from_secs(2), "{what}");
-                    got = Some((t, s.quiet.as_secs(), s.hard));
+                    got = Some((t, s.started.as_secs(), s.quiet.as_secs(), s.hard));
                     break;
                 }
             }

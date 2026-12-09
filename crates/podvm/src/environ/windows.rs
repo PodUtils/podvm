@@ -43,8 +43,10 @@ pub(super) const GROUP: Group = Group {
              when an install fails. When a run fails by its bound, it keeps the screen, the \
              serial log, the error stream of the emulator and the mailbox in timeout-TOKEN in \
              this directory. When PODVM_WINDOWS_RUN_SILENCE ends a boot of a run, it keeps \
-             the same files and qemu-sample.txt, the CPU ticks of the emulator, in \
-             timeout-TOKEN-bootN, one directory for each boot.",
+             the same files, qemu-sample.txt (the CPU ticks of the emulator), vars.fd (the \
+             UEFI variable store) and root.qcow2 (the overlay of the root disk, up to 64 MiB) \
+             in timeout-TOKEN-bootN, one directory for each boot. When a signal ends a run, \
+             it keeps the files of the boot in signal-TOKEN-bootN.",
         ),
         v(
             "PODVM_WINDOWS_SHOTS",
@@ -73,8 +75,9 @@ pub(super) const GROUP: Group = Group {
             "PODVM_WINDOWS_RUN_SILENCE",
             "0 to 18446744073709551",
             "Ends a run whose guest agent writes no line on COM1 and does not write the \
-             mailbox for this many seconds after the firmware starts the root disk (default \
-             45 under KVM). podvm then boots the guest a second time, as the command did \
+             mailbox for this many seconds after the firmware starts the root disk, after it \
+             fails to load the root disk, or after the start of the emulator when the firmware \
+             prints no boot line (default 45 under KVM). podvm then boots the guest a second time, as the command did \
              not run (PODVM_WINDOWS_RUN_RETRY). 0 turns this off. Another value is an error \
              with exit 125.",
         ),

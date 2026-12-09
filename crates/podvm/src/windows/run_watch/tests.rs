@@ -192,3 +192,105 @@ fn run_watch_ends_a_stopped_boot_within_its_bounds() {
         host.to_run = None;
     }
 }
+
+/// TODO/machine.md T-2262: a signal ends a run, and the run removes its
+/// directories after it; on `23aa6207` no file of the boot was kept. Each
+/// row: the files of the boot that exist (COM1, the error stream, the
+/// mailbox, the variable store, and the overlay of the root disk with its
+/// length), the names that the evidence keeps, and the words of each file
+/// that it lost.
+#[test]
+fn run_watch_keeps_the_evidence_of_a_boot_that_a_signal_ended() {
+    use kept::{ROOT, VARS};
+    const ALL: &[&str] = &[
+        evidence::SERIAL,
+        evidence::EMULATOR,
+        evidence::MAILBOX,
+        VARS,
+    ];
+    type Row = (
+        &'static str,
+        &'static [&'static str],
+        Option<u64>,
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+    let rows: &[Row] = &[
+        (
+            "each file of the boot",
+            ALL,
+            Some(200 << 10),
+            &[
+                "serial.log",
+                "emulator.log",
+                "mailbox.img",
+                "vars.fd",
+                "root.qcow2",
+            ],
+            &[],
+        ),
+        (
+            "an overlay that Windows wrote: too large to keep",
+            ALL,
+            Some(65 << 20),
+            &["serial.log", "emulator.log", "mailbox.img", "vars.fd"],
+            &["no root.qcow2: 65 MiB is more than 64 MiB"],
+        ),
+        (
+            "no serial log and no overlay",
+            &[evidence::EMULATOR, evidence::MAILBOX, VARS],
+            None,
+            &["emulator.log", "mailbox.img", "vars.fd"],
+            &["no serial.log: ", "no root.qcow2: "],
+        ),
+    ];
+    for (what, files, root_len, kept_names, lost) in rows {
+        let dir = podvm_windows::scratch_dir("t2262").expect("a scratch directory");
+        let plan = podvm_windows::Plan {
+            emulator: "qemu-system-x86_64".into(),
+            accel: podvm_windows::Accel::Kvm,
+            share: dir.clone(),
+            firmware_code: dir.join("code.fd"),
+            firmware_vars: dir.join(VARS),
+            root: dir.join(ROOT),
+            mailbox: dir.join(evidence::MAILBOX),
+            serial: dir.join(evidence::SERIAL),
+            monitor: dir.join("qmp.sock"),
+            memory_mib: 4096,
+            cpus: 2,
+            emu_args: Vec::new(),
+            options: podvm_windows::options::mailbox(),
+        };
+        for f in *files {
+            std::fs::write(dir.join(f), f.as_bytes()).expect("a file of the boot");
+        }
+        if let Some(len) = root_len {
+            let f = std::fs::File::create(&plan.root).expect("the overlay");
+            f.set_len(*len).expect("a sparse overlay");
+        }
+        let root = dir.join("kept");
+        let line = kept::signal_evidence(&root, &plan, "tok/en", 2, "SIGTERM");
+        let into = root.join("signal-tok_en-boot2");
+        assert!(
+            line.starts_with(&format!(
+                "SIGTERM came; the evidence of boot 2 is in {}: {}; no screen",
+                into.display(),
+                kept_names.join(", ")
+            )),
+            "{what}: {line}"
+        );
+        for name in *kept_names {
+            assert!(into.join(name).is_file(), "{what}: {name}");
+        }
+        for words in *lost {
+            assert!(line.contains(words), "{what}: {words}: {line}");
+        }
+        assert_eq!(
+            line.matches("; no ").count(),
+            1 + lost.len(),
+            "{what}: {line}"
+        );
+        assert!(!line.contains('\n'), "{what}");
+        std::fs::remove_dir_all(&dir).expect("the scratch directory goes");
+    }
+}
