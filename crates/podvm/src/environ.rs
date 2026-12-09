@@ -90,7 +90,7 @@ pub const USER: &[Group] = &[
             ),
             v(
                 "PODVM_USERNS_RANGE",
-                "0",
+                "0, 1 or START:COUNT",
                 "0 stops the user namespace of a run of a caller that is not uid 0 from mapping \
                  the subordinate id range of the caller (/etc/subuid and /etc/subgid); it then \
                  maps one id, the caller's. By default a run maps the range where newuidmap, \
@@ -100,7 +100,14 @@ pub const USER: &[Group] = &[
                  made (an incus container), the range must lie inside the ids of its own map, and \
                  the map must hold uid 0 and gid 0. A caller with a range that podvm does not use \
                  gets the reason in one line, with -u UID or --verbose. Any other value leaves it \
-                 on.",
+                 on. For uid 0 the range is off by default (the ids of the host); 1 asks for the \
+                 line of root in /etc/subuid and /etc/subgid, and START:COUNT names the range \
+                 (START 1 or more). A foreground run of uid 0 then maps 0 START COUNT, so the \
+                 payload is host uid START, not host root, and each verb of the store (rm, ps, \
+                 pull, images and others) runs in that range too. HOME and the store must be \
+                 directories that uid START can reach (PODVM_STORE); else one line says why and \
+                 the run keeps the ids of the host. run -d, create and start of uid 0 with the \
+                 value stop with exit 125.",
             ),
             v(
                 "PODVM_PROC",

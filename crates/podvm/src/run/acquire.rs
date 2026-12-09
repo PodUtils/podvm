@@ -30,7 +30,8 @@ pub(super) fn entry_banner(
     // T-1953 (#547): the image no longer sends the namespace rung to chroot
     // (podcrates `v0.87.0`, TODO/deps.md T-2128; `super::fallback`).
     // TODO/cli.md T-2053 (OQ-07): what the entry opens, from its facts.
-    let opened = podvm_probe::isolation::of_entry(entered, facts);
+    let opened = podvm_probe::isolation::of_entry(entered, facts)
+        .with_mapped(crate::userns::range::root_mapped()); // TODO/probe.md T-2286
     let mut banner = podvm_probe::report::entry_banner_of(findings, &selection, entered, opened);
     // ⭐ TODO/cli.md T-0803. Where podvm was reached under somebody else's
     // name, the banner says which name was used and that this is podvm.

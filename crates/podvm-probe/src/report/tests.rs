@@ -483,6 +483,11 @@ fn the_namespace_banner_reads_what_the_entry_opened() {
             "{shape}"
         );
         assert_eq!(b.contains("pids: private"), o.has(Part::Pid), "{shape}");
+        // TODO/probe.md T-2286: the range of uid 0 is the ownership cell.
+        let m = o.with_mapped(Some((1_000_000, 1_000_000_000)));
+        let mb = entry_banner_of(&f, &sel, Rung::Namespace, m);
+        let cell = "ownership: mapped (0 -> 1000000, 1000000000 ids);";
+        assert!(mb.contains(cell) && !b.contains("mapped (0"), "{shape}");
     }
 }
 

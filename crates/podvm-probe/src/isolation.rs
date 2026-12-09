@@ -157,6 +157,16 @@ pub struct Opened {
     /// What podvm knows of the `/proc` (T-2287). `bits` holds `Part::Proc`
     /// only where the outcome says a `/proc` is there.
     proc: Proc,
+    /// The range `(START, COUNT)` that the user namespace of a caller of
+    /// uid 0 maps (TODO/probe.md T-2286), or `None`.
+    mapped: Option<(u32, u32)>,
+}
+
+/// The words of the ownership of a range `(START, COUNT)` that the user
+/// namespace of uid 0 maps (TODO/probe.md T-2286): the banner and the
+/// report of a run.
+pub fn mapped_words((start, count): (u32, u32)) -> String {
+    format!("mapped (0 -> {start}, {count} ids)")
 }
 
 fn bit(p: Part) -> u8 {
@@ -168,6 +178,7 @@ impl Opened {
     pub const NONE: Opened = Opened {
         bits: 0,
         proc: Proc::NoDir,
+        mapped: None,
     };
 
     pub fn of(parts: &[Part]) -> Opened {
@@ -178,7 +189,19 @@ impl Opened {
             } else {
                 Proc::NoDir
             },
+            mapped: None,
         }
+    }
+
+    /// The same parts, with the range of uid 0 that the entry maps.
+    pub fn with_mapped(self, mapped: Option<(u32, u32)>) -> Opened {
+        Opened { mapped, ..self }
+    }
+
+    /// The `ownership:` cell of the banner where the entry maps the range
+    /// of uid 0: `mapped (0 -> START, COUNT ids)`; else `None`.
+    pub fn ownership_cell(self) -> Option<String> {
+        self.mapped.map(mapped_words)
     }
 
     /// What podvm knows of the `/proc` of the entry.

@@ -2221,7 +2221,7 @@ QA of 2026-12-08 (request #788, as uid 1000 with the range `qa:2000:60000`, `deb
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2242,11 +2242,28 @@ A caller that is uid 0 of the initial user namespace always gets a payload that 
 
 ## Decision
 
--
+The worker's calls of 2026-12-09 (no ruling of the owner changes):
+
+- The opt-in is the variable only (`PODVM_USERNS_RANGE=1`, or `=START:COUNT` for the explicit range), as each other switch of the user namespace is a variable today (`PODVM_USERNS`, `PODVM_USERNS_IDS`, `PODVM_USERNS_JOIN`). No `--podvm-userns` flag, so the table of T-2292 does not change.
+- The route is podvm's own namespace of T-1909 with the map `0 START COUNT`: host root writes both maps (no `newuidmap`), then podvm changes to uid 0 inside (`setresuid`) and is dumpable again. Host uid 0 is in no map, so no process of the run can become it. The cost: podvm runs as host uid START, so `HOME` and the store must be START's; else one line, and the run keeps the ids of the host. The form with the store of host root needs pod-enter to make the namespace of the payload only (PodUtils/podcrates#318).
+- The verbs of the store, `cp` and `exec` of uid 0 with the value run in the range, so the store stays START's. `run -d`, `create`, `start` and `restart` with the value stop with exit 125: their launcher would write the table as host root.
 
 ## Prove
 
 As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subgid`, `PODVM_USERNS_RANGE=1 podvm run --rm mirror.gcr.io/library/alpine:3.20 cat /proc/self/uid_map` prints `0 1000000 1000000000`, a file that the payload makes on a `-v` volume is owned by 1000000 on the host, and `kill -0` of a host root process fails with `EPERM`. With no `root:` line the run is unchanged and prints one line. The table test fails on the old code.
+
+## Done
+
+**Partial (2026-12-09).** Commit `COMMIT` (worktree `t2286`). Runs as root on a cloud container (kernel 6.18), with `uidmap` installed and `root:1000000:1000000000` added to `/etc/subuid` and `/etc/subgid` of that host for the proof, `HOME` a directory of uid 1000000:
+
+- `PODVM_USERNS_RANGE=1 podvm run --rm --verbose -v /tmp/rvol:/v alpine:3.20 sh -c 'cat /proc/self/uid_map; id; touch /v/made'`: banner `mode=namespace (namespaces: user+pid+uts+mount; ... ownership: mapped (0 -> 1000000, 1000000000 ids); ...)`, "does NOT provide: network isolation" only; `uid=0(root)`; the host shows `/tmp/rvol/made` as `1000000:1000000`. The payload reads its map as `0 0 1000000000` (pod-enter nests it in podvm's namespace); the host reads `/proc/PID/uid_map` of the payload as `0 1000000 1000000000` and its `Uid:` as 1000000. `-u 1234` gives host uid 1001234.
+- `nsenter -t PAYLOAD -U -S 0 -G 0 kill -0 1` (the user namespace of the payload, the PID namespace of the host): `Operation not permitted`.
+- `--report` has `"ownership": "mapped (0 -> 1000000, 1000000000 ids)"`; `probe` gives the same cell.
+- A run without `--rm`, then `podvm cp` (host root) and `podvm rm`: the tree (a directory of uid 1234 is host uid 1001234) is gone. `cp` into the run with the value gives a file of host uid 1000000; `ps` and `rm` with the value leave `containers.json` of uid 1000000; `exec` (host root) into a running range run is uid 0 of the run.
+- No value: banner and map as `573976c7` (`0 0 4294967295`). No `root:` line, `HOME=/root`, a store of `/root`, or `0:5`: one line, and the map `0 0 4294967295`. `run -d` with the value: one line, exit 125. No process of podvm stayed after the runs.
+- `cargo test --release -p podvm --bin podvm`: 849 passed; the table tests `uid_0_gets_its_range_only_where_it_asks_and_else_one_line`, `only_the_verbs_of_the_store_take_the_range_in_a_namespace_of_their_own`, `the_store_of_the_range_is_made_or_refused_with_one_line`, and the banner test of `podvm-probe`.
+
+Remaining: the Prove line `cat /proc/self/uid_map` in the payload prints `0 0 COUNT`, not `0 START COUNT` (the host view is the range); Approach 2 (the ladder chooses the range for T-2285, the network rung or the floor of #714); `inspect` of the ownership (Approach 3); `run -d`, `create` and `start`; a run on Google Colab. Waits for podcrates `v0.92.0`: the namespace of the payload only, with the store of host root (PodUtils/podcrates#318), the rows `subid(root)` (PodUtils/podcrates#320), and the maps of a netns (PodUtils/podcrates#319).
 
 # T-2287: The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image
 

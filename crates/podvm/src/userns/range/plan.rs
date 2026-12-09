@@ -19,7 +19,7 @@ const MOST: u64 = 1 << 20;
 
 /// The bytes of the file `path`. `Ok(None)`: the file is missing. `Err`:
 /// the words of a file that does not read or that is larger than [`MOST`].
-fn bounded(path: &str) -> Result<Option<Vec<u8>>, String> {
+pub(super) fn bounded(path: &str) -> Result<Option<Vec<u8>>, String> {
     use std::io::Read;
     let mut bytes = Vec::new();
     let got = std::fs::File::open(path).and_then(|f| f.take(MOST + 1).read_to_end(&mut bytes));
@@ -53,6 +53,10 @@ pub(super) struct Facts<'a> {
 pub struct Plan {
     pub(super) maps: Maps,
     pub(super) top: u64,
+    /// TODO/probe.md T-2286: the range `(START, COUNT)` of a caller that
+    /// is uid 0 ([`super::root`]): host root writes the maps `0 START
+    /// COUNT` itself, and the process changes to uid 0 inside after them.
+    pub(super) root: Option<(u32, u32)>,
 }
 
 /// Does the value `var` of [`VAR`] leave the range on? Only `0` turns it
@@ -199,6 +203,7 @@ pub(super) fn decide(f: Facts) -> Result<Plan, Refusal> {
     Ok(Plan {
         maps: Maps::of_range((uid, f.gid), [uids, gids], tools),
         top: u64::from(uids.count.min(gids.count)),
+        root: None,
     })
 }
 
@@ -206,7 +211,7 @@ fn said(uid: u32, why: &str) -> Refusal {
     Refusal::Said(said_line(uid, why))
 }
 
-fn said_line(uid: u32, why: &str) -> String {
+pub(super) fn said_line(uid: u32, why: &str) -> String {
     format!("the subordinate id range of uid {uid} is not used: {why}")
 }
 
@@ -251,6 +256,11 @@ impl Plan {
     pub fn top(&self) -> u64 {
         self.top
     }
+
+    /// The range `(START, COUNT)` of a caller that is uid 0, or `None`.
+    pub fn root(&self) -> Option<(u32, u32)> {
+        self.root
+    }
 }
 
 /// Run both tools of the plan on `pid`, the uid map first. `Err` gives
@@ -258,6 +268,9 @@ impl Plan {
 /// helper refuses a range that is not the caller's, or a host that gave it
 /// no setuid bit). The tools say nothing on the terminal: the line says it.
 pub fn write_maps(p: &Plan, pid: i32) -> Result<(), String> {
+    if p.root.is_some() {
+        return write_as_root(p, pid);
+    }
     let Some(tools) = p.maps.tools() else {
         return Err("the plan names no newuidmap and newgidmap".into());
     };
@@ -284,6 +297,23 @@ pub fn write_maps(p: &Plan, pid: i32) -> Result<(), String> {
             }
             Ok(_) => {}
         }
+    }
+    Ok(())
+}
+
+/// TODO/probe.md T-2286: host root writes the maps of `pid` itself, the
+/// uid map first; `setgroups` stays `allow`, so the payload can change its
+/// groups. `Err` gives the one line of the file that refused.
+fn write_as_root(p: &Plan, pid: i32) -> Result<(), String> {
+    for (name, line) in [
+        ("uid_map", p.maps.uid_line()),
+        ("gid_map", p.maps.gid_line()),
+    ] {
+        let path = format!("/proc/{pid}/{name}");
+        std::fs::write(&path, line).map_err(|e| {
+            let shown = String::from_utf8_lossy(line);
+            format!("{path} refused the map `{}`: {e}", shown.trim())
+        })?;
     }
     Ok(())
 }

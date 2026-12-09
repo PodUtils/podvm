@@ -125,8 +125,24 @@ pub(super) fn join_if() {
         Owner::Other(o) => unsafe { setns(std::os::fd::AsRawFd::as_raw_fd(o), CLONE_NEWUSER) == 0 },
         Owner::Payload | Owner::Ours => true,
     };
+    // SAFETY: getuid cannot fail.
+    let was_root = unsafe { getuid() } == 0;
     // SAFETY: a pidfd and namespace types, on one thread.
     let joined = fd >= 0 && into_owner && (flags == 0 || unsafe { setns(fd as i32, flags) } == 0);
+    // TODO/probe.md T-2286: the maps of a run of uid 0 with its range do
+    // not hold host uid 0, so host root shows as 65534 after the join; it
+    // changes to uid 0 of the run (host START), as the run itself did.
+    if joined
+        && was_root
+        // SAFETY: getuid cannot fail.
+        && unsafe { getuid() } != 0
+        && let Err(why) = super::range::become_zero()
+    {
+        eprintln!(
+            "podvm: the join of the run of uid 0 with its range: {why} (TODO/probe.md T-2286)"
+        );
+        std::process::exit(125);
+    }
     if !joined {
         // ⛔ Not on with the verb: outside the namespaces of the run, the
         // command would act on the host's processes and files.

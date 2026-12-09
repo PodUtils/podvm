@@ -94,7 +94,24 @@ pub(super) fn with_range(p: &range::Plan, uid: u32, gid: u32, flags: i32) -> boo
         };
         range::refused(uid, &why)
     });
-    let one = opened && !mapped && one_line(uid, gid);
+    // TODO/probe.md T-2286: uid 0 takes no map of one id (`0 0 1` would
+    // be host root again), and changes to uid 0 inside after its maps.
+    let one = opened && !mapped && p.root().is_none() && one_line(uid, gid);
+    let zero = match (opened && mapped, p.root()) {
+        (true, Some(r)) => {
+            let changed = range::become_zero();
+            if changed.is_ok() {
+                let _ = range::MAPPED.set(r);
+            }
+            changed
+        }
+        _ => Ok(()),
+    };
+    if let Err(why) = zero {
+        eprintln!("podvm: {why}; the run of uid 0 with its range stops (TODO/probe.md T-2286)");
+        // SAFETY: the end of this process; nothing of it is kept.
+        unsafe { _exit(stop_code()) }
+    }
     match after_maps(opened, mapped, one) {
         Outcome::Entered => true,
         Outcome::Refused => false,
@@ -114,14 +131,19 @@ pub(super) fn with_range(p: &range::Plan, uid: u32, gid: u32, flags: i32) -> boo
                 "podvm: {}; {what}, and the map of one id did not go in, so podvm stops",
                 refusal.unwrap_or_default()
             );
-            let code = if IN_TRIAL.load(std::sync::atomic::Ordering::Relaxed) {
-                TRIAL_STOP
-            } else {
-                125
-            };
             // SAFETY: the end of this process; nothing of it is kept.
-            unsafe { _exit(code) }
+            unsafe { _exit(stop_code()) }
         }
+    }
+}
+
+/// The exit code of a stop: [`TRIAL_STOP`] in the child of a trial, else
+/// 125.
+fn stop_code() -> i32 {
+    if IN_TRIAL.load(std::sync::atomic::Ordering::Relaxed) {
+        TRIAL_STOP
+    } else {
+        125
     }
 }
 

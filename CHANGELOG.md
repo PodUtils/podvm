@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: a host root can run its payload in its subordinate id range, 2026-12-09
+
+Record: T-2286 (PodUtils/podvm#799).
+Deployed: not deployed; no version change.
+
+- A caller that is uid 0 always ran its payload as host uid 0. Now
+  `PODVM_USERNS_RANGE=1` (the line of root in `/etc/subuid` and
+  `/etc/subgid`) or `PODVM_USERNS_RANGE=START:COUNT` gives a foreground
+  `run` of uid 0 a user namespace with the map `0 START COUNT`: the
+  payload is host uid START, a file in a volume belongs to START, and
+  the banner says `ownership: mapped (0 -> START, COUNT ids)` and no
+  longer "user isolation" under "does NOT provide". `--report` has the
+  field `ownership`. The identity stays the default.
+- `HOME` and the store must be directories that START can reach; else
+  one line says why and the run keeps the ids of the host. The verbs of
+  the store, `cp` and `exec` take the same range with the value. `run -d`,
+  `create`, `start` and `restart` of uid 0 with the value stop with exit
+  125.
+
 ### Changed: the runsc and unkernel tiers apply or refuse seven flags of `run`, 2026-12-09
 
 Record: T-2303.

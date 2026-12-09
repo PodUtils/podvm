@@ -491,6 +491,33 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `PODVM_USERNS_RANGE=0` (a directory of a subordinate id shows as 65534
   and can refuse the payload). A host root needs no range: `-u UID` drops
   for real in each verb.
+- The subordinate id range of a host root (T-2286). By default a caller
+  that is uid 0 runs its payload with the ids of the host: the payload is
+  host uid 0. `PODVM_USERNS_RANGE=1` takes the line `root:START:COUNT` of
+  `/etc/subuid` and `/etc/subgid`, and `PODVM_USERNS_RANGE=START:COUNT`
+  names the range. A foreground `run` then opens a user namespace with the
+  map `0 START COUNT`, which host root writes (no `newuidmap` is
+  necessary), and the banner, `--report` and `probe` say `ownership:
+  mapped (0 -> START, COUNT ids)`. Host uid 0 is not in the map: the
+  payload is host uid START, a file that it makes in a volume belongs to
+  host uid START, and it cannot signal a process of host root (EPERM). The
+  payload reads its own map as `0 0 COUNT`, because pod-enter nests it in
+  the namespace of podvm; the host reads `0 START COUNT`. podvm itself runs
+  as host uid START in that namespace, so `HOME` and the store must be
+  directories that START can reach, and the store must belong to START
+  (podvm makes a store that does not exist); a home or a store of host
+  root (`/root`, mode 700) gives one line, and the run keeps the ids of the
+  host. A volume of host root shows as 65534 in the payload, and the
+  payload can write only where host uid START can. `rm`, `ps`, `pull`,
+  `images` and the other verbs of the store run in the same range with the
+  value, and `cp` and `exec` with the value copy and run as uid 0 of the
+  range, so the files of the store stay START's. Host root can always
+  read, copy from and remove such a store. `run -d`, `create`, `start` and
+  `restart` with the value stop with one line and exit 125 (Not covered:
+  their launcher would write the store as host root). A verb of host root
+  without the value on that store (`rm`) writes its table as host root;
+  the next run with the value then says so in one line, with the `chown`
+  that repairs it.
 - What podvm hands to the payload of an entry with a root (T-2054): a
   payload that loads the interposer gets descriptor 17 (the ownership
   memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,

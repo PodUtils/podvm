@@ -84,7 +84,7 @@ pub fn entry_banner_of(
         p.namespaces,
         p.mounts,
         p.devices,
-        p.ownership,
+        opened.ownership_cell().unwrap_or(p.ownership), // TODO/probe.md T-2286
         p.network,
         p.pids,
         opened.proc_cell(entered == Rung::Namespace)

@@ -29,8 +29,10 @@ pub use pod_hostprobe::subid::Range;
 
 mod fits; // TODO/cli.md T-2263 (QA-B46-03)
 mod plan; // PodUtils/podvm#754
+mod root; // TODO/probe.md T-2286 (PodUtils/podvm#799)
 pub use plan::{available, own_plan, plan, refused, remember, why_not, write_maps, Plan};
 use plan::{host_plan, REFUSED};
+pub(crate) use root::{become_zero, root_mapped, root_plan, root_run, root_store_entry, MAPPED};
 
 /// The variable that asks for the range.
 pub const VAR: &str = "PODVM_USERNS_RANGE";
@@ -103,7 +105,13 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     if running || super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0 {
         return None;
     }
-    own_plan()?;
+    // TODO/probe.md T-2286: uid 0 that asks for its range copies in it
+    // too, so that a file that it puts in the tree belongs to uid 0 inside.
+    if super::host_root() {
+        root_plan()?;
+    } else {
+        own_plan()?;
+    }
     let me = std::env::current_exe().ok()?;
     let mut cmd = Command::new(me);
     // TODO/cli.md T-2087: the arguments go as bytes.
@@ -155,7 +163,8 @@ pub fn cp_in_range(s: &podvm_image::Store, a: &str, b: &str, args: &[String]) ->
 pub fn enter_alone() -> bool {
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
-    host_plan().is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
+    let p = if uid == 0 { root_plan() } else { host_plan() };
+    p.is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
         && super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0
 }
 

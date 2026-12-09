@@ -63,6 +63,9 @@ pub struct Report {
     pub volumes: Vec<(String, &'static str)>,
     /// The store that this process used (TODO/cli.md T-2289).
     pub store: Option<String>,
+    /// The ownership of a run of uid 0 with its range (TODO/probe.md
+    /// T-2286): `mapped (0 -> START, COUNT ids)`.
+    pub ownership: Option<String>,
     clock: Option<Instant>,
     /// The payload was entered (or, detached, started): its code is its
     /// own. False is a refusal of podvm.
@@ -105,6 +108,7 @@ impl Report {
             vm: None,
             volumes: Vec::new(),
             store: None,
+            ownership: None,
             clock: Some(Instant::now()),
             ran: false,
         }
@@ -163,6 +167,8 @@ impl Report {
         self.store = podvm_image::default_root()
             .ok()
             .map(|p| p.to_string_lossy().into_owned());
+        self.ownership =
+            crate::userns::range::root_mapped().map(podvm_probe::isolation::mapped_words);
         self.wall_ms = self.clock.map(|c| c.elapsed().as_millis() as u64);
         if !self.ran {
             self.refused = Some(code);
@@ -218,6 +224,10 @@ impl Report {
         // T-2289: an added optional field, as `oom_kills`.
         if let Some(st) = &self.store {
             j["store"] = st.clone().into();
+        }
+        // T-2286: an added optional field, as `oom_kills`.
+        if let Some(o) = &self.ownership {
+            j["ownership"] = o.clone().into();
         }
         // T-1968: an added optional field, as `oom_kills`.
         if !self.tmpfs.is_empty() {
