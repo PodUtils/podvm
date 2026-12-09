@@ -49,7 +49,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   and the evidence of a run that SIGTERM ends.
 * T-2288 (a Colab-like CI host, partial): `colab.yml` run 48260404466
   failed in its own probe of the profile, not in podvm (see the entry). The
-  probe is fixed on `main`. Dispatch `colab.yml` again and read the result.
+  probe is fixed on `main`. Run 48264520563 then found three faults of
+  podvm on that host (see the entry): a uid-0 run exits 125 (`pivot_root`
+  EPERM, and no chroot rung for uid 0), the /proc line prints twice, and
+  `PODVM_PROC=require` does not refuse first. These are P1 through T-2285.
 * T-2299 (new): three pty tests fail on a host in an Incus container (the
   test machines are of this kind), on old bases too. Do not take such a
   failure as a regression until T-2299 is done.
@@ -62,7 +65,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 ## Next steps, in order
 
 1. Read the gate run of `main` after this handoff, `kvm.yml` run
-   48262945939 and a new `colab.yml` run. A red run that the record does
+   48262945939, and the faults of `colab.yml` run 48264520563 (T-2288). A red run that the record does
    not know is first.
 2. T-2297 (`wip/t2297`), then T-2296 (`wip/t2296`).
 3. T-2262: two more `kvm.yml` `only=windows` passes; the two remainders.
