@@ -245,7 +245,7 @@ fn machine_tier_of(
     };
     // TODO/enter.md T-2294: the ids of the command; 125 before the boot.
     let tree = p.rootfs.to_string_lossy();
-    let ids = match crate::lifecycle::command_ids(verb, p.user.as_deref(), &tree) {
+    let ids = match crate::lifecycle::guest_ids(verb, p.user.as_deref(), &tree) {
         Ok(ids) => ids,
         Err(c) => return c,
     };

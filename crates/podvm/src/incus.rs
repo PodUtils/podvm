@@ -458,6 +458,8 @@ fn start_of(
     let cwd = if cmd.cwd.is_empty() { "/" } else { &cmd.cwd };
     std::fs::create_dir_all(cwd).map_err(|e| format!("the working directory {cwd}: {e}"))?;
     let mut command = std::process::Command::new(prog);
+    let mut env = cmd.env.clone(); // T-2302: docker's HOME of the user where none is given
+    crate::run::home::docker_home(&mut env, (&[], &cmd.env), "/", cmd.user.as_deref());
     if let Some(g) = guard {
         let (text, must) = (g.child_text(), g.must_set());
         // SAFETY: the closure makes three system calls and allocates
@@ -479,7 +481,7 @@ fn start_of(
     let child = command
         .args(rest)
         .env_clear()
-        .envs(cmd.env.iter().filter_map(|e| e.split_once('=')))
+        .envs(env.iter().filter_map(|e| e.split_once('=')))
         .current_dir(cwd)
         .stdin(stdin)
         .stdout(log)

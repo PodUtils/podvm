@@ -43,4 +43,4 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269 criterion 4,
    T-2219, T-2220, T-2272 to T-2275, T-2286, T-2292 to T-2295,
    then T-2131 and T-2301). T-2290 waits for a guest run on KVM;
-   T-2294, T-2295 and T-2302 wait for an incus run (`kvm.yml` `only=incus`).
+   T-2294, T-2295 and T-2302 wait for an incus run (experiment 520) (`kvm.yml` `only=incus`).

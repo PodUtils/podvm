@@ -64,12 +64,14 @@ pub(super) fn machine(r: &podvm_windows::machines::Record, o: &super::Opts) -> i
         eprintln!("{text}");
         return podvm_enter::EXIT_RUNTIME_ERROR;
     }
-    // TODO/cli.md T-2261: the agent of the guest runs each command as root,
-    // so a --user is refused by name, not dropped with no word.
-    if let Some(user) = o.user.as_deref() {
+    // TODO/cli.md T-2261: the agent of a Windows guest runs each command
+    // as its own user, so a --user is refused by name, not dropped with no
+    // word. A Linux guest runs it as `-u`, else as the user of the run
+    // (TODO/enter.md T-2302).
+    if let Some(user) = o.user.as_deref().filter(|_| target == Target::Windows) {
         eprintln!(
-            "podvm exec: --user {user}: a guest of the machine tier runs the command as root, \
-             and the machine tier does not take --user"
+            "podvm exec: --user {user}: a Windows guest of the machine tier runs the command \
+             as the user of its agent, and does not take --user"
         );
         return podvm_enter::EXIT_RUNTIME_ERROR;
     }
@@ -79,7 +81,8 @@ pub(super) fn machine(r: &podvm_windows::machines::Record, o: &super::Opts) -> i
         size: o.tty.then(crate::machine::guest::tty::size).flatten(),
     };
     let workdir = o.workdir.as_deref();
-    crate::machine::guest::exec::exec_machine(r, &o.command, &o.env, workdir, mode)
+    let argv = (&o.command[..], o.user.as_deref());
+    crate::machine::guest::exec::exec_machine(r, argv, &o.env, workdir, mode)
 }
 
 /// An open pty of one `exec -t`, before the entry.

@@ -13,10 +13,11 @@ use super::verbs::{block_on, connect, ours};
 /// output as it comes, the stdin of `-i` (OR-B39-05), a signal to the
 /// command, and the exit code of a command that ends with 126 or 127
 /// (OR-B39-01). The environment and the working directory of the run are
-/// under those of `exec`, as docker gives them (OR-B39-05).
+/// under those of `exec`, as docker gives them (OR-B39-05). The command runs
+/// as `-u` (`user`), else as the user of the run ([`as_user`], T-2302).
 pub fn exec(
     name: &str,
-    argv: &[String],
+    (argv, user): (&[String], Option<&str>),
     env: &[String],
     cwd: Option<&str>,
     interactive: bool,
@@ -69,14 +70,15 @@ pub fn exec(
             }) => super::Cmd::parse(&b).ok(),
             _ => None,
         };
-        let (env, cwd) = exec_env(run.as_ref(), env, cwd);
+        let (mut env, cwd) = exec_env(run.as_ref(), env, cwd);
+        let argv = as_user(run.as_ref(), user, argv, &mut env);
         // TODO/cli.md T-2079 (OR-B39-09): incusd runs the command in `/`
         // where the working directory is not there; docker's exec fails.
         if let Some(line) = workdir_refusal(name, &cwd, super::walk::find(&c, name, &cwd).await) {
             eprintln!("podvm exec: {line}");
             return podvm_image::error::EXIT_CANNOT_INVOKE;
         }
-        let mut x = Exec::new(argv.to_vec());
+        let mut x = Exec::new(argv);
         x.environment = env;
         x.cwd = cwd;
         let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
@@ -115,6 +117,37 @@ pub fn exec_env(
         (None, None) => String::new(),
     };
     (m, cwd)
+}
+
+/// TODO/enter.md T-2302: the argv of an `exec` as `user` (`-u`), else as
+/// the user of the run (`run`, [`super::Cmd::user`]), as docker runs it:
+/// podvm in the instance resolves the user in its files
+/// ([`super::guest_exec`] `--user`). Where `env` has no `HOME`, an empty
+/// one goes in, so that incusd adds no `/root` and podvm gives the home of
+/// the user. A run of root with no `-u`: `argv` as it is.
+pub fn as_user(
+    run: Option<&super::Cmd>,
+    user: Option<&str>,
+    argv: &[String],
+    env: &mut std::collections::BTreeMap<String, String>,
+) -> Vec<String> {
+    let Some(spec) = user.or(run.and_then(|r| r.user.as_deref())) else {
+        return argv.to_vec();
+    };
+    if env.get("HOME").is_none_or(String::is_empty) {
+        env.insert("HOME".to_string(), String::new());
+    }
+    let head = [
+        super::guest_exec::PODVM,
+        super::guest_exec::VERB,
+        "--user",
+        spec,
+        "--",
+    ];
+    head.iter()
+        .map(|s| s.to_string())
+        .chain(argv.iter().cloned())
+        .collect()
 }
 
 /// The refusal of the working directory `cwd` of an `exec` in the

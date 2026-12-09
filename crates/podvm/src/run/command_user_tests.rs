@@ -120,9 +120,6 @@ fn in_the_guest(tier: &str, ids: &Ids, spec: Option<&str>, root: &str) -> Vec<Op
     }
 }
 
-/// The supplementary groups of root in [`tree`].
-const ROOT_GROUPS: &[u32] = &[10];
-
 #[test]
 fn the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image() {
     let d = tree();
@@ -175,9 +172,13 @@ fn the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image() {
                 continue;
             }
             let spec = super::user_of(tier, &o, image);
-            let got = crate::lifecycle::command_ids("run", spec.as_deref(), &root);
+            let got = match guest {
+                true => crate::lifecycle::guest_ids("run", spec.as_deref(), &root),
+                false => crate::lifecycle::command_ids("run", spec.as_deref(), &root),
+            };
+            // T-2302: with no user a guest keeps the ids of its init.
             let want = match want {
-                Ok(_) if guest && !init => Ok(((0, 0), ROOT_GROUPS)),
+                Ok(_) if guest && spec.is_none() => Ok(((0, 0), &[][..])),
                 w => *w,
             };
             let ids = match (&got, want) {
@@ -199,11 +200,16 @@ fn the_command_of_an_init_of_the_image_runs_as_the_user_of_the_image() {
                 }
                 _ => panic!("{case}: {got:?} against {want:?}"),
             };
-            // The ids reach the command: root keeps the ids of the guest's
-            // init, each other user has its ids and groups there.
+            // The ids reach the command: root with no group keeps the ids of
+            // the guest's init; each other user, and `-u 0` with the groups
+            // of root (T-2302), has its ids and groups there.
             for back in in_the_guest(tier, ids, spec.as_deref(), &root) {
                 let want = (tier == "runsc" || !ids.root()).then(|| ids.clone());
                 assert_eq!(back, want, "{case}");
+                if *given == Some("0") {
+                    let groups = back.as_ref().map(|b| &b.groups[..]);
+                    assert_eq!(groups, Some(&[10][..]), "{case}: -u 0 takes root's groups");
+                }
             }
         }
     }

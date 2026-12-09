@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `exec` into a run of the incus or machine tier runs as the user of the run, and the incus tier gives the command its `HOME`, 2026-12-09
+
+Record: T-2302.
+Deployed: not deployed; no version change.
+
+- `podvm exec` into a run of the incus tier, or into a guest of `run -d
+  --podvm-tier=machine`, ran the command as root, where docker runs it as
+  the user of the run. Now `exec` runs as `-u`, else as the user of the
+  run, with the home of that user where `-e`, the image and the run give no
+  `HOME`. podvm in the instance or the guest resolves the user in its
+  files; a user that it does not have ends `exec` with docker's words and
+  exit 126. A Linux guest of the machine tier now takes `exec -u`.
+- The command of `run -d` and `create` on the incus tier had no `HOME`
+  where the image gives none. Now it gets the home of its user in the
+  `/etc/passwd` of the instance, as in docker.
+- `-u 0` on the machine and incus tiers with `--podvm-init=image`, and
+  `exec -u 0`, now get the supplementary groups of root in the image, as
+  in docker. With no `-u` and no `USER`, the command keeps the ids of the
+  init.
+
 ### Fixed: the command of `--podvm-init=image` on the runsc tier gets the capabilities of the run, 2026-12-09
 
 Record: T-2293.

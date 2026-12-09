@@ -363,7 +363,7 @@ pub fn boot(r: &Request) -> i32 {
             };
             let script = init::image_init_of(script, init_image && pid1.is_none(), &r.ids)?; // T-2294
             let script = init::on_disk(script, r.disk.is_some()); // T-2270: /tmp on the disk
-            let script = exec::with_server_if(script, r.keeper.is_some());
+            let script = exec::with_server_if(script, r.keeper.is_some(), &r.ids); // T-2302
             let (script, more) = match &root {
                 Some(_) => (script, Vec::new()), // `guest-root` mounts the disk
                 // T-1968: the disk of `--storage-opt size=`.

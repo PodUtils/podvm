@@ -92,19 +92,25 @@ pub(crate) fn docker_home(
     rootfs: &str,
     spec: Option<&str>,
 ) {
-    use std::io::Read;
     if home_given(image, caller) {
         return;
     }
+    let home = home_at(rootfs, spec);
+    env.retain(|e| e != "HOME" && !e.starts_with("HOME="));
+    env.push(format!("HOME={home}"));
+}
+
+/// [`passwd_home`] of `spec` (`None`: uid 0) in the `/etc/passwd` of the
+/// tree `rootfs`; `/` in an instance or a guest (TODO/enter.md T-2302).
+pub(crate) fn home_at(rootfs: &str, spec: Option<&str>) -> String {
+    use std::io::Read;
     let maps = podvm_enter::userland::Maps::of_root(rootfs);
     let mut bytes = Vec::new();
     let read = podvm_enter::confine::host_resolved(&maps, "/etc/passwd")
         .and_then(|p| std::fs::File::open(p).ok())
         .and_then(|f| f.take(PASSWD_MOST).read_to_end(&mut bytes).ok());
     let text = read.map(|_| String::from_utf8_lossy(&bytes).into_owned());
-    let home = passwd_home(text.as_deref(), spec.unwrap_or(""));
-    env.retain(|e| e != "HOME" && !e.starts_with("HOME="));
-    env.push(format!("HOME={home}"));
+    passwd_home(text.as_deref(), spec.unwrap_or(""))
 }
 
 /// TODO/cli.md T-2261 (QA-B45-01, QA-B45-05): the `HOME` and the `TERM`

@@ -853,11 +853,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2299](gate.md) | P2 | M | none | gate | done | Three pty tests fail on a host that runs in an Incus container, on main and on older bases |
 | [T-2300](machine.md) | P2 | M | none | machine | open | The host rung serves `podinit adopt`: the trusted image runs as the host with shared namespaces |
 | [T-2301](machine.md) | P2 | L | none | machine | open | A gVisor systrap rung (`--podvm-tier gvx`) for hosts with no KVM where runsc cannot start |
-| [T-2302](enter.md) | P3 | S | none | machine | open | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
+| [T-2302](enter.md) | P3 | S | none | machine | partial | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
 
 ## Counts
 
-788 entries: 38 open, 56 partial, 9 blocked, 685 done.
+788 entries: 37 open, 57 partial, 9 blocked, 685 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -869,8 +869,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
 | P2 | 27 | 25 | 5 | 252 | 309 |
-| P3 | 10 | 7 | 4 | 54 | 75 |
-| **All** | 38 | 56 | 9 | 685 | 788 |
+| P3 | 9 | 8 | 4 | 54 | 75 |
+| **All** | 37 | 57 | 9 | 685 | 788 |
 
 ## Work order
 
