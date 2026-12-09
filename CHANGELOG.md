@@ -32,7 +32,7 @@ Deployed: not deployed; no version change.
 - Stdout and the exit codes do not change. The `store` field of `--report`
   and `inspect`, `ps --all-stores` and
   `.StoreSource` of the issue stay open in T-2289.
-<<<<<<< HEAD
+
 ### Fixed: a namespace run with no `/proc` says so in one line, 2026-12-08
 
 Record: T-2285.
