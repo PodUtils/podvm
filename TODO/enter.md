@@ -7012,7 +7012,7 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7045,7 +7045,7 @@ Resolve the `USER` of the image (or `-u`) on the host as the runsc tier does (T-
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7070,3 +7070,32 @@ Resolve the `USER` of the image (or `-u`) as T-2280 does, and give the uid and g
 ## Done
 
 **Partial (2026-12-09).** The worker commit of T-2294 on branch `t2294`. `incus::Cmd` has `user` (the JSON key only where the user is not root). `run -d` and `create` of the incus tier (also with `--podvm-vm`) write `-u`, else the `USER` of the image (`run::runsc::user_of`, the rule of T-2294). podvm in the instance resolves it against the files of the instance (`Cmd::ids`, `lifecycle::ids_of` at `/`). `guest-hold --run --detach` refuses a user that the image lacks before its fork, with exit 125 and docker's words: the start ends with that line, and the instance goes. The command gets the ids and the groups in `pre_exec` (`initns::join::take_ids`), after its `oom_score_adj`. The incus rows of the table test of T-2294 read the ids back from the JSON of `/.podvm/cmd`; `incus::tests::the_command_file_reads_back` has a row with `user` and a row without. Remaining: the run of the Prove on a host with incusd. The worker host and the KVM test machine have no incusd, and the `incus` job of `kvm.yml` has no step with `--podvm-init=image`.
+
+# T-2302: The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run
+
+**Source:** the work on T-2294 and T-2295 (2026-12-09)
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Since T-2294 and T-2295 the command of `--podvm-init=image` runs as `-u` or the `USER` of the image on the machine and incus tiers. Three gaps stay. (1) The incus tier never sets `HOME` from the `passwd` of the image (`docker_home` is skipped there), so a user that is not root gets no `HOME`; docker gives the home of the user. (2) `podvm exec` into a run of the incus or machine tier runs as root, where docker runs it as the user of the run. (3) `-u 0` keeps the ids of the init and no supplementary groups, where docker gives root the groups of the image.
+
+## Premise
+
+The resolver of T-2294 (`lifecycle/command_user.rs`) gives the ids and the groups; `guest-hold` and `guest-exec` take them. `Cmd.user` of `/.podvm/cmd` holds the user of the run.
+
+## Approach
+
+(1) Set `HOME` in `guest-hold` from the `passwd` of the instance where the environment of the command has none. (2) `incus/exec.rs` and the `exec` of the machine tier read the user of the run (`Cmd.user`) where `exec` has no `-u`. (3) Give `-u 0` the groups of root in the image, as the namespace rung does where it can. One table test of the rule of `HOME` and of the user of `exec`.
+
+## Decision
+
+-
+
+## Prove
+
+On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image nginxinc/nginx-unprivileged:alpine sleep 600`, then `podvm exec NAME sh -c 'id; echo $HOME'` prints `uid=101` and the home of `nginx`; the same on the machine tier under KVM; the table test passes.
