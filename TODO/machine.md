@@ -9802,7 +9802,7 @@ The facts must stay available in a form that a program reads. The 9p mount on th
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
