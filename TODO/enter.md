@@ -7127,3 +7127,36 @@ On a host with incusd, `podvm run -d --podvm-tier=incus --podvm-init=image IMAGE
 **Partial (2026-12-09).** The worker commit on branch `t2302`. (1) `HOME`: `run::home::home_at` gives the home of a user in the `/etc/passwd` of a tree (`docker_home` takes it). `guest-hold` gives the command of the incus tier `docker_home` at `/` for `Cmd.user` where `Cmd.env` has no `HOME` (root: `/root`). The machine tier already gave the run the `HOME` of its user (`run/machine.rs`, T-2260): no gap there. (2) `exec`: on the incus tier, `incus::exec::as_user` wraps the command in `guest-exec --user SPEC` with `-u`, else `Cmd.user`, and sends an empty `HOME` where none is given, so that incusd adds no `/root`; a run of root with no `-u` is as before. On the machine tier, `exec::with_server_if` starts `guest-channel exec` with `--ids --groups` of the run (`r.ids`), and the request carries `user` for `-u` (`exec/tty.rs` refuses `-u` for a Windows guest only). One helper serves both: `lifecycle::exec_ids` (the ids in the files at `/`, the home where no `HOME` is given, exit 126 with docker's words for a user that is not there, as docker's `exec`). (3) `Ids::root` is uid 0 and gid 0 with no group: `-u 0` gets the groups of root (`guest-init --ids 0:0 --groups`, `Cmd::ids`, `exec -u 0`); `lifecycle::guest_ids` keeps the ids of the init where there is no user. The table test `machine::guest::exec::user_tests::an_exec_runs_as_the_user_of_the_run_with_the_home_of_its_user` (14 rows, incus and machine) covers the user and the `HOME` of `exec` and the `HOME` of `guest-hold`; the table test of T-2294 has a check of the groups of `-u 0`. On the KVM test machine eph-12091220-ab72 (root, Debian 13) with `nginxinc/nginx-unprivileged:alpine`: `run --rm --podvm-tier=machine --podvm-init=image` gave `uid=101(nginx)` and `home=/var/cache/nginx`, `-u 0` `uid=0(root)` with the groups 0, 1, 2, 3, 4, 6, 10, 11, 20, 26 and 27 and `home=/root`; after `run -d ... sleep 600`, `exec m2302 sh -c 'id; echo home=$HOME'` gave `uid=101(nginx)` and `home=/var/cache/nginx`, `exec -u 0` root with its groups and `/root`, `exec -u nobody` uid 65534 and `/`, `exec -u ghost` exit 126 and "--user ghost: unable to find user ghost: no matching entries in passwd file", `exec -e HOME=/x -u nobody` `/x`; no QEMU stayed. Remaining: the run of experiment 520 in the job `incus` of `kvm.yml` (the Prove on incusd); on the machine tier `exec -u` gives the home of the user also where the `Env` of the image sets `HOME` (docker keeps that one, T-2261): the server of the guest cannot tell it from the `HOME` of the run.
 
 **Fault found by CI (2026-12-09).** Run 48314433904 of `kvm.yml` (`only=incus`, `4b5e691`), experiment 520: the user, the groups and the exit codes were right, but `HOME` was `/root` for each user. Cause: the host builds the `env` of the command with `podvm_enter::env_for`, which adds a default `HOME=/root` where the image and `-e` give none, so `guest-hold` (`docker_home` in `incus::start_of`) and `exec` (`incus::exec::exec_env`, `as_user`) saw a `HOME` and took it as given. Fix: `incus::Cmd` has `home_given` (the JSON key `home_given`; a file with no key reads as true, so that a file of an older podvm keeps its `HOME`). `run::home::home_given` of the image `Env` and `-e` sets it on the host (`Prepared`, `Detach`). `incus::command_env` gives the home of the user from the `passwd` of the instance where it is false, and `exec_env` drops the default `HOME` of the run then; an `exec -e HOME=` wins. The table test now builds the command as the host does (`env_for` and `home_given`), and its rows for an image with no `HOME` fail on the code before. Remaining: the new run of experiment 520.
+
+# T-2313: A line of pod-enter about the setup enters the log of a detached run
+
+**Source:** step 3 of the gate of a beta (`sh scripts/dev/uid1000-tests.sh`), after `uidmap` was installed (2026-12-09)
+**Category:** enter
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+On a host with `newuidmap` and no `/etc/subuid` (or no line of the caller in it), `run -d` and `create` + `start` start the payload in a user namespace of one id, and the log of the container (`podvm logs`, the payload's stdout and stderr) begins with the line `podvm: the user namespace maps one id: /etc/subuid is missing`. The tests `hostname_detached`, `qol` (`logs_tail_*`) and `payload_umask` fail on it as uid 1000, so the gate of the beta fails.
+
+## Premise
+
+pod-enter writes each line about its setup to the writer `err` that the caller gives to `spawn_namespace`, `spawn_selected` and `spawn_userland`. The launcher of `run -d` (`podvm-supervise/src/launcher.rs`) gave it the log of the container, because its own stderr is `/dev/null`. The log must hold the output of the payload only. pod-enter needs no change.
+
+## Approach
+
+`launcher/notice.rs`: the writer `Notices` appends to the file `notice` beside the record of the container (mode 0600, no link followed, opened at the first line, a line that cannot be written is dropped). The launcher gives it to the three entries in the place of the log. The foreground run is not changed: its `err` is the stderr of podvm.
+
+## Decision
+
+The file `notice` of the container holds the notices of a detached start. The notes of the overlay layers (`podvm_enter::overlay::prepare`) stay in the log as before.
+
+## Prove
+
+The tests `hostname_detached`, `payload_umask` and `qol` pass as uid 1000 on a host with `newuidmap` and no `/etc/subuid`; the unit test `launcher::notice::tests::a_notice_goes_to_its_file_and_never_to_the_log` passes.
+
+## Done
+
+**Done (2026-12-09).** On this host (`newuidmap`, no `/etc/subuid`) the three binaries pass as uid 1000 (`hostname_detached` 1 test, `payload_umask` 1 test, `qol` 8 tests); before, each failed on the line above. The unit test passes.

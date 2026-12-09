@@ -292,8 +292,11 @@ fn enter_in_launcher(
     // ⭐ TODO/enter.md T-1411: where the record carries the loader drive
     // `create` decided, the launcher execs it with no chroot through
     // `spawn_userland`; else T-1339: the rung the probe selects, decided
-    // where the payload is entered. The fallback line joins the container
-    // log: the launcher's stderr is /dev/null.
+    // where the payload is entered. The fallback line of pod-enter goes to
+    // the file `notice` of the container (T-2313), not to its log: the
+    // launcher's stderr is /dev/null.
+    let mut notes =
+        notice::Notices::new(table::dir(store, &container.id).join(notice::NOTICE_FILE));
     let mut init = None;
     // TODO/machine.md T-1968: the init of the image mounts no tmpfs of the
     // plan, so a limit there would be lost; `create` refuses it, and so here.
@@ -357,14 +360,15 @@ fn enter_in_launcher(
                 .map_err(|e| format!("starting with --read-only: {e} (TODO/cli.md T-2108)"))?;
             root = RootDir::open(&container.rootfs).map_err(|e| e.to_string())?;
         }
-        podvm_enter::spawn_namespace(&root, &plan, log).map_err(spawn_failure)?
+        podvm_enter::spawn_namespace(&root, &plan, &mut notes).map_err(spawn_failure)?
     } else if container.userland_exec.is_empty() {
         // TODO/cli.md T-2250 (QA-B43-02): the cache of the probe, as `run`.
         let (findings, _) = podvm_image::probe_cache::findings_of(store);
         let selection = podvm_probe::select::Selection::choose(&findings);
         // TODO/enter.md T-2054: the init of the PID namespace takes its
         // title (`Plan::relay_title`) in pod-enter, with one thread.
-        podvm_enter::spawn_selected(&root, &plan, selection.rung, log).map_err(spawn_failure)?
+        podvm_enter::spawn_selected(&root, &plan, selection.rung, &mut notes)
+            .map_err(spawn_failure)?
     } else {
         // ⭐ TODO/enter.md T-1653: the volumes of the record join the root
         // pair, so a working directory in a volume resolves in the volume.
@@ -392,7 +396,7 @@ fn enter_in_launcher(
             podvm_enter::envvar::os(container.userland_exec.clone()),
             podvm_probe::select::Rung::Userland.word(),
             None,
-            log,
+            &mut notes,
         )
         .map_err(spawn_failure)?
     };
@@ -427,6 +431,7 @@ fn enter_in_launcher(
 #[cfg(test)]
 mod tests;
 
+mod notice; // TODO/enter.md T-2313
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
 pub use range::{
