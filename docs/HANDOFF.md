@@ -8,8 +8,16 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## State (2026-12-09, the second session of the day)
 
-* `v0.2.0-beta.43` is the newest release (2026-12-05). Each change after it
-  is in the `## Unreleased` sections of `CHANGELOG.md`.
+* `0.2.0-beta.44` is the version on `main` (2026-12-09): its gate passed on
+  the candidate `4257b581` (gate, workloads, nightly trial, arm, the
+  integration tests as uid 1000, the seventeenth outside pass T-2314).
+  `release.yml` takes the version commit; if the tag `v0.2.0-beta.44` does
+  not exist, read the run of `release.yml` first. Push nothing to `main`
+  while it runs (call C22).
+* The branch `t2272` (local in the session of 2026-12-09, not pushed) holds
+  `podvm box` (T-2305, T-2306, T-2310 partial); it puts the binary 31 640
+  bytes under the ceiling. Push it as a branch before the session ends, or
+  apply it to `main` after the release with a call on the ceiling.
 * podvm takes podcrates `v0.91.0` (T-2297 done; COORD-326, #810). podcrates
   cuts `v0.92.0` next (PodUtils/podcrates#323, COORD-179): it holds the asks
   of #745, #762, #794 and #806. Take it when its COORD `(to all)` comes.

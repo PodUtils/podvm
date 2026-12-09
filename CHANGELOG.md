@@ -8,10 +8,95 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+## 0.2.0-beta.44 (2026-12-09)
+
+### Known gaps: what the checks of 0.2.0-beta.44 prove, and what stays open, 2026-12-09
+
+Record: T-2314, T-2313, T-2304, T-2303, T-2302, T-2299, T-2297, T-2296, T-2294, T-2295, T-2293, T-2292, T-2290, T-2289, T-2288, T-2286, T-2285, T-2273, T-2265, T-2262.
+Deployed: version 0.2.0-beta.44.
+
+What the checks of this beta prove: the gate, `workloads.yml`, the
+nightly trial and `arm.yml` on `4257b581` (the candidate) and the gate on
+the version commit; `kvm.yml` `only=windows` three passes in a row on
+`979ff73` (T-2262), `only=incus` with experiments 479 and 520 on
+`5ee4116` and `ec2fa04` (T-2295, T-2302, T-2304), `only=install` on
+`895a2ca` (both rows of the Windows install, T-2265); `colab.yml` on the
+profile of a Colab runtime (T-2288, with the runsc clauses of T-2293 and
+T-2303); the integration tests as uid 1000 (59 binaries, on `4257b581`);
+the seventeenth outside pass on `ec2fa04e` (T-2314), as uid 1000 on a test
+machine that holds no checkout: no P0 and no P1. That pass was blind by
+its brief, not by its tools (the tester could reach the host of the
+checkout).
+
+Each open fault that a user can meet:
+
+- The QEMU that podvm fetches into its store (`podos-20261204-30d303b`)
+  does not take `host-loopback=off`, so a guest of the machine tier with
+  that QEMU still reaches the services of the host on `127.0.0.1` through
+  10.0.2.2; a QEMU of `podos-20261208-22f8048` or later (`PODVM_QEMU`)
+  closes it, and podvm says so under `--verbose` (T-2296, #811).
+- On a host that refuses a fresh procfs (an AppArmor profile, as on
+  Colab), a namespace run goes on with no `/proc` and one line;
+  `PODVM_PROC=require` stops it (T-2285). Under Docker's default seccomp
+  profile a payload of uid 0 exits 125 at `pivot_root` (T-2288, #809).
+- A host root gets its subordinate range only by opt-in
+  (`PODVM_USERNS_RANGE=1`) and only for a foreground `run`; `run -d`,
+  `create` and `start` with it are refused by name (T-2286).
+- A Windows install under KVM ends at times in the second stage of Setup
+  with no message of the emulator; the line now names its exit status or
+  signal (T-2265). The cause of a first boot that finds no root disk is
+  not known; the watch takes the second boot (T-2262).
+- incusd can drop the change of `limits.cpu` of a running instance; podvm
+  checks the count after `update --cpus` and sends the change again, and
+  exits 125 with one line where it still does not hold (T-2304).
+- The unkernel tier applies `--hostname` and `--add-host` with no run of
+  the tier in CI (T-2303).
+- docker differences: the namespace rung has no network namespace of its
+  own (`--network none` and `bridge` are refused, T-2113); `/tmp` is a
+  tmpfs of each run, also under `--read-only`; `-t` with `-d` is refused;
+  `-p` serves a detached Windows guest only; `--mount`, named volumes,
+  `--restart`, `start -a`, `exec -d`, `build` and `compose` are refused
+  with 125 and a reason; `--memory`, `--cpus` and `--pids-limit` need a
+  delegated cgroup2 subtree on the rungs; `save` and `load` take one
+  image in an OCI layout (T-2260, T-2261, T-2070, T-2100, T-2314).
+
+### Fixed: a line of the setup of a detached run no longer enters the log of the container, 2026-12-09
+
+Record: T-2313.
+Deployed: version 0.2.0-beta.44.
+
+- On a host with `newuidmap` and no subordinate range for the caller,
+  `run -d` and `create` + `start` wrote "the user namespace maps one id"
+  into the log of the container, so `logs` and the output of the payload
+  began with it. The lines of the setup of a detached run now go to the
+  file `notice` of the record of the container.
+
+### Fixed: `update --cpus` of an incus instance checks that the count holds, 2026-12-09
+
+Record: T-2304.
+Deployed: version 0.2.0-beta.44.
+
+- incusd applies a count of CPUs through its balancer and can drop the
+  change. podvm reads the allowed CPUs of the instance after
+  `update --cpus N`, sends the change again where the count does not hold
+  (at most three rounds), and exits 125 with one line where it never
+  holds.
+
+### Fixed: `exec -t` into a run in a user namespace gets a terminal of the run, 2026-12-09
+
+Record: T-2299.
+Deployed: version 0.2.0-beta.44.
+
+- As root in an Incus container, a run enters through a user namespace,
+  and `exec -t` could not open the devpts of the init of the run: the
+  command got a terminal of the host, and `tty` printed "not a tty".
+  `exec -t` now opens the devpts through a process of the payload, and
+  says so in one line where none opens.
+
 ### Fixed: the findings of the seventeenth outside pass, 2026-12-09
 
 Record: T-2314 (PodUtils/podvm#816).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm rm -f NAME` of a container that is not there exits 0 and prints
   nothing, as docker does since 23.0. `rm` with no `-f` keeps its error.
@@ -24,7 +109,7 @@ Deployed: not deployed; no version change.
 ### Added: a host root can run its payload in its subordinate id range, 2026-12-09
 
 Record: T-2286 (PodUtils/podvm#799).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - A caller that is uid 0 always ran its payload as host uid 0. Now
   `PODVM_USERNS_RANGE=1` (the line of root in `/etc/subuid` and
@@ -43,7 +128,7 @@ Deployed: not deployed; no version change.
 ### Changed: the runsc and unkernel tiers apply or refuse seven flags of `run`, 2026-12-09
 
 Record: T-2303.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - Before, `--hostname`, `--add-host`, `--ulimit`, `--security-opt`,
   `--label`, `--label-file` and `--podvm-volume-base` were accepted on the
@@ -59,7 +144,7 @@ Deployed: not deployed; no version change.
 ### Changed: `run --help` is one line for each flag, with the tiers that take it, 2026-12-09
 
 Record: T-2292 (PodUtils/podvm#805).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm run --help` printed 374 lines of prose for the flags of `run`, and
   the tier of each flag was in the middle of a sentence. Now it prints one
@@ -85,7 +170,7 @@ Deployed: not deployed; no version change.
 ### Changed: `podvm doctor` writes nothing into the store; `doctor --json` has the assets of the machine tier, 2026-12-09
 
 Record: T-2273 (partial).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm doctor` (text and `--json`) opened the store, which created its
   root and its directories and swept its staging area. It now names the
@@ -101,7 +186,7 @@ Deployed: not deployed; no version change.
 ### Fixed: `exec` into a run of the incus or machine tier runs as the user of the run, and the incus tier gives the command its `HOME`, 2026-12-09
 
 Record: T-2302.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm exec` into a run of the incus tier, or into a guest of `run -d
   --podvm-tier=machine`, ran the command as root, where docker runs it as
@@ -121,7 +206,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the command of `--podvm-init=image` on the runsc tier gets the capabilities of the run, 2026-12-09
 
 Record: T-2293.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 `runsc exec` gave the command the capability sets of the init. podvm now
 starts the command with `runsc exec --process FILE`: the set of the run
@@ -131,7 +216,7 @@ set, and only uid 0 holds it as permitted and effective. No inheritable set.
 ### Added: the store of a run in `--report` and `inspect`, `ps --all-stores`, `.StoreSource`, 2026-12-09
 
 Record: T-2289.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `--report` has the optional field `store`, and `inspect` has `.Store`: the
   store that holds the run, for example `"store": "/tmp/a"`. Set
@@ -153,7 +238,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the command of `--podvm-init=image` on the machine, pvm and incus tiers runs as the `USER` of the image, 2026-12-09
 
 Record: T-2294, T-2295.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm run --podvm-tier=machine --podvm-init=image IMAGE CMD` ran the
   command as root of the guest, also where the image has a `USER`, and
@@ -177,7 +262,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the watch of a Windows run also ends a boot whose firmware did not load the root disk, 2026-12-09
 
 Record: T-2262.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - In `kvm.yml` run 48262945939 the firmware printed "failed to load Boot0002
   \"UEFI QEMU NVMe Ctrl wqroot 1\" ...: Not Found" and no start, and the run
@@ -197,7 +282,7 @@ Deployed: not deployed; no version change.
 ### Changed: the default NIC of a machine guest closes the loopback of the host, 2026-12-09
 
 Record: T-2296 (PodUtils/podos#35).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The default user-mode NIC of the machine tier now has
   `host-loopback=off` where the QEMU accepts that option (the QEMU of
@@ -226,7 +311,7 @@ Deployed: not deployed; no version change.
 ### Changed: podcrates `v0.91.0`; r64m and arm64chroot from the release of podos; `.Size` counts a repeated layer once, 2026-12-09
 
 Record: T-2297 (PodUtils/podcrates#321).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `PODVM_EMULATOR=r64m` and `PODVM_EMULATOR=arm64emu-user` no longer need
   the program on PATH. podvm takes `r64m` and `arm64chroot` from PATH,
@@ -261,7 +346,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the watch of a Windows run tells a stall from a slow boot, and its stop has a bound, 2026-12-09
 
 Record: T-2262.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - In `kvm.yml` run 48141799487 the watch ended boots that were alive and slow
   (45 to 60 s under the QEMU 11.1.3 of podos with nested KVM). Now each look
@@ -282,7 +367,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the machine tier prints a 9p notice for a `-v` only under `--verbose`, 2026-12-09
 
 Record: T-2290.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - Each `-v` printed one notice on stderr on every run, also for a 9p mount
   that works as asked, and `:mapped,ro` got the text on the owners that a
@@ -296,7 +381,7 @@ Deployed: not deployed; no version change.
 ### Changed: `--cap-add`, `--cap-drop` and `--privileged` set the capabilities of the payload, 2026-12-08
 
 Record: T-2070 (PodUtils/podvm#751 ask 3, podcrates `v0.90.0` `Plan::caps`).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - A payload now gets docker's capability sets. pod-enter sets the
   bounding, permitted and effective sets before the exec: docker's
@@ -319,7 +404,7 @@ Deployed: not deployed; no version change.
 ### Fixed: `ps`, `logs` and `stop` say where a container is when the store differs, 2026-12-08
 
 Record: T-2289.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - A run made with another `PODVM_STORE` (or as another user, or with `sudo`)
   was not in the table that a shell without the variable reads. `ps` printed
@@ -343,7 +428,7 @@ Deployed: not deployed; no version change.
 ### Fixed: a namespace run with no `/proc` says so in one line, 2026-12-08
 
 Record: T-2285.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - On a host that refuses each fresh procfs (the AppArmor profile of a
   Google Colab runtime answers `EACCES`), the namespace rung ran the
@@ -357,7 +442,7 @@ Deployed: not deployed; no version change.
 ### Fixed: `podvm doctor` no longer refuses a host that only has to fetch QEMU, 2026-12-08
 
 Record: T-2291 (PodUtils/podvm#804).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - On a host with no QEMU on PATH and an empty store, `doctor` exited 1
   and ended with `machine profile: refused`, although the first run of
@@ -386,7 +471,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the banner no longer says that a `/proc` is provided from the directory of the image, 2026-12-08
 
 Record: T-2287 (PodUtils/podvm#800).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The banner counted `/proc` as provided where the image had a `/proc`
   directory. On a host whose LSM denies a fresh procfs (Google Colab,
@@ -406,7 +491,7 @@ Deployed: not deployed; no version change.
 ### Fixed: the command of `--podvm-init=image` on the runsc tier runs as the `USER` of the image, 2026-12-08
 
 Record: T-2280.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm run --podvm-init=image IMAGE CMD` on the runsc tier ran the
   command as uid 0, also where the image has a `USER`. Docker runs it as
@@ -427,12 +512,12 @@ Deployed: not deployed; no version change.
 A bisect found that the stall of the first boot of a run through the mailbox is intermittent and comes from the host or the first boot, not from podvm: the same revision passed minutes later. The silence watch proves that the agent did not run, so the command did not run either. When the watch ends a boot, podvm now stops the emulator, keeps the evidence of the boot, and boots the run once more on a new overlay, a new mailbox and a new copy of the UEFI variable store. It prints one line, for example `the agent gave no sign 45s after the firmware started "UEFI QEMU NVMe Ctrl wqroot 1" at 3s (no line "wqagent" on COM1, no write to the mailbox: the command did not run); podvm boots the guest a second time`. A second stall ends the run with exit 125 and a line that names both stalls. A line of the agent on COM1 or a write to the mailbox, also in the time of the stop, gives no second boot: the command runs at most once. `PODVM_WINDOWS_RUN_RETRY=0` turns the second boot off; `PODVM_WINDOWS_RUN_SILENCE=0` turns the watch off. `PODVM_WINDOWS_KEEP_FAILED` keeps the evidence of each boot in `timeout-TOKEN-bootN`.
 
 Record: T-2262.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 ### Fixed: `PODVM_QEMU` names the emulator of each machine tier, and the QEMU of podos wins over PATH, 2026-12-08
 
 Record: T-2284.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The Linux machine tier ignored `PODVM_QEMU` and took the QEMU on PATH. One
   rule now gives the x86_64 emulator to the Linux machine tier, `machine ssh`,
@@ -450,7 +535,7 @@ Deployed: not deployed; no version change.
 ### Changed: the subordinate id range comes from pod-hostprobe, and the payload changes to its ids in pod-enter, 2026-12-08
 
 Record: T-2220 (PodUtils/podvm#754).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - podvm reads `/etc/subuid` and `/etc/subgid` with
   `pod_hostprobe::subid` of podcrates `v0.90.0`, and finds `newuidmap`
@@ -502,12 +587,12 @@ Deployed: not deployed; no version change.
 `nohup` makes a process ignore SIGHUP, and a child keeps that over `exec`. A payload that podvm started under `nohup` then did not end at the hangup of its terminal. Commit `e29ae166` fixed the exec port of the guest (`spawn_tty`). Now the payload of the PID namespace of a user run, the init of the image (`guest-init`), the command of `guest-tty` and the command that an init joins on a pty (`initns::pty::take`) reset SIGHUP to its default before `exec`. The launcher of `run -d` of the incus tier keeps what it has: it has no terminal, so no hangup reaches it.
 
 Record: T-2278.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 ### Added: `podvm doctor --json`, each rung with its cause and its fix, 2026-12-08
 
 Record: T-2273 (PodUtils/podvm#784).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm doctor` now gives one row for each rung of podvm: namespace,
   supervise, chroot, userland, native-static, runsc, machine-kvm,
@@ -533,7 +618,7 @@ Deployed: not deployed; no version change.
 ### Changed: the gh route of a runtime profile and the unkernel bundle use `pod_release::tool` of podcrates `v0.90.0`, 2026-12-08
 
 Record: T-2210 (PodUtils/podvm#752).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `gh release download` (the first route of wasmtime, T-1667) is now a
   source of `pod_release::tool::fetch_from`. The crate checks the length
@@ -552,7 +637,7 @@ Deployed: not deployed; no version change.
 ### Changed: pod-enter holds the qemu-user registration of a foreign image, 2026-12-08
 
 Record: T-2219.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - A run whose qemu-user the namespace rung registers (`Plan::qemu`) no
   longer has the read-only bind `/.podvm-binfmt` in the tree. pod-enter of
@@ -571,7 +656,7 @@ Deployed: not deployed; no version change.
 ### Changed: `probe --json` reads Syscall User Dispatch from the census row, 2026-12-08
 
 Record: T-2160 (PodUtils/podvm#731).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `measured_by.user_dispatch` and `user_dispatch_refused` come from the row
   `prctl(PR_SET_SYSCALL_USER_DISPATCH)` of pod-hostprobe. A refusal names
@@ -581,7 +666,7 @@ Deployed: not deployed; no version change.
 ### Changed: the RDP check, the VNC check and the TCG and RAM lines come from pod-guest, 2026-12-08
 
 Record: T-1869, T-2121 (PodUtils/podvm#755, #748 ask 1).
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm windows rdp NAME` uses the RDP check of pod-guest
   (`pod_guest::rdp::ready`). Each attempt has one deadline of 5 s for the
@@ -603,7 +688,7 @@ Deployed: not deployed; no version change.
 ### Changed: the root disk of an image and the qcow2 disk of an incus VM come from `pod_guest` of podcrates `v0.90.0`, 2026-12-08
 
 Record: T-1998, T-1999.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The walk of `pod_guest::ext4` gives a `security.capability` of the
   tree to the root disk of the machine tier as v2 (PodUtils/podvm#753).
@@ -620,7 +705,7 @@ Deployed: not deployed; no version change.
 ### Changed: podcrates `v0.90.0`; `printf` in `--format`; QEMU and guest kernels of podos `podos-20261204-30d303b`, 2026-12-08
 
 Record: T-2276.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - A `--format` template reads `printf` with the verbs `%s`, `%d`, `%v`,
   `%q` and `%%`. Before, podvm refused `printf` by name (exit 1). Another
@@ -641,7 +726,7 @@ Deployed: not deployed; no version change.
 ### Fixed: `/podvm-init` mounts a devpts on `/dev/pts` and a tmpfs on `/tmp`, 2026-12-08
 
 Record: T-2270.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The machine tier: `/podvm-init` mounts a devpts on `/dev/pts` and a
   tmpfs on `/tmp` (mode 1777, at most half of the memory of the guest)
@@ -654,7 +739,7 @@ Deployed: not deployed; no version change.
 ### Fixed: a Windows run whose agent gives no sign after the boot ends within a minute, with its evidence, 2026-12-08
 
 Record: T-2262.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm windows run` and `podvm run` of a Windows image through the
   mailbox end the run when the guest agent writes no line on COM1 and
@@ -679,7 +764,7 @@ Deployed: not deployed; no version change.
 ### Fixed: a Windows install whose disk does not grow in "copying files" ends after 20 minutes, 2026-12-08
 
 Record: T-2265.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - `podvm pull` of a Windows ISO ends the install when the root disk does
   not grow by 16 MiB for 20 minutes under KVM (2h40m under TCG; both
@@ -700,7 +785,7 @@ Deployed: not deployed; no version change.
 ### Changed: the machine tier reads the drivers of a kernel of PODVM_MACHINE_KERNEL, 2026-12-08
 
 Record: T-2269.
-Deployed: not deployed; no version change.
+Deployed: version 0.2.0-beta.44.
 
 - The machine tier reads the drivers of a kernel of `PODVM_MACHINE_KERNEL`
   or `PODVM_MACHINE_KERNEL_<ARCH>` (T-2269, PodUtils/podvm#782 part 1):
