@@ -242,3 +242,28 @@ fn the_oom_count_is_an_optional_field_of_the_same_layout() {
     r.oom_kills = None;
     assert!(r.json().get("oom_kills").is_none());
 }
+
+/// T-2290: `machine.volumes` is an optional field of layout 1: the schema
+/// names it, and its modes are the words of `vol::Mode`.
+#[test]
+fn the_machine_volumes_are_an_optional_field_of_the_same_layout() {
+    let schema: serde_json::Value = serde_json::from_str(SCHEMA_DOC).unwrap();
+    let m = &schema["properties"]["machine"];
+    assert!(m["properties"]["volumes"].is_object(), "{m}");
+    let words = &m["properties"]["volumes"]["items"]["properties"]["mode"]["enum"];
+    let mut r = Report::begin();
+    r.vm = Some(Vm {
+        accel: "tcg",
+        kvm_backend: None,
+        grade: "emulated_vm",
+        guest_kvm: None,
+    });
+    assert!(r.json()["machine"].get("volumes").is_none());
+    r.volumes = vec![("/g".to_string(), "9p-mapped,ro")];
+    let j = r.json();
+    assert_eq!(
+        j["machine"]["volumes"],
+        serde_json::json!([{"destination": "/g", "mode": "9p-mapped,ro"}])
+    );
+    assert!(words.as_array().unwrap().contains(&"9p-mapped,ro".into()));
+}

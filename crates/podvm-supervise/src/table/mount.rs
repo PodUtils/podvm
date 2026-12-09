@@ -34,4 +34,10 @@ pub struct Mount {
     pub options: String,
     /// False where the options make the mount read-only.
     pub rw: bool,
+    /// How the machine tier gives the volume to the guest (`9p`,
+    /// `9p-mapped` or `copy`, with `,ro` for a read-only one;
+    /// TODO/machine.md T-2290). `None` for each other tier. An added
+    /// optional field: the schema id of the record stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier_mode: Option<String>,
 }

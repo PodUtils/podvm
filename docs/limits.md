@@ -783,7 +783,12 @@ config builds 9p in: podvm reads the config from
 (`TARGET-artifact.json`) beside the kernel that names its SHA-256
 (T-2269). Where podvm cannot read the config, or the config does not
 build 9p in, a volume is a copy, and the run says why (a `:mapped`
-volume refuses). stderr comes back on its own
+volume refuses). Each volume has a mode (T-2290): `9p`, `9p-mapped` or
+`copy`, with `,ro` after it for a read-only one. `--report` lists them in
+`machine.volumes` (`destination`, `mode`; absent with no `-v`), and
+`inspect` of a detached machine gives them as `PodvmMode` in each entry of
+`.Mounts` (a key that docker has not). The mode and the line on stderr
+come from one decision. stderr comes back on its own
 serial port. stdin reaches the guest where it is a pipe or a file (at
 most 64 MiB, read before the boot). With `-t` the command runs on a terminal
 of a virtio console with the size of the host terminal, stdin goes there

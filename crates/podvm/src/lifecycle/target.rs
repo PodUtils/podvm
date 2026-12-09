@@ -69,9 +69,43 @@ pub(crate) fn view(r: &Record, running: bool) -> Container {
         of: podvm_supervise::table::Detail {
             image: r.image.clone(),
             rung: "machine".to_string(),
+            hardening: podvm_supervise::table::Hardening {
+                mounts: mounts_of(&r.volumes),
+                ..Default::default()
+            },
             ..Default::default()
         },
     }
+}
+
+/// TODO/machine.md T-2290: the mounts of a machine from the lines of its
+/// record ([`crate::machine::detach::note_volumes`]); `None` for a record
+/// with none, which keeps the empty `.Mounts`.
+fn mounts_of(volumes: &str) -> Option<Vec<podvm_supervise::table::Mount>> {
+    use podvm_supervise::table::{Mount, MountKind};
+    let list: Vec<Mount> = volumes
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.splitn(3, '\t');
+            let (mode, source, destination) = (f.next()?, f.next()?, f.next()?);
+            let ro = mode.ends_with(",ro");
+            let options = match mode {
+                "9p-mapped,ro" => "mapped,ro",
+                "9p-mapped" => "mapped",
+                _ if ro => "ro",
+                _ => "",
+            };
+            Some(Mount {
+                kind: MountKind::Bind,
+                source: source.to_string(),
+                destination: destination.to_string(),
+                options: options.to_string(),
+                rw: !ro,
+                tier_mode: Some(mode.to_string()),
+            })
+        })
+        .collect();
+    (!list.is_empty()).then_some(list)
 }
 
 /// The views of the machines for `ps`: each one with `all`, else the ones
@@ -263,6 +297,23 @@ mod tests {
                 "{flavor} {running} {sig}"
             );
         }
+    }
+
+    /// T-2290: each volume of a machine reads in `.Mounts` with the mode
+    /// that the keeper wrote (`PodvmMode`), and a record with none keeps
+    /// `[]`.
+    #[test]
+    fn a_machine_lists_the_mode_of_each_volume() {
+        assert!(mounts_of("").is_none());
+        let list = mounts_of("9p-mapped,ro\t/h a\t/g\ncopy\t/x\t/y\nbad").unwrap();
+        let j = super::super::mounts::mounts_json(&list);
+        assert_eq!(j[0]["PodvmMode"], "9p-mapped,ro");
+        assert_eq!(j[0]["Mode"], "mapped,ro");
+        assert_eq!(j[0]["RW"], false);
+        assert_eq!(j[0]["Source"], "/h a");
+        assert_eq!(j[1]["PodvmMode"], "copy");
+        assert_eq!(j[1]["RW"], true);
+        assert_eq!(j.as_array().unwrap().len(), 2);
     }
 
     /// T-2042: the view of a machine is a record of the table: the id, the

@@ -171,6 +171,28 @@ pub fn note_command(argv: &[String]) {
     }
 }
 
+/// TODO/machine.md T-2290: in the keeper, before the boot, write the mode
+/// of each `-v` ([`super::guest::vol::Mode`]) into the record, for the
+/// `.Mounts` of `inspect`.
+pub fn note_volumes(
+    volumes: &[(std::path::PathBuf, String, bool)],
+    modes: &[super::guest::vol::Mode],
+) {
+    let Ok(name) = std::env::var(KEEPER_ENV) else {
+        return;
+    };
+    let root = machines::root();
+    if let Some(mut r) = machines::read(&root, &name) {
+        r.volumes = volumes
+            .iter()
+            .zip(modes)
+            .map(|((h, g, _), m)| format!("{}\t{}\t{g}", m.word(), h.display()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let _ = machines::write(&root, &r);
+    }
+}
+
 /// In the keeper, after the boot: write how the guest ended.
 pub fn ended(code: i32) {
     let Ok(name) = std::env::var(KEEPER_ENV) else {

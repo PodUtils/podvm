@@ -127,8 +127,16 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
     let foreign = copy_cause(&vol(false), false, None, "loong64").unwrap();
     let kernel_var = copy_cause(&vol(false), true, no, "amd64").unwrap();
     let mapped = vec!["/g".to_string()];
-    // (the cause of a copy, read-only, mapped, the words, the words it must not hold)
-    type Row<'a> = (Option<&'a str>, bool, bool, &'a [&'a str], &'a [&'a str]);
+    // (the cause of a copy, read-only, mapped, the words, the words it must not hold,
+    // T-2290: the word of the mode for `--report` and `inspect`)
+    type Row<'a> = (
+        Option<&'a str>,
+        bool,
+        bool,
+        &'a [&'a str],
+        &'a [&'a str],
+        &'a str,
+    );
     let rows: &[Row] = &[
         (
             Some(&foreign),
@@ -136,6 +144,7 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
             false,
             &["is a copy", "linux/loong64 guest has no podvm"],
             &["PODVM_MACHINE_KERNEL", "9p mount of"],
+            "copy",
         ),
         (
             Some(&kernel_var),
@@ -146,6 +155,7 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
                 "does not build in 9p (CONFIG_9P_FS is not set)",
             ],
             &["linux/"],
+            "copy",
         ),
         (
             None,
@@ -153,6 +163,7 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
             false,
             &["is a 9p mount of the host"],
             &["copy"],
+            "9p",
         ),
         (
             None,
@@ -160,17 +171,26 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
             false,
             &[":ro is a read-only 9p mount"],
             &["copy"],
+            "9p,ro",
         ),
-        (None, false, true, &[":mapped is a 9p mount"], &["copy"]),
+        (
+            None,
+            false,
+            true,
+            &[":mapped is a 9p mount"],
+            &["copy"],
+            "9p-mapped",
+        ),
         (
             None,
             true,
             true,
             &[":mapped,ro is a read-only 9p mount", "writes nothing"],
             &["copy", "host user owns", "lands"],
+            "9p-mapped,ro",
         ),
     ];
-    for (copy, ro, is_mapped, has, not) in rows {
+    for (copy, ro, is_mapped, has, not, word) in rows {
         let m = if *is_mapped {
             mapped.clone()
         } else {
@@ -178,6 +198,10 @@ fn the_line_of_a_volume_tells_the_true_cause_of_a_copy() {
         };
         // T-2290: without --verbose only a copy prints, with no reference
         // to the record.
+        // The mode of `--report` and `inspect` comes from the same decision.
+        let got = super::modes(&vol(*ro), &m, *copy);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].word(), *word);
         let quiet = notice_lines("run", &vol(*ro), &m, *copy, false, false);
         assert_eq!(quiet.len(), usize::from(copy.is_some()), "{quiet:?}");
         assert!(quiet.iter().all(|l| !l.contains("TODO/")), "{quiet:?}");

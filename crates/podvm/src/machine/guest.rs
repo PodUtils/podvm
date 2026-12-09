@@ -193,6 +193,7 @@ pub fn boot(r: &Request) -> i32 {
     let no_9p = serves.no_9p.as_deref();
     let copy = vol::copy_cause(&r.volumes, podvm_in_guest, no_9p, r.arch.oci());
     let nine = !r.volumes.is_empty() && copy.is_none();
+    vol::note_modes(&r.volumes, &r.mapped, copy.as_deref()); // T-2290: `--report`, `inspect`
     if let Err(e) = vol::check_mapped(&r.volumes, &r.mapped, copy.as_deref()) {
         return fail(e); // T-2103
     }

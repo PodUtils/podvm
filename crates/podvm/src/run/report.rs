@@ -58,6 +58,9 @@ pub struct Report {
     /// The accelerator and the grade of a guest of the machine tier
     /// (TODO/machine.md T-2112).
     pub vm: Option<Vm>,
+    /// The guest path and the mode of each `-v` of a guest of the machine
+    /// tier (TODO/machine.md T-2290).
+    pub volumes: Vec<(String, &'static str)>,
     clock: Option<Instant>,
     /// The payload was entered (or, detached, started): its code is its
     /// own. False is a refusal of podvm.
@@ -98,6 +101,7 @@ impl Report {
             degradations: Vec::new(),
             tmpfs: Vec::new(),
             vm: None,
+            volumes: Vec::new(),
             clock: Some(Instant::now()),
             ran: false,
         }
@@ -128,6 +132,7 @@ impl Report {
         self.limits = g.limits;
         self.timed_out = code == 137 && g.timeout_s.is_some();
         self.vm = VM.with(|v| v.borrow_mut().take());
+        self.volumes = VOLUMES.with(|v| v.take());
         self.ran = true;
     }
 
@@ -216,6 +221,14 @@ impl Report {
             });
             if let Some(g) = v.guest_kvm {
                 j["machine"]["guest_kvm"] = g.into();
+            }
+            // T-2290: an added optional field, as `oom_kills`.
+            if !self.volumes.is_empty() {
+                j["machine"]["volumes"] = self
+                    .volumes
+                    .iter()
+                    .map(|(d, m)| serde_json::json!({"destination": d, "mode": m}))
+                    .collect();
             }
         }
         j
@@ -311,6 +324,18 @@ thread_local! {
 /// The machine tier notes its accelerator when the guest starts.
 pub(crate) fn note_vm(v: Vm) {
     VM.with(|s| *s.borrow_mut() = Some(v));
+}
+
+thread_local! {
+    static VOLUMES: std::cell::RefCell<Vec<(String, &'static str)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The machine tier notes the mode of each `-v` when the guest starts
+/// (TODO/machine.md T-2290): the guest path and the word of
+/// `machine::guest::vol::Mode`.
+pub(crate) fn note_volumes(v: Vec<(String, &'static str)>) {
+    VOLUMES.with(|s| *s.borrow_mut() = v);
 }
 
 /// The PATH that the parser noted, once. A refusal before the parser read

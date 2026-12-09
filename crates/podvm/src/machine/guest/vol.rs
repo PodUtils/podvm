@@ -23,6 +23,9 @@
 #[cfg(test)]
 mod tests; // TODO/machine.md T-2103
 
+mod mode; // TODO/machine.md T-2290
+pub use mode::{modes, note_modes, Mode};
+
 /// The modules, in the order that their symbols need.
 pub const MODULES: [&str; 4] = ["netfs", "9pnet", "9pnet_virtio", "9p"];
 
@@ -398,9 +401,9 @@ pub fn notice_lines(
     } else {
         ""
     };
-    for (host, guest, ro) in volumes {
+    for ((host, guest, _), mode) in volumes.iter().zip(modes(volumes, mapped, copy)) {
         let host = host.display();
-        if let Some(why) = copy {
+        if let (Mode::Copy { .. }, Some(why)) = (mode, copy) {
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest} is a copy into the guest: {why}, \
                  so writes in the guest do not return to the host{}",
@@ -411,21 +414,26 @@ pub fn notice_lines(
                 }
             ));
         } else if !loud {
-        } else if mapped.contains(guest) && *ro {
+        } else if mode
+            == (Mode::Nine {
+                mapped: true,
+                ro: true,
+            })
+        {
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest}:mapped,ro is a read-only 9p mount \
                  with {MAPPED_MODEL}: the guest sees the owners and modes that user.virtfs.* \
                  attributes of the host files hold, and writes nothing{unbounded} \
                  (TODO/machine.md T-2103)"
             ));
-        } else if mapped.contains(guest) {
+        } else if let Mode::Nine { mapped: true, .. } = mode {
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest}:mapped is a 9p mount with \
                  {MAPPED_MODEL}: the owners and modes of the guest live in user.virtfs.* \
                  attributes of the host files, which the host user owns{unbounded} \
                  (TODO/machine.md T-2103)"
             ));
-        } else if *ro {
+        } else if let Mode::Nine { ro: true, .. } = mode {
             lines.push(format!(
                 "podvm {verb}: machine tier: -v {host}:{guest}:ro is a read-only 9p mount of the \
                  host directory (TODO/machine.md T-1723)"

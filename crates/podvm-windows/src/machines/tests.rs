@@ -21,6 +21,7 @@ fn windows_lifecycle_record_round_trips() {
         forwards: "tcp:127.0.0.1:33890:3389".into(),
         command: "sh -c echo \"hi\"".into(),
         net: "none".into(),
+        volumes: "9p,ro\t/h\t/g\ncopy\t/a b\t/c".into(),
     };
     assert_eq!(Record::from_json(&r.to_json()), Some(r));
     assert_eq!(Record::from_json("{\"name\":\"../x\"}"), None);

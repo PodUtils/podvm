@@ -175,6 +175,7 @@ pub(super) fn tmpfs(verb: &str, spec: &str, o: &mut Opts) -> Result<(), i32> {
             destination: path.clone(),
             options: opts.to_string(),
             rw: !opts.split(',').any(|x| x == "ro"),
+            tier_mode: None,
         },
     );
     o.tmpfs.push(path);
@@ -212,6 +213,7 @@ pub(super) fn volume(verb: &str, spec: &str, o: &mut Opts) -> std::result::Resul
             destination: v.guest.clone(),
             options: spec.splitn(3, ':').nth(2).unwrap_or_default().to_string(),
             rw: !matches!(mode, Mode::Ro | Mode::Mapped { ro: true }),
+            tier_mode: None,
         },
     );
     o.volumes.push(v);

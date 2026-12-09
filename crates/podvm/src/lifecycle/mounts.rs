@@ -22,6 +22,7 @@ pub(super) fn of(c: &Container) -> Vec<Mount> {
         destination,
         options: options.to_string(),
         rw,
+        tier_mode: None,
     };
     let mut out: Vec<Mount> = podvm_supervise::launcher::binds_of(&c.env)
         .into_iter()
@@ -48,6 +49,7 @@ pub(super) fn of(c: &Container) -> Vec<Mount> {
             Some(m) => format!("size={},mode={m:o}", t.bytes),
         },
         rw: true,
+        tier_mode: None,
     }));
     out
 }
@@ -60,14 +62,19 @@ pub(super) fn mounts_json(list: &[Mount]) -> Value {
         list.iter()
             .filter(|m| m.kind == MountKind::Bind)
             .map(|m| {
-                json!({
+                let mut j = json!({
                     "Type": "bind",
                     "Source": m.source,
                     "Destination": m.destination,
                     "Mode": m.options,
                     "RW": m.rw,
                     "Propagation": "rprivate",
-                })
+                });
+                // T-2290: an added optional key, which docker has not.
+                if let Some(t) = &m.tier_mode {
+                    j["PodvmMode"] = t.clone().into();
+                }
+                j
             })
             .collect(),
     )
@@ -125,6 +132,7 @@ mod tests {
             destination: destination.to_string(),
             options: options.to_string(),
             rw,
+            tier_mode: None,
         };
         let env = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let bind = |s: &str, d: &str, mode: &str, rw: bool| {

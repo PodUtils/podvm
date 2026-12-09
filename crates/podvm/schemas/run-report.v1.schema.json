@@ -161,6 +161,31 @@
       },
       "description": "Optional: each --tmpfs with size= of the run, GUEST:size=BYTES (memory): a tmpfs in memory on the namespace rung, where a write past the limit gets ENOSPC (TODO/machine.md T-1968). Absent where the run has none."
     },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accel", "kvm_backend", "grade"],
+      "properties": {
+        "accel": {"type": "string"},
+        "kvm_backend": {"type": ["string", "null"]},
+        "grade": {"type": "string"},
+        "guest_kvm": {"type": "string"},
+        "volumes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["destination", "mode"],
+            "properties": {
+              "destination": {"type": "string"},
+              "mode": {"enum": ["9p", "9p,ro", "9p-mapped", "9p-mapped,ro", "copy", "copy,ro"]}
+            }
+          },
+          "description": "Optional: each -v of the run with its mode (TODO/machine.md T-2290). Absent where the run has no -v."
+        }
+      },
+      "description": "Optional: the accelerator, the grade and the volumes of a guest of the machine tier (TODO/machine.md T-2112, T-2290). Absent for each other tier."
+    },
     "timed_out": {
       "type": "boolean",
       "description": "--timeout ended the run."
