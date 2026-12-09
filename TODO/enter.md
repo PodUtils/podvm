@@ -6983,7 +6983,7 @@ On a host that denies a fresh proc (a Colab runtime, or the container of T-2288)
 **Milestone:** none
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -7006,6 +7006,8 @@ Give `runsc exec` a process spec (`--process`) with the user, the groups and the
 `podvm run --rm --podvm-tier=runsc --podvm-init=image nginxinc/nginx-unprivileged:alpine grep Cap /proc/self/status` shows `CapInh: 0000000000000000` and the bounding set of docker, and the table test of the spec fails on the old code.
 
 ## Done
+
+**Done (2026-12-09).** The run on the fleet machine of #813 (below, `4b5e691a`, runsc `release-20261207.2`) holds the Prove: the command of `--podvm-init=image` as user 101 has no capability in its inheritable, permitted, effective and ambient sets, and as `-u 0` its effective set equals its bounding set, the set of the run. One bit differs from docker with runc: CAP_NET_RAW (bit 13) is not in the bounding set, also with podvm's own init. podvm writes it in the set of the run; gVisor removes it unless runsc has `--net-raw`, which is the default of gVisor, and docker with the runtime runsc gives the same set. The gap is gVisor's documented default; podvm keeps it.
 
 **Partial (2026-12-09).** The command of `--podvm-init=image` on the runsc tier now starts with `runsc exec --process FILE` (`runsc/process.rs`). The process file holds the argv, environment, directory, the user with its groups, and the capabilities of the run (`runsc::capabilities`, the same as the process of a run with no init): the set of the run is the bounding set, and uid 0 only holds it as permitted and effective; the inheritable and ambient sets are empty. The table test `the_command_takes_the_capability_sets_of_the_run` pins default, `--cap-add`, `--cap-drop`, `--cap-drop ALL`, `--privileged`, and `-u` of a user that is not root. Remaining: the run of the Prove on a host with the runsc tier (runsc is not installed in the worker's host). A capability that `--cap-add` gives and the init does not hold (CAP_NET_ADMIN and others of `CAPS` in `runsc/init.rs`) may be refused or dropped by gVisor: check it in that run.
 
