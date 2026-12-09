@@ -7945,7 +7945,7 @@ Proof: the table tests `the_store_root_is_a_variable_a_home_or_one_error_that_na
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -7967,9 +7967,9 @@ Ask podcrates, by a COORD issue `(to podcrates)`, that the probe search `PATH` i
 
 As uid 1000, `PATH=DIR doctor` with a directory DIR of mode 0700 of another user gives "no qemu-system-x86_64 on PATH" and the name of DIR; a test of pod-hostprobe pins it.
 
-## Blocker
+## Done
 
-The probe of the emulator is pod-hostprobe's (podcrates `v0.89.0`, `probes/machine.rs`), and podvm keeps no copy of it (`AGENTS.md`, section 2a). COORD-312 (#764, to podcrates) asks that the probe search `PATH` itself and read a directory that refused the search as no emulator. Clears when a podcrates tag carries it.
+**Done (2026-12-09).** podcrates `v0.91.0` gives the search of `PATH` in pod-hostprobe (COORD-312, #764), and podvm takes the tag in `61b597bc` (T-2297); podvm keeps no copy of the probe. As uid 1000, with `PATH=DIR` (DIR of mode 0700 of root) and an empty store, the release `podvm doctor` of the take prints `skip qemu-system-x86_64 --version: ... no qemu-system-x86_64 on PATH; DIR of PATH refused the search`, and the same for `-accel help`; the release binary of `main` before the take printed `qemu-system-x86_64 --version=EACCES`. The test of pod-hostprobe that pins it is in podcrates.
 
 # T-2260: The findings of the fourteenth outside pass (2026-12-05, the candidate `405cd95c`)
 

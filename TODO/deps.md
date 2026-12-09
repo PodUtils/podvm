@@ -3362,7 +3362,7 @@ Move the pin and its SHA-256 to 0.17.1 (from static-pkgs where `pod-release veri
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3386,7 +3386,9 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
 
 ## Done
 
-**Partial (2026-12-09).** `76c582ec` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.91.0` (`f688116`); `adoption/podvm/` of the tag has no patch. The take:
+**Done (2026-12-09).** The take is on `main` (`61b597bc` and the record commits up to `2c5fb08c`). Gate run 48283483373 of `2c5fb08c` passed, with the job "static build, no PT_INTERP" and its size step (10 074 808 bytes, under the ceiling of 10 100 000). COORD-326 (#810) reports the take to podcrates. The take closes #744, #764, #767, #768 and #797, and asks 1 and 2 of #789.
+
+**Partial first (2026-12-09).** `76c582ec` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.91.0` (`f688116`); `adoption/podvm/` of the tag has no patch. The take:
 
 * Breaking changes: rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider`, so the 6 calls take `pod_tls::crypto::ring_classical` (feature `ring` of `pod-tls`; the groups stay classical, and `ring_hybrid` waits for the measurement that T-2276 names). `Cargo.lock` follows the versions of rustls, rcgen and serde_json that the notes name (the CHANGELOG lists them). `podos-kernels` moves to `podos-20261208-766fa28`: the pins of the unkernel bundle in `unkernel/bundle.rs` follow it (a new `unkernel.wasm` and `distros.json`). No other item of "Breaking changes" touches podvm.
 * PodUtils/podvm#768: `run/foreign/emulator.rs` takes the program, the hosts, the kind and the `argv0_name` of r64m and arm64emu-user from `binfmt::arch` (`Arch::emulators`) and keeps only `choose`. arm64emu-user now also serves arm and 386 images on an x86_64 host, as its rows give.
