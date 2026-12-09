@@ -24,9 +24,12 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   that podvm makes on the host for such a verb (`--report`) takes the
   same umask. The machine
   tier gives the umask of the guest.
-- A host can refuse `pivot_root` on the namespace rung with EPERM (the
-  confined container of `colab.yml` does; the Colab runtime of
-  PodUtils/podvm#798 allowed it, and the cause in the job is not known, -).
+- A host can refuse `pivot_root` on the namespace rung with EPERM. The
+  known cause is a container under Docker's default seccomp profile: it
+  has no entry for `pivot_root`, so it refuses the call even with
+  `--cap-add SYS_ADMIN` (`colab.yml` run 48283782347). `--security-opt
+  seccomp=PROFILE`, with a profile that allows `pivot_root`, lifts it. The
+  Colab runtime of PodUtils/podvm#798 allowed the call.
   A payload of host uid 0 then exits 125 with `a payload of uid 0 needs the
   pivot and the lock of the namespace rung, and the namespace rung refused
   at pivot_root into the root (EPERM (1)); it does not run on the chroot

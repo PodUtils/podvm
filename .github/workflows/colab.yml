@@ -67,13 +67,37 @@ jobs:
           sudo aa-status 2>/dev/null | grep podvm-colab-like || sudo cat /sys/kernel/security/apparmor/profiles | grep podvm-colab-like
           docker version --format 'docker {{.Server.Version}}'
 
-      # Root with SYS_ADMIN and MKNOD, no NET_ADMIN, Docker's default seccomp
-      # profile, docker-init as PID 1, and no --device and no --privileged.
+      # The seccomp profile of the job. Docker's default profile has no
+      # entry for pivot_root, even for CAP_SYS_ADMIN, so it gives EPERM
+      # (colab run 48283782347, legs 2 and 3). The Colab runtime has a
+      # seccomp filter that allows it (podvm#798, #801). The profile here is
+      # the default profile of moby v28.0.4 (the commit is in the URL, the
+      # sha256 is checked) plus one entry that allows pivot_root.
+      - name: seccomp profile, Docker's default plus pivot_root
+        run: |
+          set -eu
+          commit=6430e49a55babd9b8f4d08e70ecb2b68900770fe # moby v28.0.4
+          sha=9c1025c88ccaa517b648da571961838744ea2137f176bfe6a48b21294cae9c76
+          mkdir -p "$RUNNER_TEMP/seccomp"
+          curl -qfsSL --retry 3 -o "$RUNNER_TEMP/seccomp/docker-default.json" \
+            "https://raw.githubusercontent.com/moby/moby/$commit/profiles/seccomp/default.json"
+          echo "$sha  $RUNNER_TEMP/seccomp/docker-default.json" | sha256sum -c -
+          jq '.syscalls += [{"names": ["pivot_root"], "action": "SCMP_ACT_ALLOW"}]' \
+            "$RUNNER_TEMP/seccomp/docker-default.json" >"$RUNNER_TEMP/seccomp/colab-like.json"
+          jq -e '[.syscalls[] | select(.names | index("pivot_root"))] | length == 1' \
+            "$RUNNER_TEMP/seccomp/colab-like.json"
+        shell: bash
+
+      # Root with SYS_ADMIN and MKNOD, no NET_ADMIN, the seccomp profile
+      # above (Docker's default plus pivot_root), docker-init as PID 1, and
+      # no --device and no --privileged. GATES the job: the default run
+      # exits 0, the require run 125, the banner has the proc field.
       - name: checks inside the confined container
         run: |
           mkdir -p "$RUNNER_TEMP/colab-out"
           docker run --rm --init \
             --security-opt apparmor=podvm-colab-like \
+            --security-opt "seccomp=$RUNNER_TEMP/seccomp/colab-like.json" \
             --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
             -v "$PWD/target/x86_64-unknown-linux-musl/release/podvm:/usr/local/bin/podvm:ro" \
             -v "$PWD/scripts/dev/colab-like.sh:/colab-like.sh:ro" \
@@ -84,11 +108,29 @@ jobs:
           exit "${PIPESTATUS[0]}"
         shell: bash
 
-      # T-2288: which layer refuses pivot_root (EPERM at uid 0, run
-      # 48279904708)? The same container, the same caps and image, with ONE
-      # layer relaxed in each leg. The probe lines of the leg where the
-      # refusal goes away name the layer. Not a gate.
-      - name: pivot probe, one layer relaxed in each leg
+      # The refusal as its own case. The same container under Docker's
+      # default seccomp profile (pivot_root gives EPERM): a uid-0 run must
+      # exit 125 with the line `refused at pivot_root ... does not run on
+      # the chroot rung`. GATES the job.
+      - name: uid 0 under Docker's default seccomp exits 125
+        run: |
+          mkdir -p "$RUNNER_TEMP/colab-out-refused"
+          docker run --rm --init \
+            --security-opt apparmor=podvm-colab-like \
+            --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
+            -v "$PWD/target/x86_64-unknown-linux-musl/release/podvm:/usr/local/bin/podvm:ro" \
+            -v "$PWD/scripts/dev/colab-like.sh:/colab-like.sh:ro" \
+            -v "$RUNNER_TEMP/colab-out-refused:/out" \
+            ubuntu:24.04 sh /colab-like.sh /usr/local/bin/podvm /out pivot-refused \
+            2>&1 | tee "$RUNNER_TEMP/colab-out-refused/transcript.txt"
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      # T-2288: the pivot probe, recorded only (not a gate). Run
+      # 48283782347 showed that Docker's default seccomp refuses pivot_root.
+      # Two legs, so the log shows both: the profile of the job, and
+      # Docker's default seccomp.
+      - name: pivot probe, the job's seccomp and Docker's default
         if: always()
         continue-on-error: true
         run: |
@@ -98,16 +140,14 @@ jobs:
             shift
             timeout 120 docker run --rm --init \
               --cap-add SYS_ADMIN --cap-add MKNOD --cap-drop NET_ADMIN \
+              --security-opt apparmor=podvm-colab-like \
               -v "$PWD/scripts/dev/pivot-probe.sh:/pivot-probe.sh:ro" \
               "$@" ubuntu:24.04 sh /pivot-probe.sh || echo "leg stopped (rc $?)"
             echo "::endgroup::"
           }
-          leg "1 seccomp=unconfined, AppArmor podvm-colab-like" \
-            --security-opt seccomp=unconfined --security-opt apparmor=podvm-colab-like
-          leg "2 apparmor=unconfined, default seccomp" \
-            --security-opt apparmor=unconfined
-          leg "3 both default (the original: podvm-colab-like, default seccomp)" \
-            --security-opt apparmor=podvm-colab-like
+          leg "1 the job's seccomp (Docker's default plus pivot_root)" \
+            --security-opt "seccomp=$RUNNER_TEMP/seccomp/colab-like.json"
+          leg "2 Docker's default seccomp"
         shell: bash
 
       - name: keep the stderr and the transcript
@@ -115,5 +155,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: colab-like-stderr
-          path: ${{ runner.temp }}/colab-out/
+          path: |
+            ${{ runner.temp }}/colab-out/
+            ${{ runner.temp }}/colab-out-refused/
           if-no-files-found: warn

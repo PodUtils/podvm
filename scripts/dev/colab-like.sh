@@ -4,30 +4,39 @@
 #
 # The container is root with CAP_SYS_ADMIN and no NET_ADMIN, under an
 # AppArmor profile that denies a fresh proc mount. Usage:
-#   colab-like.sh PODVM_BINARY OUTDIR
+#   colab-like.sh PODVM_BINARY OUTDIR [pivot-refused]
+# Without a mode, the container has a seccomp profile that allows pivot_root
+# (as the Colab runtime does) and every check below gates the job. In the
+# mode `pivot-refused` the container has Docker's default seccomp profile,
+# which refuses pivot_root even with CAP_SYS_ADMIN: the only check is that a
+# uid-0 run exits 125 with the line of the refusal (it gates the job).
 # Each check writes its stderr to OUTDIR. The script exits 1 where a check
 # that must hold fails, and 2 where the profile does not hold (the host is
 # then not Colab-like, and the other checks mean nothing).
 # The pivot probe (pivot-probe.sh, next to this script) is recorded only.
 # The runsc check (T-2281) is recorded only: it never fails the script.
 set -u
-podvm=${1:?usage: colab-like.sh PODVM_BINARY OUTDIR}
-out=${2:?usage: colab-like.sh PODVM_BINARY OUTDIR}
+podvm=${1:?usage: colab-like.sh PODVM_BINARY OUTDIR [pivot-refused]}
+out=${2:?usage: colab-like.sh PODVM_BINARY OUTDIR [pivot-refused]}
+mode=${3:-main}
+case $mode in main | pivot-refused) ;; *) echo "colab-like.sh: unknown mode $mode" >&2; exit 2 ;; esac
 image=mirror.gcr.io/library/alpine:3.20
 mkdir -p "$out" /mnt/probe || exit 2
 fail=0
 say() { printf '%s\n' "$*"; }
 bad() { say "FAIL: $*"; fail=1; }
 
+if [ "$mode" = main ]; then
 say "== pivot probe (recorded only: which layer refuses pivot_root)"
 if [ -r "$(dirname "$0")/pivot-probe.sh" ]; then
   timeout 120 sh "$(dirname "$0")/pivot-probe.sh" || say "pivot-probe: stopped (rc $?)"
 else
   say "pivot-probe: script not mounted next to $0"
 fi
+fi
 
 say "== profile holds: fresh proc denied, bind of /proc allowed"
-cat /proc/self/attr/current 2>/dev/null | sed 's/^/profile: /' || true
+sed 's/^/profile: /' /proc/self/attr/current 2>/dev/null || true
 if unshare -m mount -t proc proc /mnt/probe 2>"$out/probe-fresh.err"; then
   say "PROFILE DOES NOT HOLD: a fresh proc mounted"
   exit 2
@@ -45,6 +54,21 @@ for dev in /dev/kvm /dev/net/tun; do
   [ -e "$dev" ] && { say "PROFILE DOES NOT HOLD: $dev exists"; exit 2; }
 done
 say "profile: ok"
+
+if [ "$mode" = pivot-refused ]; then
+  say "== run, default seccomp: a uid-0 payload exits 125 at pivot_root"
+  "$podvm" run --rm "$image" true 2>"$out/run-pivot-refused.err"
+  rc=$?
+  say "rc=$rc"
+  [ "$rc" -eq 125 ] || bad "uid-0 run rc $rc, expected 125 under Docker's default seccomp"
+  grep -q 'refused at pivot_root' "$out/run-pivot-refused.err" ||
+    bad "stderr has no 'refused at pivot_root' line"
+  grep -q 'does not run on the chroot rung' "$out/run-pivot-refused.err" ||
+    bad "stderr has no 'does not run on the chroot rung' line"
+  say "== stderr files"
+  cat "$out/run-pivot-refused.err"
+  exit "$fail"
+fi
 
 say "== run, default: rc 0 and the T-2285 line on stderr"
 out_run=$("$podvm" run --rm "$image" sh -c 'test -r /proc/self/status; echo $?' \
