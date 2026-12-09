@@ -8810,7 +8810,7 @@ A patch of QEMU 11.1.3: a generic `tlb_switch_context` with 16 saved TLB context
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8831,6 +8831,10 @@ Remove the directory in a guard that drops on a panic too. Write `disk.raw` from
 ## Prove
 
 `cargo test -p podvm --bin podvm incus::vm::tests::the_disk_of_a_vm_holds_the_image_the_agent_and_room` passes with its peak memory under 512 MiB and its files under 64 MiB of allocated blocks (`du`), and a run made to fail leaves no `podvm-t1998-*` directory.
+
+## Done
+
+**Done (2026-12-09).** [T-2218](machine.md) took this work on 2026-12-04: the test writes `disk.raw` as a sparse file (`write_sparse`) and the guard `Gone` removes its directory on drop, also on a panic. T-2130 had the same cause and the same fix; no new code is needed. Measured again on the cloud host with the release test binary (samples each 0.2 s): the test passes in 3.3 s, peak resident memory 17 356 KiB (`VmHWM`), at most 10 092 KiB in `/tmp/podvm-t1998-*`, and `ls /tmp` is the same before and after the run. The `/tmp` file of the test never reaches 64 MiB, so the "Prove" limits hold. The read of the qcow2 file stays in memory as a lazy zero mapping, so it takes no resident pages.
 
 # T-2131: `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm
 
@@ -9954,3 +9958,32 @@ The patched `rungvx` that the rung needs does not exist as a release. It needs a
 ## Prove
 
 On a host with no `/dev/kvm` where `podvm run --podvm-tier=runsc` is refused (a Colab runtime, or the Colab-like profile of T-2288), `podvm run --podvm-tier=gvx mirror.gcr.io/library/alpine:3.20 true` exits 0 as an unprivileged user and reports the rung `gvx`; `apk add` works through the NAT, and with `--link-socket` the guest has a routed network that the fence filters. With the patched `rungvx`, tailscaled joins a tailnet on a real `tailscale0`. A host with no `rungvx`, or with a build that lacks the patches, gets a refusal with one line that names the missing part, and `doctor --json` gives the row `available: false` with that reason.
+
+# T-2304: Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times
+
+**Source:** `kvm.yml` runs 48018370879 (`582b048c`) and 48339904923 (`30fdab4`), job "incus tier on cgroup v2", step "experiment 479 (live instance limits)"
+**Category:** machine
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In 2 of 7 runs of the job, the phase "process-update" of experiment 479 lowered `limits.cpu` from 2 to 1 on a running instance; the configuration of incusd said 1, and `Cpus_allowed_list` in the instance still gave 2 CPUs after the 30 tries of the experiment (30 s). The memory and the process limits held. The other 5 runs passed.
+
+## Premise
+
+incusd applies a count of CPUs through its balancer, which runs after the change of the configuration and on other events; on a runner of 4 CPUs with one instance it may not rebalance in 30 s (an estimate). The cause is not known (-).
+
+## Approach
+
+Read the code of incusd 6.0 for the balancer of `limits.cpu` (when it runs), and the log of incusd of a run that misses. If the balancer runs only on an event, podvm can ask for it (a pinned set, for example `limits.cpu=0` for one CPU, applies at once), or the experiment can wait for the next event. Keep one true line where podvm cannot make the count hold.
+
+## Decision
+
+-
+
+## Prove
+
+Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, or podvm sets a pinned set that applies at once and says so in its line.

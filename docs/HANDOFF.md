@@ -48,8 +48,6 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    record does not know is first.
 2. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
    #794 and #806 where their use is on `main`; and the pin of #811.
-3. Read `kvm.yml` run 48339904923 (`only=incus`, experiment 520): it
-   proves T-2302's HOME fix and the Prove of T-2294, T-2295 and T-2302.
-4. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
-   criterion 4, T-2219, T-2220, T-2272 to T-2275, T-2286, T-2303, then
-   T-2131 and T-2301).
+3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
+   criterion 4, T-2219, T-2220, T-2272 to T-2275, T-2286, T-2303, T-2304,
+   then T-2131 and T-2301).
