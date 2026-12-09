@@ -11,10 +11,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * `v0.2.0-beta.44` is the newest release (2026-12-09, release run
   48391403680, the tag on `4c70aa88`). Each change after it is in the
   `## Unreleased` sections of `CHANGELOG.md`.
-* The branch `t2272` (local in the session of 2026-12-09, not pushed) holds
-  `podvm box` (the first children of T-2272); it puts the binary 31 640
-  bytes under the ceiling. Push it as a branch before the session ends, or
-  apply it to `main` after the release with a call on the ceiling.
+* `podvm box` is on `main` (T-2305, T-2306 and T-2310 partial, the children
+  of T-2272): a kept box for a directory on the rung of the host, with `ls`,
+  `exec`, `stop`, `start` and `rm`. Its run on the machine tier under KVM is
+  not done. The binary is about 31 000 bytes under the ceiling (an
+  estimate); a worker of the session measures savings on the branch
+  `size1`.
 * podvm takes podcrates `v0.91.0` (T-2297 done; COORD-326, #810). podcrates
   cuts `v0.92.0` next (PodUtils/podcrates#323, COORD-179): it holds the asks
   of #745, #762, #794 and #806. Take it when its COORD `(to all)` comes.
