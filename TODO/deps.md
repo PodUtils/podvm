@@ -821,8 +821,15 @@ about 10 140 000 bytes at `4257b58`.
 | `podvm_dispatch::state::VOLS`: the descriptor of a volume is kept as the descriptor plus one (`state::Fd`), so the array has no byte that is not zero. It moves from `.data` to `.bss`. A table test pins the -1 before a set and each value at the edges of `i64`. | -131 584 |
 
 The result is 9 480 576 bytes (-659 896), with 769 424 bytes of headroom
-on the cloud host. The other arches keep RELA: their nightly smoke under
-QEMU is the proof that a change for them needs. Measured and not taken,
+on the cloud host. The other six release arches take no flag: measured
+2026-12-09 (rustc 1.99.1, self-contained musl, `rust-lld` as linker for
+five of them, the host `cc` for `i686`), the release `podvm` of
+`aarch64`, `riscv64gc`, `loongarch64`, `armv7`, `powerpc64le` and `i686`
+is `ET_EXEC`, a static non-PIE with no PT_INTERP, so it has no relative
+relocations to pack (a build with the flag gave the same `ET_EXEC`, no
+`DT_RELR`, no saving; 7 608 088, 7 315 040, 8 855 200, 7 647 960,
+9 146 792 and 8 240 752 bytes). `.cargo/config.toml` says so. A target
+takes the flag only after `readelf -h` of its `podvm` reads `DYN`. Measured and not taken,
 because each one changes more than the size:
 `-C force-unwind-tables=no` (no change: the precompiled `std` keeps its
 tables, and `RUST_BACKTRACE` is a documented path of the panic hook);

@@ -79,6 +79,13 @@ AR_s390x_unknown_linux_gnu = { value = "scripts/zig-ar.sh", relative = true }
 # The name is rustc's own to resolve: it is not on PATH
 # (`command -v rust-lld` fails where these builds link) and no path is stated.
 # `x86_64` and `i686` keep the host `cc`: they link today and are not touched.
+# The six targets below take no `-z pack-relative-relocs` (TODO/deps.md
+# T-0910, measured 2026-12-09 with rustc 1.99.1): each release `podvm` is
+# ET_EXEC, a static non-PIE with no PT_INTERP, so it has no relative
+# relocations to pack. The flag is accepted by rust-lld and changes nothing.
+# Add it for a target only after `readelf -h` of its release `podvm` reads
+# `DYN`.
+
 [target.aarch64-unknown-linux-musl]
 linker = "rust-lld"
 rustflags = ["-C", "target-feature=+crt-static", "-C", "link-self-contained=yes"]
