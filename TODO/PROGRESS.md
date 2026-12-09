@@ -50,7 +50,10 @@ status with `podvm-count` in the same commit as the work.
    Then the faults of `kvm.yml` that `v0.2.0-beta.43` keeps,
    [T-2262](machine.md) and [T-2265](machine.md); then the rest of the thirteenth outside
    pass, [T-2250](cli.md) (QA-B43-02 waits on podcrates; QA-B43-12 is done with
-   podcrates `v0.91.0`; QA-B43-03 not reproduced). Then the cross-architecture plan (the owner's direction of 2026-12-02;
+   podcrates `v0.91.0`; QA-B43-03 not reproduced). Then the rungs for a
+   Colab-like host with no KVM (the owner's measurements of 2026-12-09, #715,
+   #716, #793, #812): [T-2131](machine.md) (the UML launcher) and
+   [T-2301](machine.md) (the gvx rung). Then the cross-architecture plan (the owner's direction of 2026-12-02;
    [Foreign architectures](../docs/cross-arch.md)): [T-2120](machine.md)
    (blocked on Q14 of the decisions: no tuning lever closes the build clause)
    and [T-2119](enter.md) (unkernel: speed from inside the instance, the
