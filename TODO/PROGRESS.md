@@ -9,7 +9,7 @@ start.
 
 792 entries: 34 open, 55 partial, 9 blocked, 694 done.
 
-* The newest release is `v0.2.0-beta.43` (2026-12-05). [CHANGELOG](../CHANGELOG.md)
+* The newest release is `v0.2.0-beta.44` (2026-12-09). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
   podrunner what it delivers.
 * podvm takes the crates of PodUtils/podcrates at `v0.91.0` (T-2297). A change of
@@ -47,7 +47,7 @@ status with `podvm-count` in the same commit as the work.
    #783 to #786 ([T-2272](cli.md), [T-2273](cli.md), [T-2274](cli.md),
    [T-2275](machine.md), [T-2271](machine.md)) come after item 4 of this list, in
    that order.
-   Then the fault of `kvm.yml` that `v0.2.0-beta.43` keeps,
+   Then the fault of `kvm.yml` that `v0.2.0-beta.44` keeps,
    [T-2265](machine.md); then the rest of the thirteenth outside
    pass, [T-2250](cli.md) (QA-B43-02 waits on podcrates; QA-B43-12 is done with
    podcrates `v0.91.0`; QA-B43-03 not reproduced). Then the rungs for a

@@ -8,12 +8,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## State (2026-12-09, the second session of the day)
 
-* `0.2.0-beta.44` is the version on `main` (2026-12-09): its gate passed on
-  the candidate `4257b581` (gate, workloads, nightly trial, arm, the
-  integration tests as uid 1000, the seventeenth outside pass T-2314).
-  `release.yml` takes the version commit; if the tag `v0.2.0-beta.44` does
-  not exist, read the run of `release.yml` first. Push nothing to `main`
-  while it runs (call C22).
+* `v0.2.0-beta.44` is the newest release (2026-12-09, release run
+  48391403680, the tag on `4c70aa88`). Each change after it is in the
+  `## Unreleased` sections of `CHANGELOG.md`.
 * The branch `t2272` (local in the session of 2026-12-09, not pushed) holds
   `podvm box` (the first children of T-2272); it puts the binary 31 640
   bytes under the ceiling. Push it as a branch before the session ends, or
