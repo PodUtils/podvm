@@ -38,7 +38,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   its branch is on `main` (the disk filled once on 2026-12-09).
 * T-2303 has its runsc half in CI (`colab.yml` run 48339040812); a run of
   the unkernel tier remains. T-2286 (a mapped user namespace for a host
-  root) has a worker of this session on the local branch `t2286`.
+  root) is partial on `main`: `PODVM_USERNS_RANGE=1` for a foreground run;
+  `run -d`, `create` and `start` wait for podcrates#318 in `v0.92.0`.
 * `runs.py` of the watchers gets HTTP 403 from the forge at times (the keyless
   limit); read the runs with authenticated `gh` then.
 
