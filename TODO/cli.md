@@ -8396,7 +8396,7 @@ The question of a caller is "which flags work on the tier that this host gives m
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** done
+**Status:** partial
 
 ## Problem
 
@@ -8420,7 +8420,7 @@ For each of the seven flags on each of the two tiers: apply it where the tier ca
 
 ## Done
 
-**Done (2026-12-09).** Each of the 14 pairs is applied or refused by name (exit 125).
+**Partial (2026-12-09).** Each of the 14 pairs is applied or refused by name (exit 125).
 Applied on runsc: `--hostname` (`hostname` of the bundle, `/etc/hostname`
 and `/etc/hosts` of the tree, `HOSTNAME`), `--add-host` (`/etc/hosts` of the
 tree), `--ulimit` (`process.rlimits`), `--security-opt no-new-privileges`
@@ -8433,5 +8433,4 @@ record), `--podvm-volume-base`. Refused on unkernel: `--ulimit`,
 `--podvm-volume-base`. Code: `crates/podvm/src/runsc/applied.rs`,
 `run::runsc::unserved`, `run::unkernel::unserved`. The table has `n` or `r`
 in these cells; the drift test and the unit tests of the bundle hold them.
-Checks: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 850 passed, 0 failed; `cargo test --release -p podvm --test cli_contract` 5 passed. A run of runsc and of unkernel-oci did not happen: this host has neither.
-
+Checks: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 850 passed, 0 failed; `cargo test --release -p podvm --test cli_contract` 5 passed. A run of runsc and of unkernel-oci did not happen: this host has neither. Remaining: a run on a host with runsc and one with the unkernel runner (the Prove); this host has neither.
