@@ -5,6 +5,9 @@
 //! 2. The kept box: `podvm box -- sh -c 'exit 7'` exits 7, a second
 //!    `podvm box` takes the same box (one container, the name from the
 //!    directory), and the box sees the directory at the same path.
+//! 3. TODO/cli.md T-2306 and T-2310: the verbs `ls`, `stop`, `exec`,
+//!    `start` and `rm` read the record of the box, and `exec` refuses a
+//!    box that `podvm box stop` stopped.
 
 mod host_image;
 use host_image::text;
@@ -64,6 +67,19 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "--name", "bad/name"], 125, "--name takes"),
         (&["box", "--image="], 125, "--image"),
         (&["box", "up"], 1, "no verb of box"),
+        // TODO/cli.md T-2310: each verb of the box.
+        (&["box", "ls", "--help"], 0, ""),
+        (&["box", "ls", "--bogus"], 125, "--bogus"),
+        (&["box", "ls", "b1"], 1, "one word too many"),
+        (&["box", "exec", "--help"], 0, ""),
+        (&["box", "exec", "b1", "--bogus"], 125, "--bogus"),
+        (&["box", "exec", "b1"], 1, "a COMMAND after --"),
+        (&["box", "stop", "-h"], 0, ""),
+        (&["box", "stop", "--bogus"], 125, "--bogus"),
+        (&["box", "start", "--help"], 0, ""),
+        (&["box", "start", "--name"], 125, "needs a value"),
+        (&["box", "rm", "--help"], 0, ""),
+        (&["box", "rm", "-f"], 125, "-f"),
     ];
     for (args, code, word) in cases {
         let o = podvm(&work, &home, None, args);
@@ -79,7 +95,13 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
             text(&o.stderr)
         );
         if *code == 0 {
-            assert!(text(&o.stdout).starts_with("usage: podvm box"), "{args:?}");
+            let usage = match args.get(1) {
+                Some(w) if !w.starts_with('-') && args[0] == "box" => {
+                    format!("usage: podvm box {w}")
+                }
+                _ => "usage: podvm box".to_string(),
+            };
+            assert!(text(&o.stdout).starts_with(&usage), "{args:?}");
         }
         assert_eq!(tree(&home), vec![work.display().to_string()], "{args:?}");
     }
@@ -135,5 +157,74 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
     assert_eq!(names, vec![name.clone()], "{}", text(&ps.stderr));
     let rm = host_image::podvm(&store, &["rm", "-f", &name]);
     assert!(rm.status.success(), "{}", text(&rm.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `podvm rm -f NAME` in the store at the drop.
+struct Gone(std::path::PathBuf, String);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = host_image::podvm(&self.0, &["rm", "-f", &self.1]);
+    }
+}
+
+#[test]
+fn the_verbs_of_a_box_follow_its_record() {
+    let Some(tar) = host_image::layout(IMAGE, &["sleep", "pwd", "cat"]) else {
+        eprintln!("T-2310: this host has no glibc or dash at the x86_64 paths; skipped");
+        return;
+    };
+    let (dir, store) = host_image::store_with("t2310", tar);
+    let work = dir.join("proj");
+    std::fs::create_dir_all(&work).unwrap();
+    let work = std::fs::canonicalize(&work).unwrap();
+    let pv = |args: &[&str]| podvm(&work, &dir, Some(&store), args);
+    // The image has sh, sleep, pwd and cat: `sh -c :` is the command that
+    // does nothing.
+    let first = pv(&["box", "--image", IMAGE, "--", "sh", "-c", ":"]);
+    let err = text(&first.stderr);
+    if first.status.code() == Some(125) && err.contains("podvm run -d of the box") {
+        eprintln!("T-2310: run -d does not hold on this host; skipped: {err}");
+        return;
+    }
+    assert_eq!(first.status.code(), Some(0), "{err}");
+    let ls = pv(&["box", "ls", "-q"]);
+    let name = text(&ls.stdout).trim().to_string();
+    // A failed assert below leaves no box that runs.
+    let _gone = Gone(store.clone(), name.clone());
+    assert!(name.starts_with("box-proj-"), "{}", text(&ls.stderr));
+    let ls = pv(&["box", "ls"]);
+    let out = text(&ls.stdout);
+    assert!(out.starts_with("NAME "), "{out}");
+    assert!(out.contains(&format!("{name}   running")), "{out}");
+    assert!(out.contains(&work.display().to_string()), "{out}");
+    let stop = pv(&["box", "stop"]);
+    assert_eq!(stop.status.code(), Some(0), "{}", text(&stop.stderr));
+    assert_eq!(text(&stop.stdout), format!("{name}\n"));
+    assert!(text(&pv(&["box", "ls"]).stdout).contains("stopped (user)"));
+    // The rule of the issue: a box that its user stopped is refused.
+    for args in [&["box", "exec", "--", "true"][..], &["box", "--", "true"]] {
+        let o = pv(args);
+        assert_eq!(o.status.code(), Some(125), "{args:?}");
+        let want = format!("start it with: podvm box start {name}");
+        assert!(
+            text(&o.stderr).contains(&want),
+            "{args:?}: {}",
+            text(&o.stderr)
+        );
+    }
+    let start = pv(&["box", "start", &name]);
+    assert_eq!(start.status.code(), Some(0), "{}", text(&start.stderr));
+    let ex = pv(&["box", "exec", &name, "--", "sh", "-c", "pwd; exit 4"]);
+    assert_eq!(ex.status.code(), Some(4), "{}", text(&ex.stderr));
+    assert_eq!(text(&ex.stdout), format!("{}\n", work.display()));
+    let rm = pv(&["box", "rm", "--name", &name]);
+    assert_eq!(rm.status.code(), Some(0), "{}", text(&rm.stderr));
+    assert_eq!(text(&pv(&["box", "ls", "-q"]).stdout), "");
+    let ps = host_image::podvm(&store, &["ps", "-a", "-q"]);
+    assert_eq!(text(&ps.stdout), "", "{}", text(&ps.stderr));
+    let gone = pv(&["box", "exec", &name, "--", "true"]);
+    assert_eq!(gone.status.code(), Some(1), "{}", text(&gone.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }

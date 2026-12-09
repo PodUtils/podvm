@@ -1,9 +1,9 @@
 //! TODO/cli.md T-2305: find, make and start the box, then run the command
 //! in it. Each step is a verb of podvm, run again from `/proc/self/exe`:
 //! `run -d` makes the box, `start` starts a box that stopped, and `exec`
-//! replaces this process at the end. The store of a box is the store of
-//! containers (the table, or the record of a guest of the machine tier);
-//! T-2306 adds the record of the spec of a box.
+//! replaces this process at the end. The box is a container of the store
+//! (the table, or the record of a guest of the machine tier), and the
+//! record of T-2306 (`record.rs`) keeps its spec and why it stopped.
 
 use std::io::IsTerminal;
 use std::os::fd::AsFd;
@@ -13,6 +13,10 @@ use std::process::{Command, Stdio};
 use podvm_image::error::EXIT_RUNTIME_ERROR;
 use podvm_supervise::table::{Mount, MountKind, State};
 
+use pod_core::provision::Provision;
+use pod_hostprobe::ladder::Ladder;
+
+use super::record::{self, Record, Stopped};
 use super::rung;
 
 /// The command that keeps a box alive: a sleep of about 68 years, with the
@@ -27,6 +31,8 @@ pub struct Kept {
     pub rung: String,
     /// True where the box binds the directory at the same path.
     pub binds_dir: bool,
+    /// The image of the record of the container or the machine.
+    pub image: String,
 }
 
 /// True where `mounts` has a bind of `dir` at `dir`.
@@ -56,6 +62,7 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
                 running: c.state == State::Running,
                 rung: c.of.rung.clone(),
                 binds_dir: binds(c.of.hardening.mounts.as_deref(), dir),
+                image: c.of.image.clone(),
             }));
         }
         Err(e) if e.1 == Some(pod_core::Class::NotFound) => {}
@@ -65,6 +72,7 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
         running: r.running(),
         rung: "machine".into(),
         binds_dir: machine_binds(&r.volumes, dir),
+        image: r.image.clone(),
     }))
 }
 
@@ -111,7 +119,7 @@ fn podvm(args: &[String]) -> Result<Command, String> {
 /// command's: the stdout of the step goes to stderr where `shown` (the
 /// lines of a pull of `run -d`), else nowhere (the name that `start`
 /// prints). The exit code, or 128 and the signal.
-fn step(args: &[String], shown: bool) -> Result<i32, String> {
+pub fn step(args: &[String], shown: bool) -> Result<i32, String> {
     let out = if shown {
         let err = std::io::stderr()
             .as_fd()
@@ -129,45 +137,103 @@ fn step(args: &[String], shown: bool) -> Result<i32, String> {
     Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)))
 }
 
-/// Make the box `name` where the store has none, start it where it
-/// stopped, and print its line. `Err` is the exit code; the line is on
-/// stderr.
-pub fn ready(name: &str, dir: &str, image: &str) -> Result<(), i32> {
+/// What the caller of [`ready`] wants of a box that stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    /// Run a command in it: a box that its user stopped is refused.
+    Enter,
+    /// `podvm box start`: start it, whoever stopped it.
+    Start,
+}
+
+/// The line of a box that its user stopped (the rule of the issue).
+pub fn refusal_of_stopped(name: &str) -> String {
+    format!(
+        "podvm box: the box {name} was stopped with podvm box stop; start it with: podvm \
+         box start {name}"
+    )
+}
+
+/// Make the box `name` in a provision (TODO/cli.md T-2306): the container
+/// or the guest of `run -d` and the record are its resources, and an
+/// error, a panic, SIGINT, SIGTERM or SIGHUP before the commit removes
+/// both. The caller holds the lock of the box, and the store has no
+/// container or machine of the name, so each one of the name is this one.
+fn make(
+    store: &podvm_image::Store,
+    name: &str,
+    dir: &str,
+    image: &str,
+) -> Result<(Kept, Ladder), i32> {
     let fail = |e: String| {
         eprintln!("podvm box: {e}");
         EXIT_RUNTIME_ERROR
     };
-    let store = podvm_image::open_store().map_err(|e| {
+    let findings = crate::run::probe_cache::findings("box", store);
+    let ladder = rung::ladder(&findings);
+    let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
+    let argv = make_argv(name, dir, image, rung::route(&ladder));
+    let gone = name.to_string();
+    let code = guard
+        .make(
+            || step(&argv, true),
+            |_| move || drop(step(&["rm".into(), "-f".into(), gone], false)),
+        )
+        .map_err(fail)?;
+    if code != 0 {
+        eprintln!("podvm box: podvm run -d of the box {name} ended with {code}");
+        return Err(code);
+    }
+    let Some(kept) = find(store, name, dir).map_err(fail)? else {
+        eprintln!(
+            "podvm box: podvm run -d of the box {name} exited 0, and the store has no \
+             container or machine of that name"
+        );
+        return Err(EXIT_RUNTIME_ERROR);
+    };
+    let r = Record {
+        name: name.to_string(),
+        dir: dir.to_string(),
+        image: image.to_string(),
+        rung: kept.rung.clone(),
+        created: record::now(),
+        stopped: None,
+    };
+    let (root, gone) = (store.root().to_path_buf(), name.to_string());
+    guard
+        .make(
+            || record::write(store.root(), &r),
+            |_| move || drop(record::remove(&root, &gone)),
+        )
+        .map_err(fail)?;
+    guard.commit();
+    Ok((kept, ladder))
+}
+
+/// Make the box `name` where the store has none, start it where it
+/// stopped, keep its record, and print its line. `Err` is the exit code;
+/// the line is on stderr. The lock of the box is held until the return.
+pub fn ready(
+    store: &podvm_image::Store,
+    name: &str,
+    dir: &str,
+    image: &str,
+    want: Want,
+) -> Result<(), i32> {
+    let fail = |e: String| {
         eprintln!("podvm box: {e}");
-        e.exit_code()
-    })?;
+        EXIT_RUNTIME_ERROR
+    };
+    let root = store.root();
+    let _lock = record::lock(root, name).map_err(fail)?;
+    let rec = record::read(root, name).map_err(fail)?;
     let mut new = None;
-    let kept = match find(&store, name, dir).map_err(fail)? {
+    let kept = match find(store, name, dir).map_err(fail)? {
         Some(k) => k,
         None => {
-            let findings = crate::run::probe_cache::findings("box", &store);
-            let ladder = rung::ladder(&findings);
-            let code =
-                step(&make_argv(name, dir, image, rung::route(&ladder)), true).map_err(fail)?;
-            // A second `podvm box` in the same directory can make the box
-            // at the same time: its box is this box.
-            match find(&store, name, dir).map_err(fail)? {
-                Some(k) if code == 0 || k.binds_dir => {
-                    new = (code == 0).then_some(ladder);
-                    k
-                }
-                _ if code == 0 => {
-                    eprintln!(
-                        "podvm box: podvm run -d of the box {name} exited 0, and the store \
-                         has no container or machine of that name"
-                    );
-                    return Err(EXIT_RUNTIME_ERROR);
-                }
-                _ => {
-                    eprintln!("podvm box: podvm run -d of the box {name} ended with {code}");
-                    return Err(code);
-                }
-            }
+            let (k, ladder) = make(store, name, dir, image)?;
+            new = Some(ladder);
+            k
         }
     };
     if !kept.binds_dir {
@@ -178,19 +244,48 @@ pub fn ready(name: &str, dir: &str, image: &str) -> Result<(), i32> {
         );
         return Err(EXIT_RUNTIME_ERROR);
     }
-    let mut rung_now = kept.rung;
+    let mut rung_now = kept.rung.clone();
     if !kept.running {
+        if want == Want::Enter
+            && rec
+                .as_ref()
+                .is_some_and(|r| r.stopped == Some(Stopped::User))
+        {
+            eprintln!("{}", refusal_of_stopped(name));
+            return Err(EXIT_RUNTIME_ERROR);
+        }
         let code = step(&["start".to_string(), name.to_string()], false).map_err(fail)?;
         if code != 0 {
             eprintln!(
                 "podvm box: podvm start {name} ended with {code}; `podvm logs {name}` shows \
-                 the box, and `podvm rm -f {name}` lets the next podvm box make a new one"
+                 the box, and `podvm box rm {name}` lets the next podvm box make a new one"
             );
             return Err(code);
         }
         // The launcher selects the rung again at each start.
-        if let Some(k) = find(&store, name, dir).map_err(fail)? {
+        if let Some(k) = find(store, name, dir).map_err(fail)? {
             rung_now = k.rung;
+        }
+    }
+    // A box of T-2305 has no record: the store keeps one from now.
+    if new.is_none() {
+        let want_rec = match &rec {
+            Some(r) => Record {
+                rung: rung_now.clone(),
+                stopped: None,
+                ..r.clone()
+            },
+            None => Record {
+                name: name.to_string(),
+                dir: dir.to_string(),
+                image: kept.image.clone(),
+                rung: rung_now.clone(),
+                created: record::now(),
+                stopped: None,
+            },
+        };
+        if rec.as_ref() != Some(&want_rec) {
+            record::write(root, &want_rec).map_err(fail)?;
         }
     }
     eprintln!("{}", rung::banner(name, &rung_now, new.as_ref()));
