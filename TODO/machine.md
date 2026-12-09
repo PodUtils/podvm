@@ -8810,7 +8810,7 @@ A patch of QEMU 11.1.3: a generic `tlb_switch_context` with 16 saved TLB context
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8831,6 +8831,10 @@ Remove the directory in a guard that drops on a panic too. Write `disk.raw` from
 ## Prove
 
 `cargo test -p podvm --bin podvm incus::vm::tests::the_disk_of_a_vm_holds_the_image_the_agent_and_room` passes with its peak memory under 512 MiB and its files under 64 MiB of allocated blocks (`du`), and a run made to fail leaves no `podvm-t1998-*` directory.
+
+## Done
+
+**Done (2026-12-09).** [T-2218](machine.md) took this work on 2026-12-04: the test writes `disk.raw` as a sparse file (`write_sparse`) and the guard `Gone` removes its directory on drop, also on a panic. T-2130 had the same cause and the same fix; no new code is needed. Measured again on the cloud host with the release test binary (samples each 0.2 s): the test passes in 3.3 s, peak resident memory 17 356 KiB (`VmHWM`), at most 10 092 KiB in `/tmp/podvm-t1998-*`, and `ls /tmp` is the same before and after the run. The `/tmp` file of the test never reaches 64 MiB, so the "Prove" limits hold. The read of the qcow2 file stays in memory as a lazy zero mapping, so it takes no resident pages.
 
 # T-2131: `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm
 

@@ -766,7 +766,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2127](machine.md) | P1 | L | none | machine | partial | qemu-user: translations kept warm across processes |
 | [T-2128](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.87.0` in each crate |
 | [T-2129](machine.md) | P2 | M | none | machine | done | QEMU TCG: PCID, so that a CR3 write keeps the TLB of the other address spaces |
-| [T-2130](machine.md) | P2 | S | none | machine | open | The test of the disk of an incus VM fills /tmp and leaves its files |
+| [T-2130](machine.md) | P2 | S | none | machine | done | The test of the disk of an incus VM fills /tmp and leaves its files |
 | [T-2131](machine.md) | P2 | M | none | machine | open | `--podvm-tier=uml`: a UML rung on the static UML kernels of podos, through the launcher of pod-microvm |
 | [T-2132](machine.md) | P3 | L | none | machine | blocked | An LKL lane for single-process programs, only as a static link |
 | [T-2133](machine.md) | P2 | M | none | machine | open | `--podvm-tier=host`: a trusted rung on the chroot entry of pod-enter |
@@ -858,7 +858,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-789 entries: 36 open, 56 partial, 9 blocked, 688 done.
+789 entries: 35 open, 56 partial, 9 blocked, 689 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -869,9 +869,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
-| P2 | 26 | 26 | 5 | 253 | 310 |
+| P2 | 25 | 26 | 5 | 254 | 310 |
 | P3 | 9 | 6 | 4 | 56 | 75 |
-| **All** | 36 | 56 | 9 | 688 | 789 |
+| **All** | 35 | 56 | 9 | 689 | 789 |
 
 ## Work order
 
