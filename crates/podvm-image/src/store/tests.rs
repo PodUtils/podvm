@@ -409,6 +409,7 @@ fn the_t_0215_instrument_sees_a_lock_that_is_held() {
     let _ = std::fs::remove_dir_all(s.root());
 }
 
+mod size_once; // TODO/deps.md T-2297, PodUtils/podvm#744
 mod staging;
 mod staging_names; // TODO/image.md T-2069
 fn record(repo: &str, tag: Option<&str>, seed: u8) -> Record {

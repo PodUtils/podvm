@@ -3383,3 +3383,18 @@ Bump each `pod-*` dependency to the tag, apply an adoption patch where there is 
 ## Prove
 
 `sh scripts/dev/checks.sh` and `cargo test --workspace` pass on the bump, the gate of the commit passes with its size step, and the COORD issue names the commit.
+
+## Done
+
+**Partial (2026-12-09).** `76c582ec` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.91.0` (`f688116`); `adoption/podvm/` of the tag has no patch. The take:
+
+* Breaking changes: rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider`, so the 6 calls take `pod_tls::crypto::ring_classical` (feature `ring` of `pod-tls`; the groups stay classical, and `ring_hybrid` waits for the measurement that T-2276 names). The lock takes rustls 0.23.48, rcgen 0.14.11 and serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). `podos-kernels` moves to `podos-20261208-766fa28`: the pins of the unkernel bundle in `unkernel/bundle.rs` follow it (a new `unkernel.wasm` and `distros.json`). No other item of "Breaking changes" touches podvm.
+* PodUtils/podvm#768: `run/foreign/emulator.rs` takes the program, the hosts, the kind and the `argv0_name` of r64m and arm64emu-user from `binfmt::arch` (`Arch::emulators`) and keeps only `choose`. arm64emu-user now also serves arm and 386 images on an x86_64 host, as its rows give.
+* PodUtils/podvm#767: `emulator::program_for` takes `r64m` and `arm64chroot` from PATH, else the pinned asset of `podos-emulators` in the store (`assets/static_pkgs.rs`, which reads the fact `NAME-version` of a service of several tools). A named emulator is fetched; with no `PODVM_EMULATOR`, `arm64chroot` is fetched only where no step before it and no step of qemu-user can serve the run, and `r64m` only where no qemu-user of the image is on PATH.
+* PodUtils/podvm#744: the record takes `Manifest::stored_bytes` with no change of podvm; the store test `a_layer_named_twice_counts_once_in_the_size` (a save and a load of a manifest that names one layer twice) pins it.
+* PodUtils/podvm#764: as uid 1000 with `PATH=DIR` (DIR of mode 0700 of root) and an empty store, `doctor` of the take gives `skip qemu-system-x86_64 --version: ... no qemu-system-x86_64 on PATH; DIR of PATH refused the search`; the release binary of `main` gives `qemu-system-x86_64 --version=EACCES`.
+* PodUtils/podvm#797: pod-enter resets SIGHUP for a payload on a new session; podvm keeps its own resets where it forks itself.
+* PodUtils/podvm#789 asks 1 and 2: the notes of `v0.91.0` give both changes of `v0.90.0`; `podvm_supervise::reap_gone` takes `table::reconcile_removed` and puts aside the tree of each removed record, with no compare of two reads.
+* `Tool::cached` (PodUtils/podvm#746 ask 2) for the tools of `assets/static_pkgs.rs`: a member of its pinned length and mode 0755 is taken with no hash.
+
+Proof on the cloud host (x86_64, no `/dev/kvm`): `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --workspace --no-fail-fast` failed 3 targets: the pin test of the bundle (now fixed) and `volume_fixups` and `volumes_default_rung`, which need the interposer objects of `podvm-interpose-build`. With the fix and the objects, those three targets pass (829, 1 and 1 tests); each other target passed in the full run. The release `podvm` with the three interposer objects: 10 070 712 bytes at the take, 9 984 696 bytes at its parent `820e7bfe` (+86 016), 29 288 under the ceiling of 10 100 000 (call C37); no PT_INTERP. Remaining: the gate of the commit with its size step, and the COORD issue `(to podcrates)` that names the commit.
