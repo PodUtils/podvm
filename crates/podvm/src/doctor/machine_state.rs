@@ -132,6 +132,41 @@ pub(crate) fn standing(a: &Assessment, q: &Qemu) -> Standing {
     }
 }
 
+/// T-2291: `--fetch`. The QEMU with its firmware, then the guest kernel of
+/// the default run, into the store. Each step prints its lines on stderr
+/// (the fetch of a run). Returns the line of a failed QEMU fetch, which the
+/// standing reads; a failed kernel fetch is a failed check with its fix.
+pub(crate) fn fetch_store(report: &mut super::Doctor) -> Option<String> {
+    let mut failed = None;
+    if pin_for_host().is_some() {
+        if let Err(code) = crate::windows::tools::ensure("doctor") {
+            failed = Some(format!("exit {code}, the line above names the cause"));
+        }
+    } else {
+        eprintln!("podvm doctor: the store pins no QEMU for this host; --fetch fetches none");
+    }
+    match podvm_image::open_store() {
+        Ok(store) => {
+            let arch = crate::machine::guest::arch::Arch::host();
+            if let Err(e) = crate::machine::guest::arch::kernel(store.root(), arch, "doctor", false)
+            {
+                report.fail(
+                    "fetch.kernel",
+                    format!("the guest kernel is not in the store: {e}"),
+                    "check the network and the space of the store, then run `podvm doctor --fetch` again"
+                        .into(),
+                );
+            }
+        }
+        Err(e) => report.fail(
+            "fetch.kernel",
+            format!("podvm cannot open its store: {e}"),
+            "set PODVM_STORE to a writable directory".into(),
+        ),
+    }
+    failed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
