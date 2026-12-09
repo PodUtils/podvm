@@ -16,6 +16,7 @@ fn request() -> Request<'static> {
         argv: vec!["true".into()],
         env: vec![crate::initns::MARK.into()],
         workdir: "/".into(),
+        ids: Default::default(),
         mem: None,
         cpus: None,
         broker: None,

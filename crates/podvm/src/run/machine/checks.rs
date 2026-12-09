@@ -9,6 +9,13 @@ pub(crate) fn foreign_guest(platform: &Platform) -> Option<String> {
     crate::machine::guest::arch::refusal(&platform.arch)
 }
 
+/// True where `prog` lies under the guest path of a `-v` of the run: the
+/// program comes from the host, so the tree of the image need not hold it
+/// (TODO/machine.md T-1823, T-2123). Path components count, not bytes.
+pub(crate) fn in_a_volume(prog: &str, o: &Opts) -> bool {
+    (o.volumes.iter()).any(|v| std::path::Path::new(prog).starts_with(&v.guest))
+}
+
 /// The flags of `o` that the guest of the machine tier does not honour
 /// (TODO/machine.md T-1808), in the order of the help.
 pub(crate) fn unhonoured_flags(o: &Opts) -> Vec<&'static str> {
@@ -17,7 +24,8 @@ pub(crate) fn unhonoured_flags(o: &Opts) -> Vec<&'static str> {
         (o.confine.is_some(), "--podvm-confine"),
         (o.init, "--init"),
         (o.net_host, "--network host"), // T-2087: the guest has its own network
-        (o.user.is_some(), "--user"),
+        // TODO/enter.md T-2294, T-2295: the init of the image takes it.
+        (o.user.is_some() && !o.init_image, "--user"),
         (o.hostname.is_some(), "--hostname"),
         (!o.ask.add_hosts.is_empty(), "--add-host"),
         (o.read_only, "--read-only"),

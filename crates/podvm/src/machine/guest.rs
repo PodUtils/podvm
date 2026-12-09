@@ -91,6 +91,7 @@ pub struct Request<'a> {
     pub argv: Vec<String>,
     pub env: Vec<String>,
     pub workdir: String,
+    pub ids: crate::lifecycle::Ids, // TODO/enter.md T-2294: of the command
     pub mem: Option<u64>,
     /// `--podvm-cpus`: the `-smp` of the guest; one where it is `None`.
     pub cpus: Option<u32>,
@@ -360,7 +361,7 @@ pub fn boot(r: &Request) -> i32 {
             } else {
                 script
             };
-            let script = init::with_image_init(script, init_image && pid1.is_none()); // T-2002
+            let script = init::image_init_of(script, init_image && pid1.is_none(), &r.ids)?; // T-2294
             let script = init::on_disk(script, r.disk.is_some()); // T-2270: /tmp on the disk
             let script = exec::with_server_if(script, r.keeper.is_some());
             let (script, more) = match &root {

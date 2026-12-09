@@ -32,6 +32,23 @@ pub fn drop_groups() {
     unsafe { setgroups(0, std::ptr::null()) };
 }
 
+/// Take the supplementary groups `list` (the primary group first), the
+/// group `gid` and the user `uid`, in this order (TODO/enter.md T-2294).
+/// System calls only, on values that the caller owns: a child calls it
+/// between its fork and its `execve`.
+pub fn take_ids(uid: u32, gid: u32, list: &[u32]) -> std::io::Result<()> {
+    let check = |r: i32| match r {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    };
+    // SAFETY: the list lives for the call; the other two take integers.
+    unsafe {
+        check(setgroups(list.len(), list.as_ptr()))?;
+        check(setresgid(gid, gid, gid))?;
+        check(setresuid(uid, uid, uid))
+    }
+}
+
 /// Put each later child of this process into the PID namespace of the
 /// process `pid` (TODO/machine.md T-2008: the command of a held init, whose
 /// supervisor is another process).
@@ -108,11 +125,7 @@ impl Namespaces {
                     super::pty::take(t)?;
                 }
                 match ids {
-                    Some((uid, gid)) => {
-                        check(setgroups(list.len(), list.as_ptr()))?;
-                        check(setresgid(gid, gid, gid))?;
-                        check(setresuid(uid, uid, uid))?;
-                    }
+                    Some((uid, gid)) => take_ids(uid, gid, &list)?,
                     // Root of the image has no group of the caller: on the
                     // namespace rung they show as `nobody`. A map that
                     // denies setgroups keeps them.

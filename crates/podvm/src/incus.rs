@@ -109,14 +109,20 @@ pub struct Cmd {
     pub argv: Vec<String>,
     pub env: Vec<String>,
     pub cwd: String,
+    /// TODO/enter.md T-2295: the `--user` of the command (`-u`, else the
+    /// `USER` of the image where its init is PID 1), resolved in the
+    /// instance against its own files at the start; `None` is root.
+    pub user: Option<String>,
 }
 
 impl Cmd {
-    /// The JSON of the file.
+    /// The JSON of the file; a command of root has no `user`.
     pub fn to_json(&self) -> Vec<u8> {
-        serde_json::json!({"argv": self.argv, "env": self.env, "cwd": self.cwd})
-            .to_string()
-            .into_bytes()
+        let mut v = serde_json::json!({"argv": self.argv, "env": self.env, "cwd": self.cwd});
+        if let Some(u) = &self.user {
+            v["user"] = serde_json::Value::from(u.as_str());
+        }
+        v.to_string().into_bytes()
     }
 
     /// The command of the JSON of the file.
@@ -140,7 +146,21 @@ impl Cmd {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("/")
                 .to_string(),
+            user: (v.get("user"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
         })
+    }
+
+    /// TODO/enter.md T-2295: the ids of [`Cmd::user`] in the files of the
+    /// tree `root` (`/` for podvm in the instance), as each tier with the
+    /// init of the image takes them ([`crate::lifecycle::ids_of`]); `None`
+    /// for root.
+    pub fn ids(&self, root: &str) -> Result<Option<crate::lifecycle::Ids>, String> {
+        let Some(spec) = self.user.as_deref() else {
+            return Ok(None);
+        };
+        crate::lifecycle::ids_of(Some(spec), root).map(|ids| (!ids.root()).then_some(ids))
     }
 }
 
@@ -203,6 +223,12 @@ pub fn hold(args: &[String]) -> i32 {
     // exec that started this process returns at once, and a child in a
     // session of its own holds the command; systemd is PID 1.
     if args.iter().any(|a| a == "--detach") {
+        // TODO/enter.md T-2295: a user that the image lacks ends the start
+        // here, before the fork: the exec of the start gives the line.
+        if let Some(Err(line)) = read_cmd().ok().map(|c| c.ids("/")) {
+            eprintln!("podvm guest-hold: {line}");
+            return podvm_image::error::EXIT_FLAG_ERROR;
+        }
         unsafe extern "C" {
             fn fork() -> i32;
             fn setsid() -> i32;
@@ -268,15 +294,15 @@ pub fn hold(args: &[String]) -> i32 {
                 // T-2087 (OR-B40-04): `kill` signals the command by this pid.
                 let _ = std::fs::write(PID, format!("{pid}\n"));
             }
-            Err(e) => {
+            Err((code, e)) => {
                 let _ = std::fs::write(LOG, format!("podvm guest-hold: {e}\n"));
                 match end_of.as_mut() {
-                    Some((anchor, meter)) => finish(127, anchor.as_ref(), meter),
+                    Some((anchor, meter)) => finish(code, anchor.as_ref(), meter),
                     None => {
-                        let _ = std::fs::write(EXIT, "127\n");
+                        let _ = std::fs::write(EXIT, format!("{code}\n"));
                     }
                 }
-                return 127;
+                return code;
             }
         }
     }
@@ -390,11 +416,29 @@ fn write_exit(code: i32) {
     let _ = std::fs::write(EXIT, format!("{code}\n"));
 }
 
-/// Start the command of [`CMD`]; its pid. With `guard`, the command gets
-/// the `oom_score_adj` of [`oom::Guard::child`] before its `exec`.
-fn start_cmd(guard: Option<oom::Guard>) -> Result<i32, String> {
+/// The command of [`CMD`].
+fn read_cmd() -> Result<Cmd, String> {
     let text = std::fs::read(CMD).map_err(|e| format!("{CMD}: {e}"))?;
-    let cmd = Cmd::parse(&text).map_err(|e| format!("{CMD}: {e}"))?;
+    Cmd::parse(&text).map_err(|e| format!("{CMD}: {e}"))
+}
+
+/// Start the command of [`CMD`]; its pid, or the exit code and the line:
+/// 125 for a user that the image lacks (T-2295), else 127. With `guard`,
+/// the command gets the `oom_score_adj` of [`oom::Guard::child`] before its
+/// `exec`, then the ids of its user.
+fn start_cmd(guard: Option<oom::Guard>) -> Result<i32, (i32, String)> {
+    let cmd = read_cmd().map_err(|e| (127, e))?;
+    let ids = cmd
+        .ids("/")
+        .map_err(|e| (podvm_image::error::EXIT_FLAG_ERROR, e))?;
+    start_of(&cmd, guard, ids).map_err(|e| (127, e))
+}
+
+fn start_of(
+    cmd: &Cmd,
+    guard: Option<oom::Guard>,
+    ids: Option<crate::lifecycle::Ids>,
+) -> Result<i32, String> {
     let (prog, rest) = cmd.argv.split_first().ok_or("the command is empty")?;
     let log = std::fs::OpenOptions::new()
         .create(true)
@@ -421,6 +465,15 @@ fn start_cmd(guard: Option<oom::Guard>) -> Result<i32, String> {
         unsafe {
             use std::os::unix::process::CommandExt;
             command.pre_exec(move || oom::set_in_child(&text, must));
+        }
+    }
+    if let Some(ids) = ids {
+        let (uid, gid, list) = (ids.uid, ids.gid, ids.list());
+        // SAFETY: the closure makes three system calls on values that it
+        // owns (`initns::join::take_ids`), after the one of `guard`.
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            command.pre_exec(move || crate::initns::join::take_ids(uid, gid, &list));
         }
     }
     let child = command

@@ -495,6 +495,6 @@ const ERR_PORT: &str = "E=/dev/ttyS1; [ \"$(cat /sys/class/tty/ttyS1/type 2>/dev
      [ \"$(cat $p/name 2>/dev/null)\" = podvm.err ] && E=/dev/${p##*/}; done";
 
 use super::stderr::{sh_err_lines, ERR_MARK};
-pub use edit::{disk_fail, early_exit_with, with_image_init, with_pids};
+pub use edit::{disk_fail, early_exit_with, image_init_of, with_ids, with_pids};
 use edit::{early_exit, end_lines};
 pub use mounts::on_disk; // TODO/machine.md T-2270

@@ -21,6 +21,16 @@
 /// code is docker's: 125 for `run` and `create` (the start of the
 /// container fails), 126 for `exec` (the exec does not start).
 pub fn resolve_user(verb: &str, rootfs: &str, spec: &str) -> Result<(u32, u32), i32> {
+    user_ids(rootfs, spec).map_err(|line| {
+        eprintln!("podvm {verb}: {line}");
+        user_refusal_code(verb)
+    })
+}
+
+/// [`resolve_user`] with no line and no code: the refusal is its line
+/// after `podvm VERB: `, for a caller that is not a verb of the host (the
+/// start of a command in an incus instance, TODO/enter.md T-2295).
+pub fn user_ids(rootfs: &str, spec: &str) -> Result<(u32, u32), String> {
     // runc's range of an id (`maxID` of moby/sys `user`).
     const MAX_ID: u64 = (1 << 31) - 1;
     fn digits(s: &str) -> bool {
@@ -93,10 +103,7 @@ pub fn resolve_user(verb: &str, rootfs: &str, spec: &str) -> Result<(u32, u32), 
         Some((u, g)) => (u, (!g.is_empty()).then_some(g)),
         None => (spec, None),
     };
-    let refuse = |why: String| {
-        eprintln!("podvm {verb}: --user {spec}: {why}");
-        Err(user_refusal_code(verb))
-    };
+    let refuse = |why: String| Err(format!("--user {spec}: {why}"));
     if [Some(user), group]
         .into_iter()
         .flatten()

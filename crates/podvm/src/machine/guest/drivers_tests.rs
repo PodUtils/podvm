@@ -153,6 +153,7 @@ fn request() -> Request<'static> {
         argv: vec!["true".into()],
         env: Vec::new(),
         workdir: "/".into(),
+        ids: Default::default(),
         mem: None,
         cpus: None,
         broker: None,

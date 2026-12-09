@@ -221,10 +221,12 @@ fn the_script_of_the_guest_and_the_job_of_a_run_are_two_texts() {
         assert!(!j.contains(not), "{not:?} is in the job:\n{j}");
     }
     // The same rule for a guest that boots its init with the run (T-2002).
-    let plain = init::with_image_init(
+    let plain = init::image_init_of(
         init::script("N", &argv, &env, "/w", false, &[], None, None),
         true,
-    );
+        &Default::default(),
+    )
+    .unwrap();
     assert!(plain.contains("set -- 'sh' '-c' 'exec \"$@\"; /podvm/podvm guest-9p x' 'sh' 'true'\n"));
     assert!(plain.contains("export A='the \"$@\" of a variable'\n"));
     assert!(plain.contains("--cgroup auto --cwd \"$PWD\" -- \"$@\" >/podvm-out"));

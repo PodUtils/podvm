@@ -39,6 +39,9 @@ pub struct Detach {
     /// `--rm` (TODO/machine.md T-2080, OR-B39-07): an ephemeral instance,
     /// which incusd removes when it stops.
     pub rm: bool,
+    /// The `--user` of the command ([`super::Cmd::user`], TODO/enter.md
+    /// T-2295).
+    pub user: Option<String>,
 }
 
 /// The arguments without `--podvm-tier=incus` (or `--podvm-tier incus`),
@@ -178,6 +181,7 @@ pub(super) async fn detached(c: &Client, job: &Job<'_>, image: &str, d: &Detach)
         argv: job.argv.clone(),
         env: job.env.clone(),
         cwd: job.workdir.clone(),
+        user: d.user.clone(), // T-2295
     };
     let mut w = FileWrite::file(Payload::bytes(cmd.to_json()));
     w.uid = Some(0);

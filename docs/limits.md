@@ -1045,7 +1045,12 @@ states:
 The guest does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
 `--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-add`,
 `--cap-drop`, `--privileged` or `--label`, so the machine tier refuses each by name with exit 125,
-before the boot (T-1808).
+before the boot (T-1808). With `--podvm-init=image` the guest honours
+`--user`: the command runs as `--user`, else as the `USER` of the image,
+with the supplementary groups that the image gives that user. podvm
+resolves the user in the files of the image before the boot; a user or a
+group that the image does not have refuses with docker's words and exit
+125 (T-2294). With podvm's own init the command runs as root.
 
 `run --podvm-tier=emulate IMAGE CMD` runs the command under a static
 qemu-user of `PATH` (`qemu-ARCH-static`, else `qemu-ARCH`), else the
@@ -1088,7 +1093,13 @@ image streams the unified tarball into incusd with no file between
 of the image (T-1999). The instance does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
 `--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-add`,
 `--cap-drop`, `--privileged`, `--label`, `--timeout`, `-t`, `--device` or `--ports`, so the incus tier
-refuses each by name with exit 125 (T-1854).
+refuses each by name with exit 125 (T-1854). With `--podvm-init=image`
+the instance honours `--user`: podvm in the instance resolves `--user`,
+else the `USER` of the image, in the files of the instance when the
+command starts, and the command runs with those ids and the
+supplementary groups of the image. A user that the image does not have
+ends the start with docker's words and exit 125, and the instance goes
+(T-2295). With podvm's own init the command runs as root.
 
 A session can start a KVM guest where `/dev/kvm` exists, with a timeout,
 and no emulator may stay after the run ([decisions](decisions.md), 2026-11-09).
@@ -1285,7 +1296,9 @@ C26). Experiment 465 measures each line below as uid 1000.
   the guest (T-1994). `create` with the init holds on the incus tier only
   (T-1993). On the namespace rung, the command of `--user NAME` gets the
   primary group of the user and each group of `/etc/group` of the image
-  that lists the name; `tty` in a command of `-t` names no device.
+  that lists the name; `tty` in a command of `-t` names no device. The
+  runsc, machine, pvm and incus tiers run the command as `--user`, else as
+  the `USER` of the image, with the same groups (T-2280, T-2294, T-2295).
 
 ## Network lab
 

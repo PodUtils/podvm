@@ -224,6 +224,7 @@ mod tests {
             argv: Vec::new(),
             env: Vec::new(),
             workdir: "/".into(),
+            ids: Default::default(),
             mem: None,
             cpus: None,
             broker: None,

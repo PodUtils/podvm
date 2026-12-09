@@ -12,7 +12,7 @@ use super::*;
 
 pub(super) mod checks;
 
-pub(super) use checks::{foreign_guest, incus_unhonoured, unhonoured_flags};
+pub(super) use checks::{foreign_guest, in_a_volume, incus_unhonoured, unhonoured_flags};
 
 type Guest = fn(&str, &podvm_image::Store, &Opts, &Platform, &Policy) -> i32;
 
@@ -41,7 +41,7 @@ pub(super) struct Prepared {
     pub(super) held: std::sync::Mutex<Option<podvm_image::store::Lock>>,
     pub(super) record: podvm_image::Record,
     pub(super) loud: bool,
-    pub(super) user: Option<String>, // T-2280: `super::runsc::user_of`
+    pub(super) user: Option<String>, // T-2280, T-2294: `super::runsc::user_of`
 }
 
 pub(super) fn prepare_image(
@@ -98,8 +98,8 @@ pub(super) fn prepare_image(
         workdir
     };
     let mut env = podvm_enter::env_for(&cfg.config.env, &o.env);
-    // TODO/cli.md T-2260 (QA-B44-05): the guest runs the payload as root.
-    let user = super::runsc::user_of(tier, o, &cfg.config.user); // T-2280: runsc
+    // TODO/cli.md T-2260 (QA-B44-05): podvm's own init in a guest runs as root.
+    let user = super::runsc::user_of(tier, o, &cfg.config.user); // T-2280, T-2294
     if tier != "incus" {
         let (tree, spec) = (rootfs.to_string_lossy(), user.as_deref());
         super::home::docker_home(&mut env, (&cfg.config.env, &o.env), &tree, spec);
@@ -243,6 +243,12 @@ fn machine_tier_of(
         Ok(p) => p,
         Err(c) => return c,
     };
+    // TODO/enter.md T-2294: the ids of the command; 125 before the boot.
+    let tree = p.rootfs.to_string_lossy();
+    let ids = match crate::lifecycle::command_ids(verb, p.user.as_deref(), &tree) {
+        Ok(ids) => ids,
+        Err(c) => return c,
+    };
     if keeper.is_some() {
         crate::machine::detach::note_command(&p.argv); // T-2100 (OR-B41-17)
     }
@@ -335,6 +341,7 @@ fn machine_tier_of(
         argv: p.argv,
         env,
         workdir: p.workdir,
+        ids,
         mem: o.mem,
         cpus: o.cpus,
         broker,
@@ -463,6 +470,7 @@ pub(super) fn incus_tier(
             stdin: o.interactive,
             init_image: o.init_image, // T-1993
             rm: o.rm,                 // T-2080
+            user: p.user.clone(),     // T-2295
         }),
         // TODO/machine.md T-2080: the import of the image takes a lock of
         // the store, and `--name` names an instance in the foreground.
@@ -489,11 +497,4 @@ pub(super) fn incus_tier(
             })
             .collect(),
     })
-}
-
-/// True where `prog` lies under the guest path of a `-v` of the run: the
-/// program comes from the host, so the tree of the image need not hold it
-/// (TODO/machine.md T-1823, T-2123). Path components count, not bytes.
-pub(super) fn in_a_volume(prog: &str, o: &Opts) -> bool {
-    (o.volumes.iter()).any(|v| std::path::Path::new(prog).starts_with(&v.guest))
 }

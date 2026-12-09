@@ -61,7 +61,7 @@ pub fn disk_fail(nonce: &str) -> String {
 /// podvm's own init stays PID 1 of the guest, with the markers, the
 /// volumes and the exit code as before. An internal variable of podvm
 /// does not reach the command (`initns::join`).
-pub fn with_image_init(script: String, init_image: bool) -> String {
+fn with_image_init(script: String, init_image: bool) -> String {
     if !init_image {
         return script;
     }
@@ -80,6 +80,50 @@ pub fn with_image_init(script: String, init_image: bool) -> String {
         }
         None => script,
     }
+}
+
+/// TODO/enter.md T-2294: the ids of the command of `--podvm-init=image` in
+/// the guest ([`crate::lifecycle::Ids::words`]). `in_init`: the command
+/// runs through `guest-init` (a fresh guest with its root in the
+/// initramfs, [`with_image_init`]; the job of a held init, `--attach`),
+/// which takes `--ids` and `--groups` after its verb. Else systemd of the
+/// image is PID 1 of the guest and the init script, root in the unit of the
+/// run, starts the command: `podvm guest-exec` changes the ids before the
+/// exec. Root keeps the script. A script with no place for the ids is an
+/// error: the command does not run as root in place of its user.
+pub fn with_ids(
+    script: String,
+    ids: &crate::lifecycle::Ids,
+    in_init: bool,
+) -> Result<String, String> {
+    let words = ids.words();
+    if words.is_empty() {
+        return Ok(script);
+    }
+    let verb = format!("/podvm/podvm {}", crate::initns::VERB);
+    let (at, len, with) = match in_init {
+        true => script
+            .rfind(&verb)
+            .map(|at| (at, verb.len(), format!("{verb}{words}"))),
+        false => script.rfind("\"$@\"").map(|at| {
+            let exec = crate::incus::guest_exec::VERB;
+            (at, 4, format!("/podvm/podvm {exec}{words} -- \"$@\""))
+        }),
+    }
+    .ok_or("the init script of the guest has no command to give the ids of its user")?;
+    let mut s = script;
+    s.replace_range(at..at + len, &with);
+    Ok(s)
+}
+
+/// The command of a fresh guest: [`with_image_init`] with `in_init`, then
+/// [`with_ids`] (TODO/enter.md T-2002, T-2294).
+pub fn image_init_of(
+    script: String,
+    in_init: bool,
+    ids: &crate::lifecycle::Ids,
+) -> std::io::Result<String> {
+    with_ids(with_image_init(script, in_init), ids, in_init).map_err(std::io::Error::other)
 }
 
 /// PodUtils/podrunner#296 ask 4 (TODO/machine.md T-1967): `--pids-limit N`

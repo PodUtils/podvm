@@ -8,6 +8,30 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the command of `--podvm-init=image` on the machine, pvm and incus tiers runs as the `USER` of the image, 2026-12-09
+
+Record: T-2294, T-2295.
+Deployed: not deployed; no version change.
+
+- `podvm run --podvm-tier=machine --podvm-init=image IMAGE CMD` ran the
+  command as root of the guest, also where the image has a `USER`, and
+  refused `-u`. Now the command runs as `-u`, else as the `USER` of the
+  image, with the supplementary groups that the image gives that user, as
+  on the runsc tier (T-2280). podvm resolves the user in the files of the
+  image before the boot; a user or a group that the image does not have
+  refuses with docker's words and exit 125. The init of the image stays
+  root. The ids reach each route of the guest: `guest-init` with the root
+  in the initramfs and in a saved state, and `guest-exec` where systemd of
+  the image is PID 1 of the guest. The pvm tier takes the same rule.
+- `podvm run -d` and `podvm create` with `--podvm-tier=incus
+  --podvm-init=image` ran the command as root of the instance and refused
+  `-u`. Now `/.podvm/cmd` carries the user, and podvm in the instance
+  resolves it in the files of the instance when the command starts. A user
+  that the image does not have ends the start with docker's words and exit
+  125, and the instance goes.
+- With podvm's own init the machine and incus tiers still run the command
+  as root and refuse `-u` by name.
+
 ### Fixed: the watch of a Windows run also ends a boot whose firmware did not load the root disk, 2026-12-09
 
 Record: T-2262.

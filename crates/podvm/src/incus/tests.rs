@@ -206,15 +206,21 @@ fn the_tier_flag_selects_the_incus_verbs_and_leaves_the_rest() {
     assert!(!valid_name(&"a".repeat(64)));
 }
 
-/// The command file of an instance that stays reads back as it was written.
+/// The command file of an instance that stays reads back as it was
+/// written; a command of root writes no `user` (T-2295).
 #[test]
 fn the_command_file_reads_back() {
-    let c = super::Cmd {
-        argv: vec!["sh".into(), "-c".into(), "echo 'a b'".into()],
-        env: vec!["A=1".into()],
-        cwd: "/w".into(),
-    };
-    assert_eq!(super::Cmd::parse(&c.to_json()).unwrap(), c);
+    for user in [None, Some("nginx:www".to_string())] {
+        let c = super::Cmd {
+            argv: vec!["sh".into(), "-c".into(), "echo 'a b'".into()],
+            env: vec!["A=1".into()],
+            cwd: "/w".into(),
+            user: user.clone(),
+        };
+        assert_eq!(super::Cmd::parse(&c.to_json()).unwrap(), c);
+        let text = String::from_utf8(c.to_json()).unwrap();
+        assert_eq!(text.contains("\"user\""), user.is_some(), "{text}");
+    }
 }
 
 /// TODO/cli.md T-1811: another tier than incus on a lifecycle verb is a

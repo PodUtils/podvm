@@ -427,6 +427,8 @@ mod userland;
 pub use userland::*;
 mod user_spec;
 pub use user_spec::*;
+mod command_user; // TODO/enter.md T-2280, T-2294, T-2295
+pub use command_user::*;
 mod exec_user; // TODO/cli.md T-2261
 pub use exec_user::exec_user;
 

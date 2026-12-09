@@ -43,13 +43,56 @@ pub fn wrap(argv: &[String], cwd: &str) -> Vec<String> {
     v
 }
 
-/// The working directory and the command of the arguments of [`VERB`].
-pub fn parse(args: &[String]) -> Result<(String, &[String]), String> {
-    match args {
-        [flag, cwd, sep, rest @ ..] if flag == "--cwd" && sep == "--" => Ok((cwd.clone(), rest)),
-        [sep, rest @ ..] if sep == "--" => Ok((String::new(), rest)),
-        _ => Err("usage: podvm guest-exec --cwd DIR -- PROG [ARG...]".to_string()),
-    }
+/// The arguments of [`VERB`]: the working directory (empty: this one),
+/// the ids of the command (TODO/enter.md T-2294: the machine tier with
+/// systemd of the image as PID 1 of the guest; `None`: these), and the
+/// command.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Start<'a> {
+    pub cwd: String,
+    pub ids: Option<crate::lifecycle::Ids>,
+    pub argv: &'a [String],
+}
+
+/// The [`Start`] of `[--ids UID:GID [--groups GID,GID]] [--cwd DIR] --
+/// PROG [ARG...]`, each flag at most once.
+pub fn parse(args: &[String]) -> Result<Start<'_>, String> {
+    const USAGE: &str =
+        "usage: podvm guest-exec [--ids UID:GID [--groups GID,GID]] [--cwd DIR] -- PROG [ARG...]";
+    let (mut cwd, mut ids, mut groups) = (None, None, None);
+    let mut i = 0;
+    let argv = loop {
+        let slot = match args.get(i).map(String::as_str) {
+            Some("--") => break &args[i + 1..],
+            Some("--cwd") => &mut cwd,
+            Some("--ids") => &mut ids,
+            Some("--groups") => &mut groups,
+            _ => return Err(USAGE.to_string()),
+        };
+        match (args.get(i + 1), slot.is_none()) {
+            (Some(v), true) => *slot = Some(v.as_str()),
+            _ => return Err(USAGE.to_string()),
+        }
+        i += 2;
+    };
+    let ids = match (ids, groups) {
+        (None, Some(_)) => return Err(USAGE.to_string()),
+        (None, None) => None,
+        (Some(v), g) => {
+            let (uid, gid) = crate::lifecycle::parse_ids(v)?;
+            let groups = g.map(crate::lifecycle::parse_groups).transpose()?;
+            Some(crate::lifecycle::Ids {
+                uid,
+                gid,
+                groups: groups.unwrap_or_default(),
+            })
+        }
+    };
+    Ok(Start {
+        cwd: cwd.unwrap_or_default().to_string(),
+        ids,
+        argv,
+    })
 }
 
 /// The file that `prog` names: a path as it is, else the first file of
@@ -162,7 +205,7 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("podvm: exec: {line}");
         code
     };
-    let (cwd, argv) = match parse(args) {
+    let Start { cwd, ids, argv } = match parse(args) {
         Ok(p) => p,
         Err(e) => return say((126, e)),
     };
@@ -181,10 +224,18 @@ pub fn main(args: &[String]) -> i32 {
     let Some(file) = resolve(prog, path.as_deref()) else {
         return say(not_found(prog));
     };
-    let e = std::process::Command::new(&file)
-        .arg0(prog)
-        .args(rest)
-        .exec();
+    let mut command = std::process::Command::new(&file);
+    if let Some(ids) = ids {
+        // T-2294: the ids of the user, after the working directory and the
+        // look-up of the program (as root), before the exec.
+        let (uid, gid, list) = (ids.uid, ids.gid, ids.list());
+        // SAFETY: the closure makes three system calls on values that it
+        // owns (`initns::join::take_ids`).
+        unsafe {
+            command.pre_exec(move || crate::initns::join::take_ids(uid, gid, &list));
+        }
+    }
+    let e = command.arg0(prog).args(rest).exec();
     let mut head = [0u8; 20];
     let n = std::fs::File::open(&file)
         .and_then(|mut f| std::io::Read::read(&mut f, &mut head))

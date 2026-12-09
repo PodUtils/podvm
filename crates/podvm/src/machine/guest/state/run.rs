@@ -31,21 +31,24 @@ pub fn job(
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|e| format!("the clock of the host: {e}"))?
         .as_nanos();
+    let script = init::job(
+        nonce,
+        &r.argv,
+        &if held == init::Held::Pid1 {
+            super::super::pid1::image_env(&r.env)
+        } else {
+            r.env.clone()
+        },
+        &r.workdir,
+        vols,
+        r.channel.as_ref().map(|(_, port)| *port),
+        r.pids.as_deref(),
+        held,
+    );
     Job {
-        script: init::job(
-            nonce,
-            &r.argv,
-            &if held == init::Held::Pid1 {
-                super::super::pid1::image_env(&r.env)
-            } else {
-                r.env.clone()
-            },
-            &r.workdir,
-            vols,
-            r.channel.as_ref().map(|(_, port)| *port),
-            r.pids.as_deref(),
-            held,
-        ),
+        // TODO/enter.md T-2294: the ids of the command; the saved guest
+        // holds no command, so they are no part of the key of a state.
+        script: init::with_ids(script, &r.ids, held == init::Held::Ns)?,
         stdin: r.stdin.clone(),
         seed,
         time_ns: u64::try_from(time_ns).map_err(|_| "the clock of the host".to_string())?,

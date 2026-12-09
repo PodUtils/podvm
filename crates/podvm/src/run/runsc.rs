@@ -45,37 +45,19 @@ pub(crate) fn unserved(verb: &str, o: &Opts) -> Option<&'static str> {
     None
 }
 
-/// TODO/enter.md T-2280: the `--user` of the command on the runsc tier.
-/// `-u` wins, as in docker. Else, with `--podvm-init=image`, the `USER` of
-/// the image: the init is PID 1 and root of the sandbox, and the command
-/// runs as the image says (`--pid1` gave the files the owners of the
-/// image). A run with no init keeps uid 0 for the `USER` of the image: its
-/// tree keeps the owners of the extraction (each file belongs to root of
-/// the sandbox), so another uid could not write the files that the image
-/// gives it. `None` is uid 0.
-pub(crate) fn user_spec(given: Option<&str>, image_user: &str, init: bool) -> Option<String> {
-    given
-        .map(str::to_string)
-        .or_else(|| (init && !image_user.is_empty()).then(|| image_user.to_string()))
-}
-
-/// The `--user` of the command of a run on `tier`: [`user_spec`] on the
-/// runsc tier (its `HOME` is the home of that user), `None` (root) on the
-/// guest tiers.
+/// TODO/enter.md T-2280, T-2294, T-2295: the `--user` of the command of a
+/// run on `tier` ([`crate::lifecycle::command_spec`]). On the runsc tier a
+/// run with no init keeps uid 0 for the `USER` of the image: its tree
+/// keeps the owners of the extraction (each file belongs to root of the
+/// sandbox), so another uid could not write the files that the image gives
+/// it. The machine, pvm and incus tiers take the `USER` with the init of
+/// the image only; their own init runs the command as root (T-2260) and
+/// refuses `-u` (T-1808, T-1854). Each other tier: `None` (root). The
+/// `HOME` of the run is the home of that user (`run/home.rs`).
 pub(super) fn user_of(tier: &str, o: &Opts, image_user: &str) -> Option<String> {
-    (tier == "runsc")
-        .then(|| user_spec(o.user.as_deref(), image_user, o.init_image))
+    matches!(tier, "runsc" | "machine" | "pvm" | "incus")
+        .then(|| crate::lifecycle::command_spec(o.user.as_deref(), image_user, o.init_image))
         .flatten()
-}
-
-/// The ids of `spec` in the tree `rootfs` (a name or a number, with an
-/// optional group, as runc's `GetExecUser`); uid 0 where there is none. A
-/// name that the image lacks refuses with docker's words and 125.
-pub(crate) fn command_ids(verb: &str, spec: Option<&str>, rootfs: &str) -> Result<(u32, u32), i32> {
-    match spec {
-        None => Ok((0, 0)),
-        Some(s) => crate::lifecycle::resolve_user(verb, rootfs, s),
-    }
 }
 
 /// The runsc tier: `run` only; each flag that the tier does not serve
@@ -132,11 +114,11 @@ pub(super) fn runsc_tier(
     }
     // TODO/enter.md T-2280: the ids of the command, as runc resolves them
     // against the files of the image.
-    let user = match command_ids(verb, p.user.as_deref(), &p.rootfs.to_string_lossy()) {
+    let image_tree = p.rootfs.to_string_lossy();
+    let ids = match crate::lifecycle::command_ids(verb, p.user.as_deref(), &image_tree) {
         Ok(ids) => ids,
         Err(code) => return code,
     };
-    let groups = crate::initns::groups::image_groups(&p.rootfs.to_string_lossy(), user);
     let tree = match super::tree::Tree::fill(verb, store, &p.digest) {
         Ok(t) => t,
         Err(c) => return c,
@@ -154,8 +136,8 @@ pub(super) fn runsc_tier(
             volumes: &o.volumes,
             ro: &o.ro_volumes,
             read_only: o.read_only,
-            user,
-            groups,
+            user: (ids.uid, ids.gid),
+            groups: ids.groups,
             init: o
                 .init_image
                 .then(|| podvm_extract::paths(store, &p.digest).1), // T-2007
@@ -166,5 +148,5 @@ pub(super) fn runsc_tier(
 }
 
 #[cfg(test)]
-#[path = "runsc_user_tests.rs"]
+#[path = "command_user_tests.rs"]
 mod user_tests;

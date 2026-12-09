@@ -294,21 +294,8 @@ pub fn parse(args: &[String]) -> Result<boot::Spec, String> {
                     _ => Some(PathBuf::from(v)),
                 };
             }
-            "--ids" => {
-                let v = value()?;
-                let ids = v
-                    .split_once(':')
-                    .and_then(|(u, g)| Some((u.parse().ok()?, g.parse().ok()?)));
-                s.ids = Some(ids.ok_or(format!("--ids takes UID:GID, not {v:?}"))?);
-            }
-            "--groups" => {
-                let v = value()?;
-                s.groups = v
-                    .split(',')
-                    .map(|g| g.parse::<u32>())
-                    .collect::<Result<Vec<u32>, _>>()
-                    .map_err(|_| format!("--groups takes GID,GID, not {v:?}"))?;
-            }
+            "--ids" => s.ids = Some(crate::lifecycle::parse_ids(&value()?)?),
+            "--groups" => s.groups = crate::lifecycle::parse_groups(&value()?)?,
             "--tmp" => {
                 s.tmp.get_or_insert_with(Vec::new);
             }

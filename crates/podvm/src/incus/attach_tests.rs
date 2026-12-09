@@ -361,8 +361,9 @@ fn podvm_in_the_image_names_the_cause_of_a_start_that_fails() {
         &w[..5],
         ["/.podvm/podvm", "guest-exec", "--cwd", "/w d", "--"]
     );
-    let (cwd, rest) = guest_exec::parse(&w[2..]).unwrap();
-    assert_eq!((cwd.as_str(), rest), ("/w d", argv.as_slice()));
+    let start = guest_exec::parse(&w[2..]).unwrap();
+    assert_eq!((start.cwd.as_str(), start.argv), ("/w d", argv.as_slice()));
+    assert_eq!(start.ids, None);
     assert!(guest_exec::parse(&["x".to_string()]).is_err());
 
     let d = std::env::temp_dir().join(format!("podvm-t2079-{}", std::process::id()));

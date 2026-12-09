@@ -458,8 +458,9 @@ fn the_init_of_the_image_wraps_the_command_of_the_guest() {
     let run = "/podvm/podvm guest-init --cgroup auto --cwd \"$PWD\" -- \"$@\"";
     for tty in [None, Some("24x80")] {
         let s = init::script("n", &argv, &[], "/", false, &[], tty, None);
-        assert_eq!(init::with_image_init(s.clone(), false), s);
-        let with = init::with_image_init(s.clone(), true);
+        let root = crate::lifecycle::Ids::default();
+        assert_eq!(init::image_init_of(s.clone(), false, &root).unwrap(), s);
+        let with = init::image_init_of(s.clone(), true, &root).unwrap();
         assert_eq!(with.matches(run).count(), 1, "{with}");
         // The second is the `exec` of the wrap of the pid (T-2041).
         assert_eq!(with.matches("\"$@\"").count(), 2, "{with}");
