@@ -1,6 +1,7 @@
 //! TODO/machine.md T-2126. The entry of arm64emu-user: `arm64chroot` runs
-//! an arm64 image on an x86_64 host with no namespace, no chroot and no
-//! syscall user dispatch.
+//! an arm64, arm or 386 image on an x86_64 host (its rows in `binfmt::arch`
+//! of `pod-enter`) with no namespace, no chroot and no syscall user
+//! dispatch.
 //!
 //! arm64chroot resolves each guest path in the root that it is given and
 //! synthesizes `/proc` and `/dev`; an `execve` of the guest stays in the
@@ -110,7 +111,7 @@ pub fn decide(
         loader_argv,
         lib_dirs: Vec::new(),
         banner: format!(
-            "entering through arm64emu-user: {emu_s} runs the arm64 payload with its JIT and \
+            "entering through arm64emu-user: {emu_s} runs the foreign payload with its JIT and \
              resolves each guest path in the image; it synthesizes /proc and /dev, and an exec \
              of the guest stays in the emulator. The host gave no user namespace and no \
              syscall user dispatch; the emulator's process is the boundary, not a namespace \

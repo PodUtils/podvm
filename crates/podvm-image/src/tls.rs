@@ -121,7 +121,7 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAny {
 /// `Roots.source` here reads exactly that, so a log cannot be mistaken for a
 /// verified connection.
 pub fn client_config_unverified() -> (Arc<ClientConfig>, Roots) {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let config = ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .expect("ring supports the default protocol versions")
@@ -154,7 +154,7 @@ pub fn client_config() -> (Arc<ClientConfig>, Roots) {
     // here is what makes the build's crypto the crypto TODO/deps.md T-0905
     // measured.
     let context = pod_tls::Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(pod_tls::crypto::ring_classical()),
         pod_tls::Settings::new(pod_tls::Words::new("podvm")),
     );
     let config = context

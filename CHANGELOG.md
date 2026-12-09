@@ -8,6 +8,41 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.91.0`; r64m and arm64chroot from the release of podos; `.Size` counts a repeated layer once, 2026-12-09
+
+Record: T-2297 (PodUtils/podcrates#321).
+Deployed: not deployed; no version change.
+
+- `PODVM_EMULATOR=r64m` and `PODVM_EMULATOR=arm64emu-user` no longer need
+  the program on PATH. podvm takes `r64m` and `arm64chroot` from PATH,
+  else the static ones of the release `podos-20261204-30d303b` of
+  PodUtils/podos, pinned by SHA-256 (`podos-emulators`). It fetches each
+  one once into its store and prints one line before the fetch. With no
+  `PODVM_EMULATOR`, podvm fetches `arm64chroot` only where no other step
+  can run the image, and fetches `r64m` only where no qemu-user of the
+  image is on PATH.
+- arm64emu-user also serves a linux/arm or linux/386 image on an x86_64
+  host, as `binfmt::arch` of podcrates gives it. Before, podvm used it for
+  a linux/arm64 image only.
+- `images --format '{{.Size}}'` counts a layer that a manifest names more
+  than once one time, as docker does (OR-B41-09). A record that podvm
+  wrote before keeps its old value until the next pull or `load`.
+- `doctor` as a user that cannot search a directory of PATH, with no
+  `qemu-system-x86_64` on PATH, gives "no qemu-system-x86_64 on PATH; DIR
+  of PATH refused the search", not a failure with EACCES (T-2255).
+- A payload that starts on a new session (`-it`) gets SIGHUP at its
+  default action, also when podvm runs under `nohup`.
+- The unkernel tier and the machine tier take the release
+  `podos-20261208-766fa28` of `podos-kernels`. Its `unkernel.wasm`,
+  `distros.json` and the TCG and PVM kernels changed (the kernel versions
+  and `abi` 5 stay), so the first run of each tier after the update
+  fetches its files again. The static QEMU stays at
+  `podos-20261204-30d303b`.
+- TLS uses `pod_tls::crypto::ring_classical` (rustls 0.23.48 deprecates
+  its own function); the groups stay classical. The lock takes rustls
+  0.23.48, rcgen 0.14.11 and serde_json 1.0.157 (RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650).
+
 ### Fixed: the watch of a Windows run tells a stall from a slow boot, and its stop has a bound, 2026-12-09
 
 Record: T-2262.

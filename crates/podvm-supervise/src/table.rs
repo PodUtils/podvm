@@ -346,6 +346,15 @@ pub fn reconcile(store: &Store) -> crate::Result<Table> {
     Ok(pod_supervise::table::reconcile(&crate::settings(store))?)
 }
 
+/// [`reconcile`], and each record of `--rm` that it removed from the table
+/// (podcrates `v0.91.0`, PodUtils/podvm#789 ask 2): podvm removes its own
+/// tree of each one.
+pub fn reconcile_removed(store: &Store) -> crate::Result<pod_supervise::table::Reconciled<Detail>> {
+    Ok(pod_supervise::table::reconcile_removed(&crate::settings(
+        store,
+    ))?)
+}
+
 /// Resolve a name, a full id or an unambiguous id prefix.
 ///
 /// ⛔ Ambiguity is an error rather than a choice.

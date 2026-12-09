@@ -74,16 +74,24 @@ pub fn pin(service: &str, endpoint: &str) -> Result<Pin, String> {
 }
 
 /// The tool of `pod_release` named `name` for `endpoint` of `service`, for
-/// the host architecture `arch`.
+/// the host architecture `arch`. Its version is the fact `version` of the
+/// service, else `NAME-version` (a service of several tools:
+/// `podos-emulators`, podcrates `v0.91.0`).
 pub fn tool(service: &str, endpoint: &str, name: &str, arch: &str) -> Result<(Tool, Pin), String> {
     let s = pod_services::get(service)
         .ok_or_else(|| format!("pod-services has no service {service}"))?;
     let version = s
         .text("version")
-        .ok_or_else(|| format!("{service} has no fact version"))?;
+        .or_else(|| s.text(&format!("{name}-version")))
+        .ok_or_else(|| format!("{service} has no fact version or {name}-version"))?;
     let p = pin(service, endpoint)?;
-    let asset = Asset::archive(arch, &p.url, &p.sha256, p.bytes, Pack::TarGz)
-        .member(&p.member, &p.bin_sha256);
+    // The pinned length of the member lets `Tool::cached` take a copy of
+    // the store with no hash (podcrates `v0.91.0`, PodUtils/podvm#746).
+    let asset = Asset::archive(arch, &p.url, &p.sha256, p.bytes, Pack::TarGz).member_sized(
+        &p.member,
+        &p.bin_sha256,
+        p.bin_bytes,
+    );
     let t = Tool::new(name, version).asset(asset);
     t.check().map_err(|e| e.why().to_string())?;
     Ok((t, p))
@@ -114,6 +122,22 @@ pub fn path_in(tools: &Path, t: &Tool, p: &Pin) -> PathBuf {
         .join(&p.member)
 }
 
+/// The member of `endpoint` of `service` in `store_root` where a fetch put
+/// it before, with no hash and no request (`Tool::cached`: the pinned
+/// length and mode 0755 in a directory that only its owner can write). Err
+/// says that it is not there.
+pub fn cached(
+    store_root: &Path,
+    (service, endpoint, name): (&str, &str, &str),
+) -> Result<PathBuf, String> {
+    let arch = std::env::consts::ARCH;
+    let (t, p) = tool(service, endpoint, name, arch)?;
+    let tools = store_root.join("tools");
+    t.cached(&tools, arch)
+        .map(|got| got.path(&p.member))
+        .ok_or_else(|| format!("no checked copy in {}", tools.join(&t.name).display()))
+}
+
 /// The member of `endpoint` of `service` in `store_root`, fetched where it
 /// is not there or fails its SHA-256. `what` names the tool in the one line
 /// that `verb` writes before a fetch.
@@ -126,6 +150,9 @@ pub fn ensure(
     let arch = std::env::consts::ARCH;
     let (t, p) = tool(service, endpoint, name, arch)?;
     let tools = store_root.join("tools");
+    if let Some(got) = t.cached(&tools, arch) {
+        return Ok(got.path(&p.member));
+    }
     let bin = path_in(&tools, &t, &p);
     if !bin.is_file() {
         std::fs::create_dir_all(&tools).map_err(|e| format!("{}: {e}", tools.display()))?;

@@ -3,8 +3,8 @@
 //! the kernels and the images of PodUtils belong to podos).
 //!
 //! The pins are the service `podos-kernels` of `pod-services` (podcrates
-//! `v0.90.0`, the release `podos-20261204-30d303b`, PodUtils/podvm#742;
-//! TODO/deps.md T-2236 and T-2276): for each file the URL, its SHA-256 and its
+//! `v0.91.0`, the release `podos-20261208-766fa28`, PodUtils/podvm#742;
+//! TODO/deps.md T-2236, T-2276 and T-2297): for each file the URL, its SHA-256 and its
 //! length ([`crate::machine::guest::kernel_podos::pin`]), and the fact `abi`
 //! (5: the kernel takes `kw.cache=`, T-2120). podvm keeps no second table.
 //! podvm fetches the files once into one directory
@@ -197,18 +197,20 @@ mod tests {
     /// of `podos-20261203-ac8389b` (its `SHA256SUMS` and `distros.json`,
     /// read 2026-12-03) are the ones of the local table that the take of
     /// podcrates `v0.89.0` removed (TODO/deps.md T-2236). The release
-    /// `podos-20261204-30d303b` (podcrates `v0.90.0`, T-2276) has the same
-    /// unkernel files.
+    /// `podos-20261204-30d303b` (podcrates `v0.90.0`, T-2276) had the same
+    /// unkernel files. The release `podos-20261208-766fa28` (podcrates
+    /// `v0.91.0`, T-2297) has a new `unkernel.wasm` of the same length and a
+    /// new `distros.json`; `alpine.erofs` and `abi` 5 stay.
     #[test]
     fn each_pin_is_a_file_of_the_release() {
-        assert_eq!(release(), "podos-20261204-30d303b");
+        assert_eq!(release(), "podos-20261208-766fa28");
         assert_eq!(abi(), Some(5));
         let mut names = std::collections::BTreeSet::new();
         for (endpoint, name, sha, bytes) in [
             (
                 KERNEL,
                 "unkernel.wasm",
-                "fd5d8756e24d4cefb052221e18088bb0837e98b0b85929e56ada6c9e2647ce75",
+                "a051f408d7803f2278b9582e9e8049bc22b40c330fec3201f5b9301d1a2104b5",
                 12_731_661,
             ),
             (
@@ -220,7 +222,7 @@ mod tests {
             (
                 DISTROS,
                 "distros.json",
-                "db8afda8b82848f88a0f09478d88d7eda35cbc38bc6814a454fa3bf176af92e8",
+                "0d7d9a90c521c5e47c617caeb617764749bcf58c31747866c2992c2d1d56cdd4",
                 470,
             ),
         ] {
@@ -259,7 +261,7 @@ mod tests {
         assert_eq!(
             dir_in(Path::new("/s/tools"), &pins),
             Path::new("/s/tools/podos-unkernel").join(format!(
-                "podos-20261204-30d303b-{}",
+                "podos-20261208-766fa28-{}",
                 &crate::machine::guest::kernel::sha256_hex(
                     format!(
                         "{}\n{}\n{}\n",
@@ -284,7 +286,7 @@ mod tests {
         let small = Pin {
             name: "f".to_string(),
             url: String::new(),
-            sha256: "fd5d8756e24d4cefb052221e18088bb0837e98b0b85929e56ada6c9e2647ce75",
+            sha256: "a051f408d7803f2278b9582e9e8049bc22b40c330fec3201f5b9301d1a2104b5",
             bytes: 3,
         };
         let f = d.join("f");

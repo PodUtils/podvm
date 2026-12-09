@@ -16,8 +16,9 @@ rustls.workspace = true
 rustls-pki-types.workspace = true
 # The roots, the PEM reader and the client configuration (`tls.rs`), shared
 # with podssh and podnet through PodUtils/podcrates. The provider is podvm's
-# `ring`.
-pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", default-features = false }
+# `ring`, from `pod_tls::crypto::ring_classical` (feature `ring`): rustls
+# 0.23.48 deprecates its own function (podcrates `v0.91.0`, T-2297).
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", default-features = false, features = ["ring"] }
 # The HTTP transport (`net.rs`): the registry, the token realm, the guest image
 # fetch and the mirror probe, through the proxy of the environment. The
 # feature `blocking` runs it on a private runtime of one thread, so podvm's own

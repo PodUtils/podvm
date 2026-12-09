@@ -139,17 +139,19 @@ pub const USER: &[Group] = &[
                 "qemu, r64m, arm64emu-user",
                 "Names the emulator of a foreign image (T-2126). With no value, a \
                  registration of the host with flag F serves it first. Then, for a \
-                 linux/amd64 image on an arm64 host, a static r64m on PATH serves it where \
-                 podvm can register it in a user namespace: r64m built an x86_64 workload 2.42 \
-                 times as fast as qemu-x86_64 (experiment 511, arm.yml run 47461084560). Else a \
-                 static qemu-user serves it where a binfmt_misc registration or the emulate \
-                 tier can run it, else arm64chroot of arm64emu-user on PATH serves a foreground \
-                 run of a linux/arm64 image on an x86_64 host, with no namespace and no syscall \
-                 user dispatch. qemu takes qemu-user only. r64m takes r64m only, for a \
-                 linux/amd64 image on an arm64 host (a user namespace is needed). \
-                 arm64emu-user runs each linux/arm64 image through arm64chroot. An \
-                 emulator that is not on PATH, or that does not serve the image on this host, \
-                 exits 125 with one line. Another value exits 125.",
+                 linux/amd64 image on an arm64 host, a static r64m serves it where podvm can \
+                 register it in a user namespace: r64m built an x86_64 workload 2.42 times as \
+                 fast as qemu-x86_64 (experiment 511, arm.yml run 47461084560). Else a static \
+                 qemu-user serves it where a binfmt_misc registration or the emulate tier can \
+                 run it, else arm64chroot of arm64emu-user serves a foreground run of a \
+                 linux/arm64, linux/arm or linux/386 image on an x86_64 host, with no namespace \
+                 and no syscall user dispatch. podvm takes r64m and arm64chroot from PATH, else \
+                 the static ones of podos pinned by SHA-256, which it fetches once into its \
+                 store. qemu takes qemu-user only. r64m takes r64m only, for a linux/amd64 \
+                 image on an arm64 host (a user namespace is needed). arm64emu-user runs each \
+                 image that it serves through arm64chroot. An emulator that podvm cannot \
+                 find or fetch, or that does not serve the image on this host, exits 125 with \
+                 one line. Another value exits 125.",
             ),
             v(
                 "PODVM_RUNSC",

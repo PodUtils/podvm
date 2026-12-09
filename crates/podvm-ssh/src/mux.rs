@@ -100,7 +100,7 @@ pub fn context() -> Result<Context, Error> {
     words.add_roots = Some(format!("the first host CA bundle ({})", HOST_BUNDLES[0]));
     let mut settings = pod_tls::Settings::new(words);
     settings.system_bundles = HOST_BUNDLES.iter().map(PathBuf::from).collect();
-    let tls = pod_tls::Context::new(Arc::new(rustls::crypto::ring::default_provider()), settings);
+    let tls = pod_tls::Context::new(Arc::new(pod_tls::crypto::ring_classical()), settings);
     // The configuration is made here: a failure names the roots, not a dial.
     tls.config_for(&pod_tls::Trust::Default)
         .map_err(|e| Error::dial("relay tls roots", io::Error::other(e.to_string())))?;

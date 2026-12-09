@@ -336,40 +336,31 @@ pub fn reaped(store: &Store, c: &Container) -> bool {
     c.state == table::State::Dead && c.rm && remove(store, &c.id, false).is_ok()
 }
 
-/// TODO/cli.md T-2180 and podcrates `v0.90.0` (T-2271 of podcrates,
-/// T-2276): the reconcile of pod-supervise removes a record of `--rm`
-/// whose launcher is gone, and the directory of the container, but it
-/// does not know podvm's tree (`Detail::rootfs`). So podvm reads the
-/// records of `--rm` that the table calls running before the reconcile
-/// (a read with no lock: the table is replaced by a rename), and puts
-/// aside the tree of each one that the reconcile removed. Each entry of
-/// this crate that names or lists a container calls it first; the
-/// reconcile in that entry then finds no change. A failed read or
-/// reconcile removes no tree: the next command tries again.
+/// TODO/cli.md T-2180 and podcrates `v0.91.0` (T-3261 of podcrates,
+/// PodUtils/podvm#789 ask 2): the reconcile of pod-supervise removes a
+/// record of `--rm` whose launcher is gone, and the directory of the
+/// container, but it does not know podvm's tree (`Detail::rootfs`).
+/// `reconcile_removed` gives each record that it removed, and podvm puts
+/// aside the tree of each one. Each entry of this crate that names or
+/// lists a container calls it first; the reconcile in that entry then
+/// finds no change. A table with no running record of `--rm` (a read with
+/// no lock: the table is replaced by a rename) takes no lock. A failed read
+/// or reconcile removes no tree: the next command tries again.
 pub fn reap_gone(store: &Store) {
-    let held = |t: &table::Table| -> Vec<(String, String)> {
-        t.containers
-            .iter()
-            .filter(|c| c.rm && c.state == table::State::Running)
-            .map(|c| (c.id.clone(), c.of.rootfs.clone()))
-            .collect()
-    };
     let Ok(before) = table::read(store) else {
         return;
     };
-    let before = held(&before);
-    if before.is_empty() {
+    let held = |c: &Container| c.rm && c.state == table::State::Running;
+    if !before.containers.iter().any(held) {
         return;
     }
-    let Ok(after) = table::reconcile(store) else {
+    let Ok(r) = table::reconcile_removed(store) else {
         return;
     };
-    for (id, rootfs) in before {
-        if after.containers.iter().all(|c| c.id != id) {
-            // A run that ended as it should put its tree aside itself; a
-            // tree that is gone already is no error.
-            let _ = podvm_extract::tree::discard(store, &rootfs);
-        }
+    for c in r.removed {
+        // A run that ended as it should put its tree aside itself; a tree
+        // that is gone already is no error.
+        let _ = podvm_extract::tree::discard(store, &c.of.rootfs);
     }
 }
 

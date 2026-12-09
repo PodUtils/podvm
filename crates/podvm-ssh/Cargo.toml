@@ -21,7 +21,7 @@ podvm-probe = { path = "../podvm-probe" }
 rustls.workspace = true
 pod-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", features = ["blocking", "plain-ws"] }
 pod-ws = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0" }
-pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", default-features = false }
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", default-features = false, features = ["ring"] }
 # The proxy of a relay leg (`transport/egress.rs`): the rules of `HTTPS_PROXY`,
 # `ALL_PROXY` and `NO_PROXY`, and the dial through an HTTP CONNECT or SOCKS5
 # proxy, shared with podssh and podnet through PodUtils/podcrates. The

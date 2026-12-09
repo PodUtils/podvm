@@ -47,7 +47,7 @@ fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
         Option<Emulator>,
         Result<Option<Emulator>, &'a str>,
     );
-    let rows: [Row; 25] = [
+    let rows: [Row; 27] = [
         ("userns: qemu first", x86, userns, all, None, Ok(None)),
         ("dispatch: qemu first", x86, sud, all, None, Ok(None)),
         ("host F: the host's qemu", x86, fixed, all, None, Ok(None)),
@@ -162,6 +162,22 @@ fn the_emulator_of_a_foreign_image_follows_the_host_and_the_variable() {
             only_qemu,
             Some(Arm64emu),
             Err("no static arm64chroot of this host"),
+        ),
+        (
+            "nothing, an arm image: arm64emu-user (its row of binfmt::arch)",
+            ("x86_64", "arm"),
+            none,
+            all,
+            None,
+            Ok(Some(Arm64emu)),
+        ),
+        (
+            "arm64 host, asked arm64emu-user for arm",
+            ("aarch64", "arm"),
+            none,
+            all,
+            Some(Arm64emu),
+            Err("does not run arm programs on a aarch64 host"),
         ),
         (
             "asked arm64emu-user for amd64",
@@ -285,7 +301,10 @@ fn the_link_of_r64m_has_the_name_that_r64m_reads() {
     std::fs::create_dir(&dir).expect("dir");
     let a = std::path::Path::new("/opt/a/r64m");
     let link = r64m_link(&dir, a).expect("link");
-    assert_eq!(link.file_name().and_then(|n| n.to_str()), Some(R64M_BINFMT));
+    assert_eq!(
+        link.file_name().and_then(|n| n.to_str()),
+        Some("r64m-binfmt")
+    );
     assert_eq!(std::fs::read_link(&link).expect("read"), a);
     let b = std::path::Path::new("/opt/b/r64m");
     assert_eq!(r64m_link(&dir, b).expect("again"), link);
@@ -294,5 +313,97 @@ fn the_link_of_r64m_has_the_name_that_r64m_reads() {
         .expect("list")
         .count();
     assert_eq!(names, 1, "no name of a temporary link stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// PodUtils/podvm#767 and #768: the program, the kind, the hosts and the
+/// pin of each emulator come from podcrates (`binfmt::arch` of `pod-enter`
+/// and `podos-emulators` of `pod-services`), one row for each emulator. A
+/// pin builds a tool of `pod_release` whose member is the program, from a
+/// release of podos.
+#[test]
+fn each_emulator_takes_its_row_and_its_pin_from_podcrates() {
+    use Emulator::*;
+    type Row = (
+        Emulator,
+        Option<&'static str>,
+        bool,
+        Option<&'static str>,
+        [(&'static str, Option<&'static str>); 2],
+    );
+    let rows: [Row; 3] = [
+        (
+            Qemu,
+            None,
+            true,
+            None,
+            [("x86_64", None), ("aarch64", None)],
+        ),
+        (
+            R64m,
+            Some("r64m"),
+            true,
+            Some("r64m-binfmt"),
+            [("x86_64", None), ("aarch64", Some("r64m-arm64"))],
+        ),
+        (
+            Arm64emu,
+            Some("arm64chroot"),
+            false,
+            None,
+            [("x86_64", Some("arm64emu-user-amd64")), ("aarch64", None)],
+        ),
+    ];
+    for (e, program, registers, argv0, hosts) in rows {
+        assert_eq!(e.program(), program, "{e:?}");
+        assert_eq!(e.registers(), registers, "{e:?}");
+        assert_eq!(e.argv0_name(), argv0, "{e:?}");
+        for (host, ep) in hosts {
+            assert_eq!(e.endpoint(host).as_deref(), ep, "{e:?} on {host}");
+            let Some(ep) = ep else { continue };
+            let (t, p) = crate::assets::static_pkgs::tool(SERVICE, ep, e.word(), host)
+                .unwrap_or_else(|why| panic!("{ep}: {why}"));
+            assert_eq!(
+                Some(p.member.as_str()),
+                program.map(|n| format!("bin/{n}")).as_deref()
+            );
+            assert!(
+                p.url.starts_with("https://github.com/PodUtils/podos/"),
+                "{p:?}"
+            );
+            assert!(p.url.contains(&t.version), "{p:?}");
+        }
+    }
+    assert_eq!(R64m.endpoint("riscv64"), None);
+}
+
+/// With no program on PATH and no copy in the store, the lookup with no
+/// fetch names both places and sends no request.
+#[test]
+fn an_emulator_with_no_copy_names_path_and_the_store() {
+    let dir = std::env::temp_dir().join(format!(
+        "podvm-t2297-emu-{}",
+        crate::machine::guest::init::nonce().expect("nonce")
+    ));
+    std::fs::create_dir(&dir).expect("dir");
+    let d = dir.to_str().expect("utf-8");
+    let host = std::env::consts::ARCH;
+    for e in [Emulator::R64m, Emulator::Arm64emu] {
+        let name = e.program().expect("a program");
+        let why = program_for(e, d, &dir, ("run", false)).expect_err("no copy");
+        assert!(why.starts_with(&format!("no {name} on PATH; ")), "{why}");
+        if e.endpoint(host).is_some() {
+            assert!(
+                why.contains(&format!("the pinned {name} of podos")),
+                "{why}"
+            );
+        } else {
+            assert!(
+                why.contains(&format!("podos publishes no {name} for a {host} host")),
+                "{why}"
+            );
+        }
+    }
+    assert!(!dir.join("tools").exists(), "no fetch made the store");
     let _ = std::fs::remove_dir_all(&dir);
 }

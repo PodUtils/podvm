@@ -129,7 +129,7 @@ pub fn client_async(env: Environment) -> pod_proxy::Client {
     settings.ca_file = crate::tls::host_bundle_bytes()
         .map(|b| pod_tls::CaFile::new(b.announced_by.unwrap_or_else(|| b.path.clone()), b.path));
     let context = Arc::new(pod_tls::Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(pod_tls::crypto::ring_classical()),
         settings,
     ));
     pod_proxy::Client::new(context, Arc::new(dialer)).with_user_agent(USER_AGENT)
@@ -155,7 +155,7 @@ impl Net {
     pub fn with_environment(verified: Arc<ClientConfig>, env: Environment) -> Result<Net, String> {
         let dialer = dialer(env).map_err(|e| format!("the runtime of the HTTP client: {e}"))?;
         let context = Arc::new(pod_tls::Context::new(
-            Arc::new(rustls::crypto::ring::default_provider()),
+            Arc::new(pod_tls::crypto::ring_classical()),
             pod_tls::Settings::new(pod_tls::Words::new("podvm")),
         ));
         let client = blocking::Client::new(context, &dialer).with_user_agent(USER_AGENT);

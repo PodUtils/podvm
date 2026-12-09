@@ -38,8 +38,8 @@ The owner's rulings of 2026-12-02 (`docs/decisions.md`):
 | host binfmt | qemu-user, registered by the host with flag `F`, under the namespace rung | a host registration (root, once) | the namespace rung | done (`run/foreign.rs`) |
 | userns binfmt | podvm mounts binfmt_misc in its own user namespace, or pod-enter in the user namespace of the run (`Plan::qemu`), and registers a static qemu-user with flags `POF` | Linux 6.7 or later, a user namespace | the namespace rung | foreground `run`, `run -d`, `create` and `start`, as root and as a user that is not root; arm64, arm/v7, riscv64, ppc64le, s390x, loong64 and ppc64 (big-endian) measured 2026-12-04 ([T-2118](../TODO/enter.md)); pod-enter mounts the instance read-only on `/proc/sys/fs/binfmt_misc` of the tree, so the tree needs a proc (podcrates `v0.90.0`, [T-2219](../TODO/enter.md)) |
 | emulate | a static qemu-user under podvm's syscall user dispatch | Linux 5.11 or later; no namespace | the emulator's process | done (T-1651, T-1652) |
-| arm64emu-user | `arm64chroot -j` runs the root of a linux/arm64 image on an x86_64 host, with its own path containment and synthesized `/proc` and `/dev` | `arm64chroot` on PATH; no namespace, no chroot, no syscall user dispatch | the emulator's process | foreground `run` where no qemu-user step serves, or `PODVM_EMULATOR=arm64emu-user` ([T-2126](../TODO/machine.md)) |
-| r64m | r64m (an x86-64 JIT for arm64 hosts) registered as `r64m-binfmt` with flags `POF` in place of qemu-user | an arm64 host, a user namespace, a static `r64m` of the host on PATH | the namespace rung | the default for a linux/amd64 image on an arm64 host where these are there; `PODVM_EMULATOR=qemu` keeps qemu-user. 2.42 times as fast as qemu-x86_64 ([r64m on arm64](#r64m-on-arm64-measured-2026-12-05)) |
+| arm64emu-user | `arm64chroot -j` runs the root of a linux/arm64, linux/arm or linux/386 image on an x86_64 host, with its own path containment and synthesized `/proc` and `/dev` | `arm64chroot` on PATH, else the pinned one of podos in the store (`podos-emulators`); no namespace, no chroot, no syscall user dispatch | the emulator's process | foreground `run` where no qemu-user step serves, or `PODVM_EMULATOR=arm64emu-user` ([T-2126](../TODO/machine.md)) |
+| r64m | r64m (an x86-64 JIT for arm64 hosts) registered as `r64m-binfmt` with flags `POF` in place of qemu-user | an arm64 host, a user namespace, a static `r64m` of the host on PATH or the pinned one of podos in the store (`podos-emulators`) | the namespace rung | the default for a linux/amd64 image on an arm64 host where these are there; `PODVM_EMULATOR=qemu` keeps qemu-user. 2.42 times as fast as qemu-x86_64 ([r64m on arm64](#r64m-on-arm64-measured-2026-12-05)) |
 | unkernel | Linux 7.3 compiled to wasm64; user code on kwemu, an AArch64 CPU with a JIT to wasm | Node.js 24 or later with JSPI | a wasm sandbox under V8 | `--podvm-tier=unkernel` for arm64 images; the kernel bundle of podos `podos-20261204-30d303b` with `kw.cache=build` (experiment 503: an xz build 5.2% faster on an Alpine root); Node.js of a release and the speed open ([T-2119](../TODO/enter.md), [T-2120](../TODO/machine.md)) |
 | machine, TCG | qemu-system of the guest's architecture | the emulator and a guest kernel | hardware model, emulated | amd64, arm64, riscv64, loong64, ppc64le and s390x guests run ([T-2121](../TODO/machine.md)) |
 
@@ -79,7 +79,10 @@ these are true ([T-2126](../TODO/machine.md), `run/foreign/emulator.rs`):
 
 * no registration of the host with flag F selects the image (the host's
   registration stays first);
-* a static `r64m` of the host is on PATH, and podvm can make the link
+* a static `r64m` of the host is on PATH, else in the store: the pinned
+  r64m of podos (the service `podos-emulators` of `pod-services`,
+  podcrates `v0.91.0`). podvm fetches it only where no qemu-user of the
+  image is on PATH. podvm can make the link
   `<store>/emulators/r64m-binfmt` to it;
 * podvm can register binfmt_misc in a user namespace: its own namespace
   for a foreground run, or the namespace rung of pod-enter.

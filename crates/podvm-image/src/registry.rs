@@ -28,7 +28,7 @@ pub fn client(policy: Policy) -> Result<Client> {
     let dialer = crate::net::dialer(env)
         .map_err(|e| refused(format!("the runtime of the HTTP client: {e}")))?;
     let context = Arc::new(pod_tls::Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(pod_tls::crypto::ring_classical()),
         pod_tls::Settings::new(pod_tls::Words::new("podvm")),
     ));
     let http =

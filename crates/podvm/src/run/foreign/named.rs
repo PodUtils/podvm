@@ -129,24 +129,31 @@ pub(super) fn refuse_line<T>(verb: &str, why: String) -> Result<T, i32> {
 }
 
 /// r64m in the place of qemu-user: the link `r64m-binfmt` to the static
-/// r64m on `path` (TODO/machine.md T-2126). Err is `-` where r64m does not
-/// serve `arch` or is not on `path`, else the file that `find` passed over
-/// or the step of the link that failed.
+/// r64m on `path`, else to the pinned one of `podos-emulators` in the store
+/// (TODO/machine.md T-2126, PodUtils/podvm#767). A named r64m is fetched
+/// where it is not there; the default is fetched only where no qemu-user of
+/// `arch` is on `path`, so a program on `path` that serves the run sends no
+/// request. Err is `-` where r64m does not serve `arch`, or where the
+/// default is not there, else the cause: the file that `find` passed
+/// over, the fetch, or the step of the link that failed.
 pub(super) fn r64m_for(
     arch: &str,
     path: &str,
     store_root: &std::path::Path,
+    (verb, named): (&str, bool),
 ) -> Result<std::path::PathBuf, String> {
     if !Emulator::R64m.serves(std::env::consts::ARCH, arch) {
         return Err("-".into());
     }
-    let r = emulator::find(emulator::R64M, path).map_err(|why| {
-        if why.starts_with('/') {
-            why
-        } else {
-            "-".into()
-        }
-    })?;
+    let fetch = named || crate::lifecycle::emulate::find_qemu(arch, path).is_err();
+    let r =
+        emulator::program_for(Emulator::R64m, path, store_root, (verb, fetch)).map_err(|why| {
+            if named || why.starts_with('/') {
+                why
+            } else {
+                "-".into()
+            }
+        })?;
     emulator::r64m_link(store_root, &r).map_err(|why| format!("the link r64m-binfmt: {why}"))
 }
 
@@ -166,9 +173,9 @@ pub(super) fn r64m_why(r64m: bool, named: bool) -> String {
         (false, _) => String::new(),
         (true, true) => format!(", because {}=r64m names it", emulator::VAR),
         (true, false) => format!(
-            ", because r64m is the default for an amd64 image on an arm64 host where it is on \
-             PATH (it built an x86_64 workload 2.42 times as fast as qemu-x86_64, experiment \
-             511; {}=qemu selects qemu-user)",
+            ", because r64m is the default for an amd64 image on an arm64 host where podvm has \
+             it, on PATH or pinned by podos (it built an x86_64 workload 2.42 times as fast as \
+             qemu-x86_64, experiment 511; {}=qemu selects qemu-user)",
             emulator::VAR
         ),
     }
