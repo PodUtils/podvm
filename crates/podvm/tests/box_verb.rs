@@ -117,6 +117,7 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
         return;
     };
     let (dir, store) = host_image::store_with("t2305", tar);
+    let _tidy = Tidy(dir.clone());
     let work = dir.join("My Project");
     std::fs::create_dir_all(&work).unwrap();
     let work = std::fs::canonicalize(&work).unwrap();
@@ -160,6 +161,16 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The directory of a test, removed at the drop: on a skip, a failed
+/// assert and the end alike (TODO/gate.md T-1859).
+struct Tidy(std::path::PathBuf);
+
+impl Drop for Tidy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// `podvm rm -f NAME` in the store at the drop.
 struct Gone(std::path::PathBuf, String);
 
@@ -176,6 +187,8 @@ fn the_verbs_of_a_box_follow_its_record() {
         return;
     };
     let (dir, store) = host_image::store_with("t2310", tar);
+    // Declared first, so it drops last: after `Gone` removed the box.
+    let _tidy = Tidy(dir.clone());
     let work = dir.join("proj");
     std::fs::create_dir_all(&work).unwrap();
     let work = std::fs::canonicalize(&work).unwrap();
