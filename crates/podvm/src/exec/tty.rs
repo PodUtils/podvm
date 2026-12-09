@@ -108,7 +108,7 @@ pub(crate) fn open(
         writeln!(err, "{text}").unwrap_or(());
         return Err(podvm_enter::EXIT_RUNTIME_ERROR);
     }
-    let inner = joined.and_then(|p| Pty::open_in(&format!("/proc/{p}/root/dev")).ok());
+    let inner = joined.and_then(|p| inner_pty(p, err));
     match inner
         .map_or_else(Pty::open, Ok)
         .and_then(|pty| Ok((pty.slaves()?, pty)))
@@ -123,6 +123,36 @@ pub(crate) fn open(
             Err(podvm_enter::EXIT_RUNTIME_ERROR)
         }
     }
+}
+
+/// TODO/gate.md T-2299: a pty of the devpts of the run `p` (the process
+/// whose PID namespace this process joined), or `None` with one line that
+/// says why. The init of a run in a user namespace (root in an Incus
+/// container, where the mount of the run belongs to the payload's user
+/// namespace) is not dumpable, and this process, which joined that user
+/// namespace, has no `CAP_SYS_PTRACE` over the init: its `/proc/PID/root`
+/// answers EACCES. A process of the payload is dumpable, so the open
+/// goes on with each descendant of the init, in order. Before, the error
+/// was dropped and the command got a pty of the host's devpts, whose slave
+/// has no name in the run: `tty` printed "not a tty".
+fn inner_pty(p: i64, err: &mut dyn Write) -> Option<Pty> {
+    let at = |pid: i64| Pty::open_in(&format!("/proc/{pid}/root/dev"));
+    let first = match at(p) {
+        Ok(pty) => return Some(pty),
+        Err(e) => e,
+    };
+    let kids = podvm_supervise::tree::descendants(std::path::Path::new("/proc"), p);
+    if let Some(pty) = kids.into_iter().flatten().find_map(|k| at(k).ok()) {
+        return Some(pty);
+    }
+    writeln!(
+        err,
+        "podvm exec: -t: a pty of the devpts of the run did not open ({first}): the command \
+         gets a terminal of the host's devpts, so `tty` and `ttyname` fail in it \
+         (TODO/gate.md T-2299)"
+    )
+    .unwrap_or(());
+    None
 }
 
 impl Term {
@@ -240,5 +270,21 @@ mod tests {
             open(false, false, None, &mut Vec::new()),
             Ok(None)
         ));
+    }
+
+    /// T-2299: a run whose devpts does not open (no such process) gives
+    /// one line that names the cause and the effect, not a silent pty of
+    /// the host.
+    #[test]
+    fn a_devpts_of_the_run_that_does_not_open_gives_one_line() {
+        let mut err = Vec::new();
+        assert!(inner_pty(i64::from(i32::MAX), &mut err).is_none());
+        let text = String::from_utf8_lossy(&err);
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(
+            text.starts_with("podvm exec: -t: a pty of the devpts of the run did not open"),
+            "{text}"
+        );
+        assert!(text.contains("`tty`"), "{text}");
     }
 }

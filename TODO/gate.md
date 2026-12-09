@@ -6188,7 +6188,7 @@ A Docker container on an ordinary Ubuntu runner (which has AppArmor) can imitate
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6218,3 +6218,15 @@ The cause is not known (-). Candidates, each unchecked (-): `/proc` of the conta
 ## Prove
 
 On a test machine of kind `container`: `cargo test -p podvm --bin podvm run::pty::keys:: && cargo test -p podvm --test pid_init_hidden --test tty_ctty` exits 0 three times in a row, each test either passing or skipping with a line that names the missing host property; on a plain Linux host the same command passes with no skip.
+
+## Done
+
+**Partial (2026-12-09).** Test machine `eph-12091220-ab72` (Incus system container, kernel 6.12.121+deb13-amd64, root, devpts with `ptmxmode=666`). Before: `pid_init_hidden` and `tty_ctty` failed 3 of 3 (`exec -t`: `tty` printed "not a tty"); `keys::the_tree_of_a_live_process_names_its_child` failed 12 of 1000 runs.
+
+Causes (measured, not the candidates of the Premise; `/proc` and devpts are fine here):
+
+1. Two tests, one product fault. As root in this container the run enters through a user namespace, so its init is not dumpable and the mount of the run belongs to the payload's user namespace. `exec` joins that user namespace, and then holds no `CAP_SYS_PTRACE` over the init: `open("/proc/INIT/root/dev/pts/ptmx")` answers EACCES (the same path through a process of the payload opens). `exec::tty::open` dropped the error (`.ok()`) and gave the command a pty of the host's devpts, whose slave has no name in the run. Fix: `inner_pty` in `crates/podvm/src/exec/tty.rs` tries each descendant of the init in turn, and where none opens, writes one line that names the cause and the effect. A unit row pins the line. The tests are unchanged.
+2. The flaky test. `spawn` can return while `/proc/PID/exe` of the child still names the test binary, so `tree_of` counts the child as podvm and `targets` drops it. The test now waits until the child's program differs (`crates/podvm/src/run/pty/keys.rs`). The product effect is a window of microseconds in which a key skips a payload that has not yet run its program: left as is.
+
+After: `pid_init_hidden` and `tty_ctty` pass 3 of 3, `keys` and `exec::tty` pass 3 of 3 and 0 failures in 1000 runs of the `keys` tests. Remaining: the same command on a plain Linux host (no skip, none was added).
+
