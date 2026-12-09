@@ -79,3 +79,43 @@ fn hostname_in_the_environment_yields_to_the_flag_e() {
     hostname_env(&mut env, "n", &["HOSTNAME=mine".to_string()]);
     assert_eq!(env, vec!["HOSTNAME=mine"]);
 }
+
+/// One rule for each name that a tree can hold at `etc/hosts` and
+/// `etc/hostname`: after `write_tree` the name is a regular file with the
+/// new text, and no file outside the tree changed.
+#[test]
+fn write_tree_never_writes_through_a_name_of_the_tree() {
+    use std::os::unix::fs::symlink;
+    type Setup = fn(&Path, &Path);
+    let cases: [(&str, Setup); 4] = [
+        ("hosts link out", |t, o| {
+            symlink(o, t.join("etc/hosts")).unwrap()
+        }),
+        ("hostname link out", |t, o| {
+            symlink(o, t.join("etc/hostname")).unwrap()
+        }),
+        ("dangling link", |t, _| {
+            symlink("/nonexistent/podvm-t2303", t.join("etc/hosts")).unwrap()
+        }),
+        ("regular files", |t, _| {
+            std::fs::write(t.join("etc/hosts"), "9.9.9.9\tkept\n").unwrap()
+        }),
+    ];
+    for (what, setup) in cases {
+        let d = std::env::temp_dir().join(format!("podvm-t2303-{}", podvm_supervise::new_id()));
+        std::fs::create_dir_all(d.join("tree/etc")).unwrap();
+        let out = d.join("outside");
+        std::fs::write(&out, "keep\n").unwrap();
+        setup(&d.join("tree"), &out);
+        write_tree(&d.join("tree"), Some("h3"), &["a:1.2.3.4".to_string()]).unwrap();
+        for n in ["hosts", "hostname"] {
+            let m = std::fs::symlink_metadata(d.join("tree/etc").join(n)).unwrap();
+            assert!(m.is_file(), "{what}: {n}");
+        }
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "keep\n", "{what}");
+        let h = std::fs::read_to_string(d.join("tree/etc/hosts")).unwrap();
+        assert!(h.contains("127.0.0.1\th3\n1.2.3.4\ta\n"), "{what}: {h}");
+        assert_eq!(h.contains("kept"), what == "regular files", "{what}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

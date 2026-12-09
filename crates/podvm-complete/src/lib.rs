@@ -31,6 +31,7 @@ pub mod shm;
 use std::fmt;
 use std::path::Path;
 
+pub use pod_rootfs::write::{Kind, Root};
 pub use pod_rootfs::{Action, Libc};
 
 /// Where the originals of the package sources live while a fixup is

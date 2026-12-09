@@ -3,9 +3,9 @@
 //! no-new-privileges`. The tiers share the bundle of [`super::spec`], and
 //! the files of the container's own tree that hold the name and the hosts.
 
-use std::io::Write;
 use std::path::Path;
 
+use podvm_complete::{Kind, Root};
 use podvm_enter::{Limit, Resource};
 
 /// The name of the sandbox when the caller gives none.
@@ -80,38 +80,26 @@ pub fn hosts_text(existing: Option<&str>, hostname: Option<&str>, added: &[Strin
 }
 
 /// Write `/etc/hostname` and `/etc/hosts` of the container's own tree for
-/// `--hostname` and `--add-host`; no flag, no write. A link at either
-/// name is removed first, so that no write leaves the tree.
+/// `--hostname` and `--add-host`; no flag, no write. The writes are those of
+/// `pod-rootfs` (`Root`, through `podvm-complete`): a link at either name
+/// is replaced and never followed, and no path leaves the tree. Only the
+/// text is of podvm: the completion rewrites each file of a tree, which
+/// these tiers do not want (T-2303).
 pub fn write_tree(rootfs: &Path, hostname: Option<&str>, added: &[String]) -> Result<(), String> {
     if hostname.is_none() && added.is_empty() {
         return Ok(());
     }
-    let etc = rootfs.join("etc");
-    if !std::fs::symlink_metadata(&etc).is_ok_and(|m| m.is_dir()) {
+    let root = Root::open(rootfs).map_err(|e| e.to_string())?;
+    if root.kind("etc").map_err(|e| e.to_string())? != Kind::Dir {
         return Err("etc is no directory of the tree".into());
     }
     let put = |name: &str, text: &str| -> Result<(), String> {
-        let f = etc.join(name);
-        match std::fs::remove_file(&f) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("/etc/{name} of the tree: {e}"))
-            }
-            _ => {}
-        }
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&f)
-            .and_then(|mut o| o.write_all(text.as_bytes()))
+        root.write(&format!("etc/{name}"), text.as_bytes(), 0o644)
+            .map(|_| ())
             .map_err(|e| format!("/etc/{name} of the tree: {e}"))
     };
-    let hosts = etc.join("hosts");
-    // A link is no file of the tree: its target can lie outside it.
-    let existing = std::fs::symlink_metadata(&hosts)
-        .is_ok_and(|m| m.is_file())
-        .then(|| std::fs::read(&hosts).ok())
-        .flatten()
-        .and_then(|b| String::from_utf8(b).ok());
+    // `read_text` is `None` for a link: its target can lie outside the tree.
+    let existing = root.read_text("etc/hosts").map_err(|e| e.to_string())?;
     if let Some(n) = hostname {
         put("hostname", &format!("{n}\n"))?;
     }
