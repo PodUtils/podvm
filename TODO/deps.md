@@ -810,6 +810,32 @@ breakdown was not taken, because a skip is not a pass.
 
 **Amended (2026-12-09), the ceiling raised a sixth time.** The ceiling moves from 10 100 000 to 10 250 000 bytes (call C38, `docs/decisions.md`). Gate run 48311079017 of `61d8704` measured 10 103 544 bytes in CI; the growth of the day is the take of podcrates `v0.91.0` (T-2297) and five fixes (T-2262, T-2289, T-2294, T-2296, T-2302). The cut of `pod-services` waits for podcrates `v0.92.0` (#745).
 
+**Amended (2026-12-09), two cuts with no change of behaviour.** Measured on
+the cloud host at `4c70aa8` (0.2.0-beta.44), with the three interposer
+objects embedded as the gate embeds them: 10 140 472 bytes. CI measured
+about 10 140 000 bytes at `4257b58`.
+
+| Cut | Bytes |
+| --- | --- |
+| `.cargo/config.toml`: `-z pack-relative-relocs` on `x86_64-unknown-linux-musl`. The 22 366 relocations of the static PIE are all `R_X86_64_RELATIVE`; `.rela.dyn` (536 784 bytes) becomes DT_RELR (9 456 bytes). The start code of musl applies DT_RELR, and the binary stays a PIE with ASLR and no PT_INTERP. | -528 312 |
+| `podvm_dispatch::state::VOLS`: the descriptor of a volume is kept as the descriptor plus one (`state::Fd`), so the array has no byte that is not zero. It moves from `.data` to `.bss`. A table test pins the -1 before a set and each value at the edges of `i64`. | -131 584 |
+
+The result is 9 480 576 bytes (-659 896), with 769 424 bytes of headroom
+on the cloud host. The other arches keep RELA: their nightly smoke under
+QEMU is the proof that a change for them needs. Measured and not taken,
+because each one changes more than the size:
+`-C force-unwind-tables=no` (no change: the precompiled `std` keeps its
+tables, and `RUST_BACKTRACE` is a documented path of the panic hook);
+`rust-lld` with `--icf=all` (-140 568 more, but it changes the linker that
+CI uses for `x86_64` and merges functions whose addresses can be
+compared). The candidates of the code: 21 instances of the stable sort in
+the crates of podvm (about 76 000 bytes, an estimate; `sort_unstable` gives
+the same order only where equal keys are equal elements), and in podcrates
+the two `curve25519-dalek` (4 and 5) of `pod-identity` and the two
+instances of `pod_extract::flatten::layers_newest_first` (13 000 bytes
+each). [T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads)
+stays the largest cut.
+
 **Amended (2026-12-03), the ceiling raised a fourth time.** The ceiling moves from 9 500 000 to 9 800 000 bytes (call C33, `docs/decisions.md`). The gate of `d5939f93` (run 47179728441) measured 9 697 816 bytes, against 9 468 440 at `8038b168` before the take of podcrates `v0.88.0` (T-2200). On the cloud host the take adds 196 608 bytes: `.text` +39 360, `.data.rel.ro` +70 288 (the tables `pod_services::builtin::S*` hold 70 216), `.rela.dyn` +42 312, `.rodata` +40 960. `pod_services::get` links each of the 96 built-in services, and podvm reads 7: the other 89 cost 569 344 bytes (a local copy of `pod-services` with the 7 only measured 9 124 376 bytes against 9 693 720). The cut needs podcrates; [T-2203](#t-2203-link-only-the-services-of-pod-services-that-podvm-reads) asks for it and lowers the ceiling after the take. At `e89b2abf` (the take of `pod_guest::{ext4,qcow2,modloop}`) the gate measured 9 722 392 bytes (run 47222367630), and the cloud host measured 9 718 296 with this ceiling: 77 608 bytes of headroom in CI.
 
 **Amended (2026-12-04), one xz stream holds the interposers.** The gate of
