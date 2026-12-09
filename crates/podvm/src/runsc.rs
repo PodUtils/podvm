@@ -25,6 +25,7 @@ use podvm_image::error::EXIT_RUNTIME_ERROR;
 
 pub mod init; // TODO/enter.md T-2007
 pub mod pinned; // TODO/enter.md T-2009
+pub mod process; // TODO/enter.md T-2293
 
 /// The variable that names the `runsc` program; else `runsc` on `PATH`.
 pub const VAR: &str = "PODVM_RUNSC";
@@ -200,7 +201,7 @@ pub fn spec(job: &Job) -> serde_json::Value {
 /// (PodUtils/podvm#751 ask 3): the set in the bounding set, and in the
 /// permitted and the effective sets of uid 0 only; no inheritable and no
 /// ambient capability.
-fn capabilities(job: &Job) -> serde_json::Value {
+pub(crate) fn capabilities(job: &Job) -> serde_json::Value {
     let names = podvm_enter::caps::names_of(job.caps);
     let held = if job.user.0 == 0 {
         names.clone()
