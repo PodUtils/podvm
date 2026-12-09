@@ -21,6 +21,27 @@ Deployed: not deployed; no version change.
 - `docs/limits.md` names the gap of `--network none` on the namespace
   rung.
 
+### Added: the verbs and the record of a box, 2026-12-09
+
+Record: T-2306 and T-2310 (PodUtils/podvm#783).
+Deployed: not deployed; no version change.
+
+- `podvm box ls` lists the boxes from their records: the name, the state,
+  the rung, the image and the directory.
+- `podvm box exec [NAME] -- COMMAND`, `podvm box stop [NAME]`,
+  `podvm box start [NAME]` and `podvm box rm [NAME]` act on the box NAME,
+  or on the box of the current directory. `--name NAME` is the same as
+  the operand NAME.
+- A box that `podvm box stop` stopped is refused by `podvm box exec` and
+  `podvm box -- COMMAND` with exit 125 and the line
+  `start it with: podvm box start NAME`. A box that stopped in another
+  way starts again.
+- The store keeps one record of each box (`boxes/NAME.json`, schema 1),
+  written under the lock of the box. A second `podvm box` in the same
+  directory waits for the first. A signal or an error during the make of
+  a box removes its container and its record.
+- The help and a bad flag of each verb make no file.
+
 ### Added: `podvm box`, a box that stays, named from the directory, 2026-12-09
 
 Record: T-2305 and T-2272 (PodUtils/podvm#783).

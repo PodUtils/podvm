@@ -85,9 +85,12 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
     // (the arguments, the answer)
     let cases: Vec<(Vec<String>, Result<Parsed, i32>)> = vec![
         (s(&[]), run(None, None, &[])),
-        (s(&["--help"]), Ok(Parsed::Help)),
-        (s(&["-h"]), Ok(Parsed::Help)),
-        (s(&["--name", "b1", "--help"]), Ok(Parsed::Help)),
+        (s(&["--help"]), Ok(Parsed::Help(super::USAGE))),
+        (s(&["-h"]), Ok(Parsed::Help(super::USAGE))),
+        (
+            s(&["--name", "b1", "--help"]),
+            Ok(Parsed::Help(super::USAGE)),
+        ),
         (s(&["--", "--help"]), run(None, None, &["--help"])),
         (
             s(&["--", "sh", "-c", "exit 7"]),

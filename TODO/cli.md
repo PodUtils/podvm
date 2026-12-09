@@ -8528,7 +8528,7 @@ In a clean `HOME`: `podvm box -- sh -c 'exit 7'` exits 7, a second `podvm box --
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8544,11 +8544,15 @@ One versioned record for each box under the store (`boxes/NAME.json`, schema 1),
 
 ## Decision
 
--
+The record holds what a box has now: `schema`, `name`, `dir`, `image`, `rung` (the rung of the container record after the last entry), `mounts` (the one bind `DIR:DIR`), `created` and `stopped_reason`. `cpus`, `memory`, `set_digest`, `ports` and `setup` come with the work that gives them a value (T-2309, T-2308, T-2310), not as an empty field. podvm reads a record only where it is a regular file of this user that others cannot read (`pod_core::files::read_private_up_to`, at most 64 KiB); each other schema, a field of the wrong kind and a name that is not the name of the file are refused by name. The lock of a box (`locks/box-NAME.lock`, `pod_core::lock::FileLock`, a wait of at most 600 s with one line) is held across each read, change and write of the box and its record, so a second `podvm box` in the same directory waits and then takes the box that the first made; the race branch of T-2305 is gone. Under that lock the store has no container of the name before `run -d`, so the undo step of the provision (`podvm rm -f NAME`) removes only the box that this make made. A box of T-2305 with no record gets one at its next entry. A `podvm stop NAME` outside `podvm box` leaves `stopped_reason` null, and the box starts again at the next entry.
 
 ## Prove
 
 `podvm box rebuild` keeps `cpus`, `memory`, the mounts and the disks; a SIGINT during the first `podvm box` leaves no container, guest, disk or record (`podvm ps -a` and the store); a record of an unknown schema is refused by name; a table test pins the record.
+
+## Done
+
+**Partial (2026-12-09).** The record and the provision. `crates/podvm/src/boxes/record.rs` keeps `boxes/NAME.json` under the root of the store (schema 1, mode 0600, one atomic replace of `pod_core::files::replace`); `boxes/keep.rs` makes a new box in a `pod_core::provision::Provision`: the container or guest of `run -d` and the record are its resources, and the record is written last, before the commit. A box that is in the store with a record and no container is made again from the record (`podvm box start`). The cloud host (root, no `/dev/kvm`), a clean `HOME`: `podvm box --image mirror.gcr.io/library/python:3.12-slim -- true` with SIGINT to its process group 2 s into the pull: `run -d` ended with 130, the process ended by SIGINT, and `podvm ps -a` and `boxes/` had no part of the box. After `podvm rm -f` of a box, `podvm box ls` showed it as `missing`, and `podvm box start NAME` made it again from its record (the image `busybox:1.36` of the record, the directory of the record). The table test `the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know` (each `stopped_reason`, and 9 changes of a good record: schema 2, a schema that is text, an unknown reason, a reason that is no text, no image, a relative directory, another mount, another name, no JSON) passes. Remaining: the disks of `~/.cargo`, `target/` and the home (T-2110) and `rm --keep-data`, `volumes`, `rebuild` (T-2310), the fields `cpus`, `memory`, `set_digest`, `ports` and `setup`, and the named errors of a full disk and a wrong owner of #712.
 
 # T-2307: The rung of a box and its isolation grade: each rung, `--trust` and exit 79
 
@@ -8644,7 +8648,7 @@ The table test of the size (each fact, the caps, a host below the floor); on a K
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8660,11 +8664,15 @@ Each verb is a row of the parity table under `box` and an arm of the parse; each
 
 ## Decision
 
--
+A verb is the first word after `box`; each verb takes NAME as an operand or as `--name NAME`, and NAME is the box of the current directory where none is given. `exec` takes the command after `--` only, so a NAME and a command cannot be read as each other. `podvm box -- COMMAND` is `exec` of the box of the directory: it also refuses a box that `podvm box stop` stopped (exit 125, the line of the issue). `rm` removes a box that runs, with no `-f`: a box is removed by name, and its directory stays. `rm --keep-data` waits for the disks of T-2306: with no disk, the flag would change nothing.
 
 ## Prove
 
 `tests/cli_contract.rs` and `tests/box_verb.rs` cover each verb of the box; `podvm box stop NAME` then `podvm box exec NAME -- true` exits non-zero with the line `start it with: podvm box start NAME`; `podvm box ls` lists only boxes.
+
+## Done
+
+**Partial (2026-12-09).** The verbs `ls`, `exec`, `stop`, `start` and `rm` (`crates/podvm/src/boxes/verbs.rs`): a row of each under `box ls`, `box exec`, `box stop`, `box start` and `box rm`, and a usage of each that the help and the manual print (`man.rs` reaches a subverb by its words). Each one reads the record of T-2306 and calls the verbs of podvm (`stop`, `start`, `exec`, `rm -f`) from `/proc/self/exe`; `ls` reads the records, not the table of containers. The cloud host (root, no `/dev/kvm`), a clean `HOME`, the directory `.../work/demo`: `podvm box -- true` made `box-demo-4c2c8b` (exit 0); `podvm box ls` listed it as `running` on the rung `namespace`; `podvm box stop` printed the name (exit 0) and `ls` gave `stopped (user)`; `podvm box exec -- true` and `podvm box -- true` each exited 125 with `podvm box: the box box-demo-4c2c8b was stopped with podvm box stop; start it with: podvm box start box-demo-4c2c8b`; `podvm box start` exited 0; `podvm box exec -- sh -c 'exit 4'` exited 4; after `podvm stop` outside the box, `podvm box exec -- cat /etc/debian_version` started it and printed `13.8`; `podvm box rm` of each box exited 0, `podvm box ls` printed the header only and `podvm ps -a` no row, and no process of podvm stayed. In a second clean `HOME`, `--help` (0) and `--bogus` (125) of each verb left the directory as it was (`find`). The tables `the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest` (31 cases), `the_verbs_of_the_parse_are_the_rows_of_box`, `the_table_of_ls_aligns_each_column`, the zero-mutation table of `tests/box_verb.rs` (21 cases) and `the_verbs_of_a_box_follow_its_record` pass. Remaining: `up`, `new`, `attach`, `ssh`, `stat`, `logs`, `url`, `restart`, `rm --keep-data`, `cp`, `expose`, `fork`, `rebuild`, `provision`, `volumes`, `gc`, and the idle and TTL timers that write `stopped_reason` `idle` and `ttl`.
 
 # T-2311: Remote boxes: `--remote TARGET` and `PODVM_BOX_HOST` over podssh
 
