@@ -1,11 +1,18 @@
 //! The guest's view of a loopback proxy (TODO/net.md T-1665, issue 184).
 //!
 //! On the machine tier, `127.0.0.1` in the guest is the guest (F29). QEMU's
-//! user-mode network gives the host's loopback at the gateway 10.0.2.2, so
+//! user-mode network gives the host's loopback at the gateway 10.0.2.2 (a
+//! QEMU with no `host-loopback` option), so
 //! each proxy variable of the payload whose host is `127.0.0.1`,
-//! `localhost` or `::1` is rewritten to 10.0.2.2. The scheme, the
+//! `localhost` or `::1` is rewritten to [`PROXY_ADDR`]. The scheme, the
 //! credentials, the port and the rest stay byte for byte: a password with
 //! `@` survives, and a percent escape is not decoded.
+//!
+//! TODO/machine.md T-2296: the QEMU of podos closes the loopback of the
+//! host with `host-loopback=off`, and libslirp serves a `guestfwd` on no
+//! gateway address. So the host is [`PROXY_ADDR`], where the machine tier
+//! forwards the proxy port to the loopback of the host
+//! (`guest::loopback`), with each QEMU.
 //!
 //! ⛔ An error never holds the value: a proxy URL can hold a credential.
 
@@ -21,10 +28,21 @@ pub const VARS: &[&str] = &[
     "ftp_proxy",
 ];
 
-/// The host loopback, as the guest of QEMU's user-mode network sees it.
-pub const GATEWAY: &str = "10.0.2.2";
+/// The address of the host's loopback proxy in the guest.
+pub use super::guest::loopback::PROXY_ADDR;
 
-/// The URL with a loopback host rewritten to [`GATEWAY`], the URL unchanged
+/// The port of `url` where its host is `host`: the host after the last
+/// `@` of the authority, as [`rewrite`] reads it.
+pub fn port_at(url: &str, host: &str) -> Option<u16> {
+    let rest = &url[url.find("://")? + 3..];
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let (h, p) = hostport.rsplit_once(':')?;
+    (h == host).then(|| p.parse().ok()).flatten()
+}
+
+/// The URL with a loopback host rewritten to [`PROXY_ADDR`], the URL unchanged
 /// where its host is another, or the reason why it cannot be read (no
 /// scheme, no port). The reason never holds the URL.
 pub fn rewrite(url: &str) -> Result<String, &'static str> {
@@ -67,7 +85,7 @@ pub fn rewrite(url: &str) -> Result<String, &'static str> {
     if !loopback {
         return Ok(url.to_string());
     }
-    Ok(format!("{scheme}{userinfo}{GATEWAY}:{port}{tail}"))
+    Ok(format!("{scheme}{userinfo}{PROXY_ADDR}:{port}{tail}"))
 }
 
 /// The environment of a guest with each proxy variable rewritten, or the
@@ -79,7 +97,7 @@ pub fn rewrite_env(env: &[String]) -> Result<Vec<String>, String> {
                 rewrite(v).map(|u| format!("{k}={u}")).map_err(|why| {
                     format!(
                         "{k} cannot be given to the guest: {why}. podvm rewrites a loopback \
-                         proxy to the gateway {GATEWAY} and needs the scheme and the port \
+                         proxy to {PROXY_ADDR} and needs the scheme and the port \
                          for it (TODO/net.md T-1665)"
                     )
                 })
@@ -97,25 +115,25 @@ mod tests {
     fn a_loopback_proxy_moves_to_the_gateway_byte_for_byte() {
         assert_eq!(
             rewrite("http://127.0.0.1:3128").unwrap(),
-            "http://10.0.2.2:3128"
+            "http://10.0.2.101:3128"
         );
         assert_eq!(
             rewrite("http://localhost:8080/").unwrap(),
-            "http://10.0.2.2:8080/"
+            "http://10.0.2.101:8080/"
         );
         assert_eq!(
             rewrite("socks5h://[::1]:1080").unwrap(),
-            "socks5h://10.0.2.2:1080"
+            "socks5h://10.0.2.101:1080"
         );
         // A password with `@` survives, at the last `@` of the authority.
         assert_eq!(
             rewrite("http://user:p@ss@w0rd@127.0.0.1:3128").unwrap(),
-            "http://user:p@ss@w0rd@10.0.2.2:3128"
+            "http://user:p@ss@w0rd@10.0.2.101:3128"
         );
         // A percent escape is not decoded.
         assert_eq!(
             rewrite("http://us%40er:p%3Ass%25@127.0.0.1:3128").unwrap(),
-            "http://us%40er:p%3Ass%25@10.0.2.2:3128"
+            "http://us%40er:p%3Ass%25@10.0.2.101:3128"
         );
         // Another host stays as it is.
         assert_eq!(

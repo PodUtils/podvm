@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the default NIC of a machine guest closes the loopback of the host, 2026-12-09
+
+Record: T-2296 (PodUtils/podos#35).
+Deployed: not deployed; no version change.
+
+- The default user-mode NIC of the machine tier now has
+  `host-loopback=off` where the QEMU has that option (the QEMU of podos
+  in `podos-20261208-22f8048` and later). A guest connect to `10.0.2.2:PORT`
+  then fails, and `-p` (`hostfwd`) still works. podvm reads
+  `-netdev user,help` once for each QEMU program.
+- A QEMU with no such option (an older store copy, PATH, `PODVM_QEMU`)
+  runs as before, and the loopback of the host stays open. `--verbose` and
+  `podvm doctor` say so. The store QEMU has the option when podcrates
+  moves its pin of the podos release.
+- `--podvm-net none` and `--network broker` are unchanged.
+- A proxy of the payload on `localhost` is now `10.0.2.101:PORT` in the
+  guest, with a forward of that port to the loopback of the host, with each
+  QEMU. It was `10.0.2.2:PORT`; libslirp serves no forward on the gateway.
+- The addresses of the host itself stay reachable (COORD-321).
+
 ### Changed: podcrates `v0.91.0`; r64m and arm64chroot from the release of podos; `.Size` counts a repeated layer once, 2026-12-09
 
 Record: T-2297 (PodUtils/podcrates#321).

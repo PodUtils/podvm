@@ -206,9 +206,16 @@ fn user_net(qemu: &super::machine_state::Qemu, report: &mut Doctor) {
                 .lines()
                 .any(|l| l.trim() == "user") =>
         {
+            // TODO/machine.md T-2296: the option that shuts the loopback.
+            let loopback = if crate::machine::guest::loopback::knows(&q) {
+                "it has host-loopback=off, which a guest run sets"
+            } else {
+                "it has no host-loopback option, so the loopback of the host stays reachable \
+                 at 10.0.2.2 (the QEMU of podos-20261208-22f8048 or later has it)"
+            };
             report.ok(
                 "scope.user-net",
-                format!("{} has the user netdev", q.display()),
+                format!("{} has the user netdev; {loopback}", q.display()),
             )
         }
         Ok(_) => report.missing(
