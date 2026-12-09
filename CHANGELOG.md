@@ -61,6 +61,35 @@ Deployed: not deployed; no version change.
   the run goes on as before.
 - `PODVM_PROC=require` stops such a run with that line and exit 125.
 
+### Fixed: `podvm doctor` no longer refuses a host that only has to fetch QEMU, 2026-12-08
+
+Record: T-2291 (PodUtils/podvm#804).
+Deployed: not deployed; no version change.
+
+- On a host with no QEMU on PATH and an empty store, `doctor` exited 1
+  and ended with `machine profile: refused`, although the first run of
+  the machine tier fetches the pinned QEMU. The legs ran PATH only, and
+  a QEMU in the store was not seen either. The machine profile now has
+  three states, from one table (`doctor/machine_state.rs`) that gives
+  the text, the rung rows and the JSON key `machine_state`:
+  `available` (a QEMU of the run is there: `PODVM_QEMU`, the store or
+  PATH), `fetchable` (none yet, and the store pins one for this host:
+  `machine profile: available after a fetch (QEMU 11.1.3, N MiB, ...)`,
+  exit 0) and `refused` (no PATH QEMU and no pin for the host, a failed
+  fetch, or another leg fails: exit 1, with the missing pieces named).
+- A check that did not run prints `skip`, not `fail`, and never moves
+  the exit code. The two emulator legs and `scope.user-net` are `skip`
+  where a run takes the store QEMU or fetches it. In the fetchable case
+  the rung rows `machine-kvm`, `machine-tcg` and `pvm` read `not_tested`
+  with the reason. `doctor --help` documents which lines set the exit
+  code.
+- New: `podvm doctor --fetch` fetches the QEMU with its firmware and the
+  guest kernel of the default run into the store, then checks again. A
+  failed fetch makes the profile `refused` with the cause (exit 1).
+- Not done: doctor does not test the network or the space of the store
+  for the fetchable state (the text says so); `doctor --fetch` fetches
+  no guest image; the guest kernel size is not in the profile line.
+
 ### Fixed: the banner no longer says that a `/proc` is provided from the directory of the image, 2026-12-08
 
 Record: T-2287 (PodUtils/podvm#800).

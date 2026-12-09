@@ -38,6 +38,10 @@ pub(super) fn runsc(x: &Facts) -> Row {
     row.with("pinned", pinned)
 }
 
+/// The fix of a refusal that no leg explains (T-2291).
+const FETCH_FIX: &str = "install a qemu-system-x86_64, or run `podvm doctor --fetch` where the \
+     store pins a QEMU for this host";
+
 /// The machine tier with KVM and with TCG, and the pvm tier.
 pub(super) fn machine_rows(x: &Facts) -> Vec<Row> {
     let a = x.assessed;
@@ -62,11 +66,28 @@ pub(super) fn machine_rows(x: &Facts) -> Vec<Row> {
         Ok(_) => "tcg".to_string(),
         Err(e) => format!("refused: {e}"),
     };
-    let tier_refusal = a.refusal();
+    use super::super::machine_state::Standing;
+    // T-2291: the standing reads the QEMU that a run takes, not PATH alone.
+    let tier_refusal = match &x.machine {
+        Standing::Refused(why) => Some(format!("machine tier refused: {why}")),
+        _ => None,
+    };
     let blocked_fix = a
         .tcg_blocked_by
         .first()
-        .map(|n| super::super::fix_for(n, leg(n)));
+        .map(|n| super::super::fix_for(n, leg(n)))
+        .or_else(|| tier_refusal.as_ref().map(|_| FETCH_FIX.to_string()));
+    // A QEMU that a run fetches: the rows are not tested, and doctor
+    // fetches nothing without --fetch.
+    if let Standing::Fetchable(what) = &x.machine {
+        let why = format!(
+            "no QEMU is there yet, and the first run of the machine tier fetches it ({what}); \
+             `podvm doctor --fetch` fetches it now"
+        );
+        return ["machine-kvm", "machine-tcg", "pvm"]
+            .map(|n| Row::untested(n, why.clone()).with("state", "fetchable"))
+            .to_vec();
+    }
 
     let kvm = match (&tier_refusal, kvm_ok, &accel) {
         (Some(r), _, _) => Row::no("machine-kvm", r.clone(), blocked_fix.clone()),
@@ -102,12 +123,16 @@ pub(super) fn machine_rows(x: &Facts) -> Vec<Row> {
         kvm
     };
 
-    let tcg = match (&tier_refusal, a.profile) {
+    let profile = match &x.machine {
+        Standing::Available(p) => Some(*p),
+        _ => None,
+    };
+    let tcg = match (&tier_refusal, profile) {
         (Some(r), _) => Row::no("machine-tcg", r.clone(), blocked_fix.clone()),
         (None, Some(_)) => Row::yes("machine-tcg"),
         (None, None) => Row::untested("machine-tcg", "the legs gave no profile".into()),
     }
-    .with("profile", a.profile.map(Profile::word).unwrap_or("none"))
+    .with("profile", profile.map(Profile::word).unwrap_or("none"))
     .with("grade", podvm_probe::kvm::grade(false, x.backend))
     .with("accelerator", accel_word);
 

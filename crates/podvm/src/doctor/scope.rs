@@ -12,11 +12,15 @@ use podvm_probe::sys;
 pub const SPACE_FLOOR: u64 = 2 << 30;
 
 /// Each check of the group.
-pub fn examine(store_root: Option<&std::path::Path>, report: &mut Doctor) {
+pub(super) fn examine(
+    store_root: Option<&std::path::Path>,
+    qemu: &super::machine_state::Qemu,
+    report: &mut Doctor,
+) {
     native_static(report);
     openat2(report);
     landlock(report);
-    user_net(report);
+    user_net(qemu, report);
     emulate(report);
     incus(report);
     proxy(report);
@@ -168,7 +172,17 @@ fn landlock(report: &mut Doctor) {
 }
 
 /// User-mode networking of the machine tier: the emulator's `user` netdev.
-fn user_net(report: &mut Doctor) {
+fn user_net(qemu: &super::machine_state::Qemu, report: &mut Doctor) {
+    // T-2291: a QEMU that a run fetches is not a missing capability.
+    if let super::machine_state::Qemu::Fetchable { .. } = qemu {
+        return report.skip(
+            "scope.user-net",
+            "no qemu-system-x86_64 on PATH and no store copy yet; the first run of the machine \
+             tier fetches the static QEMU of the store (TODO/machine.md T-1875), and then this \
+             check runs"
+                .into(),
+        );
+    }
     // TODO/machine.md T-1875: the store copy counts where it is there; a
     // run fetches it where the host has no QEMU.
     // T-2284: the rule of a run: PODVM_QEMU, the store copy, then PATH.
@@ -176,9 +190,9 @@ fn user_net(report: &mut Doctor) {
     let Some(q) = crate::qemu_choice::look(&host, "qemu-system-x86_64").map(|c| c.program) else {
         report.missing(
             "scope.user-net",
-            "no qemu-system-x86_64 on PATH and no store copy yet".into(),
-            "the first run of the machine tier fetches the static QEMU of the store \
-             (TODO/machine.md T-1875), or install a qemu-system-x86_64 built with libslirp"
+            "no qemu-system-x86_64 on PATH, no store copy, and no fetch that can give one".into(),
+            "install a qemu-system-x86_64 built with libslirp, or run `podvm doctor --fetch` \
+             where the store pins a QEMU for this host (TODO/machine.md T-1875)"
                 .into(),
         );
         return;

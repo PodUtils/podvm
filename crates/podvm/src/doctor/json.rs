@@ -41,6 +41,7 @@ impl Doctor {
             "fixes": self.fixes,
             "unmeasured": self.unrunnable,
             "machine_profile": profile,
+            "machine_state": self.machine.as_ref().map(|m| m.word()),
             "exit": self.exit_code(strict),
         })
     }

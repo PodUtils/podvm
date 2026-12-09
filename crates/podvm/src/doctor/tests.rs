@@ -218,6 +218,7 @@ fn bare_facts<'a>(
             Some("start one".into()),
         )),
         interposer: (true, false),
+        machine: machine_state::standing(a, &machine_state::Qemu::OnPath),
     }
 }
 
@@ -309,6 +310,7 @@ fn the_json_document_and_the_text_come_from_one_table() {
             "exit",
             "fixes",
             "machine_profile",
+            "machine_state",
             "rungs",
             "schema",
             "selected",

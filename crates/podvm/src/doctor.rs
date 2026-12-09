@@ -25,7 +25,7 @@ use podvm_probe::machine::{self, Assessment};
 use podvm_probe::verdict::Verdict;
 
 pub const DOCTOR_USAGE: &str = "\
-usage: podvm doctor [--strict] [--json] [store_exec]
+usage: podvm doctor [--strict] [--json] [--fetch] [store_exec]
 
   Check what this machine can run and say how to fix what it cannot:
   the machine legs with one fix line per missing piece, the disk free
@@ -48,11 +48,34 @@ usage: podvm doctor [--strict] [--json] [store_exec]
   this host, as `system info` does. A row is a prediction of this
   process's context; a run checks again (TODO/cli.md T-2273).
 
+  The last line, `machine profile:`, has three states, and the JSON key
+  `machine_state` gives the same word (TODO/cli.md T-2291):
+    available   a QEMU of the run is there: PODVM_QEMU, the store copy or
+                PATH. Profile `full` (KVM) or `tcg`. Exit 0.
+    fetchable   no QEMU is there yet and the store pins one for this host:
+                the first run of the machine tier fetches it. The line
+                reads `available after a fetch (...)`; doctor does not
+                test the network. The legs that need the QEMU print
+                `skip`, and the rung rows of the machine tier read
+                not_tested. Exit 0.
+    refused     the host cannot run QEMU: no QEMU on PATH and no pin for
+                this host, a fetch that failed, or another leg of the
+                tier fails. The line names the missing pieces. Exit 1.
+  A line that starts with `skip` is a check that did not run: it never
+  moves the exit code. Only a line that starts with `fail` (exit 1) and,
+  under --strict, `MISSING` moves it; `note`, `cannot` and `ok` never do.
+
+  --fetch      fetch the pinned QEMU with its firmware and the guest
+               kernel into the store first (the fetch of a run, bounded by
+               its retries and its checks of size and sha256; it prints
+               one line on stderr for each step and each failure), then
+               check again. A fetch that fails makes the profile
+               `refused` with the cause, so the exit code is 1.
   --strict     exit 1 on a MISSING of the scope group as well.
   --json       print one JSON document on stdout, from the same table as
                the text, with the keys schema (1), selected, rungs,
-               assets, checks, fixes, unmeasured, machine_profile and
-               exit. Each rung and asset has rung or asset, available
+               assets, checks, fixes, unmeasured, machine_profile,
+               machine_state and exit. Each rung and asset has rung or asset, available
                (true, false or not_tested), reason, fix and evidence.
                Other lines go to stderr. The exit code is the code of
                the text mode.
@@ -79,6 +102,9 @@ pub enum Status {
     Missing,
     /// The scope group (T-1667): absent, and this host cannot get it.
     Cannot,
+    /// The check did not run, and a run does what it needs (T-2291): the
+    /// QEMU that a run fetches. It never moves the exit code.
+    Skip,
 }
 
 impl Status {
@@ -89,6 +115,7 @@ impl Status {
             Status::Fail => "fail",
             Status::Missing => "MISSING",
             Status::Cannot => "cannot",
+            Status::Skip => "skip",
         }
     }
 }
@@ -115,6 +142,8 @@ pub struct Doctor {
     pub assets: Vec<rungs::Row>,
     /// The rung that a default `podvm run` enters.
     pub selected: Option<rungs::Selected>,
+    /// The standing of the machine tier (T-2291).
+    pub machine: Option<machine_state::Standing>,
 }
 
 impl Doctor {
@@ -141,6 +170,15 @@ impl Doctor {
             detail,
         });
         self.fixes.push(fix);
+    }
+
+    /// A check that did not run because a run gets what it needs (T-2291).
+    pub fn skip(&mut self, name: &str, detail: String) {
+        self.checks.push(Check {
+            name: name.to_string(),
+            status: Status::Skip,
+            detail,
+        });
     }
 
     /// A capability of the scope group that is absent, with its fix.
@@ -235,11 +273,13 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     let mut store_exec = false;
     let mut strict = false;
     let mut json = false;
+    let mut fetch = false;
     for a in args {
         match a.as_str() {
             "-h" | "--help" => help = true,
             "--strict" => strict = true,
             "--json" => json = true,
+            "--fetch" => fetch = true,
             "store_exec" if !store_exec => store_exec = true,
             other if other.starts_with('-') => {
                 if let Err(c) = crate::parity::admit(verb, other, DOCTOR_USAGE) {
@@ -263,23 +303,32 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
         eprint!("{DOCTOR_USAGE}");
         return podvm_image::error::EXIT_FLAG_ERROR;
     }
+    if store_exec && fetch {
+        eprintln!("podvm doctor: store_exec prints one text row, and --fetch does not apply to it");
+        eprint!("{DOCTOR_USAGE}");
+        return podvm_image::error::EXIT_FLAG_ERROR;
+    }
     if store_exec {
         return store_exec_row();
     }
+    // T-2291: the fetch comes before the probe, so that the legs and the
+    // standing read the store after it.
+    let mut report = Doctor::default();
+    let failed = if fetch {
+        fetch_store(&mut report)
+    } else {
+        None
+    };
     let findings = podvm_probe::run();
     let assessed = machine::assess(&findings);
-    // PodUtils/podvm#491: a refusal names the legs that block every
-    // profile of the machine tier.
-    let profile = match assessed.profile {
-        Some(machine::Profile::Full) => "full".to_string(),
-        Some(machine::Profile::Tcg) => "tcg".to_string(),
-        None => format!(
-            "refused (the machine tier needs: {})",
-            assessed.tcg_blocked_by.join(", ")
-        ),
-    };
-    let mut report = Doctor::default();
-    examine_legs(&assessed, &mut report);
+    // PodUtils/podvm#491, T-2291: the standing of the machine tier reads
+    // the QEMU that a run takes (the store first), not PATH alone.
+    let host = crate::qemu_choice::Host::here("PODVM_QEMU", "qemu-system-x86_64");
+    let qemu = machine_state::qemu(&host, machine_state::pin_for_host(), failed.as_deref());
+    let standing = machine_state::standing(&assessed, &qemu);
+    let profile = standing.line();
+    report.machine = Some(standing);
+    examine_legs(&assessed, &qemu, &mut report);
     examine_ceiling(&mut report);
     examine_memfd_exec(
         podvm_probe::probes::chroot_usable(&findings),
@@ -301,7 +350,7 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     let store_root = store.as_ref().ok().map(|s| s.root());
     // T-1667: the scope group. T-2273: the rung group reads the same
     // findings and the scope rows.
-    scope::examine(store_root, &mut report);
+    scope::examine(store_root, &qemu, &mut report);
     let selection = podvm_probe::select::Selection::choose(&findings);
     let selected = rungs::selected(&findings, &selection);
     let facts = rungs::measure(&findings, &assessed, store_root, &report);
@@ -397,7 +446,8 @@ fn store_exec_row_at(dir: &std::path::Path) -> i32 {
 /// tier runs on. A required leg the findings never measured is
 /// unrunnable rather than failed: a fix for an unmeasured leg is a
 /// guess (TODO/cli.md T-1337).
-fn examine_legs(assessed: &Assessment, report: &mut Doctor) {
+fn examine_legs(assessed: &Assessment, qemu: &machine_state::Qemu, report: &mut Doctor) {
+    use machine_state::Qemu;
     for leg in &assessed.legs {
         let Some(outcome) = &leg.outcome else {
             if assessed.tcg_blocked_by.contains(&leg.name) {
@@ -407,8 +457,20 @@ fn examine_legs(assessed: &Assessment, report: &mut Doctor) {
             }
             continue;
         };
+        let emulator_leg = leg.name == machine::EMU_LEG || leg.name == machine::ACCEL_LEG;
         match outcome.verdict {
             Verdict::Ok => report.ok(leg.name, leg.detail()),
+            // T-2291: the legs run the QEMU of PATH. Where a run takes
+            // another (the store, or a fetch to come), they did not
+            // measure it, and a leg that did not run is not a failure.
+            _ if emulator_leg && matches!(qemu, Qemu::Chosen(_) | Qemu::Fetchable { .. }) => report
+                .skip(
+                    leg.name,
+                    format!(
+                        "{}; a run takes the QEMU of the store, not PATH",
+                        leg.detail()
+                    ),
+                ),
             _ if leg.name == machine::KVM_LEG => report.note(
                 leg.name,
                 format!(
@@ -423,6 +485,41 @@ fn examine_legs(assessed: &Assessment, report: &mut Doctor) {
             _ => report.fail(leg.name, leg.detail(), fix_for(leg.name, leg.detail())),
         }
     }
+}
+
+/// T-2291: `--fetch`. The QEMU with its firmware, then the guest kernel of
+/// the default run, into the store. Each step prints its lines on stderr
+/// (the fetch of a run). Returns the line of a failed QEMU fetch, which the
+/// standing reads; a failed kernel fetch is a failed check with its fix.
+fn fetch_store(report: &mut Doctor) -> Option<String> {
+    let mut failed = None;
+    if machine_state::pin_for_host().is_some() {
+        if let Err(code) = crate::windows::tools::ensure("doctor") {
+            failed = Some(format!("exit {code}, the line above names the cause"));
+        }
+    } else {
+        eprintln!("podvm doctor: the store pins no QEMU for this host; --fetch fetches none");
+    }
+    match podvm_image::open_store() {
+        Ok(store) => {
+            let arch = crate::machine::guest::arch::Arch::host();
+            if let Err(e) = crate::machine::guest::arch::kernel(store.root(), arch, "doctor", false)
+            {
+                report.fail(
+                    "fetch.kernel",
+                    format!("the guest kernel is not in the store: {e}"),
+                    "check the network and the space of the store, then run `podvm doctor --fetch` again"
+                        .into(),
+                );
+            }
+        }
+        Err(e) => report.fail(
+            "fetch.kernel",
+            format!("podvm cannot open its store: {e}"),
+            "set PODVM_STORE to a writable directory".into(),
+        ),
+    }
+    failed
 }
 
 /// The remedy for one failed required leg. Each names the command that
@@ -475,6 +572,7 @@ fn examine_memfd_exec(chroot_ok: bool, probe: &podvm_enter::memfd::MemfdExec, re
 }
 
 mod ceiling;
+mod machine_state; // TODO/cli.md T-2291
 use ceiling::*;
 mod json; // TODO/cli.md T-2273
 mod rungs; // TODO/cli.md T-2273

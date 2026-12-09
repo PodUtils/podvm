@@ -164,6 +164,8 @@ pub struct Facts<'a> {
     pub incus: Option<(super::Status, String, Option<String>)>,
     /// The interposer objects that this binary carries (glibc, musl).
     pub interposer: (bool, bool),
+    /// The standing of the machine tier (T-2291).
+    pub machine: super::machine_state::Standing,
 }
 
 /// Run `f` in a thread and wait at most `bound`: `Err` with one line
@@ -226,6 +228,9 @@ pub fn measure<'a>(
         runsc_pinned,
         native_static,
         incus,
+        machine: report.machine.clone().unwrap_or_else(|| {
+            super::machine_state::Standing::Refused("the standing was not measured".into())
+        }),
         interposer: (
             crate::interpose::object(crate::interpose::Libc::Gnu).is_some(),
             crate::interpose::object(crate::interpose::Libc::Musl).is_some(),
