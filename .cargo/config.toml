@@ -8,7 +8,13 @@
 target = "x86_64-unknown-linux-musl"
 
 [target.x86_64-unknown-linux-musl]
-rustflags = ["-C", "target-feature=+crt-static"]
+# TODO/deps.md T-0910: `-z pack-relative-relocs` writes the relative
+# relocations of the static PIE as DT_RELR, not as RELA. The start code of
+# musl (1.2.4 and later) applies them, and the binary stays a PIE with ASLR.
+# Measured 2026-12-09: `.rela.dyn` of 536 784 bytes became `.relr.dyn` of
+# 9 456 bytes, and the release `podvm` lost 528 312 bytes. A GNU ld before
+# 2.38 ignores the option with a warning and writes RELA as before.
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=-Wl,-z,pack-relative-relocs"]
 
 # ⭐ `zig cc` as the C cross-compiler for the shipping target.
 #
