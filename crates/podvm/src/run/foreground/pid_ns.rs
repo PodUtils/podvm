@@ -8,6 +8,7 @@
 //! image lock (T-0204).
 
 use super::*;
+use pod_hostprobe::sys;
 
 /// The words of pod-enter's refusal of a PID namespace on an entry that
 /// has none: its fallback to chroot (`namespace_entry`) and the chroot
@@ -31,6 +32,35 @@ pub(super) fn refused(e: &podvm_enter::Error) -> bool {
     e.to_string().contains(REFUSAL)
 }
 
+/// The steps of pod-enter's refusal that a PID namespace causes. A
+/// refusal at another step (a mount, the pivot) does not depend on it.
+const PID_STEPS: [&str; 3] = [
+    "clone(CLONE_NEWPID)",
+    "CLONE_NEWUSER | CLONE_NEWPID)",
+    "under the init of the PID namespace",
+];
+
+/// Can the second entry with no PID namespace end other than in a second
+/// refusal? A payload of host uid 0 refuses the chroot fallback of pod-enter
+/// (its T-1637), so where the first refusal came from a step that the PID
+/// namespace does not cause (the pivot that AppArmor or a read-only
+/// root refuses), the second entry fails at the same step, and its child
+/// prints the line of each refused optional mount (the `/proc` line) a
+/// second time (T-2288, run 48264520563). Any other payload still falls
+/// back to chroot on the second entry.
+fn retry_helps(e: &podvm_enter::Error, root_payload: bool) -> bool {
+    let text = e.to_string();
+    !root_payload || PID_STEPS.iter().any(|s| text.contains(s))
+}
+
+/// True where the caller is uid 0 and the plan names no other user: the
+/// payload is uid 0 of the host.
+fn root_payload(plan: &Plan) -> bool {
+    // SAFETY: geteuid cannot fail and takes no argument.
+    let euid = unsafe { sys::sys(sys::SYS_GETEUID, [0; 6]) }.unwrap_or(1);
+    euid == 0 && plan.userns_ids.is_none_or(|(u, _)| u == 0)
+}
+
 /// The entry of the namespace rung. Where pod-enter falls back to chroot
 /// (a mount that the host refused after the probe; since podcrates
 /// `v0.87.0` an image with no `/tmp` no longer does, TODO/deps.md T-2128),
@@ -45,7 +75,7 @@ pub(super) fn spawn(
     err: &mut dyn Write,
 ) -> podvm_enter::Result<podvm_enter::Child> {
     match podvm_enter::spawn_namespace(root, plan, err) {
-        Err(e) if plan.pid_namespace && refused(&e) => {
+        Err(e) if plan.pid_namespace && refused(&e) && retry_helps(&e, root_payload(plan)) => {
             plan.pid_namespace = false;
             plan.relay_title = None;
             held.hand_to_payload().map_err(|h| {
@@ -106,6 +136,25 @@ mod tests {
             podvm_enter::Error::NotFound("sh".into()),
         ] {
             assert!(!refused(&other), "{other}");
+        }
+    }
+
+    /// One table: the retry with no PID namespace runs where it can change
+    /// the outcome, and not where it prints the same refusal again.
+    #[test]
+    fn the_retry_runs_only_where_it_can_change_the_outcome() {
+        let pivot = "the PID namespace needs the namespace rung, and the namespace rung \
+                     refused at pivot_root into the root (EPERM (1))";
+        let pid = "the PID namespace needs the namespace rung, and the namespace rung \
+                   refused at clone(CLONE_NEWUSER | CLONE_NEWPID) (EPERM (1))";
+        for (text, root, want) in [
+            (pivot, true, false),
+            (pivot, false, true),
+            (pid, true, true),
+            (pid, false, true),
+        ] {
+            let e = podvm_enter::runtime(text);
+            assert_eq!(retry_helps(&e, root), want, "{text} root={root}");
         }
     }
 }

@@ -6173,6 +6173,10 @@ A Docker container on an ordinary Ubuntu runner (which has AppArmor) can imitate
 
 **Partial (2026-12-09).** `4d476f76` adds the workflow `colab.yml` and `scripts/dev/colab-like.sh`. The first run, 48260404466, stopped in the probe of the profile with exit 2: mount(8) of util-linux tries again read-only after EACCES and prints "cannot mount proc read-only" with no errno text, so the check for "permission denied" failed. The probe now accepts both texts. Remaining: a green run on the fixed code, and a red run on a commit before T-2285. Run 48264520563 (`b92b3ad5`): the profile holds, and the host shows faults of podvm. (1) The default run of a uid-0 payload exits 125: `pivot_root` in the namespace rung fails with EPERM under the profile, and the rule of T-2220 refuses the chroot rung for uid 0. (2) The line "the namespace rung runs with no /proc" prints twice. (3) Under `PODVM_PROC=require` the same line prints, and the refusal of T-2285 does not come first. Each fault needs a fix (T-2285, T-2220) before this job can be green.
 
+## Done (colab23)
+
+Fault 3 (`PODVM_PROC=require` did not refuse) and fault 2 (the `/proc` line twice) of run 48264520563 are fixed on branch `colab23`; fault 1 (uid 0 exits 125 after `pivot_root` EPERM) is pod-enter's refusal of the chroot fallback for uid 0 (T-1637) and stays open.
+
 # T-2299: Three pty tests fail on a host that runs in an Incus container, on main and on older bases
 
 **Source:** the builds of the workers on 2026-12-09 (a host that runs in an Incus container; the test machines of requests #788 and #807 are system containers of this kind)
