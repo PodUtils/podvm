@@ -856,10 +856,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2302](enter.md) | P3 | S | none | machine | done | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
 | [T-2303](cli.md) | P2 | S | none | cli | partial | The runsc and unkernel tiers take seven flags of `run` and do not apply them |
 | [T-2304](machine.md) | P3 | S | none | machine | open | Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times |
+| [T-2313](enter.md) | P1 | S | none | enter | done | A line of pod-enter about the setup enters the log of a detached run |
 
 ## Counts
 
-790 entries: 34 open, 55 partial, 9 blocked, 692 done.
+791 entries: 34 open, 55 partial, 9 blocked, 693 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -869,10 +870,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 1 | 24 | 0 | 303 | 328 |
+| P1 | 1 | 24 | 0 | 304 | 329 |
 | P2 | 23 | 26 | 5 | 256 | 310 |
 | P3 | 10 | 5 | 4 | 57 | 76 |
-| **All** | 34 | 55 | 9 | 692 | 790 |
+| **All** | 34 | 55 | 9 | 693 | 791 |
 
 ## Work order
 
