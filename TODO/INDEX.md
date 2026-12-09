@@ -823,7 +823,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2269](machine.md) | P1 | L | none | machine | partial | The machine tier treats each kernel of `PODVM_MACHINE_KERNEL` as a kernel with no built-in drivers |
 | [T-2270](machine.md) | P1 | S | none | machine | done | `/podvm-init` mounts no `/tmp` and no `/dev/pts` |
 | [T-2271](machine.md) | P3 | M | none | machine | open | The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials |
-| [T-2272](cli.md) | P2 | L | none | cli | open | `podvm box`: a named box with no setup, on each rung |
+| [T-2272](cli.md) | P2 | L | none | cli | partial | `podvm box`: a named box with no setup, on each rung |
 | [T-2273](cli.md) | P2 | M | none | cli | partial | `podvm doctor --json`: each rung, the cause of each failure and its fix |
 | [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
@@ -856,12 +856,20 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2302](enter.md) | P3 | S | none | machine | done | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
 | [T-2303](cli.md) | P2 | S | none | cli | partial | The runsc and unkernel tiers take seven flags of `run` and do not apply them |
 | [T-2304](machine.md) | P3 | S | none | machine | open | Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times |
+| [T-2305](cli.md) | P2 | M | none | cli | partial | `podvm box -- CMD` and `podvm box`: a box that stays, named from the directory |
+| [T-2306](cli.md) | P2 | L | none | cli | open | The store of a box: the record of its spec, its state and its data |
+| [T-2307](cli.md) | P2 | M | none | cli | open | The rung of a box and its isolation grade: each rung, `--trust` and exit 79 |
+| [T-2308](cli.md) | P2 | L | none | cli | open | The podos set of a box: fetch, check and cache one pinned set |
+| [T-2309](cli.md) | P2 | S | none | cli | open | The size of a box from the host: CPUs, memory and the guards of the host |
+| [T-2310](cli.md) | P2 | L | none | cli | open | The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest |
+| [T-2311](cli.md) | P3 | M | none | cli | open | Remote boxes: `--remote TARGET` and `PODVM_BOX_HOST` over podssh |
+| [T-2312](cli.md) | P2 | M | none | cli | open | The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation` |
 | [T-2313](enter.md) | P1 | S | none | enter | done | A line of pod-enter about the setup enters the log of a detached run |
 | [T-2314](cli.md) | P2 | S | none | cli | done | The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`) |
 
 ## Counts
 
-792 entries: 34 open, 55 partial, 9 blocked, 694 done.
+800 entries: 40 open, 57 partial, 9 blocked, 694 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -872,9 +880,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 304 | 329 |
-| P2 | 23 | 26 | 5 | 257 | 311 |
-| P3 | 10 | 5 | 4 | 57 | 76 |
-| **All** | 34 | 55 | 9 | 694 | 792 |
+| P2 | 28 | 28 | 5 | 257 | 318 |
+| P3 | 11 | 5 | 4 | 57 | 77 |
+| **All** | 40 | 57 | 9 | 694 | 800 |
 
 ## Work order
 

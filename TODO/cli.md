@@ -8163,7 +8163,7 @@ Where fd 1 was closed at the start, the verb that runs again gets a closed fd 1 
 **Milestone:** none
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8184,6 +8184,10 @@ This is a large feature: split it before the work. It takes T-2269 and T-2270 (p
 ## Prove
 
 Each child entry has its own proof. The first: in a clean `HOME`, `podvm box -- sh -c 'exit 7'` exits 7 on a KVM host, `podvm box` a second time takes the same box, `podvm box --help` and a bad flag create no file.
+
+## Done
+
+**Partial (2026-12-09).** The plan is written as eight child entries in this file, each with its own proof: T-2305 (`podvm box -- CMD` and `podvm box`, the name from the directory), T-2306 (the store of a box: its spec, `stopped_reason`, its disks, a provision that removes each part on a signal), T-2307 (the rung and the isolation grade, `--trust`, exit 79, one selection with `doctor --json`), T-2308 (the fetch and check of a podos set, the offline bundle), T-2309 (the size from the host), T-2310 (the verbs), T-2311 (the remote boxes over podssh) and T-2312 (the profile of the comment of the owner: `kernel_policy`, `allow_emulation`, no degrade). The first child is taken: T-2305 is partial, with the host rungs proved on the cloud host and the machine tier left for a KVM host. Remaining: the eight children.
 
 
 # T-2273: `podvm doctor --json`: each rung, the cause of each failure and its fix
@@ -8483,3 +8487,239 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 - QA-B44-08, by design: the lines cite the record.
 - QA-B44-09, recorded: the inspect keys of podvm stay.
 - QA-B44-10, not a fault of podvm: the host has no `man`; `podvm man --no-pager` works.
+
+# T-2305: `podvm box -- CMD` and `podvm box`: a box that stays, named from the directory
+
+**Source:** T-2272 (PodUtils/podvm#783), the first child of its plan, 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+No command of podvm runs a command in a box that stays and that the directory names. A session makes a container with `podvm run -d`, gives it a name, and runs `podvm exec` in it by hand. A second worktree with the same last part of the path needs a second name.
+
+## Premise
+
+`podvm run -d`, `start` and `exec` keep and enter a container on each host rung and on the machine tier (T-1750: `exec` finds a guest of `run -d --podvm-tier=machine` by its name). `pod-hostprobe` of podcrates `v0.91.0` has the ladder of the rungs of a box with their grades (`pod_hostprobe::ladder`, GitHub #309, the call C1734 of podcrates). The issue names `lilco-dev/lilbox` as a reference: `contrib/hc/bin/lilbox-hc-agent` at `d93fe3c` (MIT), lines 25 to 35, makes the name `hd-SLUG-HASH` of a directory, and lines 47 to 85 make, start or take a box by its state. The issue asks that the help and a bad flag make no state.
+
+## Approach
+
+`crates/podvm/src/boxes.rs` and `boxes/`. The name is `box-SLUG-HASH` (`boxes/name.rs`): SLUG from the last part of the canonical path (lower case, `a-z0-9` and `-`, at most 16 bytes, `root` for none), HASH the first 6 hex digits of the SHA-256 of the path. The parse returns before podvm opens the store. The box is a container of the store: `podvm run -d --name NAME -v DIR:DIR -w DIR IMAGE sleep 2147483647`, with `--podvm-tier=machine` where the ladder of `pod-hostprobe` gives `machine/kvm` available, else with no tier flag. A box that stopped gets `podvm start`. The last step replaces the process with `podvm exec -i [-t] -w DIR NAME CMD` (or `/bin/sh`). Each step is podvm again from `/proc/self/exe`. One line on stderr names the box, `new` or `kept`, the rung of its record and its isolation grade, and the reason of `machine/kvm` where the box is on a host rung.
+
+## Decision
+
+podvm adds no second runtime and no second selection: the steps are the verbs `run -d`, `start` and `exec`, and the route reads `Ladder::of`. A box is the container of that name that binds DIR at DIR: the machine tier refuses `--label`, and the mounts of the record are on both kinds. A container of the name that does not bind DIR is refused with exit 125. A second `podvm box` that loses the race of `run -d` takes the box that the first made. The route never takes TCG or PVM: emulation is an opt-in of T-2312. The image is `mirror.gcr.io/library/debian:trixie-slim` until T-2308 gives the agent-box image of the pinned podos release. A directory with a `:`, a path that is not UTF-8, and `/` or a directory under `/usr`, `/etc`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/proc`, `/sys` or `/dev` are refused: the bind would cover the image.
+
+## Prove
+
+In a clean `HOME`: `podvm box -- sh -c 'exit 7'` exits 7, a second `podvm box -- true` names the same box as `kept`, and `podvm box --help` and `podvm box --bogus` leave `HOME` empty. On a KVM host with QEMU ready (`podvm doctor --fetch`), the first box is on the rung `machine` with the grade `hardware_vm`. The tests `boxes::tests` and `tests/box_verb.rs` pass.
+
+## Done
+
+**Partial (2026-12-09).** The host rungs. The cloud host (root, no `/dev/kvm`, no QEMU), the binary of this change, `HOME` a new directory, no `PODVM_STORE`, the directory `.../work/demo repo`: `podvm box -- sh -c 'exit 7'` pulled the default image, printed `podvm box: box-demo-repo-fecdc9: new box on the rung namespace (grade cooperative_only); machine/kvm: ...no qemu-system-x86_64 on PATH...; open(/dev/kvm, O_RDWR)=ENOENT; ...` and exited 7. `podvm box -- sh -c 'pwd; cat /etc/debian_version'` printed `kept box`, the directory and `13.8`, exit 0; `podvm ps -a` listed one container, `box-demo-repo-fecdc9`, and `fecdc9` is the first 6 hex digits of `sha256sum` of the path. After `podvm stop`, `podvm box -- true` started the box again (exit 0). `podvm box` with the script `echo in-shell $(pwd); exit 3` on stdin exited 3. In a second clean `HOME`, `podvm box --help` (0), `--bogus` (125) and `--name` with no value (125) left the directory empty (`find`). After `podvm rm -f` no process of the box stayed. `boxes::tests` (6 tables) and `tests/box_verb.rs` (the zero-mutation table of 9 cases and the kept box on an image of the host's programs) pass. Remaining: the machine tier on a KVM host (the KVM run of the Prove).
+
+# T-2306: The store of a box: the record of its spec, its state and its data
+
+**Source:** T-2272 (PodUtils/podvm#783, requirement 4), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A box of T-2305 is only a container of the store. podvm keeps no record of what the box is: its rung, its image or podos set, its CPUs, its memory, its mounts, its ports and its setup. A box that a user stopped and a box that a timer stopped look the same, and a rebuild cannot keep the resources. A signal during the first `podvm box` can leave a part of a box.
+
+## Premise
+
+The issue asks for a record of the resolved spec (`cpus`, `memory`, `rung`, `set_digest`, `mounts`, `ports`, `setup`), a `stopped_reason` (`user`, `idle`, `ttl`), persistent ext4 disks for `~/.cargo`, `target/` and the home (PodUtils/podvm#712, T-2110), and a provision that removes each part on an abort. podcrates `v0.91.0` has `pod_core::provision::Provision` (`start`, `make`, `commit`; the call C1663 of podcrates): it removes each resource on an error, a drop, a panic, SIGINT, SIGTERM and SIGHUP. The comment of 2026-12-07 on #712 asks for named errors on a second writer, a wrong owner, and a full disk, and for keep and drop decisions that are explicit.
+
+## Approach
+
+One versioned record for each box under the store (`boxes/NAME.json`, schema 1), written under a lock with a rename. The record holds the spec of the box and `stopped_reason`. The make of a box runs in a `Provision`: the container or guest, the disks and the record are its resources, and the record is the commit. `rm --keep-data` keeps the disks; `volumes` lists a disk with no box. Take `Provision` from podcrates; ask podcrates for an extension before a second copy.
+
+## Decision
+
+-
+
+## Prove
+
+`podvm box rebuild` keeps `cpus`, `memory`, the mounts and the disks; a SIGINT during the first `podvm box` leaves no container, guest, disk or record (`podvm ps -a` and the store); a record of an unknown schema is refused by name; a table test pins the record.
+
+# T-2307: The rung of a box and its isolation grade: each rung, `--trust` and exit 79
+
+**Source:** T-2272 (PodUtils/podvm#783, requirement 2), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A box of T-2305 takes `machine/kvm` or the rung that `podvm run` takes. It does not look for incus, runsc or User Mode Linux, and it does not refuse a weak rung for an untrusted repository. `podvm doctor --json` (T-2273) has its own table of the rungs and does not say which rung a box takes.
+
+## Premise
+
+`pod_hostprobe::ladder` (podcrates `v0.91.0`) assesses each rung with a grade (`hardware_vm` to `cooperative_only`), a reason and a fix, and `Ladder::select` takes the first available rung at or above a minimum grade. T-2305 reads it with incus, runsc and UML as not probed. The issue asks for exit 79 where `--trust untrusted` or `.podvm.toml` (T-2274) asks for a strong grade on a `cooperative_only` rung, unless `--allow-degraded`. The comment of 2026-12-07 says: keep the grade, the trust and the transport independent, and do not degrade the kernel, the ingress or the trust to find a rung.
+
+## Approach
+
+Fill `Found` for incus, runsc and UML from the probes that `doctor` already runs. Map each rung of the ladder to the flags of `run -d` that enter it. Give `doctor --json` and `podvm box` one selection: `doctor` names the rung of the box. Add `--trust` and `--allow-degraded` to the rows of `box`; a refusal names each rung with its grade and its reason, exit 79.
+
+## Decision
+
+-
+
+## Prove
+
+A table test of the selection (the facts, the minimum, the rung or the refusal); on the cloud host `podvm box --trust untrusted -- true` exits 79 with the reason of each stronger rung; `podvm doctor --json` and the line of `podvm box` name the same rung.
+
+# T-2308: The podos set of a box: fetch, check and cache one pinned set
+
+**Source:** T-2272 (PodUtils/podvm#783, requirement 3), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A box of T-2305 runs a Debian image of a registry, not the agent-box image of podos. A session that wants the podos kernel and the agent-box image of one release fetches, checks and loads each file by hand (podcrates `docs/hosted-sessions.md`).
+
+## Premise
+
+The service `podos-kernels` of `pod-services` (podcrates `v0.91.0`, the call C1725 of podcrates) pins the native kernels and the agent-box images of one release (OCI archive, EROFS, zstd ext4; amd64 and arm64), each with `NAME-sha256` and `NAME-bytes`, and `SHA256SUMS` with a keyless signature. The machine tier fetches its kernel with `pod_guest::fetch::store` (`machine/guest/kernel_podos.rs`: a lock, a resume by `Range`, a bound of the length, the SHA-256 before the name). PodUtils/podos#22 adds one digest of a set, and PodUtils/podcrates#308 asks for `pod-release` sets and the overlay of `pod-oci`. The comment of 2026-12-07 asks for one immutable set and for a verified offline bundle with no dial.
+
+## Approach
+
+Resolve the set of the pinned release from `podos-kernels`. Fetch each file of the set for this architecture with `pod_guest::fetch::store`, check it against its pin and against `SHA256SUMS`, and load the OCI archive once (`podvm load`), keyed by the digest of the set. A directory of the files of a set (`--bundle DIR`) is the offline route: podvm checks each file and dials nothing. `DEFAULT_IMAGE` of `boxes.rs` becomes the agent-box image of the set.
+
+## Decision
+
+-
+
+## Prove
+
+In a clean `HOME` on the cloud host, `podvm box -- cat /etc/os-release` runs in the agent-box image of the pinned release; a file with one changed byte is refused by name; with a dead proxy and `--bundle DIR`, `podvm box -- true` exits 0.
+
+# T-2309: The size of a box from the host: CPUs, memory and the guards of the host
+
+**Source:** T-2272 (PodUtils/podvm#783, requirement 4), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A box of T-2305 on the machine tier takes the default memory and CPUs of `run`. A session sizes a guest by hand from `nproc` and the free memory, and a guest that is too large for the host can start the OOM killer of the host.
+
+## Premise
+
+The issue asks for the CPUs from `nproc` and 75% of the available memory, with a ceiling from `[caps]` of `~/.config/podvm/config.toml`, a check of the memory floor, the swap file, zswap and earlyoom (PodUtils/podvm#716), and one vCPU for a small utility box (the measure of `vps-setup`: a cross-vCPU IPI of 82.9 us against 10.7 us). podcrates `v0.91.0` has the parsers of a size with a fraction and of a span of time (`pod_core::number`, `Kind::Grained` and `Kind::Span`; the call C1663 of podcrates).
+
+## Approach
+
+One pure function from the facts of the host (CPUs, `MemAvailable`, swap, the caps of the user) to the size of a new box, with a table test. Give the size to `run -d` as `--cpus` and `-m` (or `--podvm-mem`), and write it in the record of T-2306. The line of the box names the size and its source.
+
+## Decision
+
+-
+
+## Prove
+
+The table test of the size (each fact, the caps, a host below the floor); on a KVM host the line of a new box names the CPUs and the memory, and `podvm inspect` of the guest gives the same values.
+
+# T-2310: The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest
+
+**Source:** T-2272 (PodUtils/podvm#783, requirements 1, 4 and 5), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podvm box` of T-2305 has no verbs. A user stops or removes a box with `podvm stop` and `podvm rm -f`, and lists boxes with `podvm ps`, among the other containers. The issue asks for `up`, `new`, `attach`, `ssh`, `exec`, `ls`, `stat`, `logs`, `url`, `stop`, `start`, `restart`, `rm [--keep-data]`, `cp`, `expose`, `fork`, `rebuild`, `provision`, `volumes` and `gc`, with a positional NAME or `--name`.
+
+## Premise
+
+T-2305 refuses a word before `--` with exit 1, so a verb can come with no change of meaning. The issue asks: `exec`, `attach` and `cp` start a box that an idle timer stopped, and refuse a box that the user stopped, with the line `start it with: podvm box start NAME`; `fork` removes the network, SSH and tailnet identity in the copy and never logs out the parent; `expose` and `url` use `--podvm-expose` of PodUtils/podvm#713 and the rewrite of a loopback URL of `pod-core` (the call C1663 of podcrates). The comment of 2026-12-07 asks to keep a reboot of the guest (PodUtils/podvm#786) apart from stop and start.
+
+## Approach
+
+Each verb is a row of the parity table under `box` and an arm of the parse; each one is a call of the verbs of podvm, as in T-2305. The record of T-2306 gives `stopped_reason`. The zero-mutation test of T-2305 takes each verb with `--help` and a bad flag. `ls` reads the records of the boxes, not the table of containers.
+
+## Decision
+
+-
+
+## Prove
+
+`tests/cli_contract.rs` and `tests/box_verb.rs` cover each verb of the box; `podvm box stop NAME` then `podvm box exec NAME -- true` exits non-zero with the line `start it with: podvm box start NAME`; `podvm box ls` lists only boxes.
+
+# T-2311: Remote boxes: `--remote TARGET` and `PODVM_BOX_HOST` over podssh
+
+**Source:** T-2272 (PodUtils/podvm#783, requirement 5), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A host with no KVM or with too little memory cannot run a strong box. The issue asks that `podvm box` send its verbs to another host where the local host lacks KVM or memory.
+
+## Premise
+
+podvm has `podvm remote ssh` over the relay legs of `pod-relay` (`crates/podvm-ssh`), and `pod-term` gives a line discipline with no PTY. The issue asks for an allowlist of the subcommands, a split of the words and the parse of podvm on the remote side, never a shell. The comment of 2026-12-07 asks: a caller with only the command channel of the provider runs `box exec` through it; private SSH goes over the mode-0600 PodLink sockets (PodUtils/podvm#713); a relay is a separate opt-in, and no public listener opens by default.
+
+## Approach
+
+`--remote TARGET` and `PODVM_BOX_HOST` select a remote podvm. podvm sends the verb and its words as one framed list of words over the transport of `podvm remote ssh`, and the remote podvm parses them with the parse of `box`. The allowlist is the rows of `box` in the parity table. The exit code of the remote command is the exit code.
+
+## Decision
+
+-
+
+## Prove
+
+Against a podssh fixture, `podvm box --remote TARGET -- sh -c 'exit 7'` exits 7; a word with `;` or `$(...)` reaches the remote command as one word; a verb that is not in the allowlist is refused on the local side.
+
+# T-2312: The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation`
+
+**Source:** T-2272 (the comment of the owner of 2026-12-07 on PodUtils/podvm#783), 2026-12-09
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The order of the rungs does not say whether a faster rung that shares the host kernel can replace a requested own kernel, whether slow emulation is acceptable, or whether an isolated provider can open a new listener. A selection that degrades to find a rung that runs gives a weaker box than the caller asked for, with no error.
+
+## Premise
+
+The comment of the owner of 2026-12-07 on #783 asks for one named profile that gives the kernel contract: `kernel_policy = own | shared` and `allow_emulation = false | true` (illustrative). `--trust`, the isolation grade and the transport policy stay independent. podvm must not degrade the kernel, the ingress or the trust to find a rung; a backend that fails at the image, the boot or the auth returns that error and tries no weaker profile. Clean-room is the default of the profile: no bind of `$PWD` and no secret unless the caller asks. The answer names the box, its epoch, the requested and the effective rung, the isolation and resource grades, the methods of access, a safe hint to attach again, and what stays after a reset, a stop and the loss of the provider. The comment lists the fixtures: healthy KVM, KVM denied to the launcher, forced TCG, a runner with no KVM and no root, no user namespaces, an offline bundle, a repeated and an incompatible name, and a missing method of access.
+
+## Approach
+
+The profile is a filter on the ladder of T-2307, before the selection: `own` admits the rungs with a kernel of their own (`machine/kvm`, and with `allow_emulation` also `tcg`, `machine/pvm` and `uml`); `shared` admits each rung. A failure after the selection returns its error. The answer is one JSON document on request and one line by default. The default machine behavior of `run` stays as it is and documented apart.
+
+## Decision
+
+-
+
+## Prove
+
+A table test of the profile against the ladder (`own` never takes `namespace`; `allow_emulation = false` never takes `tcg`); on the cloud host (no KVM) a box with `kernel_policy = own` and no emulation exits non-zero with the reason of each own-kernel rung; on a KVM host it takes `machine/kvm`; a failed boot gives its error, not a weaker rung.

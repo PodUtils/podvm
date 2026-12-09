@@ -1,0 +1,256 @@
+//! TODO/cli.md T-2305: the name, the parse and the route of `podvm box`,
+//! one table each.
+
+use std::path::Path;
+
+use super::keep::{binds, enter_argv, machine_binds, make_argv};
+use super::name::{of_dir, refusal, slug};
+use super::rung::{banner, route, Route};
+use super::{parse, Args, Parsed};
+
+fn s(v: &[&str]) -> Vec<String> {
+    v.iter().map(|x| x.to_string()).collect()
+}
+
+#[test]
+fn the_name_of_a_box_follows_one_rule() {
+    // (the canonical directory, the slug)
+    let cases: &[(&str, &str)] = &[
+        ("/work/podvm", "podvm"),
+        ("/work/My Repo.git", "my-repo-git"),
+        ("/work/--a__b--", "a-b"),
+        ("/work/a-very-long-name-of-a-repository", "a-very-long-name"),
+        ("/work/abcdefghijklmno-x", "abcdefghijklmno"),
+        ("/work/\u{dc}n\u{ef}Code", "n-code"),
+        ("/work/...", "root"),
+        ("/", "root"),
+    ];
+    for (dir, want) in cases {
+        let p = Path::new(dir);
+        assert_eq!(slug(p), *want, "{dir}");
+        let name = of_dir(p);
+        assert!(name.starts_with(&format!("box-{want}-")), "{dir}: {name}");
+        let hash = &name[name.len() - 6..];
+        assert!(
+            hash.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "{name}"
+        );
+        assert!(podvm_windows::machines::valid_name(&name), "{name}");
+        assert!(name.len() <= 4 + super::name::SLUG_MAX + 1 + 6, "{name}");
+        assert_eq!(of_dir(p), name, "{dir}: one directory, one name");
+    }
+    // Two worktrees with the same last part: two names.
+    assert_ne!(of_dir(Path::new("/a/podvm")), of_dir(Path::new("/b/podvm")));
+    // The SHA-256 of "/work/podvm" starts with these 6 hex digits.
+    let hex = {
+        use sha2::{Digest, Sha256};
+        let d = Sha256::digest(b"/work/podvm");
+        format!("{:02x}{:02x}{:02x}", d[0], d[1], d[2])
+    };
+    assert_eq!(of_dir(Path::new("/work/podvm")), format!("box-podvm-{hex}"));
+}
+
+#[test]
+fn a_directory_that_a_bind_cannot_carry_is_refused() {
+    // (the directory, refused)
+    let cases: &[(&str, bool)] = &[
+        ("/", true),
+        ("/usr", true),
+        ("/usr/src/linux", true),
+        ("/etc/x", true),
+        ("/proc/1", true),
+        ("/work/a:b", true),
+        ("/usrx/work", false),
+        ("/home/u/podvm", false),
+        ("/workspace/podvm", false),
+        ("/tmp/x", false),
+    ];
+    for (dir, refused) in cases {
+        assert_eq!(refusal(Path::new(dir)).is_some(), *refused, "{dir}");
+    }
+}
+
+#[test]
+fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
+    let run = |name: Option<&str>, image: Option<&str>, cmd: &[&str]| {
+        Ok(Parsed::Run(Args {
+            name: name.map(str::to_string),
+            image: image.map(str::to_string),
+            cmd: s(cmd),
+        }))
+    };
+    let flag = podvm_image::error::EXIT_FLAG_ERROR;
+    let cli = podvm_image::error::EXIT_CLI_ERROR;
+    // (the arguments, the answer)
+    let cases: Vec<(Vec<String>, Result<Parsed, i32>)> = vec![
+        (s(&[]), run(None, None, &[])),
+        (s(&["--help"]), Ok(Parsed::Help)),
+        (s(&["-h"]), Ok(Parsed::Help)),
+        (s(&["--name", "b1", "--help"]), Ok(Parsed::Help)),
+        (s(&["--", "--help"]), run(None, None, &["--help"])),
+        (
+            s(&["--", "sh", "-c", "exit 7"]),
+            run(None, None, &["sh", "-c", "exit 7"]),
+        ),
+        (
+            s(&["--name", "b1", "--", "true"]),
+            run(Some("b1"), None, &["true"]),
+        ),
+        (
+            s(&["--name=b1", "--image=img:1"]),
+            run(Some("b1"), Some("img:1"), &[]),
+        ),
+        (
+            s(&["--image", "img:1", "--"]),
+            run(None, Some("img:1"), &[]),
+        ),
+        (s(&["--bogus"]), Err(flag)),
+        (s(&["--podvm-no-such-flag"]), Err(flag)),
+        (s(&["--name"]), Err(flag)),
+        (s(&["--name", "bad/name"]), Err(flag)),
+        (s(&["--name="]), Err(flag)),
+        (s(&["--image="]), Err(flag)),
+        (s(&["up"]), Err(cli)),
+        (s(&["true"]), Err(cli)),
+        (s(&["-"]), Err(cli)),
+    ];
+    for (args, want) in cases {
+        assert_eq!(parse(&args), want, "{args:?}");
+    }
+}
+
+#[test]
+fn the_argv_of_each_step_is_a_verb_of_podvm() {
+    let made = make_argv("box-p-abc123", "/w/p", "img:1", Route::Host);
+    assert_eq!(
+        made,
+        s(&[
+            "run",
+            "-d",
+            "--name",
+            "box-p-abc123",
+            "-v",
+            "/w/p:/w/p",
+            "-w",
+            "/w/p",
+            "img:1",
+            "sleep",
+            "2147483647"
+        ])
+    );
+    let machine = make_argv("b", "/w/p", "img:1", Route::Machine);
+    assert!(machine.contains(&"--podvm-tier=machine".to_string()));
+    assert_eq!(machine.last().map(String::as_str), Some("2147483647"));
+    // Each flag of a step has its row under the verb of the step.
+    for (verb, argv) in [("run", &made), ("run", &machine)] {
+        for a in argv.iter().filter(|a| a.starts_with('-')) {
+            assert!(crate::parity::flag(verb, a).is_some(), "{verb} {a}");
+        }
+    }
+    let shell = enter_argv("b", "/w/p", &[], true);
+    assert_eq!(
+        shell,
+        s(&["exec", "-i", "-t", "-w", "/w/p", "b", "/bin/sh"])
+    );
+    let cmd = enter_argv("b", "/w/p", &s(&["sh", "-c", "exit 7"]), false);
+    assert_eq!(
+        cmd,
+        s(&["exec", "-i", "-w", "/w/p", "b", "sh", "-c", "exit 7"])
+    );
+    for a in shell
+        .iter()
+        .chain(&cmd)
+        .filter(|a| a.starts_with('-') && *a != "-c")
+    {
+        assert!(crate::parity::flag("exec", a).is_some(), "exec {a}");
+    }
+}
+
+#[test]
+fn a_box_is_the_container_that_binds_its_directory() {
+    use podvm_supervise::table::{Mount, MountKind};
+    let m = |kind, source: &str, destination: &str| Mount {
+        kind,
+        source: source.into(),
+        destination: destination.into(),
+        options: String::new(),
+        rw: true,
+        tier_mode: None,
+    };
+    // (the mounts, binds /w/p)
+    let cases: Vec<(Option<Vec<Mount>>, bool)> = vec![
+        (None, false),
+        (Some(vec![]), false),
+        (Some(vec![m(MountKind::Bind, "/w/p", "/w/p")]), true),
+        (Some(vec![m(MountKind::Bind, "/w/p", "/work")]), false),
+        (Some(vec![m(MountKind::Bind, "/w/q", "/w/p")]), false),
+        (Some(vec![m(MountKind::Tmpfs, "", "/w/p")]), false),
+    ];
+    for (mounts, want) in cases {
+        assert_eq!(binds(mounts.as_deref(), "/w/p"), want, "{mounts:?}");
+    }
+    assert!(machine_binds("rw\t/w/p\t/w/p\n", "/w/p"));
+    assert!(machine_binds("ro\t/x\t/x\nrw\t/w/p\t/w/p", "/w/p"));
+    assert!(!machine_binds("rw\t/w/p\t/work", "/w/p"));
+    assert!(!machine_binds("", "/w/p"));
+}
+
+#[test]
+fn the_route_and_the_line_come_from_the_ladder() {
+    use pod_hostprobe::ladder::{Assessed, Grade, Ladder, Rung};
+    let a = |rung, available, grade, reason: Option<&str>| Assessed {
+        rung,
+        available,
+        isolation_grade: grade,
+        reason: reason.map(str::to_string),
+        fix: None,
+    };
+    let ladder = |kvm: bool, tcg: bool| Ladder {
+        rungs: vec![
+            a(
+                Rung::MachineKvm,
+                kvm,
+                Grade::HardwareVm,
+                (!kvm).then_some("kvm=ENOENT"),
+            ),
+            a(Rung::Tcg, tcg, Grade::EmulatedVm, None),
+            a(Rung::Namespace, true, Grade::CooperativeOnly, None),
+        ],
+        minimum: None,
+        selected: None,
+    };
+    // (KVM, TCG, the route)
+    for (kvm, tcg, want) in [
+        (true, true, Route::Machine),
+        (true, false, Route::Machine),
+        (false, true, Route::Host),
+        (false, false, Route::Host),
+    ] {
+        assert_eq!(route(&ladder(kvm, tcg)), want, "kvm {kvm} tcg {tcg}");
+    }
+    let host = ladder(false, true);
+    let line = banner("b", "namespace", Some(&host));
+    assert_eq!(
+        line,
+        "podvm box: b: new box on the rung namespace (grade cooperative_only); machine/kvm: kvm=ENOENT"
+    );
+    let kvm = ladder(true, true);
+    assert_eq!(
+        banner("b", "machine", Some(&kvm)),
+        "podvm box: b: new box on the rung machine (grade hardware_vm)"
+    );
+    // A kept box: the record names no accelerator of a guest.
+    assert_eq!(
+        banner("b", "machine", None),
+        "podvm box: b: kept box on the rung machine (grade -)"
+    );
+    assert_eq!(
+        banner("b", "chroot", None),
+        "podvm box: b: kept box on the rung chroot (grade cooperative_only)"
+    );
+    assert_eq!(
+        banner("b", "supervise", None),
+        "podvm box: b: kept box on the rung supervise (grade -)"
+    );
+}

@@ -24,32 +24,9 @@
 //! it says the guardrail itself is degraded and continues. A guard that goes
 //! quiet is worse than one that says it went quiet.
 
-mod status;
-pub use status::Status;
+mod status; // the statuses and the row of the table
+pub use status::{Row, Status};
 pub mod flags; // TODO/cli.md T-2292: the flags of run and their tiers
-
-/// One row: a verb, or a flag of a verb.
-///
-/// ⚠ `flag` carries every spelling the parser accepts, comma-separated, because
-/// the row is the flag rather than one of its names: a table listing `--env`
-/// and a parser accepting `-e` is two answers to one question.
-#[derive(Debug, Clone, Copy)]
-pub struct Row {
-    pub verb: &'static str,
-    pub flag: Option<&'static str>,
-    pub status: Status,
-    pub note: &'static str,
-}
-
-impl Row {
-    /// True when `name` is one of this row's spellings.
-    fn names(&self, name: &str) -> bool {
-        match self.flag {
-            None => false,
-            Some(spellings) => spellings.split(',').any(|s| s.trim() == name),
-        }
-    }
-}
 
 use Status::{Degraded, Native, None as NoneStatus, Stub};
 
@@ -115,6 +92,10 @@ pub const TABLE: &[Row] = &[
     Row { verb: "notebook", flag: Option::None, status: Native, note: "podvm's own: cycles of a Jupyter or marimo notebook, each a new container with a read-only root, with only --persist kept (TODO/cli.md T-1660)" },
     Row { verb: "notebook", flag: Some("--persist, --cycles, --kill-after, --restart-kernel-after, --image"), status: Native, note: "the kept directory at /persist, the count of cycles, the bound of a cycle (exit 143), a new kernel after a cell, and the image" },
     Row { verb: "notebook", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
+    Row { verb: "box", flag: Option::None, status: Native, note: "podvm's own: runs a command (or /bin/sh) in the box of the current directory, a container that stays, named box-SLUG-HASH from the path; the first call makes it with run -d on the machine tier where machine/kvm is available, else on the rung of run, a later call takes it again; the exit code is the command's, and the help and a bad flag make no file (TODO/cli.md T-2305)" },
+    Row { verb: "box", flag: Some("--name"), status: Native, note: "the name of the box, in place of the name from the directory" },
+    Row { verb: "box", flag: Some("--image"), status: Native, note: "the image of a new box; a kept box keeps its image" },
+    Row { verb: "box", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
     Row { verb: "lab", flag: Option::None, status: Native, note: "podvm's own: profiles, run and check make a hostile host class on this host with no root (bind-denied, getsockname-denied, userns-off, small-tmp, noexec-tmp, inherited-fds; TODO/net.md T-1916); a network lab in one guest: scenarios and plan run on the host with the offline part of pod-netlab, and up, down, check, try and matrix refuse until its guest parts exist (TODO/net.md T-1662)" },
     Row { verb: "lab", flag: Some("--stack, --nat, --nat-flags, --policy, --tcp, --udp, --no-dns, --broken, --mtu, --icmp, --ping, --delay, --loss, --rate, --dnat, --hairpin, --nat64, --dns64, --cgnat"), status: Native, note: "the knobs of sand-net for lab plan, checked by pod-netlab: each range and each contradiction refuses by name" },
     Row { verb: "lab", flag: Some("--allow-connect"), status: Native, note: "lab run: a TCP connect to each port stays allowed where a part of the profile refuses each TCP connect (bind-denied): the proxy of a host whose only way out is that proxy (TODO/net.md T-1916)" },

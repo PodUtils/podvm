@@ -679,7 +679,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #780 | [gh action] requested | closed (the gate 47505287932 on the version commit `ff609e5a` failed on a race of two tests, T-2268; `release.yml` did not start) | the gate on the version commit of 0.2.0-beta.43, then `release.yml` | T-2268 |
 | #781 | [gh action] requested | closed (on `92d6e589`: gate 47507296834, release 47508551686 and its nightly 47508577854 passed; `v0.2.0-beta.43` is out) | the gate on the head of 0.2.0-beta.43, then `release.yml` | T-2263, T-2266, T-2267, T-2268 |
 | #782 | machine tier: detect built-in 9p/virtiofs/drivers on PODVM_MACHINE_KERNEL, mount /tmp and /dev/pts in /podvm-init, and unblock custom podos kernels | open | T-2269, T-2270, T-2271, T-2276 |
-| #783 | podvm box: zero-config local and remote machines across every rung (persistent named boxes, auto-rung, podos set caching, lifecycle & exposure) | open | T-2272 |
+| #783 | podvm box: zero-config local and remote machines across every rung (persistent named boxes, auto-rung, podos set caching, lifecycle & exposure) | open | T-2272, T-2305, T-2306, T-2307, T-2308, T-2309, T-2310, T-2311, T-2312 |
 | #784 | podvm doctor --json: structured per-rung availability, failure reasons, remediation fixes, and selected box rung | open | T-2273 |
 | #785 | .podvm.toml: repository configuration for podvm box (podos set/image pin, siblings, caches, mounts, env, and guarded setup) | open | T-2274 |
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
