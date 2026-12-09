@@ -568,7 +568,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #665 | [gh action] requested | closed (direct dispatch started run 45593099465 on `04c8b7f4`) | the dispatch of the `incus` job of `kvm.yml` (experiment 474, T-1964) |
 | #666 | COORD-249: podvm took podcrates v0.84.0 (to podcrates) | closed (PodUtils/podcrates#260 lists `04c8b7f4` under Takes) | T-2096 |
 | #667 | COORD-250: required size-limited tmpfs mounts in pod-enter (to podcrates) | closed (podcrates `v0.86.0` gives `Plan::tmpfs`, PodUtils/podcrates#272; taken in `ef541f1`, COORD-265 #690) | T-1968 |
-| #668 | COORD-251: pinned static EROFS writer for a streamed OCI disk root (to podcrates) | open | T-1994 |
+| #668 | COORD-251: pinned static EROFS writer for a streamed OCI disk root (to podcrates); PodUtils/podcrates#288 (COORD-163 of podcrates, a static erofs-utils of static-pkgs) closed on 2026-12-09, and no pin of `pod-services` gives it yet | open | T-1994 |
 | #669 | COORD-252: podvm took podcrates v0.85.0 (to podcrates) | closed (PodUtils/podcrates#262 lists `9466c984`) | T-2097 |
 | #670 | COORD-253: podvm took the shared hosted-session roles (to podcrates) | closed (PodUtils/podcrates#263 lists `5e872816`) | T-2095 |
 | #671 | COORD-254: podvm load accepts repeated OCI layers in runner archives (to podrunner) | closed (merged into #676, COORD-257: the fix shipped in `0.2.0-beta.41`) | T-2098 |
