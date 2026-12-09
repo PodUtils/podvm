@@ -49,18 +49,28 @@ type Row = (
     Result<(Option<(u32, u32, &'static [u32])>, &'static str), i32>,
 );
 
+/// The command file that the host writes for a run of the incus tier: its
+/// `env` is `env_for` of the image (with podvm's default `HOME=/root`
+/// where the image gives none), and `home_given` says which it is.
+fn run_cmd(image_home: Option<&str>, user: Option<&str>) -> crate::incus::Cmd {
+    let image: Vec<String> = image_home
+        .map(|h| format!("HOME={h}"))
+        .into_iter()
+        .collect();
+    let cmd = crate::incus::Cmd {
+        argv: v(&["sleep", "600"]),
+        env: podvm_enter::env_for(&image, &[] as &[String]),
+        cwd: "/".into(),
+        user: user.map(str::to_string),
+        home_given: crate::run::home::home_given(&image, &[]),
+    };
+    crate::incus::Cmd::parse(&cmd.to_json()).unwrap()
+}
+
 /// The ids and the `HOME` that an `exec` into an incus instance gets.
 fn incus(r: &Row, root: &str) -> Result<(Option<Ids>, String), i32> {
     let (run, image_home, user, exec_home, ..) = *r;
-    let run = crate::incus::Cmd {
-        argv: v(&["sleep", "600"]),
-        env: image_home
-            .map(|h| format!("HOME={h}"))
-            .into_iter()
-            .collect(),
-        cwd: "/".into(),
-        user: run.map(str::to_string),
-    };
+    let run = run_cmd(image_home, run);
     let exec_env: Vec<String> = exec_home.map(|h| format!("HOME={h}")).into_iter().collect();
     let (mut env, _) = crate::incus::exec::exec_env(Some(&run), &exec_env, None);
     let argv = crate::incus::exec::as_user(Some(&run), user, &v(&["id"]), &mut env);
@@ -233,11 +243,11 @@ fn an_exec_runs_as_the_user_of_the_run_with_the_home_of_its_user() {
         // The HOME of the run in an instance (`guest-hold`), where the
         // exec gives none and takes the user of the run.
         if r.2.is_none() && r.3.is_none() {
-            let mut env: Vec<String> = r.1.map(|h| format!("HOME={h}")).into_iter().collect();
-            let given = env.clone();
-            crate::run::home::docker_home(&mut env, (&[], &given), &root, r.0);
+            let env = crate::incus::command_env(&run_cmd(r.1, r.0), &root);
             assert_eq!(
-                env.last().map(String::as_str),
+                env.iter()
+                    .rfind(|e| e.starts_with("HOME="))
+                    .map(String::as_str),
                 want.as_ref()
                     .ok()
                     .map(|w| format!("HOME={}", w.1))

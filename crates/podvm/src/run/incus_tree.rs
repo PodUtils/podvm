@@ -1,5 +1,5 @@
 //! The image of the incus tier in the store, TODO/machine.md T-2085
-//! (PodUtils/podrunner#347 ask 1).
+//! (PodUtils/podrunner#347 ask 1), and the record of an instance that stays.
 
 /// TODO/machine.md T-2085 (PodUtils/podrunner#347 ask 1): the tree of the
 /// incus tier in the store. The import streams its layers when possible.
@@ -77,5 +77,23 @@ impl crate::incus::import::Tree for IncusTree<'_> {
                 "the tree of the image stays in the store: {e} (TODO/machine.md T-2085)"
             )),
         }
+    }
+}
+
+/// TODO/machine.md T-1722: `create` and `run -d` keep the instance of `p`.
+pub(super) fn detach(
+    verb: &str,
+    o: &super::Opts,
+    p: &super::machine::Prepared,
+) -> crate::incus::verbs::Detach {
+    crate::incus::verbs::Detach {
+        name: o.name.clone(),
+        start: verb == "run",
+        image: o.image.clone().unwrap_or_default(),
+        stdin: o.interactive,
+        init_image: o.init_image, // T-1993
+        rm: o.rm,                 // T-2080
+        user: p.user.clone(),     // T-2295
+        home_given: p.home_given, // T-2302
     }
 }

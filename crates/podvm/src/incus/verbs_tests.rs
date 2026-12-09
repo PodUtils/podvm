@@ -227,6 +227,7 @@ fn exec_takes_the_environment_of_the_run_and_names_a_silent_127() {
         env: vec!["FOO=bar".into(), "PATH=/bin".into()],
         cwd: "/tmp".into(),
         user: None,
+        home_given: true,
     };
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     for (run, env, cwd, foo, want_cwd) in [

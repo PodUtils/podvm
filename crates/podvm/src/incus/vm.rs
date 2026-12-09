@@ -292,7 +292,8 @@ async fn push(c: &Client, job: &Job<'_>, d: &Detach, name: &str) -> Result<(), S
         argv: job.argv.clone(),
         env: job.env.clone(),
         cwd: job.workdir.clone(),
-        user: d.user.clone(), // T-2295
+        user: d.user.clone(),     // T-2295
+        home_given: d.home_given, // T-2302
     };
     let mut files = vec![(super::CMD, cmd.to_json())];
     if d.stdin

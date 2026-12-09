@@ -110,6 +110,11 @@ pub fn exec_env(
     cwd: Option<&str>,
 ) -> (std::collections::BTreeMap<String, String>, String) {
     let mut m = run.map(|r| super::run::env_map(&r.env)).unwrap_or_default();
+    // T-2302: a `HOME` that neither the image nor `-e` of the run gave is
+    // podvm's default (`/root`); it must not count as a value of the run.
+    if run.is_some_and(|r| !r.home_given) {
+        m.remove("HOME");
+    }
     m.extend(super::run::env_map(env));
     let cwd = match (cwd, run) {
         (Some(c), _) => c.to_string(),

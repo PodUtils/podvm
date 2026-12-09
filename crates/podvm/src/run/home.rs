@@ -74,7 +74,7 @@ const PASSWD_MOST: u64 = 16 << 20;
 /// the last entry of that name decides, as in `env_for`. An empty value is
 /// not a value (runc then takes the home of the entry); a bare `HOME` (no
 /// `=`) is the caller's, and stays.
-pub(super) fn home_given(image: &[String], caller: &[String]) -> bool {
+pub(crate) fn home_given(image: &[String], caller: &[String]) -> bool {
     image
         .iter()
         .chain(caller)

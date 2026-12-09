@@ -112,6 +112,7 @@ fn in_the_guest(tier: &str, ids: &Ids, spec: Option<&str>, root: &str) -> Vec<Op
                 env: Vec::new(),
                 cwd: "/".into(),
                 user: spec.map(str::to_string),
+                home_given: true,
             };
             let c = crate::incus::Cmd::parse(&c.to_json()).unwrap();
             vec![c.ids(root).unwrap()]

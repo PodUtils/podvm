@@ -42,6 +42,8 @@ pub(super) struct Prepared {
     pub(super) record: podvm_image::Record,
     pub(super) loud: bool,
     pub(super) user: Option<String>, // T-2280, T-2294: `super::runsc::user_of`
+    /// T-2302: the image's `Env` or `-e` gave `HOME` ([`super::home::home_given`]).
+    pub(super) home_given: bool,
 }
 
 pub(super) fn prepare_image(
@@ -126,6 +128,7 @@ pub(super) fn prepare_image(
         record,
         loud: o.ask.verbose,
         user,
+        home_given: super::home::home_given(&cfg.config.env, &o.env), // T-2302
     })
 }
 
@@ -446,6 +449,7 @@ pub(super) fn incus_tier(
         record: &p.record,
         loud: p.loud,
     };
+    let detach = (verb == "create" || o.detach).then(|| super::incus_tree::detach(verb, o, &p));
     crate::incus::run::run(&crate::incus::run::Job {
         verb,
         rootfs: &p.rootfs,
@@ -463,15 +467,7 @@ pub(super) fn incus_tier(
             .chain(crate::incus::run::snapshot_keys(o.init_image && !o.vm))
             .collect(),
         // TODO/machine.md T-1722: create and run -d keep the instance.
-        detach: (verb == "create" || o.detach).then(|| crate::incus::verbs::Detach {
-            name: o.name.clone(),
-            start: verb == "run",
-            image: o.image.clone().unwrap_or_default(),
-            stdin: o.interactive,
-            init_image: o.init_image, // T-1993
-            rm: o.rm,                 // T-2080
-            user: p.user.clone(),     // T-2295
-        }),
+        detach,
         // TODO/machine.md T-2080: the import of the image takes a lock of
         // the store, and `--name` names an instance in the foreground.
         store: Some(store),

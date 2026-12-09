@@ -3,6 +3,7 @@
 //! socket. `--podvm-tier=incus` selects it for `run`.
 
 pub(crate) mod attach; // TODO/machine.md T-2080
+mod cmd; // TODO/machine.md T-1722, T-2295, T-2302
 pub(crate) mod config;
 pub(crate) mod cut; // TODO/machine.md T-2082, T-2085
 pub(crate) mod exec; // TODO/machine.md T-2080
@@ -102,67 +103,7 @@ pub(crate) fn other_tier(args: &[String]) -> Option<String> {
     None
 }
 
-/// The command of an instance that stays (TODO/machine.md T-1722), as
-/// `run -d` and `create` push it to [`CMD`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Cmd {
-    pub argv: Vec<String>,
-    pub env: Vec<String>,
-    pub cwd: String,
-    /// TODO/enter.md T-2295: the `--user` of the command (`-u`, else the
-    /// `USER` of the image where its init is PID 1), resolved in the
-    /// instance against its own files at the start; `None` is root.
-    pub user: Option<String>,
-}
-
-impl Cmd {
-    /// The JSON of the file; a command of root has no `user`.
-    pub fn to_json(&self) -> Vec<u8> {
-        let mut v = serde_json::json!({"argv": self.argv, "env": self.env, "cwd": self.cwd});
-        if let Some(u) = &self.user {
-            v["user"] = serde_json::Value::from(u.as_str());
-        }
-        v.to_string().into_bytes()
-    }
-
-    /// The command of the JSON of the file.
-    pub fn parse(b: &[u8]) -> Result<Cmd, String> {
-        let v: serde_json::Value = serde_json::from_slice(b).map_err(|e| e.to_string())?;
-        let list = |k: &str| -> Vec<String> {
-            v.get(k)
-                .and_then(serde_json::Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        Ok(Cmd {
-            argv: list("argv"),
-            env: list("env"),
-            cwd: v
-                .get("cwd")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("/")
-                .to_string(),
-            user: (v.get("user"))
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string),
-        })
-    }
-
-    /// TODO/enter.md T-2295: the ids of [`Cmd::user`] in the files of the
-    /// tree `root` (`/` for podvm in the instance), as each tier with the
-    /// init of the image takes them ([`crate::lifecycle::ids_of`]); `None`
-    /// for root.
-    pub fn ids(&self, root: &str) -> Result<Option<crate::lifecycle::Ids>, String> {
-        let Some(spec) = self.user.as_deref() else {
-            return Ok(None);
-        };
-        crate::lifecycle::ids_of(Some(spec), root).map(|ids| (!ids.root()).then_some(ids))
-    }
-}
+pub use cmd::Cmd;
 
 /// The files of the command in the instance.
 pub const CMD: &str = "/.podvm/cmd";
@@ -434,6 +375,16 @@ fn start_cmd(guard: Option<oom::Guard>) -> Result<i32, (i32, String)> {
     start_of(&cmd, guard, ids).map_err(|e| (127, e))
 }
 
+/// TODO/enter.md T-2302: the environment of the command of `cmd` in the
+/// instance: its `env`, with the home of its user in the files of the
+/// instance where the image and `-e` gave no `HOME` ([`Cmd::home_given`]).
+pub(crate) fn command_env(cmd: &Cmd, root: &str) -> Vec<String> {
+    let mut env = cmd.env.clone();
+    let given: &[String] = if cmd.home_given { &cmd.env } else { &[] };
+    crate::run::home::docker_home(&mut env, (&[], given), root, cmd.user.as_deref());
+    env
+}
+
 fn start_of(
     cmd: &Cmd,
     guard: Option<oom::Guard>,
@@ -458,8 +409,9 @@ fn start_of(
     let cwd = if cmd.cwd.is_empty() { "/" } else { &cmd.cwd };
     std::fs::create_dir_all(cwd).map_err(|e| format!("the working directory {cwd}: {e}"))?;
     let mut command = std::process::Command::new(prog);
-    let mut env = cmd.env.clone(); // T-2302: docker's HOME of the user where none is given
-    crate::run::home::docker_home(&mut env, (&[], &cmd.env), "/", cmd.user.as_deref());
+    // T-2302: docker's HOME of the user where the image and `-e` give none;
+    // the `HOME=/root` in `cmd.env` is then podvm's default, not a value.
+    let env = command_env(cmd, "/");
     if let Some(g) = guard {
         let (text, must) = (g.child_text(), g.must_set());
         // SAFETY: the closure makes three system calls and allocates

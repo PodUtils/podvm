@@ -42,6 +42,8 @@ pub struct Detach {
     /// The `--user` of the command ([`super::Cmd::user`], TODO/enter.md
     /// T-2295).
     pub user: Option<String>,
+    /// [`super::Cmd::home_given`] (TODO/enter.md T-2302).
+    pub home_given: bool,
 }
 
 /// The arguments without `--podvm-tier=incus` (or `--podvm-tier incus`),
@@ -181,7 +183,8 @@ pub(super) async fn detached(c: &Client, job: &Job<'_>, image: &str, d: &Detach)
         argv: job.argv.clone(),
         env: job.env.clone(),
         cwd: job.workdir.clone(),
-        user: d.user.clone(), // T-2295
+        user: d.user.clone(),     // T-2295
+        home_given: d.home_given, // T-2302
     };
     let mut w = FileWrite::file(Payload::bytes(cmd.to_json()));
     w.uid = Some(0);

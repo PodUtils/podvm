@@ -210,17 +210,25 @@ fn the_tier_flag_selects_the_incus_verbs_and_leaves_the_rest() {
 /// written; a command of root writes no `user` (T-2295).
 #[test]
 fn the_command_file_reads_back() {
-    for user in [None, Some("nginx:www".to_string())] {
+    for (user, home_given) in [
+        (None, true),
+        (Some("nginx:www".to_string()), false),
+        (None, false),
+    ] {
         let c = super::Cmd {
             argv: vec!["sh".into(), "-c".into(), "echo 'a b'".into()],
             env: vec!["A=1".into()],
             cwd: "/w".into(),
             user: user.clone(),
+            home_given,
         };
         assert_eq!(super::Cmd::parse(&c.to_json()).unwrap(), c);
         let text = String::from_utf8(c.to_json()).unwrap();
         assert_eq!(text.contains("\"user\""), user.is_some(), "{text}");
     }
+    // T-2302: a file of an older podvm has no `home_given`; its `HOME`
+    // stays as it is.
+    assert!(super::Cmd::parse(b"{}").unwrap().home_given);
 }
 
 /// TODO/cli.md T-1811: another tier than incus on a lifecycle verb is a
