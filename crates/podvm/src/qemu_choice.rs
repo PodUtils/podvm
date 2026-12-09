@@ -138,16 +138,35 @@ mod tests {
     const X: &str = "qemu-system-x86_64";
 
     /// A new directory with a part of the clock in its name.
-    fn scratch(name: &str) -> PathBuf {
+    /// A directory of a test that goes at the end of the test, also after a
+    /// failure (TODO/gate.md T-1859: a test leaves no directory in the
+    /// temporary directory).
+    struct Scratch(PathBuf);
+
+    impl std::ops::Deref for Scratch {
+        type Target = PathBuf;
+        fn deref(&self) -> &PathBuf {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(name: &str) -> Scratch {
         let d = std::env::temp_dir().join(format!(
-            "podvm-qemu-choice-{name}-{}",
+            "podvm-qemu-choice-{name}-{}-{}",
+            std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
         std::fs::create_dir_all(&d).unwrap();
-        d
+        Scratch(d)
     }
 
     fn host(var: Option<&str>, root: &Path, path: Option<&str>) -> Host {
