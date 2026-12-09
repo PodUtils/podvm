@@ -60,28 +60,6 @@ impl Drop for Discard {
     }
 }
 
-/// TODO/cli.md T-1825: `pod_supervise` drops `Payload::keep` after it
-/// wrote the end into the record, so the drop writes that end into the
-/// `--report` of the detached run.
-struct Finish {
-    store: std::path::PathBuf,
-    id: String,
-    report: std::path::PathBuf,
-    /// The leaf of the run, which the launcher left (T-2201).
-    leaf: Option<std::path::PathBuf>,
-}
-
-impl Drop for Finish {
-    fn drop(&mut self) {
-        let Ok(s) = Store::open(&self.store) else {
-            return;
-        };
-        if let Ok(c) = crate::get(&s, &self.id) {
-            let _ = crate::report::finish(&self.report, &c, self.leaf.as_deref());
-        }
-    }
-}
-
 /// TODO/enter.md T-2002: what the entry of a container with the init of
 /// its image (`--podvm-init=image` on the namespace rung) gets.
 pub struct InitJob<'a> {
@@ -272,6 +250,8 @@ fn enter_in_launcher(
         user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
     };
     let ranged = range::enter(ask, &container.rootfs, &mut plan, &env, ro_binds)?;
+    // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
+    notice::record_ownership(&table::dir(store, &container.id), range_route(ask));
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -431,7 +411,10 @@ fn enter_in_launcher(
 #[cfg(test)]
 mod tests;
 
+mod finish; // TODO/cli.md T-1825
+use finish::Finish;
 mod notice; // TODO/enter.md T-2313
+pub use notice::read_ownership; // TODO/probe.md T-2220
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
 pub use range::{

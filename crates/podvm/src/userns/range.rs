@@ -28,8 +28,10 @@ use std::process::Command;
 pub use pod_hostprobe::subid::Range;
 
 mod fits; // TODO/cli.md T-2263 (QA-B46-03)
+mod outcome; // TODO/probe.md T-2220
 mod plan; // PodUtils/podvm#754
 mod root; // TODO/probe.md T-2286 (PodUtils/podvm#799)
+pub use outcome::{ownership, planned, strict_reason};
 pub use plan::{available, own_plan, plan, refused, remember, why_not, write_maps, Plan};
 use plan::{host_plan, REFUSED};
 pub(crate) use root::{become_zero, root_mapped, root_plan, root_run, root_store_entry, MAPPED};

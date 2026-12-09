@@ -11,7 +11,12 @@ use std::path::Path;
 /// Write the end of `c` into the report at `path`, with the OOM kills of
 /// the cgroup `leaf` of the run where it has one. A record with no end
 /// yet, or a path with no report yet, changes nothing.
-pub fn finish(path: &Path, c: &Container, leaf: Option<&Path>) -> Result<(), String> {
+pub fn finish(
+    path: &Path,
+    c: &Container,
+    leaf: Option<&Path>,
+    ownership: Option<&str>,
+) -> Result<(), String> {
     let Some(code) = c.exit_code else {
         return Ok(());
     };
@@ -38,6 +43,11 @@ pub fn finish(path: &Path, c: &Container, leaf: Option<&Path>) -> Result<(), Str
     // argument, as no writer of the report stays in it.
     if let Some(n) = leaf.and_then(oom_kills_of) {
         r["oom_kills"] = n.into();
+    }
+    // TODO/probe.md T-2220: an added optional field, as `oom_kills`; a call
+    // with no words leaves the key that an earlier writer set.
+    if let Some(o) = ownership {
+        r["ownership"] = o.into();
     }
     if let Some(e) = end {
         r["wall_ms"] = e.run_ms.into();

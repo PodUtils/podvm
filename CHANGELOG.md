@@ -8,6 +8,8 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+- The outcome of the user namespace of a run is reported for each caller (T-2220): the banner, `--report` (`ownership`) and `inspect` (`.Ownership`) say `mapped (1 -> START, COUNT ids)` or `one id`, and `--strict=all` refuses a run that maps one id where a subordinate range was planned (exit 125).
+
 ### Fixed: a stopped box on the machine tier, and the grade of a kept box, 2026-12-09
 
 Record: T-2305 and T-2310 (PodUtils/podvm#783).

@@ -401,6 +401,11 @@ pub(crate) fn prepare(
             chroot_usable: podvm_probe::probes::chroot_usable(&findings),
             unsafe_host_paths: strict_unsafe,
             preload_dropped: dropped_preload.is_some(),
+            // TODO/probe.md T-2220: the outcome of the real entry.
+            one_id: crate::userns::range::strict_reason(
+                crate::userns::range::ownership(),
+                crate::userns::range::planned(),
+            ),
             gaps: crate::lifecycle::gaps_of(userland.as_ref()),
         },
     )?;

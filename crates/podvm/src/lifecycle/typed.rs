@@ -35,6 +35,7 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "RootfsPath",
     "LogPath",
     "Rung",
+    "Ownership", // TODO/probe.md T-2220
     "Tier",
     "Labels",
     "Complete.Fixups",

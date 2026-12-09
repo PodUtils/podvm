@@ -167,8 +167,8 @@ impl Report {
         self.store = podvm_image::default_root()
             .ok()
             .map(|p| p.to_string_lossy().into_owned());
-        self.ownership =
-            crate::userns::range::root_mapped().map(podvm_probe::isolation::mapped_words);
+        // TODO/probe.md T-2220: the outcome of the entry, for each caller.
+        self.ownership = crate::userns::range::ownership().map(|o| o.words());
         self.wall_ms = self.clock.map(|c| c.elapsed().as_millis() as u64);
         if !self.ran {
             self.refused = Some(code);
@@ -374,7 +374,7 @@ pub fn take_path() -> Option<PathBuf> {
 /// TODO/supervise.md T-2201: the end of a detached run into its report,
 /// with the OOM kills of the leaf that `run -d` left after the start.
 pub fn finish_detached(path: &Path, c: &podvm_supervise::table::Container) -> Result<(), String> {
-    podvm_supervise::report::finish(path, c, podvm_supervise::leaf::noted().as_deref())
+    podvm_supervise::report::finish(path, c, podvm_supervise::leaf::noted().as_deref(), None)
 }
 
 /// TODO/cli.md T-1825: the record of a detached run keeps the absolute

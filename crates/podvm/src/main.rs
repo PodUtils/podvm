@@ -383,7 +383,7 @@ fn probe(args: &[String]) -> i32 {
             proc: podvm_probe::isolation::Proc::Unchecked,
         };
         let opened = podvm_probe::isolation::of_entry(selection.rung, facts)
-            .with_mapped(userns::range::root_mapped()); // TODO/probe.md T-2286
+            .with_ownership(userns::range::ownership()); // TODO/probe.md T-2286, T-2220
         let _ = write!(
             err,
             "{}",

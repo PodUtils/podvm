@@ -101,6 +101,11 @@ pub struct Hardening {
     /// opens nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opened: Vec<String>,
+    /// What the user namespace of a foreground run mapped, as the words of
+    /// `podvm_probe::ownership` (TODO/probe.md T-2220): `inspect` reads it.
+    /// A detached run's launcher writes the file `ownership` instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ownership: Option<String>,
     /// What the run wrote into `/etc/hosts` (TODO/cli.md T-2075): `exec`
     /// writes the same. `None` for a record of an older podvm.
     #[serde(default, skip_serializing_if = "Option::is_none")]

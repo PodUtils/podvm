@@ -25,6 +25,7 @@ pub mod json;
 pub mod kvm; // TODO/machine.md T-2112
 pub mod leaf; // TODO/probe.md T-2115
 pub mod nongoals;
+pub mod ownership; // TODO/probe.md T-2220
 pub mod pvm_host; // TODO/machine.md T-2112
 pub mod report;
 pub mod scratch; // TODO/cli.md T-2250 (QA-B43-02)

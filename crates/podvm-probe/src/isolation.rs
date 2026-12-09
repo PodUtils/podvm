@@ -17,6 +17,7 @@
 //! `.Exec.Shares` of `inspect`, the line of `exec`, and the ISOLATION
 //! section of the manual ([`section`]).
 
+use crate::ownership::Ownership;
 use crate::select::Rung;
 
 /// One part of the isolation of an entry.
@@ -157,16 +158,16 @@ pub struct Opened {
     /// What podvm knows of the `/proc` (T-2287). `bits` holds `Part::Proc`
     /// only where the outcome says a `/proc` is there.
     proc: Proc,
-    /// The range `(START, COUNT)` that the user namespace of a caller of
-    /// uid 0 maps (TODO/probe.md T-2286), or `None`.
-    mapped: Option<(u32, u32)>,
+    /// What the user namespace of the run maps (TODO/probe.md T-2286,
+    /// T-2220), or `None`.
+    mapped: Option<Ownership>,
 }
 
 /// The words of the ownership of a range `(START, COUNT)` that the user
 /// namespace of uid 0 maps (TODO/probe.md T-2286): the banner and the
 /// report of a run.
 pub fn mapped_words((start, count): (u32, u32)) -> String {
-    format!("mapped (0 -> {start}, {count} ids)")
+    Ownership::Root { start, count }.words()
 }
 
 fn bit(p: Part) -> u8 {
@@ -195,13 +196,28 @@ impl Opened {
 
     /// The same parts, with the range of uid 0 that the entry maps.
     pub fn with_mapped(self, mapped: Option<(u32, u32)>) -> Opened {
+        self.with_ownership(mapped.map(|(start, count)| Ownership::Root { start, count }))
+    }
+
+    /// The same parts, with what the user namespace of the entry maps
+    /// (TODO/probe.md T-2220).
+    pub fn with_ownership(self, mapped: Option<Ownership>) -> Opened {
         Opened { mapped, ..self }
     }
 
-    /// The `ownership:` cell of the banner where the entry maps the range
-    /// of uid 0: `mapped (0 -> START, COUNT ids)`; else `None`.
-    pub fn ownership_cell(self) -> Option<String> {
-        self.mapped.map(mapped_words)
+    /// The cell over the words `rung` of the rung (TODO/probe.md T-2220):
+    /// the range replaces them; one id adds its words to them.
+    pub fn ownership_cell_over(self, rung: &str) -> String {
+        match self.mapped {
+            Some(o @ Ownership::OneId) => format!("{rung}; {}", o.words()),
+            Some(o) => o.words(),
+            None => rung.to_string(),
+        }
+    }
+
+    /// What the user namespace of the entry maps, or `None`.
+    pub fn ownership(self) -> Option<Ownership> {
+        self.mapped
     }
 
     /// What podvm knows of the `/proc` of the entry.
