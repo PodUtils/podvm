@@ -31,6 +31,14 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * The owner filed #812 (a gVisor systrap rung, T-2301) and measured the UML
   rung on Colab (#715, #716, #729, #793, #801). The work order has T-2131
   and T-2301 after the current faults.
+* The size ceiling is 10 250 000 bytes (call C38, 2026-12-09); `main` was
+  about 10 125 000 bytes in CI (an estimate). A raise is a call with its
+  delta; the cut of `pod-services` comes with podcrates `v0.92.0` (#745).
+* Each worker's own Cargo target directory takes 2 to 13 GB: remove it when
+  its branch is on `main` (the disk filled once on 2026-12-09).
+* T-2303 has its runsc half in CI (`colab.yml` run 48339040812); a run of
+  the unkernel tier remains. T-2286 (a mapped user namespace for a host
+  root) has a worker of this session on the local branch `t2286`.
 * `runs.py` of the watchers gets HTTP 403 from the forge at times (the keyless
   limit); read the runs with authenticated `gh` then.
 
@@ -40,6 +48,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
    record does not know is first.
 2. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
    #794 and #806 where their use is on `main`; and the pin of #811.
-3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269 criterion 4,
-   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2294, T-2295, T-2303,
-   then T-2131 and T-2301).  T-2294, T-2295 and T-2302 wait for an incus run (experiment 520) (`kvm.yml` `only=incus`).
+3. Read `kvm.yml` run 48339904923 (`only=incus`, experiment 520): it
+   proves T-2302's HOME fix and the Prove of T-2294, T-2295 and T-2302.
+4. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
+   criterion 4, T-2219, T-2220, T-2272 to T-2275, T-2286, T-2303, then
+   T-2131 and T-2301).
