@@ -385,6 +385,14 @@ pub const RUN_OPTIONS: &str = "\
   note: The exit code is the payload's own, and a signalled payload is 128+signal.
     125 is podvm failing to run the command, 126 the command found and not
     invocable, 127 not found. Those are docker's.
+
+  note: On a host that refuses the namespace rung at pivot_root (AppArmor
+    that denies a fresh procfs and the pivot), a payload of uid 0 exits 125
+    with `a payload of uid 0 needs the pivot and the lock of the namespace
+    rung ... it does not run on the chroot rung`. podvm refuses by design:
+    a uid 0 payload on a plain chroot can leave the tree. Run the payload as
+    a user with --user 1000, or use --podvm-tier=machine (TODO/enter.md
+    T-2105, T-2106; limits.md).
 ";
 
 mod parse;

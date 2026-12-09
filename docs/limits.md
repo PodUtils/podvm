@@ -24,6 +24,17 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   that podvm makes on the host for such a verb (`--report`) takes the
   same umask. The machine
   tier gives the umask of the guest.
+- A host can refuse `pivot_root` on the namespace rung (Colab-like hosts:
+  AppArmor denies a fresh procfs with EACCES and `pivot_root` with EPERM).
+  A payload of host uid 0 then exits 125 with `a payload of uid 0 needs the
+  pivot and the lock of the namespace rung, and the namespace rung refused
+  at pivot_root into the root (EPERM (1)); it does not run on the chroot
+  rung`. This is by design: pod-enter refuses the chroot fallback for such a
+  payload, because a uid 0 payload on a plain chroot can leave the tree
+  (podcrates T-1637; T-2105, T-2106). To run there, run the payload as a
+  user with no root (`--user 1000`, or the user of the image), or use
+  another rung such as `--podvm-tier=machine`. podvm asks pod-enter for a
+  better path (COORD-325, podvm#809).
 - A userland entry retains the host root and shared host resources.
 - On the userland rung the payload runs with the caller's uid, not
   uid 0: an image that names no user prints `uid=1000 gid=0(root)` for
@@ -952,8 +963,13 @@ KVM are not measured.
 The machine tier needs `qemu-system-x86_64` on the host; `podvm doctor`
 checks it. Where the host has none, `run --podvm-tier=machine`, `podvm
 windows` and `run windows:NAME` fetch a pinned static QEMU 11.1.3 and its
-firmware into the store (T-1875); `podvm machine ssh` and `podvm doctor`
-look on PATH only. `--podvm-mem` sizes the virtual machine, as QEMU's `-m` does,
+firmware into the store (T-1875); `podvm machine ssh` looks on PATH only.
+`podvm doctor` reads `PODVM_QEMU`, the store and PATH. A host with no QEMU
+yet and a store pin for it gives the state `fetchable` and exit 0, not a
+refusal; `podvm doctor --fetch` fetches the QEMU, its firmware and the guest
+kernel into the store first, and a later run finds them there. A host with
+no QEMU and no pin, or a failed fetch, gives `refused` and exit 1
+(T-2291, PodUtils/podvm#804). `skip` never moves the exit code. `--podvm-mem` sizes the virtual machine, as QEMU's `-m` does,
 and the guest kernel keeps a part of it: `MemTotal` is 85 % of 256M,
 92 % of 512M and 95 % of 1G (T-1849). The least value is 256M: a guest
 of 256M booted, a guest of 64M ended before the payload, and 128M is not

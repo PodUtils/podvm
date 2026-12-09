@@ -46,7 +46,10 @@ usage: podvm doctor [--strict] [--json] [--fetch] [store_exec]
                its retries and its checks of size and sha256; it prints
                one line on stderr for each step and each failure), then
                check again. A fetch that fails makes the profile
-               `refused` with the cause, so the exit code is 1.
+               `refused` with the cause, so the exit code is 1. A piece
+               that is in the store stays there: a later run of the
+               machine tier finds it and does not fetch it again, so
+               those pieces need no network at that run.
   --strict     exit 1 on a MISSING of the scope group as well.
   --json       print one JSON document on stdout, from the same table as
                the text, with the keys schema (1), selected, rungs,
