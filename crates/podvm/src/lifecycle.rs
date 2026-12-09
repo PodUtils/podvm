@@ -33,9 +33,9 @@ pub(crate) const WAIT_BOUND_MS: u64 = 3_600_000;
 
 pub const PS_USAGE: &str = "\
 usage: podvm ps [-a|--all] [-q|--quiet] [--format T] [--no-trunc] [--podvm-tier incus]
-       [--filter key=value]
+       [--filter key=value] [--all-stores]
 
-  Fields: .ID .Names .Image .Command .CreatedAt .RunningFor .Status .State .Ports .Pid
+  Fields: .ID .Names .Image .Command .CreatedAt .RunningFor .Status .State .Ports .Pid .Store
   The newest container comes first (TODO/cli.md T-2108).
   The store is $PODVM_STORE, else $XDG_DATA_HOME/podvm, else
   $HOME/.local/share/podvm. Where the table is empty and another store of
@@ -43,6 +43,11 @@ usage: podvm ps [-a|--all] [-q|--quiet] [--format T] [--no-trunc] [--podvm-tier 
   count; stdout does not change. `logs`, `stop`, `kill`, `rm` and `inspect`
   give the same kind of line for a name that only the other store holds
   (TODO/cli.md T-2289).
+  --all-stores lists the containers of those stores too, as
+  `kubectl get --all-namespaces` does: the column STORE comes first, only
+  with the flag, and the current store comes first. A store that cannot be
+  read gives one line on stderr and the exit code 125; the other rows
+  still come out. `.Store` is a field of --format with or without it.
   --format T takes the template language of `podvm images --help`, with
   `table` and `json` (TODO/cli.md T-2087).
 
@@ -256,6 +261,7 @@ pub fn ps(args: &[String]) -> i32 {
     let mut all = false;
     let mut quiet = false;
     let mut no_trunc = false;
+    let mut all_stores = false; // TODO/cli.md T-2289
     let mut template: Option<String> = None;
     let mut filters: Vec<crate::parity::Filter> = Vec::new();
     let mut it = args.iter();
@@ -268,6 +274,7 @@ pub fn ps(args: &[String]) -> i32 {
             "-a" | "--all" => all = true,
             "-q" | "--quiet" => quiet = true,
             "--no-trunc" => no_trunc = true,
+            "--all-stores" => all_stores = true,
             "--format" => match it.next() {
                 Some(t) => template = Some(t.clone()),
                 None => {
@@ -333,23 +340,30 @@ pub fn ps(args: &[String]) -> i32 {
         Err(e) => return fail("ps", e),
     };
     list.extend(target::views(all)); // T-2042: and the machines, as containers
-                                     // ⭐ TODO/cli.md T-1331. Caller-side predicate over the listed
-                                     // records: every `--filter` must match (docker ANDs them).
-    let mut list: Vec<_> = list
-        .into_iter()
-        .filter(|c| {
-            filters.iter().all(|f| match f.key.as_str() {
-                "name" => c.name.contains(&f.value) || c.id.starts_with(&f.value),
-                // TODO/cli.md T-1695: the labels of the run.
-                "label" => c.of.hardening.matches_label(&f.value),
-                _ => false,
-            })
+    let keep = |c: &Container| {
+        // ⭐ TODO/cli.md T-1331. Caller-side predicate over the listed
+        // records: every `--filter` must match (docker ANDs them).
+        filters.iter().all(|f| match f.key.as_str() {
+            "name" => c.name.contains(&f.value) || c.id.starts_with(&f.value),
+            // TODO/cli.md T-1695: the labels of the run.
+            "label" => c.of.hardening.matches_label(&f.value),
+            _ => false,
         })
-        .collect();
+    };
+    let mut list: Vec<_> = list.into_iter().filter(keep).collect();
     ps_view::newest_first(&mut list); // TODO/cli.md T-2108 (OR-B42-08)
-                                      // TODO/machine.md T-1846: the instances of podvm where the
-                                      // configuration selects the incus tier, with no filter (a filter reads
-                                      // the fields of a container).
+    let here = s.root().to_string_lossy().into_owned();
+    let mut list: Vec<(String, Container)> = list.into_iter().map(|c| (here.clone(), c)).collect();
+    // TODO/cli.md T-2289: `--all-stores` adds the other stores of the caller.
+    let mut unread = false;
+    if all_stores {
+        let (more, failed) = ps_stores::others(s.root(), all);
+        list.extend(more.into_iter().filter(|(_, c)| keep(c)));
+        unread = failed;
+    }
+    // TODO/machine.md T-1846: the instances of podvm where the
+    // configuration selects the incus tier, with no filter (a filter reads
+    // the fields of a container).
     let machines = if filters.is_empty() {
         crate::incus::ps::ps_rows(all)
     } else {
@@ -357,30 +371,41 @@ pub fn ps(args: &[String]) -> i32 {
     };
     // TODO/cli.md T-2289: stdout stays as it was; one line on stderr
     // where the table is empty and another store of the caller holds some.
-    if list.is_empty() && machines.is_empty() && filters.is_empty() {
+    if list.is_empty() && machines.is_empty() && filters.is_empty() && !all_stores {
         other_store::hint("ps", None);
     }
+    let code = if unread { EXIT_RUNTIME_ERROR } else { 0 };
     if quiet {
-        for c in &list {
+        for (_, c) in &list {
             println!("{}", if no_trunc { c.id.clone() } else { c.short_id() });
         }
         for m in &machines {
             println!("{}", m[0]);
         }
-        return 0;
+        return code;
     }
     if let Some(t) = &template {
-        return ps_template(t, &list, no_trunc);
+        let c = ps_template(t, &list, no_trunc);
+        return if c == 0 { code } else { c };
     }
     let now = ps_view::now();
-    let mut rows = vec![ps_view::TABLE.iter().map(|(_, h)| h.to_string()).collect()];
-    rows.extend(list.iter().map(|c| ps_view::table_row(c, no_trunc, now)));
-    rows.extend(machines);
+    let mut rows = vec![ps_view::header(all_stores)];
+    rows.extend(
+        list.iter()
+            .map(|(st, c)| ps_view::table_row_in(st, c, no_trunc, now, all_stores)),
+    );
+    rows.extend(machines.into_iter().map(|mut m| {
+        if all_stores {
+            m.insert(0, "-".into()); // an instance of incus has no store
+        }
+        m
+    }));
     print!("{}", crate::images::table(&rows));
-    0
+    code
 }
 
 mod other_store; // TODO/cli.md T-2289
+mod ps_stores; // TODO/cli.md T-2289
 pub(crate) use other_store::hint as other_store_hint;
 mod logs_stop;
 pub use logs_stop::*;

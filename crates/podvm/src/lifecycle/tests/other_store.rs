@@ -8,6 +8,7 @@ use super::super::other_store::line;
 use podvm_image::Store;
 use std::path::{Path, PathBuf};
 
+type AllRow<'a> = (Vec<PathBuf>, bool, Vec<(&'a Path, &'a str)>);
 type Row<'a> = (&'a str, Option<&'a str>, Vec<PathBuf>, Option<String>);
 
 fn make(root: &Path, names: &[&str]) {
@@ -63,6 +64,10 @@ fn a_verb_names_the_other_store_that_holds_what_it_looked_for() {
             "podvm rm: no container y in store {c}; one exists in store {t} (set PODVM_STORE={t})"))),
         ("inspect", Some("x"), vec![one.clone()], Some(format!(
             "podvm inspect: no container x in store {c}; one exists in store {o} (set PODVM_STORE={o})"))),
+        ("exec", Some("x"), vec![one.clone()], Some(format!(
+            "podvm exec: no container x in store {c}; one exists in store {o} (set PODVM_STORE={o})"))),
+        ("cp", Some("x"), vec![one.clone()], Some(format!(
+            "podvm cp: no container x in store {c}; one exists in store {o} (set PODVM_STORE={o})"))),
         // The name is absent there too: no line, and no name of another container.
         ("logs", Some("z"), vec![one.clone(), two.clone()], None),
         ("stop", Some(""), vec![one.clone()], None),
@@ -125,4 +130,69 @@ fn the_hint_reads_only_a_store_that_the_caller_owns_and_the_variables_name() {
         got(&xdg, Path::new("/x/podvm"), &all),
         [PathBuf::from("/home/u/.local/share/podvm")]
     );
+}
+
+/// TODO/cli.md T-2289: `ps --all-stores` lists the stores that hold a table,
+/// each row with its store; a directory with no table, and a missing one, give
+/// no row and no line. The STORE column is first, and only with the flag.
+#[test]
+fn all_stores_lists_each_store_with_a_table_and_adds_the_column_only_with_the_flag() {
+    use super::super::{ps_stores, ps_view};
+    let base = std::env::temp_dir().join(format!("podvm-all-stores-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (one, two, empty, missing) = (
+        base.join("one"),
+        base.join("two"),
+        base.join("empty"),
+        base.join("missing"),
+    );
+    make(&one, &["x"]);
+    make(&two, &["y", "z"]);
+    std::fs::create_dir_all(&empty).unwrap();
+    // roots, whether `-a` is set, the (store, name) rows that come out.
+    let table: Vec<AllRow> = vec![
+        (
+            vec![one.clone(), empty.clone(), missing.clone()],
+            true,
+            vec![(&one, "x")],
+        ),
+        (
+            vec![two.clone(), one.clone()],
+            true,
+            vec![(&two, "z"), (&two, "y"), (&one, "x")],
+        ),
+        // `create` leaves a container in state created: only `-a` shows it.
+        (vec![one.clone(), two.clone()], false, vec![]),
+        (vec![], true, vec![]),
+    ];
+    for (roots, all, want) in table {
+        let (rows, failed) = ps_stores::read(&roots, all);
+        assert!(!failed, "{roots:?}");
+        let got: Vec<(String, String)> = rows
+            .iter()
+            .map(|(s, c)| (s.clone(), c.name.clone()))
+            .collect();
+        let want: Vec<(String, String)> = want
+            .iter()
+            .map(|(s, n)| (s.display().to_string(), n.to_string()))
+            .collect();
+        assert_eq!(got, want, "{roots:?} all={all}");
+    }
+    let (rows, _) = ps_stores::read(std::slice::from_ref(&one), true);
+    let (store, c) = &rows[0];
+    assert_eq!(
+        ps_view::header(false).len() + 1,
+        ps_view::header(true).len()
+    );
+    assert_eq!(ps_view::header(true)[0], "STORE");
+    let plain = ps_view::table_row_in(store, c, false, 0, false);
+    let wide = ps_view::table_row_in(store, c, false, 0, true);
+    assert_eq!(wide[0], *store);
+    assert_eq!(wide[1..], plain[..], "the other columns do not change");
+    let fields = ps_view::ps_fields_in(store, c, false, 0);
+    assert_eq!(
+        fields.last().map(|(k, v)| (*k, v.as_str())),
+        Some(("Store", store.as_str()))
+    );
+    let _ = std::fs::remove_dir_all(&base);
 }

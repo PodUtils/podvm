@@ -20,6 +20,7 @@ pub(super) fn ps_field_names() -> Vec<&'static str> {
         "State",
         "Ports",
         "Pid",
+        "Store", // TODO/cli.md T-2289
     ]
 }
 
@@ -28,11 +29,15 @@ pub(super) fn ps_field_names() -> Vec<&'static str> {
 pub(super) const PS_HEADERS: &[(&str, &str)] = &[("ID", "CONTAINER ID")];
 
 /// `ps --format`: each container through the template (TODO/cli.md T-2087).
-pub(super) fn ps_template(t: &format::Template, list: &[Container], no_trunc: bool) -> i32 {
+pub(super) fn ps_template(
+    t: &format::Template,
+    list: &[(String, Container)],
+    no_trunc: bool,
+) -> i32 {
     let now = super::ps_view::now();
     let rows: Vec<_> = list
         .iter()
-        .map(|c| format::Data::text(&super::ps_view::ps_fields(c, no_trunc, now)))
+        .map(|(st, c)| format::Data::text(&super::ps_view::ps_fields_in(st, c, no_trunc, now)))
         .collect();
     match t.render_list(&rows, PS_HEADERS) {
         Ok(text) => {

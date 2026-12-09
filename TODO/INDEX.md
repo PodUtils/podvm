@@ -840,7 +840,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2286](probe.md) | P2 | L | none | probe | open | A host-root caller has no way to get a mapped user namespace: the payload is always host uid 0 |
 | [T-2287](probe.md) | P1 | M | none | probe | partial | The banner counts /proc as provided when the proc mount failed: it checks the /proc directory of the image |
 | [T-2288](gate.md) | P2 | L | none | gate | partial | CI has no Colab-like host: add an acceptance profile (AppArmor denies a fresh proc, no NET_ADMIN, no loop, kvm or tun) |
-| [T-2289](cli.md) | P2 | M | none | cli | partial | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
+| [T-2289](cli.md) | P2 | M | none | cli | done | `ps`, `logs` and `stop` read one store in silence: an empty table when PODVM_STORE differs from the store of the run |
 | [T-2290](machine.md) | P3 | S | none | machine | partial | The machine tier prints a 9p notice for each -v on every run, whatever --verbose says, with the mapped-xattr text for :mapped,ro |
 | [T-2291](cli.md) | P2 | M | none | cli | done | `doctor` exits 1 with "machine profile: refused" when QEMU is only not fetched yet |
 | [T-2292](cli.md) | P2 | L | none | cli | open | `run --help` is 355 lines of prose and drifts from the code: one table of flags and tiers |
@@ -857,7 +857,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-788 entries: 39 open, 57 partial, 9 blocked, 683 done.
+788 entries: 39 open, 56 partial, 9 blocked, 684 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -868,9 +868,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 24 | 0 | 303 | 328 |
-| P2 | 27 | 27 | 5 | 250 | 309 |
+| P2 | 27 | 26 | 5 | 251 | 309 |
 | P3 | 11 | 6 | 4 | 54 | 75 |
-| **All** | 39 | 57 | 9 | 683 | 788 |
+| **All** | 39 | 56 | 9 | 684 | 788 |
 
 ## Work order
 

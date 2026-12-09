@@ -359,8 +359,18 @@ fn the_home_of_the_callers_uid_gives_the_store_or_one_true_refusal() {
 #[test]
 fn the_source_of_the_root_follows_the_order_of_the_variables() {
     let table: &[(&[(&str, &str)], &str)] = &[
-        (&[("PODVM_STORE", "/s"), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "env"),
-        (&[("PODVM_STORE", ""), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "xdg"),
+        (
+            &[
+                ("PODVM_STORE", "/s"),
+                ("XDG_DATA_HOME", "/x"),
+                ("HOME", "/h"),
+            ],
+            "env",
+        ),
+        (
+            &[("PODVM_STORE", ""), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")],
+            "xdg",
+        ),
         (&[("XDG_DATA_HOME", "rel"), ("HOME", "/h")], "home"),
         (&[("HOME", "/h")], "home"),
         (&[], "home"),
@@ -369,7 +379,7 @@ fn the_source_of_the_root_follows_the_order_of_the_variables() {
         let env = |k: &str| {
             vars.iter()
                 .find(|(n, _)| *n == k)
-                .map(|(_, v)| OsString::from(v))
+                .map(|(_, v)| std::ffi::OsString::from(v))
         };
         assert_eq!(Store::source_from(&env), *want, "{vars:?}");
     }

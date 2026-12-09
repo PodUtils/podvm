@@ -398,6 +398,7 @@ fn copy_named(
                 return EXIT_CLI_ERROR;
             };
             eprintln!("podvm cp: no container is named {name}, and {image_err}");
+            other_store::hint("cp", Some(&name)); // TODO/cli.md T-2289
             return image_err.exit_code();
         }
     };

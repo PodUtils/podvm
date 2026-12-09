@@ -130,6 +130,8 @@ fn each_record_validates_against_the_schema_of_its_version() {
         let obj = j.as_object().unwrap();
         let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
         let mut want = required.clone();
+        // T-2289: `store` is optional in the schema and set in each record.
+        keys.retain(|k| *k != "store");
         keys.sort_unstable();
         want.sort_unstable();
         assert_eq!(keys, want, "the record and the required keys differ");
@@ -241,6 +243,26 @@ fn the_oom_count_is_an_optional_field_of_the_same_layout() {
     assert!(allows(prop, &j["oom_kills"]), "{prop}");
     r.oom_kills = None;
     assert!(r.json().get("oom_kills").is_none());
+}
+
+/// T-2289: `store` is an optional field of layout 1: the schema names it,
+/// and the end of a run sets it to the store of the process.
+#[test]
+fn the_store_is_an_optional_field_of_the_same_layout() {
+    let schema: serde_json::Value = serde_json::from_str(SCHEMA_DOC).unwrap();
+    let prop = &schema["properties"]["store"];
+    assert!(!schema["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r == "store"));
+    let mut r = Report::begin();
+    assert!(r.json().get("store").is_none(), "set at the end");
+    r.end(125);
+    let j = r.json();
+    let root = podvm_image::default_root().unwrap();
+    assert_eq!(j["store"], root.to_string_lossy().as_ref());
+    assert!(allows(prop, &j["store"]), "{prop}");
 }
 
 /// T-2290: `machine.volumes` is an optional field of layout 1: the schema

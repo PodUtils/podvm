@@ -428,6 +428,7 @@ pub const TABLE: &[Row] = &[
     Row { verb: "ps", flag: Some("-a, --all"), status: Native, note: "list containers that are not running too" },
     Row { verb: "ps", flag: Some("-q, --quiet"), status: Native, note: "ids only" },
     Row { verb: "ps", flag: Some("--no-trunc"), status: Native, note: "print full container ids" },
+    Row { verb: "ps", flag: Some("--all-stores"), status: Native, note: "podvm's own: the containers of each other store of the caller too (the roots that PODVM_STORE, XDG_DATA_HOME and HOME name, and the stores that the verbs of the caller used), with the column STORE first, as kubectl's --all-namespaces; a store that cannot be read gives one line and exit 125, and the other rows still come out (TODO/cli.md T-2289)" },
     Row { verb: "ps", flag: Some("--format"), status: Native, note: "the template language of `images --format`, with `table` and `json`" },
     Row { verb: "ps", flag: Some("--podvm-tier"), status: Native, note: "podvm's own: incus acts on the instances of podvm in incus (the label user.podvm), never on another instance. With no flag, tier = incus in $store/config routes a name that is an instance of podvm in incus (TODO/machine.md T-1722)" },
     Row { verb: "ps", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },

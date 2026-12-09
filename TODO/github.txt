@@ -691,7 +691,7 @@
 799 issue open
 800 issue open
 801 issue open
-802 issue open
+802 issue closed
 803 issue open
 804 issue open
 805 issue open

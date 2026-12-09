@@ -43,7 +43,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 2. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
    #794 and #806 where their use is on `main`; and the pin of #811.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269 criterion 4,
-   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2289, T-2292 to T-2295,
+   T-2219, T-2220, T-2272 to T-2275, T-2286, T-2292 to T-2295,
    T-2299, then T-2131 and T-2301). T-2290 waits for a guest run on KVM;
    T-2294 and T-2299 have workers of this session (branches `t2294`,
    `t2299`).
