@@ -353,3 +353,24 @@ fn the_home_of_the_callers_uid_gives_the_store_or_one_true_refusal() {
         }
     }
 }
+
+/// TODO/cli.md T-2289: the word of `system info '{{.StoreSource}}'` follows
+/// the order of `configured_root`, one table for the three sources.
+#[test]
+fn the_source_of_the_root_follows_the_order_of_the_variables() {
+    let table: &[(&[(&str, &str)], &str)] = &[
+        (&[("PODVM_STORE", "/s"), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "env"),
+        (&[("PODVM_STORE", ""), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "xdg"),
+        (&[("XDG_DATA_HOME", "rel"), ("HOME", "/h")], "home"),
+        (&[("HOME", "/h")], "home"),
+        (&[], "home"),
+    ];
+    for (vars, want) in table {
+        let env = |k: &str| {
+            vars.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| OsString::from(v))
+        };
+        assert_eq!(Store::source_from(&env), *want, "{vars:?}");
+    }
+}

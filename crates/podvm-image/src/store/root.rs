@@ -116,6 +116,20 @@ impl Store {
             })
     }
 
+    /// TODO/cli.md T-2289 (PodUtils/podvm#802): where the root of `env`
+    /// comes from: `env` (`PODVM_STORE`), `xdg` (`XDG_DATA_HOME`) or `home`
+    /// (`HOME`, or the user database where `HOME` is unusable). The word
+    /// `--store` is the caller's, which sets `PODVM_STORE` first.
+    pub fn source_from(env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> &'static str {
+        if env("PODVM_STORE").is_some_and(|p| !p.is_empty()) {
+            "env"
+        } else if env("XDG_DATA_HOME").is_some_and(|p| std::path::Path::new(&p).is_absolute()) {
+            "xdg"
+        } else {
+            "home"
+        }
+    }
+
     /// TODO/cli.md T-2289 (PodUtils/podvm#802): the other roots that a
     /// caller can name without knowing them, for a line that says where a
     /// container is. With `PODVM_STORE` set, the root that the other
