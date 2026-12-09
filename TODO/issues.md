@@ -689,7 +689,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos); answered by PodUtils/podos#31 (COORD-014 of podos: CONFIG_DUMMY=y in podos-20261208-766fa28) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
-| #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281 |
+| #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281, T-2301 |
 | #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
 | #795 | COORD-320: QEMU of podos: an option of -netdev user that sets disable_host_loopback of libslirp (to podos) | open | T-2283, T-2296 |
 | #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates); podcrates gives it an entry (PodUtils/podcrates#323) | open | T-2283 |
@@ -708,6 +708,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #809 | COORD-325: pod-enter writes the line of a refused optional mount once for each entry; a payload of uid 0 where the host refuses the pivot (to podcrates); podcrates gives each ask an entry (PodUtils/podcrates#323) | open | T-2285, T-2288, T-2286 |
 | #810 | COORD-326: podvm takes podcrates v0.91.0 (to podcrates) | open | T-2297 |
 | #811 | COORD-327: pod-services: the QEMU of podos with host-loopback (podos-20261208-22f8048 or later) for podos-qemu and podos-qemu-system (to podcrates) | open | T-2296 |
+| #812 | A gVisor systrap rung (gvx) for hosts with no KVM where runsc cannot start (Colab-like): measured, and what it needs; PodUtils/static-pkgs#33 (patched `rungvx`), gfire-sigs/gvx#472 to #478 | open | T-2301, T-2281 |
 
 ## Messages whose title does not start with COORD-NNN
 
