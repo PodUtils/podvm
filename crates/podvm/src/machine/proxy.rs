@@ -1,18 +1,17 @@
 //! The guest's view of a loopback proxy (TODO/net.md T-1665, issue 184).
 //!
-//! On the machine tier, `127.0.0.1` in the guest is the guest (F29). QEMU's
-//! user-mode network gives the host's loopback at the gateway 10.0.2.2 (a
-//! QEMU with no `host-loopback` option), so
+//! On the machine tier, `127.0.0.1` in the guest is the guest (F29), so
 //! each proxy variable of the payload whose host is `127.0.0.1`,
 //! `localhost` or `::1` is rewritten to [`PROXY_ADDR`]. The scheme, the
 //! credentials, the port and the rest stay byte for byte: a password with
 //! `@` survives, and a percent escape is not decoded.
 //!
-//! TODO/machine.md T-2296: the QEMU of podos closes the loopback of the
-//! host with `host-loopback=off`, and libslirp serves a `guestfwd` on no
-//! gateway address. So the host is [`PROXY_ADDR`], where the machine tier
-//! forwards the proxy port to the loopback of the host
-//! (`guest::loopback`), with each QEMU.
+//! TODO/machine.md T-2296: the host was the gateway 10.0.2.2 of QEMU's
+//! user-mode network. The QEMU of podos closes that route with
+//! `host-loopback=off`, and libslirp serves a `guestfwd` on no gateway
+//! address. So the host is [`PROXY_ADDR`], where the machine tier forwards
+//! the proxy port to the loopback of the host (`guest::loopback`), with
+//! each QEMU.
 //!
 //! ⛔ An error never holds the value: a proxy URL can hold a credential.
 
@@ -112,7 +111,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_loopback_proxy_moves_to_the_gateway_byte_for_byte() {
+    fn a_loopback_proxy_moves_to_its_forward_byte_for_byte() {
         assert_eq!(
             rewrite("http://127.0.0.1:3128").unwrap(),
             "http://10.0.2.101:3128"

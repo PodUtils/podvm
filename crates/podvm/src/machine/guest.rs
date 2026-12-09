@@ -33,8 +33,8 @@ pub(crate) mod kernel_arm64; // TODO/machine.md T-1890
 pub(crate) mod kernel_image; // TODO/machine.md T-1994, part 2
 pub(crate) mod kernel_podos; // TODO/machine.md T-2197
 mod line;
-pub(crate) mod loopback; // TODO/machine.md T-2296
 pub(crate) mod link; // TODO/net.md T-2198
+pub(crate) mod loopback; // TODO/machine.md T-2296
 mod mem; // TODO/machine.md T-1922
 pub(crate) mod net;
 pub(crate) mod pid1; // TODO/machine.md T-1994, steps 2 and 3
@@ -162,12 +162,6 @@ pub fn boot(r: &Request) -> i32 {
         Ok(q) => q,
         Err(e) => return fail(e),
     };
-    // TODO/machine.md T-2296: `host-loopback=off` where the QEMU has it;
-    // one line under `--verbose` where it has not.
-    let net = loopback::Net::of(&qemu, &r.env);
-    if !net.loopback_off && !r.net_none && r.broker.is_none() && r.loud {
-        eprintln!("{}", loopback::missing_line(r.verb, &qemu));
-    }
     if std::fs::symlink_metadata(r.rootfs.join("bin/sh")).is_err() {
         return fail("the image has no /bin/sh, which runs /podvm-init in the guest".to_string());
     }
@@ -453,11 +447,7 @@ pub fn boot(r: &Request) -> i32 {
     }
     argv.extend(r.keeper.iter().flat_map(exec::keeper_args));
     arch::err_port(&mut argv, r.arch, serves.virtio_err); // T-2121, T-2269
-    if r.net_none {
-        no_nic(&mut argv);
-    }
-    with_broker(&mut argv, r.broker);
-    net.apply(&mut argv);
+    loopback::set_nic(&mut argv, r, &qemu); // TODO/machine.md T-2296
     with_cpus(&mut argv, r.cpus);
     with_balloon(&mut argv, r.arch, balloon);
     if let Err(e) = r.pvm.then(|| pvm_host::adjust_argv(&mut argv)).transpose() {

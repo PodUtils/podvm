@@ -95,7 +95,7 @@ fn main() -> std::process::ExitCode {
     initns::detach::start(&argv); // T-2002: the supervisor of a detached init
                                   // TODO/net.md T-1665: one connection of a guest, relayed to the broker.
     if argv.get(1).map(String::as_str) == Some(broker::RELAY_ARG) {
-        return exit(broker::relay(argv.get(2).map_or("", String::as_str)));
+        return exit(broker::relay(argv.get(2..).unwrap_or_default()));
     }
     // TODO/probe.md T-1666: the probe inside a payload prints its report.
     if argv.get(1).map(String::as_str) == Some(podvm_probe::inside::ARG) {

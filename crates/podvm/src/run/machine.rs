@@ -273,7 +273,7 @@ fn machine_tier_of(
     // TODO/probe.md T-1666: the probe of probe-inside, at /.podvm.
     let probe = crate::sandprobe::guest_copy(store.root());
     copies.extend(probe.clone().map(|d| (d, "/.podvm".to_string())));
-    // TODO/net.md T-1665: a loopback proxy is the gateway in the guest.
+    // TODO/net.md T-1665, T-2296: a loopback proxy is its forward in the guest.
     // TODO/machine.md T-1778: with no NIC there is no gateway, and the
     // guest's loopback is where --podvm-channel listens, so the variable
     // stays as it is.

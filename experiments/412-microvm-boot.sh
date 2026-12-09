@@ -19,8 +19,9 @@
 #      name and boots nothing (where /dev/kvm opens, the clause records
 #      that it ran under KVM).
 #   5. the guest fetches a URL through an HTTP proxy that listens on the
-#      host's loopback (10.0.2.2 in the guest): `http_proxy` sends busybox
-#      wget there, and the proxy answers with the URL that it got.
+#      host's loopback: podvm rewrites `http_proxy` of 127.0.0.1 to the
+#      forward 10.0.2.101 (T-2296), busybox wget goes there, and the proxy
+#      answers with the URL that it got.
 #   6. `-v HOSTDIR:/workspace` (T-1723): the guest reads a host file
 #      there, the banner says that the volume is a 9p mount, a file that
 #      the guest writes there is on the host after the run, and `-w` in the
@@ -136,7 +137,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 ' "$PORT" &
 pp=$!
 sleep 1
-timeout 300 "$PB" run --podvm-tier=machine -e "http_proxy=http://10.0.2.2:$PORT" "$ALPINE" \
+timeout 300 "$PB" run --podvm-tier=machine -e "http_proxy=http://127.0.0.1:$PORT" "$ALPINE" \
 	wget -q -O- http://podvm-412.invalid/through-the-proxy >"$WORK/c5.out" 2>"$WORK/c5.err"
 rc=$?
 kill "$pp" 2>/dev/null; wait "$pp" 2>/dev/null

@@ -6,9 +6,12 @@
 //! (release `podos-20261208-22f8048` and later) has the option
 //! `host-loopback` of `-netdev user`; `host-loopback=off` shuts that
 //! route, and `hostfwd` and `guestfwd` still work. An older QEMU, or one on
-//! PATH, has no such option and rejects it, so podvm reads
-//! `-netdev user,help` once for each program and adds the option only
-//! where the QEMU lists it.
+//! PATH, has no such option and refuses it. QEMU 11.1 gives no help for
+//! `-netdev user,help` ("Parameter 'id' is missing"), so podvm asks each
+//! program once: a QEMU that accepts the option exits 0 on [`PROBE`], and
+//! one that does not exits 1 with "Invalid parameter 'host-loopback'"
+//! (measured on the QEMU of `podos-20261204-30d303b` and of
+//! `podos-20261208-22f8048`, 2026-12-09).
 //!
 //! The loopback proxy of a payload used the gateway (TODO/net.md T-1665).
 //! libslirp serves a `guestfwd` only on an address that is not the gateway
@@ -17,84 +20,75 @@
 //! host. The route is the same with each QEMU.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// The word that `-netdev user,help` lists where the QEMU has the option.
-pub const OPTION: &str = "host-loopback";
+/// The arguments that ask a QEMU for the option: a user netdev with
+/// `host-loopback=off` and no machine. `-dump-vmstate` makes QEMU exit 0
+/// after it made its backends, so a QEMU that knows the option ends at
+/// once and one that does not refuses the netdev.
+pub const PROBE: &[&str] = &[
+    "-machine",
+    "none",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-netdev",
+    "user,id=podvm-probe,host-loopback=off",
+    "-dump-vmstate",
+    "/dev/null",
+];
 
-/// The longest wait for the help of the emulator.
-const HELP_WAIT: Duration = Duration::from_secs(10);
-
-/// The most bytes read from the help.
-const HELP_MAX: u64 = 1 << 20;
+/// The longest wait for the probe of the emulator.
+const PROBE_WAIT: Duration = Duration::from_secs(10);
 
 /// The address in the guest of a proxy of the host's loopback: inside the
 /// network of the guest, not the gateway, not the broker
 /// ([`crate::broker::GUEST_FORWARD`]).
 pub const PROXY_ADDR: &str = "10.0.2.101";
 
-/// Does the text of `-netdev user,help` list the option? One word of a
-/// line, as `host-loopback=on|off`; a longer word (`host-loopbackx`) is
-/// another option.
-pub fn lists_option(help: &str) -> bool {
-    help.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .any(|w| w == OPTION)
-}
-
-/// The help of `program` for the user netdev, or none where it does not
-/// run, does not end in time, or exits with an error.
-fn help_of(program: &Path) -> Option<String> {
-    let mut child = Command::new(program)
-        .args(["-netdev", "user,help"])
+/// Does `program` exit 0 on [`PROBE`] within `wait`? A program that does
+/// not start, does not end in time (it is killed), or exits with an error
+/// says no. Its output is not read.
+fn accepts(program: &Path, wait: Duration) -> bool {
+    let Ok(mut child) = Command::new(program)
+        .args(PROBE)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
-        .ok()?;
-    let read = |s: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            if let Some(s) = s {
-                let mut buf = Vec::new();
-                let _ = s.take(HELP_MAX).read_to_end(&mut buf);
-                text = String::from_utf8_lossy(&buf).into_owned();
-            }
-            text
-        })
+    else {
+        return false;
     };
-    let out = read(child.stdout.take().map(|s| Box::new(s) as _));
-    let err = read(child.stderr.take().map(|s| Box::new(s) as _));
     let start = Instant::now();
-    let done = loop {
+    loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status.success(),
-            Ok(None) if start.elapsed() < HELP_WAIT => {
-                std::thread::sleep(Duration::from_millis(10))
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if start.elapsed() < wait => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
             }
-            _ => break false,
         }
-    };
-    if child.try_wait().ok().flatten().is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
     }
-    let (o, e) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
-    done.then(|| format!("{o}\n{e}"))
 }
 
-/// Does the QEMU at `program` know `host-loopback`? One run of the help
-/// for each program in a process; a failed run says no.
+/// Does the QEMU at `program` know `host-loopback`? One probe for each
+/// program in a process ([`accepts`]).
 pub fn knows(program: &Path) -> bool {
+    knows_within(program, PROBE_WAIT)
+}
+
+fn knows_within(program: &Path, wait: Duration) -> bool {
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     if let Some(known) = cache.lock().ok().and_then(|c| c.get(program).copied()) {
         return known;
     }
-    let known = help_of(program).is_some_and(|h| lists_option(&h));
+    let known = accepts(program, wait);
     if let Ok(mut c) = cache.lock() {
         c.insert(program.to_path_buf(), known);
     }
@@ -104,8 +98,8 @@ pub fn knows(program: &Path) -> bool {
 /// The line under `--verbose` where the QEMU lacks the option.
 pub fn missing_line(verb: &str, program: &Path) -> String {
     format!(
-        "podvm {verb}: machine tier: {} has no host-loopback option of -netdev user, so the guest \
-         still reaches the loopback of the host at 10.0.2.2; the QEMU of podos \
+        "podvm {verb}: machine tier: {} did not accept host-loopback=off of -netdev user in a \
+         probe, so the guest still reaches the loopback of the host at 10.0.2.2; the QEMU of podos \
          podos-20261208-22f8048 or later has it (TODO/machine.md T-2296)",
         program.display()
     )
@@ -135,27 +129,25 @@ pub fn proxy_ports(env: &[String]) -> Vec<u16> {
         if !super::super::proxy::VARS.contains(&k) {
             continue;
         }
-        if let Some(p) = super::super::proxy::port_at(v, PROXY_ADDR) {
-            if !ports.contains(&p) {
-                ports.push(p);
-            }
+        if let Some(p) = super::super::proxy::port_at(v, PROXY_ADDR)
+            && !ports.contains(&p)
+        {
+            ports.push(p);
         }
     }
     ports
 }
 
 /// A forward of each proxy port to the same port of the loopback of the
-/// host, one relay of podvm for each connection (as the broker has).
-/// Where the NIC is `none` or has `restrict=on`, there is none.
+/// host, one relay of podvm for each connection (as the broker has). The
+/// relay tries `127.0.0.1`, then `::1`: the variable named `127.0.0.1`,
+/// `localhost` or `::1`, and the rewrite keeps no host. Where the NIC is
+/// `none` or has `restrict=on`, there is none.
 pub(super) fn with_proxy_forwards(argv: &mut [String], ports: &[u16]) {
-    let me = std::env::current_exe().unwrap_or_default();
     if let Some(n) = nic(argv).filter(|n| !n.contains("restrict=on")) {
         for p in ports {
-            n.push_str(&format!(
-                ",guestfwd=tcp:{PROXY_ADDR}:{p}-cmd:{} {} 127.0.0.1:{p}",
-                me.display(),
-                crate::broker::RELAY_ARG
-            ));
+            let cmd = crate::broker::relay_cmd(&[format!("127.0.0.1:{p}"), format!("[::1]:{p}")]);
+            n.push_str(&format!(",guestfwd=tcp:{PROXY_ADDR}:{p}-cmd:{cmd}"));
         }
     }
 }
@@ -171,7 +163,7 @@ pub struct Net {
 
 impl Net {
     /// The change for a run of `program` with the environment `env`: the
-    /// help of the program is read once ([`knows`]).
+    /// program is probed once ([`knows`]).
     pub fn of(program: &Path, env: &[String]) -> Self {
         Self {
             loopback_off: knows(program),
@@ -185,6 +177,21 @@ impl Net {
         with_host_loopback(argv, self.loopback_off);
         with_proxy_forwards(argv, &self.proxy_ports);
     }
+}
+
+/// The NIC of a boot: none for `--podvm-net none`, the broker, else the
+/// default NIC with the change of [`Net`]. Under `--verbose`, one line
+/// where the default NIC keeps the loopback of the host open.
+pub(super) fn set_nic(argv: &mut [String], r: &super::Request, qemu: &Path) {
+    if r.net_none {
+        super::no_nic(argv);
+    }
+    super::with_broker(argv, r.broker);
+    let net = Net::of(qemu, &r.env);
+    if !net.loopback_off && !r.net_none && r.broker.is_none() && r.loud {
+        eprintln!("{}", missing_line(r.verb, qemu));
+    }
+    net.apply(argv);
 }
 
 #[cfg(test)]

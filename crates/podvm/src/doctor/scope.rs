@@ -210,8 +210,8 @@ fn user_net(qemu: &super::machine_state::Qemu, report: &mut Doctor) {
             let loopback = if crate::machine::guest::loopback::knows(&q) {
                 "it has host-loopback=off, which a guest run sets"
             } else {
-                "it has no host-loopback option, so the loopback of the host stays reachable \
-                 at 10.0.2.2 (the QEMU of podos-20261208-22f8048 or later has it)"
+                "it did not accept host-loopback=off in a probe, so the loopback of the host \
+                 stays reachable at 10.0.2.2 (the QEMU of podos-20261208-22f8048 or later has it)"
             };
             report.ok(
                 "scope.user-net",

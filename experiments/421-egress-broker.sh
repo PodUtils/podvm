@@ -20,7 +20,7 @@
 # Clauses:
 #   1. a rootfs-tier payload (the ladder's rung) fetches through the
 #      unchanged variable: 200, `proxied-421`.
-#   2. a machine-tier guest sees the proxy at 10.0.2.2 with the scheme,
+#   2. a machine-tier guest sees the proxy at 10.0.2.101 with the scheme,
 #      the credentials and the port intact, and fetches: 200.
 #   3. without the credential the proxy answers 407, so clauses 1 and 2
 #      prove the credential arrived.
@@ -113,13 +113,13 @@ grep -qx "proxied-421" "$WORK/c1.out" || bad "the payload did not fetch through 
 grep -q "proxy-seen=http://CRED@127.0.0.1:$PORT" "$WORK/c1.out" || bad "the variable changed on the rootfs tier"
 note ""
 
-note "== clause 2  a machine-tier guest, the proxy at the gateway"
+note "== clause 2  a machine-tier guest, the proxy at its forward (T-2296)"
 timeout 600 "$PB" run --rm --podvm-tier=machine -e http_proxy="$URL" "$ALPINE" sh -c "$FETCH" >"$WORK/c2.out" 2>"$WORK/c2.err"
 rc=$?
 sed "s#$PORT#PORT#g" "$WORK/c2.out" | sed 's/^/    /' | tee -a "$OUT"
 [ "$rc" -eq 0 ] || { bad "the guest run exited $rc"; tail -3 "$WORK/c2.err" | sed 's/^/      /' | tee -a "$OUT"; }
 grep -qx "proxied-421" "$WORK/c2.out" || bad "the guest did not fetch through the proxy"
-grep -q "proxy-seen=http://CRED@10.0.2.2:$PORT" "$WORK/c2.out" || bad "the guest does not see the proxy at the gateway"
+grep -q "proxy-seen=http://CRED@10.0.2.101:$PORT" "$WORK/c2.out" || bad "the guest does not see the proxy at its forward 10.0.2.101"
 note ""
 
 note "== clause 3  the credential is what passed"

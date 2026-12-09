@@ -758,8 +758,14 @@ by default, because the overlay2 driver of an engine refuses a directory
 on overlayfs. A guest whose root disk does not mount ends the run with
 125 and the reason before the command. With no
 `--podvm-net none` and no `--podvm-sealed`, the guest has QEMU's
-user-mode network: it reaches the host's loopback at
-10.0.2.2. `-v HOST:GUEST[:ro]` is a 9p mount of the host directory (T-1723): a write
+user-mode network. Where the QEMU accepts `host-loopback=off` of
+`-netdev user` (the QEMU of podos `podos-20261208-22f8048` and later),
+podvm sets it, and the guest does not reach the host's loopback at
+10.0.2.2; with another QEMU it does, and `--verbose` and `podvm doctor`
+say so (T-2296). The addresses of the host stay reachable (COORD-321).
+A proxy variable on `127.0.0.1`, `localhost` or `::1` becomes
+`10.0.2.101:PORT` in the guest, a forward to that port of the host's
+loopback with each QEMU. `-v HOST:GUEST[:ro]` is a 9p mount of the host directory (T-1723): a write
 in the guest lands there with the host user's ownership, and `:ro` refuses a
 write with EROFS. `-v HOST:GUEST:mapped` (also `mapped,ro`, T-2103) is a
 9p share with `security_model=mapped-xattr,fmode=0644,dmode=0755` and

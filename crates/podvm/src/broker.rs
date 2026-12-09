@@ -28,9 +28,14 @@ pub const GUEST_FORWARD: (&str, u16) = ("10.0.2.100", 3128);
 /// the connection on stdin and stdout.
 pub const RELAY_ARG: &str = "--podvm-relay";
 
-/// Relay stdin and stdout to `addr` until either side ends. The exit code.
-pub fn relay(addr: &str) -> i32 {
-    let Ok(stream) = std::net::TcpStream::connect(addr) else {
+/// Relay stdin and stdout to the first of `addrs` that accepts, until
+/// either side ends. The exit code: 1 where none accepts. The relay prints
+/// nothing: its stderr is the connection of the guest.
+pub fn relay(addrs: &[String]) -> i32 {
+    let Some(stream) = addrs
+        .iter()
+        .find_map(|a| std::net::TcpStream::connect(a.as_str()).ok())
+    else {
         return 1;
     };
     let Ok(mut up) = stream.try_clone() else {
@@ -43,6 +48,34 @@ pub fn relay(addr: &str) -> i32 {
     let mut down = stream;
     let _ = std::io::copy(&mut down, &mut std::io::stdout().lock());
     0
+}
+
+/// The `cmd:` of a `guestfwd` that runs one relay of this program for each
+/// connection of the guest, to the first of `targets` that accepts.
+pub fn relay_cmd(targets: &[String]) -> String {
+    let me = std::env::current_exe().unwrap_or_default();
+    let mut cmd = format!("{} {RELAY_ARG}", quote_cmd_word(&me.to_string_lossy()));
+    for t in targets {
+        cmd.push(' ');
+        cmd.push_str(&quote_cmd_word(t));
+    }
+    cmd
+}
+
+/// One word of the `cmd:` of a `guestfwd`. libslirp splits the command as
+/// a shell does (`g_shell_parse_argv`), and QEMU ends an option at a `,`,
+/// so a word with a space, a quote or another sign is quoted, and each `,`
+/// is doubled (TODO/machine.md T-2296).
+pub fn quote_cmd_word(w: &str) -> String {
+    let plain = !w.is_empty()
+        && w.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._+-:@%=,[]".contains(c));
+    let w = if plain {
+        w.to_string()
+    } else {
+        format!("'{}'", w.replace('\'', r"'\''"))
+    };
+    w.replace(',', ",,")
 }
 
 /// The ports where `--ports` gives none.

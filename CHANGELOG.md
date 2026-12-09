@@ -14,19 +14,28 @@ Record: T-2296 (PodUtils/podos#35).
 Deployed: not deployed; no version change.
 
 - The default user-mode NIC of the machine tier now has
-  `host-loopback=off` where the QEMU has that option (the QEMU of podos
-  in `podos-20261208-22f8048` and later). A guest connect to `10.0.2.2:PORT`
-  then fails, and `-p` (`hostfwd`) still works. podvm reads
-  `-netdev user,help` once for each QEMU program.
-- A QEMU with no such option (an older store copy, PATH, `PODVM_QEMU`)
-  runs as before, and the loopback of the host stays open. `--verbose` and
-  `podvm doctor` say so. The store QEMU has the option when podcrates
-  moves its pin of the podos release.
+  `host-loopback=off` where the QEMU accepts that option (the QEMU of
+  podos in `podos-20261208-22f8048` and later). A guest connect to
+  `10.0.2.2:PORT` then fails, and `-p` (`hostfwd`) still works. podvm
+  asks each QEMU program once: a QEMU with no machine and a user netdev
+  with the option, which exits at once. QEMU 11.1 gives no help for
+  `-netdev user,help`.
+- A QEMU that refuses the option (the store QEMU of
+  `podos-20261204-30d303b` that podcrates `v0.91.0` pins, PATH,
+  `PODVM_QEMU`) runs as before, and the loopback of the host stays open.
+  `--verbose` and `podvm doctor` say so. The store QEMU gets the option
+  when podcrates moves its pin of the podos release.
 - `--podvm-net none` and `--network broker` are unchanged.
-- A proxy of the payload on `localhost` is now `10.0.2.101:PORT` in the
-  guest, with a forward of that port to the loopback of the host, with each
-  QEMU. It was `10.0.2.2:PORT`; libslirp serves no forward on the gateway.
-- The addresses of the host itself stay reachable (COORD-321).
+- A proxy of the payload on `127.0.0.1`, `localhost` or `::1` is now
+  `10.0.2.101:PORT` in the guest, with each QEMU. A relay of podvm takes
+  each connection to that port of the host's loopback: `127.0.0.1`, then
+  `::1`. It was `10.0.2.2:PORT`, which reached `127.0.0.1` only; libslirp
+  serves no forward on the gateway.
+- The path of podvm in the command of a forward (the broker and the proxy)
+  is quoted where it holds a space, a quote or a `,`. Before, such a path
+  broke each connection of the forward.
+- The addresses of the host itself stay reachable (COORD-321). A desktop
+  Windows guest keeps its own NIC and still reaches 10.0.2.2 (C36).
 
 ### Changed: podcrates `v0.91.0`; r64m and arm64chroot from the release of podos; `.Size` counts a repeated layer once, 2026-12-09
 

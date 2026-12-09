@@ -46,7 +46,10 @@ fn the_default_nic_takes_host_loopback_off_where_the_qemu_knows_it() {
                 match mode {
                     "none" => assert_eq!(nic, "none", "{what}"),
                     "broker" => {
-                        assert!(nic.contains(",restrict=on,guestfwd=tcp:10.0.2.100:3128"), "{what}: {nic}");
+                        assert!(
+                            nic.contains(",restrict=on,guestfwd=tcp:10.0.2.100:3128"),
+                            "{what}: {nic}"
+                        );
                         assert!(!off && !nic.contains(PROXY_ADDR), "{what}: {nic}");
                     }
                     _ => {
@@ -55,25 +58,12 @@ fn the_default_nic_takes_host_loopback_off_where_the_qemu_knows_it() {
                         assert_eq!(nic.contains(&fwd), proxy == "localhost", "{what}: {nic}");
                         assert!(!nic.contains("restrict=on"), "{what}: {nic}");
                         if proxy == "localhost" {
-                            assert!(nic.ends_with("127.0.0.1:3128"), "{what}: {nic}");
+                            assert!(nic.ends_with(" 127.0.0.1:3128 [::1]:3128"), "{what}: {nic}");
                         }
                     }
                 }
             }
         }
-    }
-}
-
-#[test]
-fn the_help_of_the_user_netdev_is_read_for_the_option_word() {
-    for (help, want) in [
-        ("user options:\n  host-loopback=<bool>\n  hostfwd=<str>\n", true),
-        ("  host-loopback=on|off\n", true),
-        ("user options:\n  hostfwd=<str>\n  restrict=<bool>\n", false),
-        ("  no-host-loopback=<bool>\n  host-loopbackx=<bool>\n", false),
-        ("", false),
-    ] {
-        assert_eq!(lists_option(help), want, "{help:?}");
     }
 }
 
@@ -92,10 +82,11 @@ fn fake(dir: &Scratch, name: &str, body: &str) -> PathBuf {
     p
 }
 
-/// The program is run for its help, once, and a program that does not
-/// run, or that fails, has no option.
+/// The program is probed once, with the option on a user netdev; a program
+/// that refuses it, fails, does not run, or does not end in time has no
+/// option, and a program that hangs is killed at the bound.
 #[test]
-fn a_program_is_asked_once_and_a_failure_says_no() {
+fn a_program_is_probed_once_and_each_failure_says_no() {
     let n = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -103,16 +94,50 @@ fn a_program_is_asked_once_and_a_failure_says_no() {
     let dir = Scratch(std::env::temp_dir().join(format!("podvm-t2296-{n}-{:p}", &n)));
     std::fs::create_dir_all(&dir.0).unwrap();
     let count = dir.0.join("count");
+    // The QEMU of podos: 0 where the netdev has the option.
     let yes = fake(
         &dir,
         "yes",
-        &format!("echo x >> {}\necho 'host-loopback=<bool>'", count.display()),
+        &format!(
+            "echo x >> {}\ncase \"$*\" in *'-netdev user,id=podvm-probe,host-loopback=off'*) exit 0;; esac\nexit 1",
+            count.display()
+        ),
     );
-    let no = fake(&dir, "no", "echo 'hostfwd=<str>'");
-    let bad = fake(&dir, "bad", "echo 'host-loopback=<bool>'; exit 1");
-    assert!(knows(&yes) && knows(&yes) && knows(&yes));
+    // An older QEMU: it refuses the option.
+    let no = fake(
+        &dir,
+        "no",
+        "echo \"Invalid parameter 'host-loopback'\" >&2; exit 1",
+    );
+    let hang = fake(&dir, "hang", "exec sleep 30");
+    let wait = Duration::from_secs(10);
+    assert!(knows_within(&yes, wait) && knows_within(&yes, wait) && knows(&yes));
     assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 1);
-    assert!(!knows(&no));
-    assert!(!knows(&bad));
-    assert!(!knows(&dir.0.join("missing")));
+    assert!(!knows_within(&no, wait));
+    assert!(!knows_within(&dir.0.join("missing"), wait));
+    let start = Instant::now();
+    assert!(!knows_within(&hang, Duration::from_millis(300)));
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+/// The command of a forward: libslirp splits it as a shell does, and QEMU
+/// ends an option at a `,`. A path of the program with a space, a quote or
+/// a `,` stays one word, and the targets follow in order.
+#[test]
+fn the_relay_command_keeps_the_path_one_word() {
+    let cmd = crate::broker::relay_cmd(&["127.0.0.1:1".into(), "[::1]:1".into()]);
+    assert!(cmd.ends_with(" --podvm-relay 127.0.0.1:1 [::1]:1"), "{cmd}");
+    for (path, want) in [
+        ("/usr/bin/podvm", "/usr/bin/podvm"),
+        ("/opt/my tools/podvm", "'/opt/my tools/podvm'"),
+        ("/opt/it's/podvm", r"'/opt/it'\''s/podvm'"),
+        ("/opt/a,b/podvm", "/opt/a,,b/podvm"),
+        ("/opt/a b,c/podvm", "'/opt/a b,,c/podvm'"),
+    ] {
+        assert_eq!(crate::broker::quote_cmd_word(path), want, "{path}");
+    }
 }

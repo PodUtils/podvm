@@ -115,12 +115,8 @@ pub(super) fn with_broker(argv: &mut [String], port: Option<u16>) {
     if let Some(nic) = argv.iter_mut().find(|a| a.starts_with("user,model=virtio")) {
         // One relay of podvm for each connection of the guest: a
         // `tcp:` chardev would be one connection for the whole run.
-        let me = std::env::current_exe().unwrap_or_default();
-        *nic = format!(
-            "{nic},restrict=on,guestfwd=tcp:{h}:{p}-cmd:{} {} 127.0.0.1:{port}",
-            me.display(),
-            crate::broker::RELAY_ARG
-        );
+        let cmd = crate::broker::relay_cmd(&[format!("127.0.0.1:{port}")]);
+        *nic = format!("{nic},restrict=on,guestfwd=tcp:{h}:{p}-cmd:{cmd}");
     }
 }
 
