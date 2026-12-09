@@ -76,6 +76,10 @@ pub struct StrictCtx {
     /// paths in it would resolve on the host, which is host and libc
     /// mixing, and safety-relevant.
     pub preload_dropped: bool,
+    /// TODO/probe.md T-2220: the line of a user namespace that maps one id
+    /// where a range was planned (`userns::range::strict_reason`). A
+    /// substitution: `--strict=all` refuses it, `--strict` warns.
+    pub one_id: Option<String>,
     /// TODO/cli.md T-1650. The capability gaps of the selected family for
     /// this payload (`Userland::gaps`); empty on the chroot rung.
     pub gaps: Vec<Gap>,
@@ -228,6 +232,10 @@ pub fn classify_strict(
              without a chroot: host and guest libc mix (TODO/enter.md T-1317)"
                 .to_string(),
         ));
+    }
+
+    if let Some(why) = &ctx.one_id {
+        reasons.push((Substitution, why.clone()));
     }
 
     // 6. ⭐ T-1650. The capability gaps of the selected family. A gap that

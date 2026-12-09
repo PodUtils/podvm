@@ -31,7 +31,7 @@ pub(super) fn entry_banner(
     // (podcrates `v0.87.0`, TODO/deps.md T-2128; `super::fallback`).
     // TODO/cli.md T-2053 (OQ-07): what the entry opens, from its facts.
     let opened = podvm_probe::isolation::of_entry(entered, facts)
-        .with_mapped(crate::userns::range::root_mapped()); // TODO/probe.md T-2286
+        .with_ownership(crate::userns::range::ownership()); // TODO/probe.md T-2286, T-2220
     let mut banner = podvm_probe::report::entry_banner_of(findings, &selection, entered, opened);
     // ⭐ TODO/cli.md T-0803. Where podvm was reached under somebody else's
     // name, the banner says which name was used and that this is podvm.
@@ -109,7 +109,8 @@ pub(super) fn with_opened(
     };
     podvm_supervise::table::Hardening {
         opened: opened.words(),
-        command: Some(command), // TODO/cli.md T-2260 (QA-B44-10)
+        ownership: opened.ownership().map(|o| o.words()), // TODO/probe.md T-2220
+        command: Some(command),                           // TODO/cli.md T-2260 (QA-B44-10)
         // T-2075: `exec` writes the `/etc/hosts` of the run.
         hosts: Some(podvm_supervise::table::Hosts {
             name: o.name.clone(),

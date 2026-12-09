@@ -241,6 +241,8 @@ pub(super) static REFUSED: std::sync::OnceLock<String> = std::sync::OnceLock::ne
 /// Keep [`why_not`] of this process before it enters a namespace.
 pub fn remember() {
     let _ = REFUSAL.set(said_now());
+    // TODO/probe.md T-2220: a range was planned where the host gives a plan.
+    super::outcome::PLANNED.store(own_plan().is_some(), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Keep the line of a tool that refused the maps ([`write_maps`]): the

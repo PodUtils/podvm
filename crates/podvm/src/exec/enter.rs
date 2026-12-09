@@ -316,13 +316,13 @@ pub(super) fn enter(
             chroot_usable: podvm_probe::probes::chroot_usable(&findings),
             unsafe_host_paths: strict_unsafe,
             preload_dropped: dropped_preload.is_some(),
+            one_id: None, // TODO/probe.md T-2220: a run only
             gaps: crate::lifecycle::gaps_of(userland.as_ref()),
         },
     ) {
         return code;
     }
-    // T-2043: a pty as `run -t` gives (of the devpts of a joined run), or a
-    // refusal by name (T-0503).
+    // T-2043, T-0503: a pty as `run -t` gives, or a refusal by name.
     // podcrates@T-1113: the devpts of the payload where the init does not
     // open to this process.
     let joined = joins_the_run(state, &container.rung, container.pid)

@@ -8,6 +8,8 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+- The outcome of the user namespace of a run is reported for each caller (T-2220): the banner, `--report` (`ownership`) and `inspect` (`.Ownership`) say `mapped (1 -> START, COUNT ids)` or `one id`, and `--strict=all` refuses a run that maps one id where a subordinate range was planned (exit 125).
+
 ## 0.2.0-beta.44 (2026-12-09)
 
 ### Known gaps: what the checks of 0.2.0-beta.44 prove, and what stays open, 2026-12-09

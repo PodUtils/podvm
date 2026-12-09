@@ -77,6 +77,7 @@ pub fn entry_banner_of(
     }
     p.pids = opened.pids_cell().to_string();
     let never = opened.never_claim(entered);
+    let ownership = opened.ownership_cell_over(&p.ownership); // T-2220
     let mut out = format!(
         "podvm {VERSION}: mode={} (namespaces: {}; mounts: {}; devices: {};\n\
          ownership: {}; network: {}; pids: {}{})\n",
@@ -84,7 +85,7 @@ pub fn entry_banner_of(
         p.namespaces,
         p.mounts,
         p.devices,
-        opened.ownership_cell().unwrap_or(p.ownership), // TODO/probe.md T-2286
+        ownership, // TODO/probe.md T-2286, T-2220
         p.network,
         p.pids,
         opened.proc_cell(entered == Rung::Namespace)

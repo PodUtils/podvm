@@ -168,6 +168,20 @@ pub(super) fn container_fields(
                 .to_string(),
         ),
         ("Rung", c.rung.clone()),
+        // TODO/probe.md T-2220: what the user namespace of the run mapped
+        // (an added key); a dash where the run opened none.
+        (
+            "Ownership",
+            c.hardening
+                .ownership
+                .clone()
+                .or_else(|| {
+                    podvm_supervise::launcher::read_ownership(&podvm_supervise::table::dir(
+                        s, &c.id,
+                    ))
+                })
+                .unwrap_or_else(|| "-".into()),
+        ),
         // TODO/enter.md T-1935: the tier on the rung, a dash for none.
         (
             "Tier",
