@@ -1044,12 +1044,18 @@ jobs:
           # ("Windows Server installation has failed"), so the QEMU and
           # the Hyper-V flags are not the cause. One leg, with the logs
           # of Setup.
+          # Since T-2284 podvm takes the QEMU of its store before PATH, so
+          # this leg names the QEMU of apt by PODVM_QEMU (run 48308776088:
+          # both legs took the static QEMU 11.1.3 of the store and its
+          # emulator ended in the second stage of Setup).
           - leg: ubuntu-qemu
             apt_qemu: "1"
             hyperv: "1"
             root_bus: nvme
+            qemu: /usr/bin/qemu-system-x86_64
           # Run 43767666467: the emulator went idle at 2.14 GB read of the
           # ISO (CPU near 7% from minute 20), with 4096 MiB and 2 CPUs.
+          # The QEMU of the store (no PODVM_QEMU): the default of a user.
           - leg: ubuntu-qemu-8g
             apt_qemu: "1"
             hyperv: "1"
@@ -1122,12 +1128,13 @@ jobs:
           PODVM_WINDOWS_ISO_BUS: ${{ matrix.iso_bus }}
           PODVM_WINDOWS_INSTALL_MEM: ${{ matrix.install_mem }}
           PODVM_WINDOWS_INSTALL_CPUS: ${{ matrix.install_cpus }}
+          PODVM_QEMU: ${{ matrix.qemu }}
         run: |
           # TODO/gate.md T-1947: podvm refuses an empty value of a number
           # variable (run 47392222352); a row of the matrix with no value
           # leaves the variable unset.
           for v in PODVM_WINDOWS_HYPERV PODVM_WINDOWS_ROOT_BUS PODVM_WINDOWS_ISO_BUS \
-            PODVM_WINDOWS_INSTALL_MEM PODVM_WINDOWS_INSTALL_CPUS; do
+            PODVM_WINDOWS_INSTALL_MEM PODVM_WINDOWS_INSTALL_CPUS PODVM_QEMU; do
             eval "[ -n \"\${$v}\" ]" || unset "$v"
           done
           mkdir -p "$HOME" "$RUNNER_TEMP/install-shots"
