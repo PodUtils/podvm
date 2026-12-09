@@ -53,6 +53,16 @@ fn retry_helps(e: &podvm_enter::Error, root_payload: bool) -> bool {
     !root_payload || PID_STEPS.iter().any(|s| text.contains(s))
 }
 
+/// The refusal where no second entry is made: pod-enter's words, and the
+/// rule that a second entry would meet (pod-enter's T-1637), so the line
+/// names the cause and not only the step (T-2288, run 48288809321).
+fn no_retry_line(e: &podvm_enter::Error) -> String {
+    format!(
+        "{e}; a payload of uid 0 of the host does not run on the chroot rung, where it \
+         could leave the tree (TODO/enter.md T-2105, T-2106)"
+    )
+}
+
 /// True where the caller is uid 0 and the plan names no other user: the
 /// payload is uid 0 of the host.
 fn root_payload(plan: &Plan) -> bool {
@@ -75,7 +85,10 @@ pub(super) fn spawn(
     err: &mut dyn Write,
 ) -> podvm_enter::Result<podvm_enter::Child> {
     match podvm_enter::spawn_namespace(root, plan, err) {
-        Err(e) if plan.pid_namespace && refused(&e) && retry_helps(&e, root_payload(plan)) => {
+        Err(e) if plan.pid_namespace && refused(&e) && !retry_helps(&e, root_payload(plan)) => {
+            Err(podvm_enter::runtime(no_retry_line(&e)))
+        }
+        Err(e) if plan.pid_namespace && refused(&e) => {
             plan.pid_namespace = false;
             plan.relay_title = None;
             held.hand_to_payload().map_err(|h| {
@@ -155,6 +168,11 @@ mod tests {
         ] {
             let e = podvm_enter::runtime(text);
             assert_eq!(retry_helps(&e, root), want, "{text} root={root}");
+            if !want {
+                let line = no_retry_line(&e);
+                assert!(line.contains("refused at pivot_root"), "{line}");
+                assert!(line.contains("does not run on the chroot rung"), "{line}");
+            }
         }
     }
 }
