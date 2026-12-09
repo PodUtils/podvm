@@ -8,6 +8,28 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the store of a run in `--report` and `inspect`, `ps --all-stores`, `.StoreSource`, 2026-12-09
+
+Record: T-2289.
+Deployed: not deployed; no version change.
+
+- `--report` has the optional field `store`, and `inspect` has `.Store`: the
+  store that holds the run, for example `"store": "/tmp/a"`. Set
+  `PODVM_STORE` to it to read the container with `ps`, `logs` or `stop`. The
+  schema id stays; the property is added and optional.
+- `podvm ps --all-stores` lists the containers of each other store of the
+  caller too (the roots that `PODVM_STORE`, `XDG_DATA_HOME` and `HOME` name,
+  and the index of stores). The column STORE comes first and only with the
+  flag, as `kubectl get --all-namespaces` does; without the flag the table is
+  as before. `{{.Store}}` is a field of `ps --format`. A store that cannot be
+  read gives one line on stderr and exit 125; the other rows still come out.
+- `podvm system info --format '{{.StoreSource}}'` gives `--store`, `env`,
+  `xdg` or `home`.
+- `exec` and `cp` of a container that only another store of the caller holds
+  give the line `no container NAME in store A; one exists in store B (set
+  PODVM_STORE=B)`, as `logs` and `stop` do.
+- A store of another user is not read (the entry gives the reason).
+
 ### Fixed: the watch of a Windows run also ends a boot whose firmware did not load the root disk, 2026-12-09
 
 Record: T-2262.
@@ -171,9 +193,8 @@ Deployed: not deployed; no version change.
   a failed write is ignored). podvm reads it only where it is a directory of the caller (not a link), with
   no lock and no write, and the line gives a count or the one name that the
   caller asked for, never the name of another container.
-- Stdout and the exit codes do not change. The `store` field of `--report`
-  and `inspect`, `ps --all-stores` and
-  `.StoreSource` of the issue stay open in T-2289.
+- Stdout and the exit codes do not change. The rest of the issue is in the
+  entry of 2026-12-09 below.
 
 ### Fixed: a namespace run with no `/proc` says so in one line, 2026-12-08
 

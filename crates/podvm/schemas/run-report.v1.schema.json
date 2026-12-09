@@ -154,6 +154,10 @@
       "minimum": 0,
       "description": "Optional: the oom_kill count of memory.events of the cgroup leaf of the run, where the run has one (--memory in a delegated cgroup2 subtree); on the machine tier, the oom_kill count of /proc/vmstat of the guest kernel. Absent where the run has neither."
     },
+    "store": {
+      "type": "string",
+      "description": "Optional: the store (the root of PODVM_STORE, XDG_DATA_HOME or HOME) that the process of the run used (TODO/cli.md T-2289). Set PODVM_STORE to it to read the container with ps, logs or stop. Absent where podvm could not name a store."
+    },
     "tmpfs": {
       "type": "array",
       "items": {

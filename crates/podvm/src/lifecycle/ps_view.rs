@@ -71,6 +71,18 @@ pub(super) fn ps_fields(c: &Container, no_trunc: bool, now: i64) -> Vec<(&'stati
     ]
 }
 
+/// [`ps_fields`] of a container of `store`, with `.Store` (T-2289).
+pub(super) fn ps_fields_in(
+    store: &str,
+    c: &Container,
+    no_trunc: bool,
+    now: i64,
+) -> Vec<(&'static str, String)> {
+    let mut f = ps_fields(c, no_trunc, now);
+    f.push(("Store", store.to_string()));
+    f
+}
+
 /// The row of the table for `c`: the [`TABLE`] columns of its fields, with
 /// the command cut to the width of the column.
 pub(super) fn table_row(c: &Container, no_trunc: bool, now: i64) -> Vec<String> {
@@ -86,6 +98,32 @@ pub(super) fn table_row(c: &Container, no_trunc: bool, now: i64) -> Vec<String> 
                 .unwrap_or_default(),
         })
         .collect()
+}
+
+/// The header row: [`TABLE`], with STORE first where `stores` is set
+/// (`ps --all-stores`, TODO/cli.md T-2289).
+pub(super) fn header(stores: bool) -> Vec<String> {
+    let mut h: Vec<String> = TABLE.iter().map(|(_, h)| h.to_string()).collect();
+    if stores {
+        h.insert(0, "STORE".into());
+    }
+    h
+}
+
+/// [`table_row`] of a container of `store`, with the store first where
+/// `stores` is set.
+pub(super) fn table_row_in(
+    store: &str,
+    c: &Container,
+    no_trunc: bool,
+    now: i64,
+    stores: bool,
+) -> Vec<String> {
+    let mut row = table_row(c, no_trunc, now);
+    if stores {
+        row.insert(0, store.to_string());
+    }
+    row
 }
 
 /// The newest container first, as docker lists them. Of two in one second

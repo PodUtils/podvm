@@ -93,7 +93,7 @@ fn the_ps_fields_are_the_ones_the_template_check_allows() {
             hardening: Default::default(),
         },
     };
-    let built: Vec<&str> = crate::lifecycle::ps_view::ps_fields(&c, false, 0)
+    let built: Vec<&str> = crate::lifecycle::ps_view::ps_fields_in("/s", &c, false, 0)
         .iter()
         .map(|(k, _)| *k)
         .collect();

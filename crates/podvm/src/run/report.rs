@@ -61,6 +61,8 @@ pub struct Report {
     /// The guest path and the mode of each `-v` of a guest of the machine
     /// tier (TODO/machine.md T-2290).
     pub volumes: Vec<(String, &'static str)>,
+    /// The store that this process used (TODO/cli.md T-2289).
+    pub store: Option<String>,
     clock: Option<Instant>,
     /// The payload was entered (or, detached, started): its code is its
     /// own. False is a refusal of podvm.
@@ -102,6 +104,7 @@ impl Report {
             tmpfs: Vec::new(),
             vm: None,
             volumes: Vec::new(),
+            store: None,
             clock: Some(Instant::now()),
             ran: false,
         }
@@ -156,6 +159,10 @@ impl Report {
     /// [`Report::ran`], else a refusal of podvm.
     pub fn end(&mut self, code: i32) {
         self.ended = Some(podvm_image::clock::now());
+        // T-2289: where a later `ps` or `stop` must look for the run.
+        self.store = podvm_image::default_root()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned());
         self.wall_ms = self.clock.map(|c| c.elapsed().as_millis() as u64);
         if !self.ran {
             self.refused = Some(code);
@@ -207,6 +214,10 @@ impl Report {
         // T-1969: an added optional field; the schema id stays.
         if let Some(n) = self.oom_kills {
             j["oom_kills"] = n.into();
+        }
+        // T-2289: an added optional field, as `oom_kills`.
+        if let Some(st) = &self.store {
+            j["store"] = st.clone().into();
         }
         // T-1968: an added optional field, as `oom_kills`.
         if !self.tmpfs.is_empty() {

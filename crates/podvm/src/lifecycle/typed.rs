@@ -13,6 +13,8 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "Id",
     "Name",
     "Image",
+    // TODO/cli.md T-2289: the store that holds the record.
+    "Store",
     "State",
     "State.Status",
     "State.Running",

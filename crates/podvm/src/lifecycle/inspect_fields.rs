@@ -101,6 +101,8 @@ pub(super) fn container_fields(
         // `/`; `ps` gives `.Names` without it (`ps_view`).
         ("Name", format!("/{}", c.name)),
         ("Image", c.image.clone()),
+        // TODO/cli.md T-2289: set PODVM_STORE to it to reach the container.
+        ("Store", s.root().to_string_lossy().into_owned()),
         ("State", c.state.word().to_string()),
         // TODO/cli.md T-2001 OP-06: docker's `.State.*` names. `.State`
         // alone stays the word; the JSON nests these as docker does.
