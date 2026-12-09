@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `.podvm.toml`, the configuration of a repository for `podvm box`, 2026-12-09
+
+Record: T-2274 (PodUtils/podvm#785), partial.
+Deployed: not deployed; no version change.
+
+- `podvm box` reads `.podvm.toml` in the current directory, or in the
+  nearest parent up to the first directory with `.git`. The file gives
+  the name of the box, the image (`[os] image`), binds under the
+  repository (`[box] mounts`) and beside it (`[box] siblings`), the
+  environment (`[env.set]`) and the limits (`[limits] memory`, `cpus`).
+  Flags go over the file.
+- The file is input from a stranger. It must be UTF-8 of at most 64 KiB
+  with `schema = 1`. podvm refuses each key outside the schema, each key
+  of the issue that it does not take yet (`extends`, `[setup]`,
+  `[remote]` and others), a path with `..`, an absolute path, a path
+  through a symbolic link (`pod-beneath`), and the variables `PODVM_*`,
+  `LD_*`, `BASH_ENV` and `ENV`. `[caps]` is ignored with a line. A
+  refusal is one line and exit 125 before the store opens, so it makes no
+  box.
+- The record of a box has schema 2: it keeps the binds, the
+  environment, the limits, the base of the binds and the path of the
+  file. podvm reads a record of schema 1 as a box of its image alone.
+
 - The outcome of the user namespace of a run is reported for each caller (T-2220): the banner, `--report` (`ownership`) and `inspect` (`.Ownership`) say `mapped (1 -> START, COUNT ids)` or `one id`, and `--strict=all` refuses a run that maps one id where a subordinate range was planned (exit 125).
 
 ### Fixed: a stopped box on the machine tier, and the grade of a kept box, 2026-12-09

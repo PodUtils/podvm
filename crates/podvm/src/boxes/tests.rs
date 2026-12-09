@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::keep::{binds, enter_argv, machine_binds, make_argv};
 use super::name::{of_dir, refusal, slug};
+use super::record::Spec;
 use super::rung::{banner, grade, route, Route};
 use super::{parse, Args, Parsed};
 
@@ -125,7 +126,8 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
 
 #[test]
 fn the_argv_of_each_step_is_a_verb_of_podvm() {
-    let made = make_argv("box-p-abc123", "/w/p", "img:1", Route::Host);
+    let img = Spec::of_image("img:1");
+    let made = make_argv("box-p-abc123", "/w/p", &img, Route::Host);
     assert_eq!(
         made,
         s(&[
@@ -142,11 +144,55 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
             "2147483647"
         ])
     );
-    let machine = make_argv("b", "/w/p", "img:1", Route::Machine);
+    let machine = make_argv("b", "/w/p", &img, Route::Machine);
     assert!(machine.contains(&"--podvm-tier=machine".to_string()));
     assert_eq!(machine.last().map(String::as_str), Some("2147483647"));
+    // T-2274: the spec of a .podvm.toml; each value is one word after its
+    // flag, and the image comes after each flag.
+    let spec = Spec {
+        image: "-x".into(),
+        mounts: vec!["/w/sib".into()],
+        env: vec![("X".into(), "--privileged".into())],
+        memory: Some(1 << 30),
+        cpus: Some(1500),
+        base: Some("/w".into()),
+        config: Some("/w/p/.podvm.toml".into()),
+    };
+    let full = make_argv("b", "/w/p", &spec, Route::Host);
+    assert_eq!(
+        full,
+        s(&[
+            "run",
+            "-d",
+            "--name",
+            "b",
+            "-v",
+            "/w/p:/w/p",
+            "-v",
+            "/w/sib:/w/sib",
+            "-w",
+            "/w/p",
+            "-e",
+            "X=--privileged",
+            "--memory",
+            "1073741824",
+            "--cpus",
+            "1.500",
+            "--podvm-volume-base=/w",
+            "-x",
+            "sleep",
+            "2147483647"
+        ])
+    );
+    // The machine tier refuses --podvm-volume-base.
+    let full_m = make_argv("b", "/w/p", &spec, Route::Machine);
+    assert!(!full_m.iter().any(|a| a.starts_with("--podvm-volume-base")));
     // Each flag of a step has its row under the verb of the step.
-    for (verb, argv) in [("run", &made), ("run", &machine)] {
+    for (verb, argv) in [
+        ("run", &made),
+        ("run", &machine),
+        ("run", &full[..17].to_vec()),
+    ] {
         for a in argv.iter().filter(|a| a.starts_with('-')) {
             assert!(crate::parity::flag(verb, a).is_some(), "{verb} {a}");
         }

@@ -1,0 +1,341 @@
+//! TODO/cli.md T-2274: `.podvm.toml`, the configuration of a repository
+//! for `podvm box` (PodUtils/podvm#785). This file reads its text; the
+//! paths of the file and its discovery are `config_paths.rs`.
+//!
+//! ⛔ A file of a repository is input from a stranger. podvm reads it as
+//! data and runs nothing of it on the host:
+//!
+//! * the text is UTF-8 of at most [`MOST`] bytes, with `schema = 1`, and
+//!   each key outside the schema is refused by name, as in a profile
+//!   (`profile::values`);
+//! * each key of the schema of the issue that this podvm does not take yet
+//!   ([`LATER`]: `extends`, `[setup]`, `[remote]` and others) is refused by
+//!   name, so that no file gets less than it asks for in silence; a
+//!   `[setup]` thus never runs;
+//! * `[caps]` is ignored with one line: a repository cannot set a ceiling
+//!   of the host;
+//! * the image and the name cannot start with `-`, and each value goes to
+//!   `podvm run -d` as one word after its flag, so no value is a flag;
+//! * an environment variable that steers podvm, the loader or the start
+//!   of a shell ([`STEERS`]) is refused: it would run code of the
+//!   repository as a `[setup]` does, with no opt-in;
+//! * no key joins a tailnet or reads a secret of the host.
+
+use toml::{Table, Value};
+
+use crate::profile::values::{article, only_in, string, strings, want_table};
+
+/// The name of the file.
+pub const FILE: &str = ".podvm.toml";
+/// The largest file that podvm reads, in bytes.
+pub const MOST: u64 = 64 * 1024;
+/// The schema that this podvm reads.
+pub const SCHEMA: i64 = 1;
+/// The most siblings, and the most mounts.
+pub const MAX_PATHS: usize = 64;
+/// The most environment variables.
+pub const MAX_ENV: usize = 256;
+/// The longest value of a variable, an image or a path, in bytes.
+pub const MAX_VALUE: usize = 4096;
+
+const TOP: &[&str] = &["schema", "name", "os", "box", "env", "limits", "caps"];
+const OS: &[&str] = &["image"];
+const BOX: &[&str] = &["siblings", "mounts"];
+const ENV: &[&str] = &["set"];
+const LIMITS: &[&str] = &["memory", "cpus"];
+
+/// The keys of the schema of PodUtils/podvm#785 that this podvm does not
+/// take yet (TODO/cli.md T-2274, its remaining clauses).
+pub const LATER: &[&str] = &[
+    "extends",
+    "setup",
+    "remote",
+    "os.podos",
+    "os.digest",
+    "os.kernel",
+    "os.format",
+    "os.init",
+    "box.persist",
+    "box.ttl",
+    "box.idle_timeout",
+    "box.workspace_mode",
+    "box.trust",
+    "box.ports",
+    "box.url_command",
+];
+
+/// The names of variables that steer podvm, the loader or the start of a
+/// shell: a prefix ends with `_`.
+pub const STEERS: &[&str] = &["PODVM_", "LD_", "BASH_ENV", "ENV"];
+
+/// What a `.podvm.toml` asks for, checked. The paths are relative and
+/// not yet placed on the host (`config_paths::place`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Repo {
+    pub name: Option<String>,
+    pub image: Option<String>,
+    /// `box.siblings`: names of directories beside the repository.
+    pub siblings: Vec<String>,
+    /// `box.mounts`: paths under the repository, `.` for the repository.
+    pub mounts: Vec<String>,
+    /// `env.set`, by name.
+    pub env: Vec<(String, String)>,
+    /// `limits.memory`, in bytes.
+    pub memory: Option<u64>,
+    /// `limits.cpus`, in thousandths of a CPU.
+    pub cpus: Option<u64>,
+    /// The lines of what podvm ignored.
+    pub notes: Vec<String>,
+}
+
+/// Read the bytes of a `.podvm.toml`. `Err` is the line of the refusal,
+/// with no path: the caller puts it first.
+pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
+    if bytes.len() as u64 > MOST {
+        return Err(format!("the file holds more than {MOST} bytes"));
+    }
+    let text = std::str::from_utf8(bytes)
+        .map_err(|e| format!("the file is not UTF-8 (at byte {})", e.valid_up_to()))?;
+    let t = text
+        .parse::<Table>()
+        .map_err(|e| format!("no TOML: {}", e.message()))?;
+    match t.get("schema") {
+        Some(Value::Integer(SCHEMA)) => {}
+        Some(Value::Integer(n)) => {
+            return Err(format!(
+                "`schema = {n}`: this podvm reads only `schema = {SCHEMA}`"
+            ));
+        }
+        Some(other) => {
+            return Err(format!(
+                "`schema` must be the integer {SCHEMA}, not {}",
+                article(other)
+            ));
+        }
+        None => return Err(format!("the file has no `schema = {SCHEMA}`")),
+    }
+    later(&t)?;
+    only_in(&t, "", TOP, "a .podvm.toml")?;
+    let mut r = Repo::default();
+    if t.contains_key("caps") {
+        r.notes.push(
+            "`[caps]` is ignored: a file of a repository cannot set a ceiling of the host"
+                .to_string(),
+        );
+    }
+    r.name = string(&t, "", "name")?.map(name).transpose()?;
+    if let Some(os) = want_table(&t, "os")? {
+        only_in(os, "os", OS, "")?;
+        r.image = string(os, "os", "image")?.map(image).transpose()?;
+    }
+    if let Some(b) = want_table(&t, "box")? {
+        only_in(b, "box", BOX, "")?;
+        r.siblings = bounded(strings(b, "box", "siblings")?, "box.siblings")?
+            .into_iter()
+            .map(sibling)
+            .collect::<Result<_, _>>()?;
+        r.mounts = bounded(strings(b, "box", "mounts")?, "box.mounts")?
+            .into_iter()
+            .map(|m| mount(&m))
+            .collect::<Result<_, _>>()?;
+        r.siblings.dedup();
+        r.mounts.dedup();
+    }
+    if let Some(e) = want_table(&t, "env")? {
+        only_in(e, "env", ENV, "")?;
+        if let Some(set) = want_table(e, "set")? {
+            r.env = env(set)?;
+        }
+    }
+    if let Some(l) = want_table(&t, "limits")? {
+        only_in(l, "limits", LIMITS, "")?;
+        r.memory = number(l, "memory", &crate::number::MEMORY)?;
+        r.cpus = number(l, "cpus", &crate::number::CPUS)?;
+    }
+    Ok(r)
+}
+
+/// Refuse the first key of [`LATER`] that `t` holds.
+fn later(t: &Table) -> Result<(), String> {
+    for key in LATER {
+        let held = match key.split_once('.') {
+            Some((table, k)) => matches!(t.get(table), Some(Value::Table(x)) if x.contains_key(k)),
+            None => t.contains_key(*key),
+        };
+        if held {
+            return Err(format!(
+                "`{key}` is a key of PodUtils/podvm#785 that this podvm does not take yet \
+                 (TODO/cli.md T-2274); remove it, and podvm box makes the box from the rest"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn bounded(v: Vec<String>, key: &str) -> Result<Vec<String>, String> {
+    if v.len() > MAX_PATHS {
+        return Err(format!(
+            "`{key}` holds {} entries; the most is {MAX_PATHS}",
+            v.len()
+        ));
+    }
+    Ok(v)
+}
+
+fn name(v: String) -> Result<String, String> {
+    if podvm_windows::machines::valid_name(&v) {
+        return Ok(v);
+    }
+    Err(format!(
+        "`name` takes 1 to 64 letters, digits, '_', '.' and '-', with a letter or a digit \
+         first, not {v:?}"
+    ))
+}
+
+fn image(v: String) -> Result<String, String> {
+    if v.is_empty()
+        || v.len() > MAX_VALUE
+        || v.starts_with('-')
+        || v.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(format!(
+            "`os.image` takes an image reference (no space, no control character, not \
+             `-` first, at most {MAX_VALUE} bytes), not {v:?}"
+        ));
+    }
+    Ok(v)
+}
+
+/// A name of a directory beside the repository: one part of a path.
+fn sibling(v: String) -> Result<String, String> {
+    let ok = !v.is_empty()
+        && v.len() <= 255
+        && v != "."
+        && v != ".."
+        && v.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+    if ok {
+        return Ok(v);
+    }
+    Err(format!(
+        "`box.siblings` takes names of directories beside the repository (letters, \
+         digits, '_', '.' and '-'; not `.` or `..`), not {v:?}"
+    ))
+}
+
+/// A path under the repository, relative, with no `..`: its parts joined
+/// by `/`, or `.` for the repository.
+pub fn mount(v: &str) -> Result<String, String> {
+    use std::path::{Component, Path};
+    let refuse = |why: &str| Err(format!("`box.mounts` entry {v:?}: {why}"));
+    if v.is_empty() || v.len() > MAX_VALUE {
+        return refuse("takes a path of 1 to 4096 bytes");
+    }
+    if v.contains(['\0', ':', ',']) {
+        return refuse("holds a NUL, a `:` or a `,`, which a bind cannot carry");
+    }
+    let mut parts = Vec::new();
+    for c in Path::new(v).components() {
+        match c {
+            Component::Normal(n) => parts.push(n.to_str().unwrap_or_default()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                return refuse("holds `..`, and a mount stays under the repository");
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return refuse("is absolute, and a mount is a path under the repository");
+            }
+        }
+    }
+    Ok(if parts.is_empty() {
+        ".".to_string()
+    } else {
+        parts.join("/")
+    })
+}
+
+/// True where the name of a variable steers podvm, the loader or a shell.
+pub fn steers(k: &str) -> bool {
+    STEERS.iter().any(|s| {
+        if s.ends_with('_') {
+            k.starts_with(s)
+        } else {
+            k == *s
+        }
+    })
+}
+
+/// True where `k` is the name of a variable: `[A-Za-z_][A-Za-z0-9_]*`.
+pub fn env_name(k: &str) -> bool {
+    let mut b = k.bytes();
+    b.next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+fn env(set: &Table) -> Result<Vec<(String, String)>, String> {
+    if set.len() > MAX_ENV {
+        return Err(format!(
+            "`env.set` holds {} variables; the most is {MAX_ENV}",
+            set.len()
+        ));
+    }
+    let mut out = Vec::with_capacity(set.len());
+    for (k, v) in set {
+        if !env_name(k) || k.len() > 255 {
+            return Err(format!(
+                "`env.set`: {k:?} is not the name of a variable ([A-Za-z_][A-Za-z0-9_]*)"
+            ));
+        }
+        if steers(k) {
+            return Err(format!(
+                "`env.set.{k}` is refused: a variable that steers podvm, the loader or the \
+                 start of a shell ({}) would run code of the repository with no opt-in",
+                STEERS.join(", ")
+            ));
+        }
+        let Value::String(v) = v else {
+            return Err(format!(
+                "`env.set.{k}` must be a string, not {}",
+                article(v)
+            ));
+        };
+        if v.contains('\0') || v.len() > MAX_VALUE {
+            return Err(format!(
+                "`env.set.{k}` holds a NUL or more than {MAX_VALUE} bytes"
+            ));
+        }
+        out.push((k.clone(), v.clone()));
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// A number of `limits`, a string or an integer, through its rule of
+/// `crate::number` (the rule of `run --memory` or `run --cpus`).
+fn number(l: &Table, key: &str, rule: &crate::number::Rule) -> Result<Option<u64>, String> {
+    let raw = match l.get(key) {
+        None => return Ok(None),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Integer(n)) => n.to_string(),
+        Some(Value::Float(f)) if key == "cpus" => f.to_string(),
+        Some(other) => {
+            return Err(format!(
+                "`limits.{key}` must be a string or a number, not {}",
+                article(other)
+            ));
+        }
+    };
+    crate::number::check(rule, &raw)
+        .map(Some)
+        .map_err(|e| format!("`limits.{key}`: {e}"))
+}
+
+/// `limits.cpus` as `run --cpus` takes it: thousandths as a decimal.
+pub fn cpus_word(milli: u64) -> String {
+    if milli.is_multiple_of(1000) {
+        (milli / 1000).to_string()
+    } else {
+        format!("{}.{:03}", milli / 1000, milli % 1000)
+    }
+}

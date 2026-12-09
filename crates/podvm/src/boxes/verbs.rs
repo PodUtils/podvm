@@ -246,7 +246,7 @@ fn exec(store: &podvm_image::Store, name: &str, cmd: &[String]) -> Result<(), Fa
     let Some(r) = record::read(store.root(), name)? else {
         return Err(Fail::Code(no_box("exec", name)));
     };
-    keep::ready(store, name, &r.dir, &r.image, Want::Enter).map_err(Fail::Code)?;
+    keep::ready(store, name, &r.dir, &r.spec, Want::Enter).map_err(Fail::Code)?;
     Err(Fail::Code(keep::enter(name, &r.dir, cmd)))
 }
 
@@ -255,7 +255,7 @@ fn start(store: &podvm_image::Store, name: &str) -> Result<(), Fail> {
     let Some(r) = record::read(store.root(), name)? else {
         return Err(Fail::Code(no_box("start", name)));
     };
-    keep::ready(store, name, &r.dir, &r.image, Want::Start).map_err(Fail::Code)?;
+    keep::ready(store, name, &r.dir, &r.spec, Want::Start).map_err(Fail::Code)?;
     println!("{name}");
     Ok(())
 }
@@ -335,7 +335,7 @@ fn ls(store: &podvm_image::Store, quiet: bool) -> i32 {
                     r.name.clone(),
                     s,
                     r.rung.clone(),
-                    r.image.clone(),
+                    r.spec.image.clone(),
                     r.dir.clone(),
                 ]
             })

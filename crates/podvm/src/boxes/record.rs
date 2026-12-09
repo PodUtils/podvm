@@ -10,7 +10,9 @@
 //! does not know.
 //!
 //! The record is the spec of the box (its directory, its image, the bind
-//! of the directory, the rung of its last entry) and `stopped_reason`:
+//! of the directory and each other bind, the environment, the limits, the
+//! `.podvm.toml` of T-2274 it came from, the rung of its last entry) and
+//! `stopped_reason`:
 //! `user` where `podvm box stop` stopped it, `idle` and `ttl` where a
 //! timer stopped it (no timer writes them yet: T-2310), `null` else.
 
@@ -21,8 +23,12 @@ use std::time::Duration;
 use pod_core::lock::{FileLock, Mode};
 use serde_json::{json, Value};
 
-/// The schema that this podvm writes and reads.
-pub const SCHEMA: u64 = 1;
+/// The schema that this podvm writes. Schema 2 (T-2274) adds the binds,
+/// the environment and the limits of a `.podvm.toml`; podvm reads a
+/// record of schema 1 as one with none of them.
+pub const SCHEMA: u64 = 2;
+/// The schemas that this podvm reads.
+const READS: [u64; 2] = [1, SCHEMA];
 /// The largest record that podvm reads, in bytes.
 pub const MOST: u64 = 64 * 1024;
 /// The most files of `boxes/` that `ls` reads.
@@ -60,13 +66,42 @@ impl Stopped {
     }
 }
 
+/// What makes a box: `run -d` takes each field (`keep::make_argv`), and a
+/// kept box keeps it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Spec {
+    pub image: String,
+    /// The host paths bound at the same path after the directory.
+    pub mounts: Vec<String>,
+    /// The environment of the box, by name.
+    pub env: Vec<(String, String)>,
+    /// `--memory`, in bytes.
+    pub memory: Option<u64>,
+    /// `--cpus`, in thousandths of a CPU.
+    pub cpus: Option<u64>,
+    /// `--podvm-volume-base` of the binds.
+    pub base: Option<String>,
+    /// The `.podvm.toml` that gave the spec.
+    pub config: Option<String>,
+}
+
+impl Spec {
+    /// The spec of an image and nothing more.
+    pub fn of_image(image: &str) -> Spec {
+        Spec {
+            image: image.to_string(),
+            ..Spec::default()
+        }
+    }
+}
+
 /// The record of one box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub name: String,
     /// The canonical directory, bound at the same path.
     pub dir: String,
-    pub image: String,
+    pub spec: Spec,
     /// The rung of the container record after the last entry; `machine`
     /// for a guest of the machine tier.
     pub rung: String,
@@ -78,13 +113,26 @@ pub struct Record {
 impl Record {
     /// The text of the record, with a newline at the end.
     pub fn text(&self) -> String {
+        let mut mounts = vec![format!("{}:{}", self.dir, self.dir)];
+        mounts.extend(self.spec.mounts.iter().map(|m| format!("{m}:{m}")));
+        let env: serde_json::Map<String, Value> = self
+            .spec
+            .env
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .collect();
         let v = json!({
             "schema": SCHEMA,
             "name": self.name,
             "dir": self.dir,
-            "image": self.image,
+            "image": self.spec.image,
             "rung": self.rung,
-            "mounts": [format!("{}:{}", self.dir, self.dir)],
+            "mounts": mounts,
+            "env": env,
+            "memory": self.spec.memory,
+            "cpus_milli": self.spec.cpus,
+            "volume_base": self.spec.base,
+            "config": self.spec.config,
             "created": self.created,
             "stopped_reason": self.stopped.map(Stopped::word),
         });
@@ -96,11 +144,11 @@ impl Record {
         let v: Value =
             serde_json::from_str(text).map_err(|e| format!("{shown}: no JSON record: {e}"))?;
         match v.get("schema").and_then(Value::as_u64) {
-            Some(SCHEMA) => {}
+            Some(n) if READS.contains(&n) => {}
             Some(n) => {
                 return Err(format!(
-                    "{shown}: the record has schema {n}, and this podvm reads only schema \
-                     {SCHEMA}; another podvm wrote it"
+                    "{shown}: the record has schema {n}, and this podvm reads only schema 1 \
+                     and {SCHEMA}; another podvm wrote it"
                 ));
             }
             None => return Err(format!("{shown}: the record has no number \"schema\"")),
@@ -111,10 +159,14 @@ impl Record {
                 .map(str::to_string)
                 .ok_or_else(|| format!("{shown}: the record has no text \"{key}\""))
         };
+        let dir = word("dir")?;
         let r = Record {
             name: word("name")?,
-            dir: word("dir")?,
-            image: word("image")?,
+            spec: Spec {
+                image: word("image")?,
+                ..extra(&v, &dir, shown)?
+            },
+            dir,
             rung: word("rung")?,
             created: v
                 .get("created")
@@ -137,17 +189,79 @@ impl Record {
                 r.name
             ));
         }
-        if !Path::new(&r.dir).is_absolute() {
-            return Err(format!("{shown}: \"dir\" {:?} is not absolute", r.dir));
-        }
-        let bind = format!("{}:{}", r.dir, r.dir);
-        if v.get("mounts") != Some(&json!([bind])) {
-            return Err(format!(
-                "{shown}: \"mounts\" is not the one bind {bind:?} of a box of schema {SCHEMA}"
-            ));
-        }
         Ok(r)
     }
+}
+
+/// The fields of a spec after its image: the binds after the bind of
+/// `dir`, the environment, the limits, the base and the file. A field of
+/// schema 2 that is absent is empty.
+fn extra(v: &Value, dir: &str, shown: &str) -> Result<Spec, String> {
+    if !Path::new(dir).is_absolute() {
+        return Err(format!("{shown}: \"dir\" {dir:?} is not absolute"));
+    }
+    let bind = format!("{dir}:{dir}");
+    let binds = match v.get("mounts").and_then(Value::as_array) {
+        Some(a) if a.first() == Some(&json!(bind)) => &a[1..],
+        _ => {
+            return Err(format!(
+                "{shown}: \"mounts\" does not start with the bind {bind:?} of the directory"
+            ));
+        }
+    };
+    let mut s = Spec::default();
+    for m in binds {
+        let host = m.as_str().and_then(|t| {
+            let (h, g) = t.split_once(':')?;
+            (h == g && Path::new(h).is_absolute() && !h.contains(',')).then_some(h)
+        });
+        let Some(h) = host else {
+            return Err(format!(
+                "{shown}: \"mounts\" holds {m}, not a bind HOST:HOST of an absolute path"
+            ));
+        };
+        s.mounts.push(h.to_string());
+    }
+    match v.get("env") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(o)) => {
+            for (k, val) in o {
+                match val.as_str() {
+                    Some(t) if super::config::env_name(k) && !t.contains('\0') => {
+                        s.env.push((k.clone(), t.to_string()));
+                    }
+                    _ => {
+                        return Err(format!(
+                            "{shown}: \"env\" holds {k:?}, not a variable with a text value"
+                        ));
+                    }
+                }
+            }
+            s.env.sort();
+        }
+        Some(_) => return Err(format!("{shown}: \"env\" is not an object")),
+    }
+    let number = |key: &str| -> Result<Option<u64>, String> {
+        match v.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(n) => n
+                .as_u64()
+                .map(Some)
+                .ok_or_else(|| format!("{shown}: \"{key}\" is not a number")),
+        }
+    };
+    let text = |key: &str| -> Result<Option<String>, String> {
+        match v.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(t)) if Path::new(t).is_absolute() => Ok(Some(t.clone())),
+            Some(_) => Err(format!("{shown}: \"{key}\" is not an absolute path")),
+        }
+    };
+    s.memory = number("memory")?;
+    s.cpus = number("cpus_milli")?;
+    s.base = text("volume_base")?;
+    s.config = text("config")?;
+    Ok(s)
 }
 
 /// The path of the record of `name` under the root of the store.

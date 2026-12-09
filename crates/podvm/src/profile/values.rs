@@ -1,10 +1,12 @@
 //! The readers of the values of a profile: each error names the key and
-//! the type it found. TODO/cli.md T-1654.
+//! the type it found. TODO/cli.md T-1654. The `.podvm.toml` of a
+//! repository (`boxes::config`, T-2274) reads its values with the same
+//! readers.
 
 use toml::{Table, Value};
 
 /// The type of `v` with its article, as an error names it.
-pub(super) fn article(v: &Value) -> String {
+pub(crate) fn article(v: &Value) -> String {
     let t = v.type_str();
     if t.starts_with(['a', 'e', 'i', 'o', 'u']) {
         format!("an {t}")
@@ -13,7 +15,7 @@ pub(super) fn article(v: &Value) -> String {
     }
 }
 
-pub(super) fn want_table<'a>(t: &'a Table, key: &str) -> Result<Option<&'a Table>, String> {
+pub(crate) fn want_table<'a>(t: &'a Table, key: &str) -> Result<Option<&'a Table>, String> {
     match t.get(key) {
         None => Ok(None),
         Some(Value::Table(x)) => Ok(Some(x)),
@@ -21,7 +23,18 @@ pub(super) fn want_table<'a>(t: &'a Table, key: &str) -> Result<Option<&'a Table
     }
 }
 
-pub(super) fn only(t: &Table, prefix: &str, allowed: &[&str]) -> Result<(), String> {
+pub(crate) fn only(t: &Table, prefix: &str, allowed: &[&str]) -> Result<(), String> {
+    only_in(t, prefix, allowed, "a profile")
+}
+
+/// [`only`] for a file that is not a profile: `whole` names the file in
+/// the line of a key at the top.
+pub(crate) fn only_in(
+    t: &Table,
+    prefix: &str,
+    allowed: &[&str],
+    whole: &str,
+) -> Result<(), String> {
     for k in t.keys() {
         if !allowed.contains(&k.as_str()) {
             let full = if prefix.is_empty() {
@@ -30,7 +43,7 @@ pub(super) fn only(t: &Table, prefix: &str, allowed: &[&str]) -> Result<(), Stri
                 format!("{prefix}.{k}")
             };
             let scope = if prefix.is_empty() {
-                "a profile".to_string()
+                whole.to_string()
             } else {
                 format!("`{prefix}`")
             };
@@ -44,7 +57,7 @@ pub(super) fn only(t: &Table, prefix: &str, allowed: &[&str]) -> Result<(), Stri
     Ok(())
 }
 
-pub(super) fn string(t: &Table, table: &str, key: &str) -> Result<Option<String>, String> {
+pub(crate) fn string(t: &Table, table: &str, key: &str) -> Result<Option<String>, String> {
     match t.get(key) {
         None => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
@@ -55,7 +68,7 @@ pub(super) fn string(t: &Table, table: &str, key: &str) -> Result<Option<String>
     }
 }
 
-pub(super) fn boolean(t: &Table, table: &str, key: &str) -> Result<Option<bool>, String> {
+pub(crate) fn boolean(t: &Table, table: &str, key: &str) -> Result<Option<bool>, String> {
     match t.get(key) {
         None => Ok(None),
         Some(Value::Boolean(b)) => Ok(Some(*b)),
@@ -66,7 +79,7 @@ pub(super) fn boolean(t: &Table, table: &str, key: &str) -> Result<Option<bool>,
     }
 }
 
-pub(super) fn strings(t: &Table, table: &str, key: &str) -> Result<Vec<String>, String> {
+pub(crate) fn strings(t: &Table, table: &str, key: &str) -> Result<Vec<String>, String> {
     match t.get(key) {
         None => Ok(Vec::new()),
         Some(Value::Array(a)) => a
@@ -86,7 +99,7 @@ pub(super) fn strings(t: &Table, table: &str, key: &str) -> Result<Vec<String>, 
     }
 }
 
-pub(super) fn integer(
+pub(crate) fn integer(
     t: &Table,
     table: &str,
     key: &str,
@@ -107,7 +120,7 @@ pub(super) fn integer(
 }
 
 /// A size: an integer of bytes, or a string with a K, M, G or T suffix.
-pub(super) fn size(t: &Table, table: &str, key: &str) -> Result<Option<u64>, String> {
+pub(crate) fn size(t: &Table, table: &str, key: &str) -> Result<Option<u64>, String> {
     match t.get(key) {
         None => Ok(None),
         Some(Value::Integer(n)) if *n > 0 => Ok(Some(*n as u64)),

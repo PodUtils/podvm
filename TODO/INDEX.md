@@ -825,7 +825,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2271](machine.md) | P3 | M | none | machine | open | The Incus, PVM and gVisor rungs take the measurements of the vps-setup trials |
 | [T-2272](cli.md) | P2 | L | none | cli | partial | `podvm box`: a named box with no setup, on each rung |
 | [T-2273](cli.md) | P2 | M | none | cli | partial | `podvm doctor --json`: each rung, the cause of each failure and its fix |
-| [T-2274](cli.md) | P2 | L | none | cli | open | `.podvm.toml`: the configuration of a repository for `podvm box` |
+| [T-2274](cli.md) | P2 | L | none | cli | partial | `.podvm.toml`: the configuration of a repository for `podvm box` |
 | [T-2275](machine.md) | P3 | L | none | machine | open | A named machine box keeps the same guest across a reboot of the guest |
 | [T-2276](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.90.0` |
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
@@ -870,7 +870,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-801 entries: 39 open, 59 partial, 9 blocked, 694 done.
+801 entries: 38 open, 60 partial, 9 blocked, 694 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -881,9 +881,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 2 | 24 | 0 | 304 | 330 |
-| P2 | 26 | 30 | 5 | 257 | 318 |
+| P2 | 25 | 31 | 5 | 257 | 318 |
 | P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 39 | 59 | 9 | 694 | 801 |
+| **All** | 38 | 60 | 9 | 694 | 801 |
 
 ## Work order
 

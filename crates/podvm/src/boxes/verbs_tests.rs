@@ -1,7 +1,7 @@
 //! TODO/cli.md T-2306 and T-2310: the parse of the verbs of a box, the
 //! record of a box and the table of `ls`, one table each.
 
-use super::record::{Record, Stopped, SCHEMA};
+use super::record::{Record, Spec, Stopped, SCHEMA};
 use super::verbs::{parse, table, Verb, VERBS};
 use super::{parse as parse_box, Parsed};
 
@@ -111,7 +111,7 @@ fn rec(stopped: Option<Stopped>) -> Record {
     Record {
         name: "box-p-abc123".into(),
         dir: "/w/p".into(),
-        image: "img:1".into(),
+        spec: Spec::of_image("img:1"),
         rung: "namespace".into(),
         created: 1_765_000_000,
         stopped,
@@ -138,13 +138,34 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let good = rec(Some(Stopped::User)).text();
     // (the change of the text, a word of the refusal)
     let cases: &[(&str, &str, &str)] = &[
-        ("\"schema\": 1", "\"schema\": 2", "schema 2"),
-        ("\"schema\": 1", "\"schema\": \"1\"", "no number \"schema\""),
+        ("\"schema\": 2", "\"schema\": 3", "schema 3"),
+        ("\"schema\": 2", "\"schema\": \"2\"", "no number \"schema\""),
         ("\"user\"", "\"later\"", "\"later\""),
         ("\"user\"", "7", "is not text"),
         ("\"img:1\"", "null", "no text \"image\""),
         ("\"/w/p\",", "\"w/p\",", "not absolute"),
         ("\"/w/p:/w/p\"", "\"/w/p:/x\"", "\"mounts\""),
+        ("\"env\": {}", "\"env\": []", "\"env\" is not an object"),
+        (
+            "\"env\": {}",
+            "\"env\": {\"1X\": \"a\"}",
+            "\"env\" holds \"1X\"",
+        ),
+        (
+            "\"memory\": null",
+            "\"memory\": \"1g\"",
+            "\"memory\" is not a number",
+        ),
+        (
+            "\"config\": null",
+            "\"config\": \"x\"",
+            "\"config\" is not an absolute",
+        ),
+        (
+            "\"/w/p:/w/p\"",
+            "\"/w/p:/w/p\", \"/a:/b\"",
+            "not a bind HOST:HOST",
+        ),
         (
             "\"box-p-abc123\"",
             "\"box-q-abc123\"",
@@ -162,6 +183,23 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     // A null reason is no reason.
     let null = good.replacen("\"user\"", "null", 1);
     assert_eq!(Record::parse(&null, "box-p-abc123", "f"), Ok(rec(None)));
+    // T-2274: a spec of a .podvm.toml reads back whole.
+    let mut full = rec(None);
+    full.spec = Spec {
+        image: "img:1".into(),
+        mounts: vec!["/w/sib".into(), "/w/p/sub".into()],
+        env: vec![("A".into(), String::new()), ("X".into(), "a=b".into())],
+        memory: Some(1 << 30),
+        cpus: Some(1500),
+        base: Some("/w".into()),
+        config: Some("/w/p/.podvm.toml".into()),
+    };
+    assert_eq!(Record::parse(&full.text(), "box-p-abc123", "f"), Ok(full));
+    // A record of schema 1 (T-2305) reads as a spec of its image alone.
+    let one = "{\"schema\": 1, \"name\": \"box-p-abc123\", \"dir\": \"/w/p\", \"image\": \
+               \"img:1\", \"rung\": \"namespace\", \"mounts\": [\"/w/p:/w/p\"], \"created\": \
+               1765000000, \"stopped_reason\": null}";
+    assert_eq!(Record::parse(one, "box-p-abc123", "f"), Ok(rec(None)));
 }
 
 #[test]

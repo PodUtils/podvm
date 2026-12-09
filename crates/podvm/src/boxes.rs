@@ -14,6 +14,10 @@
 //! operand return before podvm opens the store, so they make no file and
 //! no directory (`tests/box_verb.rs`).
 
+mod config; // TODO/cli.md T-2274
+mod config_paths;
+#[cfg(test)]
+mod config_tests;
 mod keep;
 mod name;
 mod record; // TODO/cli.md T-2306
@@ -66,6 +70,29 @@ machine tier that stopped gets a new guest of its directory and image:
 only the directory stays.
 A signal or an error during the make of a box removes its container and
 its record.
+
+.podvm.toml: podvm box reads the file in the current directory, or in
+the nearest parent up to the root of the git repository (the first
+directory with .git). Flags go over the file, and the file goes over the
+defaults. The record of the box keeps the spec of its make, and a kept
+box keeps that spec. The file is UTF-8 of at most 64 KiB, and each key
+outside this schema is refused:
+
+  schema = 1                     required
+  name = \"NAME\"                  the name of the box (--name goes over it)
+  [os] image = \"IMAGE\"           the image (--image goes over it)
+  [box] mounts = [\"PATH\"]        paths under the directory of the file
+  [box] siblings = [\"NAME\"]      directories beside it; an absent one is
+                                 left out with a line
+  [env.set] NAME = \"VALUE\"       the environment of the box
+  [limits] memory, cpus          as run --memory and --cpus
+
+Each path binds at the same path. A path with `..`, an absolute path and
+a path through a symbolic link are refused. podvm runs no command of the
+file on the host. [caps] is ignored with a line. extends, [setup],
+[remote] and the other keys of PodUtils/podvm#785 are refused until
+podvm takes them, and so are the variables PODVM_*, LD_*, BASH_ENV and
+ENV. A refusal is one line and exit 125, before the store opens.
 
   ls      list the boxes from their records
   exec    run a command in a box
@@ -194,7 +221,26 @@ pub fn main(args: &[String]) -> i32 {
             return EXIT_RUNTIME_ERROR;
         }
     };
-    let name = a.name.clone().unwrap_or(from_dir);
+    // T-2274: the file is read and checked before the store opens, so a
+    // refusal makes no file and no box.
+    let loaded = match config_paths::load(std::path::Path::new(&dir)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("podvm box: {e}");
+            return EXIT_RUNTIME_ERROR;
+        }
+    };
+    if let Some(l) = &loaded {
+        for note in &l.repo.notes {
+            eprintln!("podvm box: {}: {note}", l.file);
+        }
+    }
+    let name = a
+        .name
+        .clone()
+        .or_else(|| loaded.as_ref().and_then(|l| l.repo.name.clone()))
+        .unwrap_or(from_dir);
+    let want = spec_of(&a, loaded.as_ref());
     let store = match podvm_image::open_store() {
         Ok(s) => s,
         Err(e) => {
@@ -202,14 +248,52 @@ pub fn main(args: &[String]) -> i32 {
             return e.exit_code();
         }
     };
-    // A kept box keeps its image: the record names it.
-    let image = match (&a.image, record::read(store.root(), &name)) {
-        (Some(i), _) => i.clone(),
-        (None, Ok(Some(r))) => r.image,
-        (None, _) => DEFAULT_IMAGE.to_string(),
+    // A kept box keeps its spec: the record names it. --image still
+    // names the image of a box that the store makes again.
+    let spec = match record::read(store.root(), &name) {
+        Ok(Some(r)) => {
+            let kept = record::Spec {
+                image: a.image.clone().unwrap_or(r.spec.image),
+                ..r.spec
+            };
+            if let Some(l) = &loaded
+                && kept != want
+            {
+                eprintln!(
+                    "podvm box: the box {name} keeps the spec of its make, and {} now asks \
+                     for another; `podvm box rm {name}` lets the next podvm box make it from \
+                     the file",
+                    l.file
+                );
+            }
+            kept
+        }
+        _ => want,
     };
-    match keep::ready(&store, &name, &dir, &image, keep::Want::Enter) {
+    match keep::ready(&store, &name, &dir, &spec, keep::Want::Enter) {
         Ok(()) => keep::enter(&name, &dir, &a.cmd),
         Err(code) => code,
+    }
+}
+
+/// The spec of a new box: each flag over the `.podvm.toml`, and the file
+/// over the defaults (TODO/cli.md T-2274).
+fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
+    let image = a
+        .image
+        .clone()
+        .or_else(|| loaded.and_then(|l| l.repo.image.clone()))
+        .unwrap_or_else(|| DEFAULT_IMAGE.to_string());
+    match loaded {
+        None => record::Spec::of_image(&image),
+        Some(l) => record::Spec {
+            image,
+            mounts: l.mounts.clone(),
+            env: l.repo.env.clone(),
+            memory: l.repo.memory,
+            cpus: l.repo.cpus,
+            base: l.base.clone(),
+            config: Some(l.file.clone()),
+        },
     }
 }

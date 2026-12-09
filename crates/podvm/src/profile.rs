@@ -16,7 +16,7 @@ mod gh;
 pub mod model;
 pub mod runtime;
 pub mod tools;
-mod values;
+pub(crate) mod values;
 pub mod workerd;
 
 #[cfg(test)]

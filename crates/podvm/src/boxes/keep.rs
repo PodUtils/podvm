@@ -16,7 +16,7 @@ use podvm_supervise::table::{Mount, MountKind, State};
 use pod_core::provision::Provision;
 use pod_hostprobe::ladder::Ladder;
 
-use super::record::{self, Record, Stopped};
+use super::record::{self, Record, Spec, Stopped};
 use super::rung;
 
 /// The command that keeps a box alive: a sleep of about 68 years, with the
@@ -81,18 +81,36 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
     }))
 }
 
-/// The argv of `podvm run -d` that makes the box.
-pub fn make_argv(name: &str, dir: &str, image: &str, route: rung::Route) -> Vec<String> {
+/// The argv of `podvm run -d` that makes the box. Each value of `spec`
+/// is one word after its flag, and the image comes after each flag, so no
+/// value of a `.podvm.toml` is read as a flag. The machine tier refuses
+/// `--podvm-volume-base`: there the check of `config_paths::place` is
+/// the only one.
+pub fn make_argv(name: &str, dir: &str, spec: &Spec, route: rung::Route) -> Vec<String> {
     let mut v: Vec<String> = ["run", "-d", "--name", name, "-v"]
         .iter()
         .map(|s| s.to_string())
         .collect();
     v.push(format!("{dir}:{dir}"));
+    for m in &spec.mounts {
+        v.extend(["-v".to_string(), format!("{m}:{m}")]);
+    }
     v.extend(["-w".to_string(), dir.to_string()]);
+    for (k, val) in &spec.env {
+        v.extend(["-e".to_string(), format!("{k}={val}")]);
+    }
+    if let Some(m) = spec.memory {
+        v.extend(["--memory".to_string(), m.to_string()]);
+    }
+    if let Some(c) = spec.cpus {
+        v.extend(["--cpus".to_string(), super::config::cpus_word(c)]);
+    }
     if route == rung::Route::Machine {
         v.push("--podvm-tier=machine".into());
+    } else if let Some(b) = &spec.base {
+        v.push(format!("--podvm-volume-base={b}"));
     }
-    v.push(image.to_string());
+    v.push(spec.image.clone());
     v.extend(KEEPER.iter().map(|s| s.to_string()));
     v
 }
@@ -168,7 +186,7 @@ fn make(
     store: &podvm_image::Store,
     name: &str,
     dir: &str,
-    image: &str,
+    spec: &Spec,
 ) -> Result<(Kept, Ladder), i32> {
     let fail = |e: String| {
         eprintln!("podvm box: {e}");
@@ -177,7 +195,7 @@ fn make(
     let findings = crate::run::probe_cache::findings("box", store);
     let ladder = rung::ladder(&findings);
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
-    let argv = make_argv(name, dir, image, rung::route(&ladder));
+    let argv = make_argv(name, dir, spec, rung::route(&ladder));
     let gone = name.to_string();
     let code = guard
         .make(
@@ -199,7 +217,7 @@ fn make(
     let r = Record {
         name: name.to_string(),
         dir: dir.to_string(),
-        image: image.to_string(),
+        spec: spec.clone(),
         rung: kept.rung.clone(),
         created: record::now(),
         stopped: None,
@@ -222,7 +240,7 @@ pub fn ready(
     store: &podvm_image::Store,
     name: &str,
     dir: &str,
-    image: &str,
+    spec: &Spec,
     want: Want,
 ) -> Result<(), i32> {
     let fail = |e: String| {
@@ -236,7 +254,7 @@ pub fn ready(
     let mut kept = match find(store, name, dir).map_err(fail)? {
         Some(k) => k,
         None => {
-            let (k, ladder) = make(store, name, dir, image)?;
+            let (k, ladder) = make(store, name, dir, spec)?;
             new = Some(ladder);
             k
         }
@@ -266,7 +284,11 @@ pub fn ready(
             record::write(root, r).map_err(fail)?;
         }
         if kept.rung == "machine" {
-            let (k, ladder) = again(store, name, dir, &kept.image)?;
+            let again_spec = match &rec {
+                Some(r) => r.spec.clone(),
+                None => Spec::of_image(&kept.image),
+            };
+            let (k, ladder) = again(store, name, dir, &again_spec)?;
             new = Some(ladder);
             kept = k;
         } else {
@@ -296,7 +318,7 @@ pub fn ready(
             None => Record {
                 name: name.to_string(),
                 dir: dir.to_string(),
-                image: kept.image.clone(),
+                spec: Spec::of_image(&kept.image),
                 rung: kept.rung.clone(),
                 created: record::now(),
                 stopped: None,
@@ -322,7 +344,7 @@ fn again(
     store: &podvm_image::Store,
     name: &str,
     dir: &str,
-    image: &str,
+    spec: &Spec,
 ) -> Result<(Kept, Ladder), i32> {
     eprintln!(
         "podvm box: {name} is a stopped guest of the machine tier, whose root is the image \
@@ -341,7 +363,7 @@ fn again(
         );
         return Err(code);
     }
-    make(store, name, dir, image)
+    make(store, name, dir, spec)
 }
 
 /// Replace this process with `podvm exec` of `cmd` in the box: its exit
