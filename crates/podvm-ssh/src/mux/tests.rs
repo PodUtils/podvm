@@ -142,6 +142,10 @@ fn each_end_of_a_node_has_its_words() {
             Exit::Unusable("the relay reads dialect 2".into()),
             "dialect 2",
         ),
+        (
+            Exit::NoReverseRoad(pod_relay::reverse::node::no_road_line()),
+            "reverse: unavailable",
+        ),
     ] {
         assert!(node::exit_words(&exit).contains(words), "{exit:?}");
     }

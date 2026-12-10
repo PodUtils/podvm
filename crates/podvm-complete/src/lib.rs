@@ -120,6 +120,7 @@ pub fn entry(id: &str) -> &'static str {
         "dev-node" | "dev-shim" => "T-0401",
         "resolv.conf" => "T-0402",
         "hosts" => "T-0403",
+        "hostname" => "T-2303", // `net::write_hostname` of `write_tree` (podcrates `v0.93.0`)
         "identity" => "T-0404",
         "mtab" => "T-0405",
         "pacman" | "pacman-keyring" => "T-0406",

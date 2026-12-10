@@ -2,8 +2,8 @@
 
 ## Crates of this tree
 
-podvm takes the shared crates from PodUtils/podcrates at the tag `v0.92.0`
-(podcrates commit `7af2aed`; `Cargo.lock` names it).
+podvm takes the shared crates from PodUtils/podcrates at the tag `v0.93.0`
+(podcrates commit `0868436`; `Cargo.lock` names it).
 A local crate gives podvm's names, paths and settings to its `pod-*` crate
 and keeps the parts that only podvm needs.
 The `Cargo.toml` of each crate names its `pod-*` dependencies.

@@ -3,8 +3,8 @@
 //! the kernels and the images of PodUtils belong to podos).
 //!
 //! The pins are the service `podos-kernels` of `pod-services` (podcrates
-//! `v0.92.0`, the release `podos-20261208-22f8048`, PodUtils/podvm#742;
-//! TODO/deps.md T-2236, T-2276, T-2297 and T-2315): for each file the URL, its SHA-256 and its
+//! `v0.93.0`, the release `podos-20261209-20df62d`, PodUtils/podvm#742;
+//! TODO/deps.md T-2236, T-2276, T-2297, T-2315 and T-2318): for each file the URL, its SHA-256 and its
 //! length ([`crate::machine::guest::kernel_podos::pin`]), and the fact `abi`
 //! (5: the kernel takes `kw.cache=`, T-2120). podvm keeps no second table.
 //! podvm fetches the files once into one directory
@@ -193,11 +193,12 @@ mod tests {
     /// unkernel files. The release `podos-20261208-766fa28` (podcrates
     /// `v0.91.0`, T-2297) has a new `unkernel.wasm` of the same length and a
     /// new `distros.json`; `alpine.erofs` and `abi` 5 stay. The release
-    /// `podos-20261208-22f8048` (podcrates `v0.92.0`, T-2315) has the same
+    /// `podos-20261208-22f8048` (podcrates `v0.92.0`, T-2315) and the release
+    /// `podos-20261209-20df62d` (podcrates `v0.93.0`, T-2318) have the same
     /// three files.
     #[test]
     fn each_pin_is_a_file_of_the_release() {
-        assert_eq!(release(), "podos-20261208-22f8048");
+        assert_eq!(release(), "podos-20261209-20df62d");
         assert_eq!(abi(), Some(5));
         let mut names = std::collections::BTreeSet::new();
         for (endpoint, name, sha, bytes) in [
@@ -255,7 +256,7 @@ mod tests {
         // The directory of the bundle is the one of `Tool::dir_in`, the
         // same for each architecture.
         let want = Path::new("/s/tools/podos-unkernel").join(format!(
-            "podos-20261208-22f8048-{}",
+            "podos-20261209-20df62d-{}",
             &crate::machine::guest::kernel::sha256_hex(
                 format!(
                     "{}\n{}\n{}\n",

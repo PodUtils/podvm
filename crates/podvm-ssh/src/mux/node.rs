@@ -136,5 +136,8 @@ pub(super) fn exit_words(exit: &Exit) -> String {
                 .to_string()
         }
         Exit::Unusable(why) => why.clone(),
+        // podcrates `v0.93.0`: a 503 with `reverse: unavailable`; the line
+        // of `no_road_line` names another relay.
+        Exit::NoReverseRoad(line) => line.clone(),
     }
 }

@@ -3,7 +3,7 @@
 //! `docs/decisions.md`, 2026-12-03).
 //!
 //! The pins are the service `podos-kernels` of `pod-services` (podcrates
-//! `v0.92.0`: the release `podos-20261208-22f8048`, T-2315): for each kernel
+//! `v0.93.0`: the release `podos-20261209-20df62d`, T-2318): for each kernel
 //! file the URL, its SHA-256 and its length. podvm keeps no second table.
 //! The row of each architecture in [`super::arch::TABLE`] names its
 //! endpoint: `pvm-guest-bzimage` for x86_64 (one kernel under KVM, PVM and
