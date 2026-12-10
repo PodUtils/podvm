@@ -8,6 +8,62 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+## 0.2.0-beta.45 (2026-12-10)
+
+### Known gaps: what the checks of 0.2.0-beta.45 prove, and what stays open, 2026-12-10
+
+Record: T-2319, T-2318, T-2317, T-2316, T-2315, T-2312, T-2310, T-2309, T-2308, T-2307, T-2306, T-2304, T-2303, T-2296, T-2286, T-2279, T-2274, T-2265, T-2110.
+Deployed: version 0.2.0-beta.45.
+
+What the checks of this beta prove: the gate, `workloads.yml`, the
+nightly trial and `arm.yml` on `9a072f9` (the candidate) and the gate on
+the version commit; `kvm.yml` `only=guest` on `0c51b38` (the default NIC
+of a guest has no answer at 10.0.2.2, T-2296), `only=incus` with
+experiment 479 in five runs in a row (T-2304), `only=init` with
+experiment 521 on `be4c913` and `4ef3014` (a box under KVM),
+`only=install` on `7573e4f` (both rows of the Windows install); the
+KVM halves of the box on test machines of the fleet (T-2307, T-2309,
+T-2312, T-2317); `colab.yml` on `ec5a196`, which also runs a run of host
+root with its range under Docker's default seccomp profile (T-2318,
+T-2286); the data disks under TCG (T-2110); the integration tests as uid
+1000 (60 binaries, on `9a072f9`); the eighteenth outside pass on
+`9a072f9` (T-2319), as uid 1000 on a test machine that holds no
+checkout: no P0 and no P1. That pass was blind by its brief, not by its
+tools (the tester could reach the host of the checkout).
+
+Each open fault that a user can meet:
+
+- `podvm exec` into a running run of host root with its subordinate
+  range (`PODVM_USERNS_RANGE`) is refused with one line: pod-enter keeps
+  the ids of the caller at a join (T-2286, COORD-335, #826).
+- Where `pivot_root` gives EPERM (Docker's default seccomp profile), a run
+  with the range of host root moves the root mount in place of the pivot:
+  on Linux 6.8 and later the payload can list the mounts of the host
+  (paths, types and sources; no file content). The banner says so
+  (T-2318). A run of uid 0 with no range still exits 125 there.
+- On a host that refuses a fresh procfs (an AppArmor profile, as on
+  Colab), a namespace run goes on with no `/proc` and one line; the banner
+  says `proc: unchecked`, because pod-enter gives the outcome of the
+  `/proc` step after the banner (T-2285, T-2287, COORD-333, #823).
+- `podvm box`: incus and runsc are not routes of a box (T-2307); the
+  first box with no `--image` fetches the agent-box image of podos (about
+  580 MiB, T-2308); `box cp` is refused for a box of the machine tier
+  (T-2319); `ssh`, `url`, `expose`, `rebuild`, `volumes` and `rm
+  --keep-data` are not there yet (T-2310).
+- A data disk (`run --disk`) serves the machine tier only, needs the root
+  disk of the image (not the initramfs root), and reaches the disk at the
+  `sync` of the end of the run: there is no `stop --sync` yet (T-2110).
+- A Windows install under KVM ends at times in the second stage of Setup;
+  the line names the exit status or signal of the emulator (T-2265).
+- docker differences: the namespace rung has no network namespace of its
+  own (`--network none` and `bridge` are refused, T-2113); `/tmp` is a
+  tmpfs of each run, also under `--read-only`; `-t` with `-d` is refused;
+  `-p` serves a detached Windows guest only; `--mount`, named volumes,
+  `--restart`, `start -a`, `exec -d`, `build` and `compose` are refused
+  with 125 and a reason; `--memory`, `--cpus` and `--pids-limit` need a
+  delegated cgroup2 subtree on the rungs; `save` and `load` take one
+  image in an OCI layout; a missing operand exits 1, not 125.
+
 ### Fixed: the findings of the eighteenth outside pass, 2026-12-10
 
 Record: T-2319.

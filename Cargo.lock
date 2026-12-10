@@ -1781,7 +1781,7 @@ dependencies = [
 
 [[package]]
 name = "podvm"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "base64 0.23.1",
  "bzip2",
@@ -1824,18 +1824,18 @@ dependencies = [
 
 [[package]]
 name = "podvm-api"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "podvm-buildstate"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 
 [[package]]
 name = "podvm-complete"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-core",
  "pod-rootfs",
@@ -1846,7 +1846,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-dispatch"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-beneath",
  "pod-confine",
@@ -1854,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-enter"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-beneath",
  "pod-confine",
@@ -1866,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-extract"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-core",
  "pod-extract",
@@ -1877,14 +1877,14 @@ dependencies = [
 
 [[package]]
 name = "podvm-gate"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-todo",
 ]
 
 [[package]]
 name = "podvm-image"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-core",
  "pod-extract",
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-measure"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-services",
  "pod-trial",
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-probe"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "boon",
  "pod-hostprobe",
@@ -1924,11 +1924,11 @@ dependencies = [
 
 [[package]]
 name = "podvm-release"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 
 [[package]]
 name = "podvm-ssh"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-proxy",
  "pod-relay",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "podvm-supervise"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-core",
  "pod-hostprobe",
@@ -1957,14 +1957,14 @@ dependencies = [
 
 [[package]]
 name = "podvm-todo"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "pod-todo",
 ]
 
 [[package]]
 name = "podvm-windows"
-version = "0.2.0-beta.44"
+version = "0.2.0-beta.45"
 dependencies = [
  "base64 0.23.1",
  "flate2",

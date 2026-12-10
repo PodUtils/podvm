@@ -8843,7 +8843,7 @@ On a KVM host with no QEMU on PATH, in a fresh `HOME`, `podvm box -- true` takes
 
 # T-2319: The findings of the eighteenth outside pass (2026-12-10, the candidate `9a072f9`)
 
-**Source:** the eighteenth outside pass (the report of the lead, outside-pass-2026-12-10.md of docs/history); PodUtils/podvm#827
+**Source:** the eighteenth outside pass ([report](../docs/history/outside-pass-2026-12-10.md)); PodUtils/podvm#827
 **Category:** cli
 **Milestone:** none
 **Priority:** P2
@@ -8881,3 +8881,5 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 - QA-B45-05, fixed: `pull` prints `TAG: Pulling from REPO` after the registry gave the manifest, as docker does. Test: `pull_the_fixture_then_pull_it_again_for_up_to_date` pulls a repository that the fixture does not serve first, and the pull writes no line.
 - QA-B45-06, not a fault: a missing operand is a refusal after the flags parsed, which is exit 1 by the published table (`podvm man`, GLOBAL; `EXIT_CLI_ERROR`) and docker's code for "requires at least 1 argument" (T-2250). 125 is the code of a bad flag. The table `a_missing_operand_and_a_global_flag_get_one_short_answer` holds each verb.
 - QA-B45-07, fixed: `podvm disk ls` prints docker's aligned columns with the sizes of `images` and `system df` (`64.0 MiB`); `-q` prints the names only. Test: `a_disk_of_the_store_goes_from_create_to_rm` checks the columns and `-q`.
+
+**Amended (2026-12-10), a test of the pass.** The worker of this entry saw that the tests of T-1644 leave `/tmp/podvm-t1644-admit-PID` and `podvm-t1644-hostonly-PID` on each run where the binary carries no glibc object: the tree was made before the test checked for the object, and the skip returned before its removal. `interpose/tests.rs` now holds the tree in a guard that removes it on drop (a skip or a panic too, T-1859); a run of `interpose::tests` leaves none.

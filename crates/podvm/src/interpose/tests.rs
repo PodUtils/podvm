@@ -406,10 +406,10 @@ fn host_glibc() -> Option<Vec<&'static str>> {
 /// A Debian-shaped rootfs: the four libraries under the triplet directory
 /// (the loader only where `with_loader`), and `/lib64`'s absolute link to
 /// the loader there, as bookworm ships it.
-fn debian_rootfs(tag: &str, with_loader: bool) -> Option<std::path::PathBuf> {
+fn debian_rootfs(tag: &str, with_loader: bool) -> Option<Tidy> {
     let names = host_glibc()?;
-    let root = std::env::temp_dir().join(format!("podvm-t1644-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = Tidy(std::env::temp_dir().join(format!("podvm-t1644-{tag}-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&*root);
     let lib = root.join("lib/x86_64-linux-gnu");
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::create_dir_all(root.join("lib64")).unwrap();
@@ -424,6 +424,22 @@ fn debian_rootfs(tag: &str, with_loader: bool) -> Option<std::path::PathBuf> {
     )
     .unwrap();
     Some(root)
+}
+
+/// TODO/gate.md T-1859: the tree goes on drop, also on a skip or a panic.
+struct Tidy(std::path::PathBuf);
+
+impl std::ops::Deref for Tidy {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Tidy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// The embedded glibc object, or `None` where this binary carries none.
@@ -457,7 +473,6 @@ fn the_glibc_object_admits_against_its_closure_read_inside_the_image() {
         &root.display().to_string(),
         Object::slot,
     );
-    let _ = std::fs::remove_dir_all(&root);
     match reach {
         Reach::Preload { libc, .. } => assert_eq!(libc, Libc::Gnu),
         Reach::Declined(why) => panic!("declined: {why}"),
@@ -481,6 +496,5 @@ fn a_loader_link_that_resolves_only_on_the_host_is_not_read() {
         &root.display().to_string(),
         Object::slot,
     ));
-    let _ = std::fs::remove_dir_all(&root);
     assert!(why.contains("interpreter"), "{why}");
 }

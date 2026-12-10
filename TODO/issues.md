@@ -734,3 +734,4 @@ The sessions of other people wrote these messages with a title of their own. The
 
 | #825 | COORD-334: podvm takes podcrates v0.93.0 (to podcrates) | open | coord | T-2318 |
 | #826 | COORD-335: pod-enter: the ids of a join into a run whose user namespace does not map the caller (to podcrates) | open | coord | T-2286 |
+| #827 | [test machine] requested: Blind QA of the podvm candidate of v0.2.0-beta.45, as uid 1000 with no checkout | closed (released: the issue closed on 2026-12-10) | request | T-2319 |

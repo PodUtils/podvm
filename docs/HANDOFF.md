@@ -6,12 +6,15 @@ Read `AGENTS.md` first, then this file, `TODO/PROGRESS.md` and
 when no line is left. Git and the record keep finished work.
 Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
-## State (2026-12-10, morning)
+## State (2026-12-10, midday)
 
-* `v0.2.0-beta.44` is the newest release (2026-12-09, release run
-  48391403680, the tag on `4c70aa88`). Each change after it is in the
-  `## Unreleased` sections of `CHANGELOG.md`.
-* podvm takes podcrates `v0.92.0` (T-2315 partial, on `main` since
+* `v0.2.0-beta.45` is cut on 2026-12-10 from the candidate `9a072f9` (its
+  gate, `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step
+  with 60 binaries and the eighteenth outside pass, T-2319, passed) and its
+  fixes; the version commit dispatches `release.yml`. If the release run
+  did not end green, its fault is the first task. `v0.2.0-beta.44` is the
+  release before it (release run 48391403680).
+* podvm takes podcrates `v0.93.0` (T-2318 done) after `v0.92.0` (T-2315 partial, on `main` since
   2026-12-10): the handles of `pod-services` (#745), the scratch of the
   census (#762), the store QEMU with `host-loopback` (#811, T-2296 done:
   `kvm.yml` run 48449388667), and the nested lock (#794, T-2279 done: podvm's
