@@ -14,13 +14,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step (60
   binaries) and the eighteenth outside pass (T-2319: no P0, no P1). Each
   change after it is in the `## Unreleased` sections of `CHANGELOG.md`.
-* In flight at this handoff: a worker on T-2017 and T-2002 (the init of
-  the image with a range and a delegated cgroup2 subtree) on the fleet
-  machine of request #831; its worktree `.claude/worktrees/t2017` had no
-  change yet. If the session ended, release #831
-  (`sh scripts/test-machine.sh release PodUtils/podvm#831`) and start the
-  entries again. `kvm.yml` `only=init` run 48575077614 on `e342ecf` (the
-  box after T-2274) was in progress: read it first.
+* The session ended at 15:35 UTC on the request of the owner. The worker
+  on T-2017 and T-2002 (the init of the image with a range and a delegated
+  cgroup2 subtree, on a fleet machine) was stopped before it changed a
+  file; its machine, request #831, is released. Start the two entries
+  again from their Remaining lists. `kvm.yml` `only=init` run 48575077614
+  on `e342ecf` (the box after T-2274) was in progress: read it first.
 * Backup: the local branches with commits that `git cherry` does not find
   on `main` are pushed as `wip/NAME` (boxverbs2, colab23, itest, ktest,
   notice, rtest, t2130, t2220, t2272, t2289, t2292, t2293, t2299, t2302).
@@ -99,7 +98,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The result of the worker of T-2017 and T-2002 (above), or its restart.
+2. T-2017 and T-2002 again (above).
    Then the answers of podcrates: COORD-333 (#823, the outcome of `/proc`),
    COORD-335 (#826, `exec` into a range run), COORD-336 (#828, the network
    namespace), COORD-337 (#829, gvx), COORD-338 (#830); the frame filter of
