@@ -9424,6 +9424,9 @@ Remaining: (b) the cause of the stop at the first boot of the installed disk.
 
 **Amended (2026-12-09), an exit in the second stage of Setup.** `kvm.yml` run 48308776088 (`only=install`, `b755888`): both legs failed in the same way, a form unlike (b). Both took the static QEMU 11.1.3 of the store and its firmware (T-2284 puts the store before PATH, so the leg `ubuntu-qemu` no longer ran the QEMU of apt). Windows Boot Manager started the installed disk and Setup ran its second stage (the last line of `setupact.log`: "Attempting to create a new partition for WinRE"), then the emulator ended with no line (`emulator.log` empty) at 15.7 GiB on the disk, and podvm reported "the emulator exited in the phase \"copying files\"". The deciding run 48314324688 (`895a2ca`) passed both legs: the leg `ubuntu-qemu` with `PODVM_QEMU` of apt (installed in 11m12s), the leg of 8 GiB with the static QEMU 11.1.3 (installed in 11m04s). So the exit is intermittent and not bound to the QEMU (-). `310f73e6` makes the line of an early exit name the exit status or the signal of the emulator (`install_exit_note_tells_a_status_from_a_signal`, 5 rows), and `kvm.yml` gives the leg `ubuntu-qemu` the QEMU of apt by `PODVM_QEMU`, while the leg of 8 GiB keeps the QEMU of the store, the default of a user. Remaining: (b), and the cause of this exit at its next occurrence (the status or signal in the line).
 
+**Amended (2026-12-10), no occurrence.** `kvm.yml` run 48472716824 (`only=install`, `7573e4f`) passed both legs: `ubuntu-qemu` (the QEMU of apt by `PODVM_QEMU`, 34 minutes for the job) and `ubuntu-qemu-8g` (the store QEMU, 21 minutes for the job). Remaining as before: (b), and the cause of the early exit at its next occurrence.
+
+
 # T-2266: `exec` of a Windows machine says "no answer within 300 s" after 31 s
 
 **Source:** `kvm.yml` run 47486539945 (job "Windows install under KVM (experiment 452, ubuntu-qemu)", step of experiment 509, on `4230e6a8`, 2026-12-05)
