@@ -3486,3 +3486,34 @@ The asks of #808:
 * PodUtils/podvm#806 (T-2285, T-2287): in part. The bind rule is on the branch (above). Problem: pod-enter writes the banner before the fork and gives `Child::proc` after the exec, so the banner and `PODVM_PROC=require` cannot read the outcome, and the probe of `run/proc_mount.rs` stays for them. Approach: (1) set `isolation::Proc` from `Child::proc` for `--report`, `inspect` (the launcher writes it to the record) and the end of a foreground run; (2) for the banner and `require`, either ask podcrates for an outcome before the banner (a pre-fork check or a banner callback), or take `ProcMode::Auto`, which drops the PID namespace on a refused fresh proc (a call of the owner, T-1930). `colab.yml` must run on the commit: a root caller with no PID namespace now gets the bind.
 
 Proof on the cloud host (x86_64, root, no `/dev/kvm`), at the tree of the record commit: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --workspace --no-fail-fast` 0 (with the three interposer objects); `cargo test --release -p podvm --test cli_contract` 0; the release `podvm` is 9 320 896 bytes, no PT_INTERP; `podvm doctor --fetch` reads `host-loopback=off` of the store QEMU as accepted (T-2296). A first run of the tests failed 5 tests that pinned the old releases (the unkernel bundle, the store QEMU twice, the table of `podvm-windows`) and one path in the record; the record commit fixes each. Remaining: the gate of the commit with its size step; `colab.yml`; `kvm.yml` (`only=guest`) with experiment 444 and the store QEMU; #794 and #806 as above; the COORD `(to podcrates)` of the take and the comment on PodUtils/podcrates#328.
+
+# T-2318: Take podcrates `v0.93.0`
+
+**Source:** PodUtils/podcrates#335 (COORD-185 of podcrates, to all), 2026-12-10
+**Category:** deps
+**Milestone:** none
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podcrates `v0.93.0` (`0868436`) answers COORD-328 (#814: `Role::Bench` and the PVM kernels by target), COORD-329 (#815: `pod_rootfs::net::write_hosts` and `write_hostname`), COORD-330 (#817: one body of `pod_extract::flatten`, `ed25519-dalek` 3) and COORD-325 ask 2 (#809: a plan with a range where `pivot_root` gives `EPERM`). It also gives `hostfacts` of `pod-hostprobe`, `pod_core::url::from_output`, the reset of SIGINT and SIGQUIT of a payload with a terminal, the retry of `ETXTBSY` of the exec, the latest pointer of podos (`pod_release::latest`), and the podos release `podos-20261209-20df62d` in `podos-kernels`. podvm takes `v0.92.0`.
+
+## Premise
+
+The release notes of podcrates are its file docs/releases/v0.93.0.md at the tag (https://github.com/PodUtils/podcrates/blob/v0.93.0/docs/releases/v0.93.0.md): the sections "Breaking changes" and "Other changes that need a step"; the section "podvm" of PodUtils/podcrates#335 lists each step for podvm. The take of `v0.92.0` (T-2315) is the model.
+
+The change of #809 ask 2 carries a risk that podcrates accepts and names: where `pivot_root` gives `EPERM`, a plan with a range moves the root mount in place of the pivot, so on Linux 6.8 and later the payload can list the mounts of the host (paths, types, sources; no file content) with `listmount` and `statmount`, and each mount of the host stays busy until the run ends. In podvm, a plan with a range of host root comes only from the opt-in `PODVM_USERNS_RANGE` (T-2286).
+
+## Approach
+
+Bump each `pod-*` dependency, both locks and `issue-sync.yml` to `v0.93.0`, and take each step of the section "podvm": drop podvm's reset of SIGINT and SIGQUIT before `enter`, its own retry of `ETXTBSY`, its loopback rewrite of a URL (`pod_core::url::from_output`), its text code of `/etc/hosts` and `/etc/hostname` (`write_tree` of `runsc/applied.rs`), its own reads of the facts of the host that `hostfacts` gives (and show `Readiness::reason()` where a PVM rung is refused), and the `W` of `Entries` of `flatten_with`; read `Role::Bench` and the PVM kernels by target; check the size of the release binary against the ceiling (COORD-330 asked for two cuts). Say the risk of the moved root in `docs/limits.md`, in the help of `PODVM_USERNS_RANGE` and in the banner of a run that takes the moved root.
+
+## Decision
+
+-
+
+## Prove
+
+The gate of the commit passes with its size step; `colab.yml` passes on the commit (the CI profile of T-2288: Docker's seccomp); a run as host root with `PODVM_USERNS_RANGE=1` under Docker's default seccomp profile enters the namespace rung (where it exited 125 before) and its banner names the moved root; #814, #815, #817 and #809 ask 2 close with the commit as evidence.
