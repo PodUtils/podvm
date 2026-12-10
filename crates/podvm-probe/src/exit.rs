@@ -68,6 +68,14 @@ pub const EXIT_NOT_FOUND: i32 = 127;
 /// case of docker's table.
 pub const EXIT_BELOW_TRUST: i32 = 79;
 
+/// `podvm box` refused: the profile of the box (`--kernel own`, or
+/// `kernel_policy` of .podvm.toml) admits no rung that is available to a
+/// box on this host, or a kept box is on a rung that the profile of the
+/// call does not admit; no box was made and no command ran (TODO/cli.md
+/// T-2312). Not [`EXIT_BELOW_TRUST`]: no `--allow-degraded` crosses a
+/// profile. podvm's own code, not a case of docker's table.
+pub const EXIT_OUTSIDE_PROFILE: i32 = 80;
+
 /// A bound of podvm ended the command: 128 + SIGTERM, as a shell reports a
 /// process that SIGTERM ended (`podvm notebook --kill-after`, TODO/cli.md
 /// T-1660). Not a case of docker's table below.
@@ -123,6 +131,14 @@ pub const CASES: &[(&str, i32, &str)] = &[
         "podvm box: the trust of the box (--trust untrusted, or trust of \
          .podvm.toml) asks for an isolation grade that no rung of this host \
          gives, and --allow-degraded is not given; no box is made",
+    ),
+    (
+        "outside-profile",
+        EXIT_OUTSIDE_PROFILE,
+        "podvm box: the profile of the box (--kernel own, or kernel_policy of \
+         .podvm.toml) admits no rung that is available to a box on this host, \
+         or a kept box is on a rung that the profile does not admit; no box is \
+         made and no command runs",
     ),
     (
         "no-arguments",
@@ -184,6 +200,7 @@ mod tests {
             EXIT_CANNOT_INVOKE,
             EXIT_NOT_FOUND,
             EXIT_BELOW_TRUST,
+            EXIT_OUTSIDE_PROFILE,
         ] {
             assert!(
                 CASES.iter().any(|(_, code, _)| *code == c),
@@ -210,9 +227,10 @@ mod tests {
     /// against the codes this table serves; what is pinned here is the
     /// table's own name inventory, so a dropped or renamed case breaks here
     /// rather than as a disagreement on a host with an engine. The drive
-    /// reads six; `below-trust` is podvm's own (T-2307).
+    /// reads six; `below-trust` (T-2307) and `outside-profile` (T-2312) are
+    /// podvm's own.
     #[test]
-    fn the_case_name_set_is_the_six_the_drive_reads_and_below_trust() {
+    fn the_case_name_set_is_the_six_the_drive_reads_and_the_box_codes() {
         let names: Vec<&str> = CASES.iter().map(|(k, ..)| *k).collect();
         assert_eq!(
             names,
@@ -223,6 +241,7 @@ mod tests {
                 "cannot-invoke",
                 "not-found",
                 "below-trust",
+                "outside-profile",
                 "no-arguments"
             ]
         );

@@ -24,6 +24,7 @@ mod podos; // TODO/cli.md T-2308
 mod podos_check;
 #[cfg(test)]
 mod podos_tests;
+pub(crate) mod profile; // TODO/cli.md T-2312
 mod record; // TODO/cli.md T-2306
 pub(crate) mod rung;
 pub(crate) mod select; // TODO/cli.md T-2307
@@ -47,7 +48,8 @@ pub const DEFAULT_IMAGE: &str = podos::IMAGE;
 
 pub(crate) const USAGE: &str = "\
 usage: podvm box [--name NAME] [--image IMAGE] [--bundle DIR] [--trust TRUST]
-                 [--allow-degraded] [-- COMMAND [ARG...]]
+                 [--allow-degraded] [--kernel KERNEL] [--allow-emulation]
+                 [-- COMMAND [ARG...]]
        podvm box ls | exec | stop | start | rm [OPTIONS]
 
 Runs COMMAND in the box of the current directory, or /bin/sh where no
@@ -61,13 +63,14 @@ same directory takes the same box, and starts it again where it stopped.
 The first podvm box makes the box with `podvm run -d`: the image, the
 directory at the same path (-v DIR:DIR), and the directory as the
 working directory. The rung is the first rung of the ladder of the
-host (`podvm doctor` names it on the lines `box trusted:` and `box
-untrusted:`) that is available, that podvm box takes and whose isolation
-grade meets the trust: machine/kvm with --podvm-tier=machine, else the
-rung that `podvm run` takes (namespace, chroot, userland) with no tier
-flag. podvm box does not take TCG or PVM (an opt-in of TODO/cli.md
-T-2312), incus (its verbs do not reach an instance yet), runsc (run -d
-does not take it) or UML (no launcher). One line on stderr names the
+host (`podvm doctor` names it on the lines `box TRUST, kernel ...:`)
+that the profile admits, that is available, that podvm box takes and
+whose isolation grade meets the trust: machine/kvm with
+--podvm-tier=machine, else the rung that `podvm run` takes (namespace,
+chroot, userland) with no tier flag. TCG (--podvm-tier=machine with no
+/dev/kvm) needs --allow-emulation. podvm box does not take PVM (no
+route yet), incus (its verbs do not reach an instance yet), runsc (run
+-d does not take it) or UML (no launcher). One line on stderr names the
 box, its rung and its isolation grade. The command runs with `podvm
 exec`: -i, and -t where stdin and stdout are terminals.
 
@@ -82,6 +85,19 @@ box whose grade is below the trust of the call exits 79 too. The grade,
 the trust and the transport are independent: podvm never takes a weaker
 kernel or an emulated guest to find a rung.
 
+Profile: --kernel shared (the default) admits each rung; --kernel own
+admits only a rung with a kernel of its own: machine/kvm, and with
+--allow-emulation also tcg, machine/pvm and uml. Without
+--allow-emulation no emulated guest is taken (tcg, machine/pvm, uml),
+and a box on machine/kvm runs with PODVM_MACHINE_ACCEL=kvm, so a guest
+that cannot open /dev/kvm fails with its own error and does not fall
+back to TCG. Where --kernel own finds no admitted rung that is
+available, podvm box exits 80 with one line for each admitted rung and
+its reason, and makes no box and no file; --allow-degraded does not
+cross the profile. A kept box on a rung that the profile of the call
+does not admit exits 80 too. A failure after the selection (the image,
+the boot) returns its own error, and podvm box tries no other rung.
+
   --name NAME    the box NAME, not the name from the directory
   --image IMAGE  the image of a new box (default: agent-box:debian13, the
                  agent-box image of the pinned podos release); a kept box
@@ -94,6 +110,12 @@ kernel or an emulated guest to find a rung.
   --allow-degraded
                  take a rung below the trust, with one line, in place of
                  exit 79
+  --kernel KERNEL
+                 shared or own (default: shared, or box.kernel_policy of
+                 .podvm.toml)
+  --allow-emulation
+                 admit an emulated guest: tcg, machine/pvm, uml (default:
+                 off, or box.allow_emulation of .podvm.toml)
   -h, --help     print this usage and exit 0
 
 The podos set: the default image comes from the podos release that
@@ -137,6 +159,8 @@ outside this schema is refused:
   [env.set] NAME = \"VALUE\"       the environment of the box
   [limits] memory, cpus          as run --memory and --cpus
   [box] trust = \"untrusted\"      the trust (--trust goes over it)
+  [box] kernel_policy = \"own\"    the profile (--kernel goes over it)
+  [box] allow_emulation = true   admit an emulated guest
 
 Each path binds at the same path. A path with `..`, an absolute path and
 a path through a symbolic link are refused. podvm runs no command of the
@@ -168,6 +192,10 @@ pub struct Args {
     /// `--trust` (TODO/cli.md T-2307).
     pub trust: Option<select::Trust>,
     pub allow_degraded: bool,
+    /// `--kernel` (TODO/cli.md T-2312).
+    pub kernel: Option<profile::Kernel>,
+    /// `--allow-emulation` (TODO/cli.md T-2312).
+    pub allow_emulation: bool,
     /// `--bundle DIR` (TODO/cli.md T-2308).
     pub bundle: Option<String>,
 }
@@ -249,12 +277,23 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
                     EXIT_FLAG_ERROR
                 })?);
             }
-            "--allow-degraded" => {
+            "--kernel" => {
+                let v = value()?;
+                a.kernel = Some(profile::Kernel::of_word(&v).ok_or_else(|| {
+                    eprintln!("podvm box: --kernel takes shared or own, not {v:?}");
+                    EXIT_FLAG_ERROR
+                })?);
+            }
+            "--allow-degraded" | "--allow-emulation" => {
                 if inline.is_some() {
-                    eprintln!("podvm box: --allow-degraded takes no value");
+                    eprintln!("podvm box: {flag} takes no value");
                     return Err(EXIT_FLAG_ERROR);
                 }
-                a.allow_degraded = true;
+                if flag == "--allow-degraded" {
+                    a.allow_degraded = true;
+                } else {
+                    a.allow_emulation = true;
+                }
             }
             other => return Err(crate::parity::no_arm("box", other)),
         }
@@ -331,8 +370,9 @@ pub fn main(args: &[String]) -> i32 {
         .or_else(|| loaded.as_ref().and_then(|l| l.repo.name.clone()))
         .unwrap_or(from_dir);
     let want = spec_of(&a, loaded.as_ref());
-    // T-2307: a refusal of the trust makes no file: it comes before the
-    // store opens, where the store has no record of the box.
+    // T-2307, T-2312: a refusal of the trust or the profile makes no
+    // file: it comes before the store opens, where the store has no
+    // record of the box.
     if let Err(code) = select::precheck(&name, &want) {
         return code;
     }
@@ -355,11 +395,15 @@ pub fn main(args: &[String]) -> i32 {
                     .or(loaded.as_ref().and_then(|l| l.repo.trust))
                     .unwrap_or(r.spec.trust),
                 allow_degraded: a.allow_degraded || r.spec.allow_degraded,
+                // T-2312: the profile of this call, else the profile of
+                // the make; `keep::ready` checks the rung against it.
+                profile: profile_of(&a, loaded.as_ref(), r.spec.profile),
                 ..r.spec
             };
             let same = record::Spec {
                 trust: want.trust,
                 allow_degraded: want.allow_degraded,
+                profile: want.profile,
                 ..kept.clone()
             };
             if let Some(l) = &loaded
@@ -409,6 +453,28 @@ fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
             .or(loaded.and_then(|l| l.repo.trust))
             .unwrap_or_default(),
         allow_degraded: a.allow_degraded,
+        profile: profile_of(a, loaded, profile::Profile::default()),
         ..spec
+    }
+}
+
+/// The profile of a call (TODO/cli.md T-2312): each flag over the
+/// `.podvm.toml`, and the file over `base` (the default, or the profile
+/// of the record of a kept box).
+fn profile_of(
+    a: &Args,
+    loaded: Option<&config_paths::Loaded>,
+    base: profile::Profile,
+) -> profile::Profile {
+    let file = loaded.map(|l| &l.repo);
+    profile::Profile {
+        kernel: a
+            .kernel
+            .or(file.and_then(|r| r.kernel))
+            .unwrap_or(base.kernel),
+        allow_emulation: a.allow_emulation
+            || file
+                .and_then(|r| r.allow_emulation)
+                .unwrap_or(base.allow_emulation),
     }
 }

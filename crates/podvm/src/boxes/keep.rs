@@ -155,6 +155,11 @@ fn podvm(args: &[String]) -> Result<Command, String> {
 /// lines of a pull of `run -d`), else nowhere (the name that `start`
 /// prints). The exit code, or 128 and the signal.
 pub fn step(args: &[String], shown: bool) -> Result<i32, String> {
+    step_env(args, shown, &[])
+}
+
+/// [`step`] with the variables `env` set for the step.
+fn step_env(args: &[String], shown: bool, env: &[(&str, &str)]) -> Result<i32, String> {
     let out = if shown {
         let err = std::io::stderr()
             .as_fd()
@@ -165,6 +170,7 @@ pub fn step(args: &[String], shown: bool) -> Result<i32, String> {
         Stdio::null()
     };
     let st = podvm(args)?
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(out)
         .status()
@@ -241,9 +247,15 @@ fn make(
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
     let argv = make_argv(name, dir, spec, route);
     let gone = name.to_string();
+    // T-2312: with no emulation in the profile, a guest runs on KVM or
+    // fails with its own error; the machine tier does not fall back to TCG.
+    let env: &[(&str, &str)] = match (route, spec.profile.allow_emulation) {
+        (rung::Route::Machine, false) => &[("PODVM_MACHINE_ACCEL", "kvm")],
+        _ => &[],
+    };
     let code = guard
         .make(
-            || step(&argv, true),
+            || step_env(&argv, true, env),
             |_| move || drop(step(&["rm".into(), "-f".into(), gone], false)),
         )
         .map_err(fail)?;
@@ -318,7 +330,13 @@ pub fn ready(
     // T-2307: a kept box under the trust of this call; a stopped guest
     // gets a new one below, and `make` checks that.
     if new.is_none() && (kept.running || kept.rung != "machine") {
-        match super::select::check_kept(name, &kept.rung, kept.grade.as_deref(), spec.policy()) {
+        // T-2312: the profile first; no flag crosses it.
+        let grade = kept.grade.as_deref();
+        if let Err(l) = super::profile::check_kept(name, &kept.rung, grade, spec.profile) {
+            eprintln!("podvm box: {l}");
+            return Err(super::profile::EXIT_OUTSIDE_PROFILE);
+        }
+        match super::select::check_kept(name, &kept.rung, grade, spec.policy()) {
             Ok(line) => line.into_iter().for_each(|l| eprintln!("podvm box: {l}")),
             Err(l) => {
                 eprintln!("podvm box: {l}");
@@ -346,6 +364,7 @@ pub fn ready(
             let again_spec = Spec {
                 trust: spec.trust,
                 allow_degraded: spec.allow_degraded,
+                profile: spec.profile,
                 ..rec
                     .as_ref()
                     .map_or_else(|| Spec::of_image(&kept.image), |r| r.spec.clone())

@@ -863,7 +863,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2309](cli.md) | P2 | S | none | cli | partial | The size of a box from the host: CPUs, memory and the guards of the host |
 | [T-2310](cli.md) | P2 | L | none | cli | partial | The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest |
 | [T-2311](cli.md) | P3 | M | none | cli | open | Remote boxes: `--remote TARGET` and `PODVM_BOX_HOST` over podssh |
-| [T-2312](cli.md) | P2 | M | none | cli | open | The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation` |
+| [T-2312](cli.md) | P2 | M | none | cli | partial | The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation` |
 | [T-2313](enter.md) | P1 | S | none | enter | done | A line of pod-enter about the setup enters the log of a detached run |
 | [T-2314](cli.md) | P2 | S | none | cli | done | The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`) |
 | [T-2315](deps.md) | P1 | M | none | deps | partial | Take podcrates `v0.92.0` |
@@ -871,7 +871,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-802 entries: 33 open, 61 partial, 8 blocked, 700 done.
+802 entries: 32 open, 62 partial, 8 blocked, 700 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -882,9 +882,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 306 | 330 |
-| P2 | 22 | 33 | 4 | 260 | 319 |
+| P2 | 21 | 34 | 4 | 260 | 319 |
 | P3 | 10 | 5 | 4 | 58 | 77 |
-| **All** | 33 | 61 | 8 | 700 | 802 |
+| **All** | 32 | 62 | 8 | 700 | 802 |
 
 ## Work order
 

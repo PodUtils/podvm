@@ -24,12 +24,16 @@ usage: podvm doctor [--strict] [--json] [--fetch] [store_exec]
   this host, as `system info` does. A row is a prediction of this
   process's context; a run checks again (TODO/cli.md T-2273).
 
-  The lines `box trusted:` and `box untrusted:` name the rung that a new
-  `podvm box` takes with each trust, its isolation grade and the flags of
-  `podvm run -d` that enter it, or the refusal (exit 79 of podvm box)
-  with each stronger rung and its reason. podvm box reads the same
-  ladder: the rows above give the facts of incus and runsc (TODO/cli.md
-  T-2307).
+  The lines `box TRUST, kernel KERNEL, [no] emulation:` name the rung
+  that a new `podvm box` takes with each trust and each profile
+  (--kernel shared or own, --allow-emulation), its isolation grade and
+  the flags of `podvm run -d` that enter it, or the refusal: exit 79 of
+  podvm box with each stronger rung and its reason, or exit 80 with
+  each rung that the profile admits and its reason. The JSON key `box`
+  has one object for each line, with `trust`, `kernel_policy`,
+  `allow_emulation`, `rung`, `grade`, `flags`, `refusal` and `exit`.
+  podvm box reads the same ladder: the rows above give the facts of
+  incus and runsc (TODO/cli.md T-2307, T-2312).
 
   The last line, `machine profile:`, has three states, and the JSON key
   `machine_state` gives the same word (TODO/cli.md T-2291):

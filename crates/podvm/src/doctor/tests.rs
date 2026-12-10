@@ -349,7 +349,8 @@ fn the_json_document_and_the_text_come_from_one_table() {
             assert_eq!(j, &a.json(), "{case}");
             assert!(text.lines().any(|l| l == a.line()), "{case}: {text}");
         }
-        assert_eq!(doc["box"].as_array().map(Vec::len), Some(2), "{case}");
+        // T-2312: each profile with each trust.
+        assert_eq!(doc["box"].as_array().map(Vec::len), Some(8), "{case}");
         assert!(
             text.contains("\nselected: userland (because)\n"),
             "{case}: {text}"

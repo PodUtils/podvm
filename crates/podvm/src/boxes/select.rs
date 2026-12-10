@@ -10,10 +10,15 @@
 //! grade that no rung that a box can take gives, the box is refused with
 //! [`EXIT_BELOW_TRUST`] and one line for each stronger rung, unless the
 //! caller gives `--allow-degraded`.
+//!
+//! T-2312: the profile of the box ([`Profile`]) filters the ladder
+//! before the trust: a rung outside the profile is never taken, and
+//! `--allow-degraded` does not cross it.
 
 use pod_hostprobe::ladder::{Assessed, Grade, Ladder, Rung};
 pub use podvm_probe::exit::EXIT_BELOW_TRUST;
 
+use super::profile::{Kernel, Profile, EXIT_OUTSIDE_PROFILE};
 use super::rung::Route;
 
 /// The trust of the payload of a box.
@@ -51,23 +56,29 @@ impl Trust {
     }
 }
 
-/// The trust of one call, and whether the caller takes a weaker rung.
+/// The trust and the profile of one call, and whether the caller takes a
+/// weaker rung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Policy {
     pub trust: Trust,
     /// `--allow-degraded`: take the strongest rung that a box can take
-    /// where none meets the trust, with one line that says so.
+    /// and the profile admits where none meets the trust, with one line
+    /// that says so.
     pub allow_degraded: bool,
+    /// The kernel contract (TODO/cli.md T-2312).
+    pub profile: Profile,
 }
 
 /// The route of a box on `rung`, or why `podvm box` does not take it.
 pub fn route_of(rung: Rung) -> Result<Route, &'static str> {
     match rung {
-        Rung::MachineKvm => Ok(Route::Machine),
+        // T-2312: TCG is the machine tier where /dev/kvm does not open;
+        // only a profile with allow_emulation admits it.
+        Rung::MachineKvm | Rung::Tcg => Ok(Route::Machine),
         Rung::Namespace | Rung::OverlayChroot | Rung::Userland => Ok(Route::Host),
-        Rung::MachinePvm | Rung::Tcg => Err(
-            "an emulated guest is an opt-in of the profile of TODO/cli.md T-2312 \
-             (allow_emulation), and podvm box does not take it",
+        Rung::MachinePvm => Err(
+            "podvm box does not drive the PVM route of the machine tier (the settings of a \
+             PVM host kernel) yet",
         ),
         Rung::Incus => Err(
             "the verbs of a box (exec, stop, start, rm) do not reach an instance of incus \
@@ -94,33 +105,51 @@ pub enum Choice {
         route: Route,
         degraded: Option<String>,
     },
-    /// No box: the lines of the refusal, one for each stronger rung.
-    Refuse(Vec<String>),
+    /// No box: the exit code ([`EXIT_BELOW_TRUST`] or
+    /// [`EXIT_OUTSIDE_PROFILE`]) and the lines of the refusal, the head
+    /// and one for each rung that the box cannot take.
+    Refuse { code: i32, lines: Vec<String> },
 }
 
-/// The line of one rung that is stronger than the box can take.
-fn why_not(a: &Assessed) -> String {
-    let why = match (a.available, route_of(a.rung)) {
-        (false, _) => format!(
+/// The line of one rung that the box does not take under `profile`.
+fn why_not(a: &Assessed, profile: Profile) -> String {
+    let why = match (a.available, profile.admits(a.rung), route_of(a.rung)) {
+        (false, ..) => format!(
             "not available: {}",
             a.reason.as_deref().unwrap_or("no reason")
         ),
-        (true, Err(why)) => format!("available, and {why}"),
-        (true, Ok(_)) => "available".to_string(),
+        (true, Err(why), _) | (true, Ok(()), Err(why)) => format!("available, and {why}"),
+        (true, Ok(()), Ok(_)) => "available".to_string(),
     };
     format!("{} ({}): {why}", a.rung.word(), a.isolation_grade.word())
 }
 
 /// The rung of a box on the ladder `l` under `p`: the first rung in the
-/// order of the rank that is available, that a box can take
-/// ([`route_of`]) and whose grade meets the minimum of the trust.
+/// order of the rank that the profile admits, that is available, that a
+/// box can take ([`route_of`]) and whose grade meets the minimum of the
+/// trust. Under `kernel own` with no such rung, the box is refused
+/// ([`EXIT_OUTSIDE_PROFILE`]) whatever the trust: `run -d` would decide
+/// on a rung of the kernel of the host.
 pub fn choose(l: &Ladder, p: Policy) -> Choice {
     let open: Vec<(&Assessed, Route)> = l
         .rungs
         .iter()
-        .filter(|a| a.available)
+        .filter(|a| a.available && p.profile.admits(a.rung).is_ok())
         .filter_map(|a| route_of(a.rung).ok().map(|r| (a, r)))
         .collect();
+    if p.profile.kernel == Kernel::Own && open.is_empty() {
+        let mut lines = vec![p.profile.refusal_head()];
+        lines.extend(
+            l.rungs
+                .iter()
+                .filter(|a| p.profile.admits(a.rung).is_ok())
+                .map(|a| format!("  {}", why_not(a, p.profile))),
+        );
+        return Choice::Refuse {
+            code: EXIT_OUTSIDE_PROFILE,
+            lines,
+        };
+    }
     let take = |c: Option<&(&Assessed, Route)>, degraded| Choice::Take {
         rung: c.map(|(a, _)| a.rung),
         grade: c.map(|(a, _)| a.isolation_grade),
@@ -137,7 +166,7 @@ pub fn choose(l: &Ladder, p: Policy) -> Choice {
         .rungs
         .iter()
         .filter(|a| a.isolation_grade.meets(min))
-        .map(why_not)
+        .map(|a| why_not(a, p.profile))
         .collect();
     if p.allow_degraded {
         let line = format!(
@@ -156,7 +185,10 @@ pub fn choose(l: &Ladder, p: Policy) -> Choice {
         min.word()
     )];
     lines.extend(stronger.into_iter().map(|s| format!("  {s}")));
-    Choice::Refuse(lines)
+    Choice::Refuse {
+        code: EXIT_BELOW_TRUST,
+        lines,
+    }
 }
 
 /// The check of a kept box, whose grade is `grade` (the word of its
@@ -198,13 +230,15 @@ impl super::record::Spec {
         Policy {
             trust: self.trust,
             allow_degraded: self.allow_degraded,
+            profile: self.profile,
         }
     }
 }
 
 /// The route of a new box of `spec` on the ladder of `findings` and of the
 /// checks of incus and runsc ([`super::rung::Outside::measure`]), and the
-/// ladder. `Err` is [`EXIT_BELOW_TRUST`] after the lines of the refusal.
+/// ladder. `Err` is [`EXIT_BELOW_TRUST`] or [`EXIT_OUTSIDE_PROFILE`]
+/// after the lines of the refusal.
 pub fn route_for(
     findings: &podvm_probe::Findings,
     store_root: Option<&std::path::Path>,
@@ -221,23 +255,25 @@ pub fn route_for(
             }
             Ok((route, ladder))
         }
-        Choice::Refuse(lines) => {
+        Choice::Refuse { code, lines } => {
             for l in &lines {
                 eprintln!("podvm box: {l}");
             }
-            Err(EXIT_BELOW_TRUST)
+            Err(code)
         }
     }
 }
 
-/// The refusal of a trust before the store opens, so that it makes no
-/// file: where the trust has a minimum, no `--allow-degraded` is given,
-/// and the store has no record of the box `name` (a kept box is checked
-/// against its own grade in `keep::ready`). The probe runs now, as in
-/// `podvm doctor`, and reads no cache of the store.
+/// The refusal of a trust or a profile before the store opens, so that
+/// it makes no file: where the trust has a minimum and no
+/// `--allow-degraded` is given, or the profile asks for a kernel of its
+/// own, and the store has no record of the box `name` (a kept box is
+/// checked against its own rung in `keep::ready`). The probe runs now,
+/// as in `podvm doctor`, and reads no cache of the store.
 pub fn precheck(name: &str, spec: &super::record::Spec) -> Result<(), i32> {
     let p = spec.policy();
-    if p.trust.minimum().is_none() || p.allow_degraded {
+    let trust = p.trust.minimum().is_some() && !p.allow_degraded;
+    if !trust && p.profile.kernel == Kernel::Shared {
         return Ok(());
     }
     let root = podvm_image::default_root().ok();
@@ -249,24 +285,30 @@ pub fn precheck(name: &str, spec: &super::record::Spec) -> Result<(), i32> {
     route_for(&podvm_probe::run(), root.as_deref(), spec).map(|_| ())
 }
 
-/// One `box` row of `podvm doctor`: the rung that a box of `trust` takes.
+/// One `box` row of `podvm doctor`: the rung that a box of `trust` and
+/// `profile` takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub trust: Trust,
+    pub profile: Profile,
     pub choice: Choice,
 }
 
-/// The answer of each trust, with no `--allow-degraded`.
+/// The answer of each profile and each trust, with no
+/// `--allow-degraded`: the default profile first.
 pub fn answers(l: &Ladder) -> Vec<Answer> {
-    Trust::ALL
+    Profile::ALL
         .into_iter()
-        .map(|trust| Answer {
+        .flat_map(|profile| Trust::ALL.into_iter().map(move |trust| (profile, trust)))
+        .map(|(profile, trust)| Answer {
             trust,
+            profile,
             choice: choose(
                 l,
                 Policy {
                     trust,
                     allow_degraded: false,
+                    profile,
                 },
             ),
         })
@@ -277,7 +319,7 @@ impl Answer {
     /// The line of the text output of `doctor`; the JSON has the same
     /// facts.
     pub fn line(&self) -> String {
-        let head = format!("box {}", self.trust.word());
+        let head = format!("box {}, {}", self.trust.word(), self.profile.words());
         match &self.choice {
             Choice::Take {
                 rung, grade, route, ..
@@ -290,8 +332,8 @@ impl Answer {
                     f => f.join(" "),
                 }
             ),
-            Choice::Refuse(lines) => format!(
-                "{head}: refused (exit {EXIT_BELOW_TRUST}): {}",
+            Choice::Refuse { code, lines } => format!(
+                "{head}: refused (exit {code}): {}",
                 lines
                     .iter()
                     .skip(1)
@@ -305,23 +347,33 @@ impl Answer {
     /// The object of `doctor --json`.
     pub fn json(&self) -> serde_json::Value {
         use serde_json::json;
-        match &self.choice {
+        let (rung, grade, flags, refusal, exit) = match &self.choice {
             Choice::Take {
                 rung, grade, route, ..
-            } => json!({
-                "trust": self.trust.word(),
-                "rung": rung.map(Rung::word),
-                "grade": grade.map(Grade::word),
-                "flags": route.flags(),
-                "refusal": null,
-            }),
-            Choice::Refuse(lines) => json!({
-                "trust": self.trust.word(),
-                "rung": null,
-                "grade": null,
-                "flags": null,
-                "refusal": lines.iter().skip(1).map(|l| l.trim()).collect::<Vec<_>>(),
-            }),
-        }
+            } => (
+                json!(rung.map(Rung::word)),
+                json!(grade.map(Grade::word)),
+                json!(route.flags()),
+                json!(null),
+                json!(null),
+            ),
+            Choice::Refuse { code, lines } => (
+                json!(null),
+                json!(null),
+                json!(null),
+                json!(lines.iter().skip(1).map(|l| l.trim()).collect::<Vec<_>>()),
+                json!(code),
+            ),
+        };
+        json!({
+            "trust": self.trust.word(),
+            "kernel_policy": self.profile.kernel.word(),
+            "allow_emulation": self.profile.allow_emulation,
+            "rung": rung,
+            "grade": grade,
+            "flags": flags,
+            "refusal": refusal,
+            "exit": exit,
+        })
     }
 }

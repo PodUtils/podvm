@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the profile of a box, `--kernel` and `--allow-emulation`, exit 80, 2026-12-10
+
+Record: T-2312 (PodUtils/podvm#783), partial; T-2272, T-2307.
+Deployed: not deployed; no version change.
+
+- `podvm box --kernel own` takes only a rung with a kernel of its own
+  (`machine/kvm`); `--allow-emulation` also admits `tcg`, `machine/pvm`
+  and `uml`. `--kernel shared` (the default) admits each rung, as before.
+  `.podvm.toml` takes `[box] kernel_policy` and `allow_emulation`; the
+  flag goes over the file.
+- Where `--kernel own` finds no admitted rung, podvm box exits 80 with
+  one line for each admitted rung and its reason, and makes no box and no
+  file. `--allow-degraded` does not cross the profile. A kept box on a
+  rung that the profile of the call does not admit exits 80 too.
+- With no emulation in the profile, a box on the machine tier runs with
+  `PODVM_MACHINE_ACCEL=kvm`: a guest that cannot open `/dev/kvm` fails
+  with its own error, not on TCG.
+- The record of a box has schema 4 (`kernel_policy`, `allow_emulation`);
+  an older record reads as `shared` with no emulation.
+- `podvm doctor` gives one `box` line for each profile and each trust;
+  `--json` adds `kernel_policy`, `allow_emulation` and `exit` to each
+  `box` object. Exit 80 is in the exit table and the manual.
+
 ### Changed: the default image of a box is the agent-box image of podos, 2026-12-10
 
 Record: T-2308 (PodUtils/podvm#783), done; T-2272, T-2306.

@@ -9,7 +9,7 @@
 //! 1. `VERB --help` exits 0;
 //! 2. each flag row of the verb is named in that help;
 //! 3. an unknown flag, and an argument that is not UTF-8, end with a code of
-//!    the published table (0, 1, 79, 125, 126, 127), never a panic, and with a
+//!    the published table (0, 1, 79, 80, 125, 126, 127), never a panic, and with a
 //!    line on stderr where the code is not 0.
 //!
 //! A new row, a new verb or a new flag is checked with no change here.
@@ -20,7 +20,7 @@ use std::process::{Command, Stdio};
 mod host_image; // TODO/cli.md T-2087: an image of the host's programs
 
 /// The exit codes of podvm's own answers (`podvm man`, EXIT STATUS).
-const CODES: [i32; 6] = [0, 1, 79, 125, 126, 127];
+const CODES: [i32; 7] = [0, 1, 79, 80, 125, 126, 127];
 
 fn podvm<S: AsRef<std::ffi::OsStr>>(args: &[S], store: &std::path::Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_podvm"))

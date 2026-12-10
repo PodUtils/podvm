@@ -12,7 +12,7 @@ use super::rung::{banner, grade, Route};
 fn route(l: &pod_hostprobe::ladder::Ladder) -> Route {
     match super::select::choose(l, super::select::Policy::default()) {
         super::select::Choice::Take { route, .. } => route,
-        super::select::Choice::Refuse(_) => Route::Host,
+        super::select::Choice::Refuse { .. } => Route::Host,
     }
 }
 use super::{parse, Args, Parsed};
@@ -144,6 +144,26 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
         (s(&["--trust", "maybe"]), Err(flag)),
         (s(&["--trust"]), Err(flag)),
         (s(&["--allow-degraded=1"]), Err(flag)),
+        // T-2312: the profile.
+        (
+            s(&["--kernel", "own", "--allow-emulation", "--", "true"]),
+            Ok(Parsed::Run(Args {
+                cmd: s(&["true"]),
+                kernel: Some(super::profile::Kernel::Own),
+                allow_emulation: true,
+                ..Args::default()
+            })),
+        ),
+        (
+            s(&["--kernel=shared"]),
+            Ok(Parsed::Run(Args {
+                kernel: Some(super::profile::Kernel::Shared),
+                ..Args::default()
+            })),
+        ),
+        (s(&["--kernel", "mine"]), Err(flag)),
+        (s(&["--kernel"]), Err(flag)),
+        (s(&["--allow-emulation=yes"]), Err(flag)),
         // T-2308: the bundle of the podos set.
         (
             s(&["--bundle", "/b", "--", "true"]),

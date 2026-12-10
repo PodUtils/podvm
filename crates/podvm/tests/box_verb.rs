@@ -11,6 +11,8 @@
 //!    record whose next line is true.
 //! 4. TODO/cli.md T-2307: `--trust untrusted` on a kept box of the grade
 //!    `cooperative_only` exits 79, and `--allow-degraded` runs it.
+//! 5. TODO/cli.md T-2312: `--kernel own` on a kept box of a host rung
+//!    exits 80, and `--allow-degraded` does not cross the profile.
 
 mod host_image;
 use host_image::text;
@@ -75,6 +77,11 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "--trust", "maybe"], 125, "--trust takes"),
         (&["box", "--trust"], 125, "needs a value"),
         (&["box", "--allow-degraded=1"], 125, "takes no value"),
+        // TODO/cli.md T-2312: the profile.
+        (&["box", "--kernel", "own", "--help"], 0, ""),
+        (&["box", "--kernel", "mine"], 125, "--kernel takes"),
+        (&["box", "--kernel"], 125, "needs a value"),
+        (&["box", "--allow-emulation=1"], 125, "takes no value"),
         // TODO/cli.md T-2310: each verb of the box.
         (&["box", "ls", "--help"], 0, ""),
         (&["box", "ls", "--bogus"], 125, "--bogus"),
@@ -193,6 +200,14 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
         let e = text(&taken.stderr);
         assert_eq!(taken.status.code(), Some(0), "{e}");
         assert!(e.contains("--allow-degraded: the box"), "{e}");
+        // T-2312: a kept box of the kernel of the host under --kernel own.
+        let own = run_with(
+            &["--kernel", "own", "--allow-degraded"],
+            &["sh", "-c", "exit 0"],
+        );
+        let e = text(&own.stderr);
+        assert_eq!(own.status.code(), Some(80), "{e}");
+        assert!(e.contains("shares the kernel of the host"), "{e}");
     }
     let ps = host_image::podvm(&store, &["ps", "-a", "--format", "{{.Names}}"]);
     let names: Vec<String> = text(&ps.stdout).lines().map(str::to_string).collect();

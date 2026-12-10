@@ -218,8 +218,8 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let good = rec(Some(Stopped::User)).text();
     // (the change of the text, a word of the refusal)
     let cases: &[(&str, &str, &str)] = &[
-        ("\"schema\": 3", "\"schema\": 4", "schema 4"),
-        ("\"schema\": 3", "\"schema\": \"3\"", "no number \"schema\""),
+        ("\"schema\": 4", "\"schema\": 5", "schema 5"),
+        ("\"schema\": 4", "\"schema\": \"4\"", "no number \"schema\""),
         // T-2307: the trust of the box.
         ("\"trusted\"", "\"none\"", "\"trust\" is \"none\""),
         ("\"trusted\"", "1", "\"trust\" is not text"),
@@ -227,6 +227,22 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
             "\"allow_degraded\": false",
             "\"allow_degraded\": 1",
             "not true or false",
+        ),
+        // T-2312: the profile of the box.
+        (
+            "\"kernel_policy\": \"shared\"",
+            "\"kernel_policy\": \"mine\"",
+            "\"kernel_policy\" is \"mine\"",
+        ),
+        (
+            "\"kernel_policy\": \"shared\"",
+            "\"kernel_policy\": 1",
+            "\"kernel_policy\" is not text",
+        ),
+        (
+            "\"allow_emulation\": false",
+            "\"allow_emulation\": \"yes\"",
+            "\"allow_emulation\" is not true or false",
         ),
         ("\"user\"", "\"later\"", "\"later\""),
         ("\"user\"", "7", "is not text"),
@@ -283,6 +299,10 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
         config: Some("/w/p/.podvm.toml".into()),
         trust: super::select::Trust::Untrusted,
         allow_degraded: true,
+        profile: super::profile::Profile {
+            kernel: super::profile::Kernel::Own,
+            allow_emulation: true,
+        },
     };
     assert_eq!(Record::parse(&full.text(), "box-p-abc123", "f"), Ok(full));
     // A record of schema 1 (T-2305) reads as a spec of its image alone.
@@ -290,6 +310,10 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
                \"img:1\", \"rung\": \"namespace\", \"mounts\": [\"/w/p:/w/p\"], \"created\": \
                1765000000, \"stopped_reason\": null}";
     assert_eq!(Record::parse(one, "box-p-abc123", "f"), Ok(rec(None)));
+    // A record of schema 3 (T-2307) has the profile shared, no emulation.
+    let three = one.replacen("\"schema\": 1", "\"schema\": 3", 1);
+    let r3 = Record::parse(&three, "box-p-abc123", "f").unwrap();
+    assert_eq!(r3.spec.profile, super::profile::Profile::default());
 }
 
 #[test]

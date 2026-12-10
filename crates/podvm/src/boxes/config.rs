@@ -23,7 +23,7 @@
 
 use toml::{Table, Value};
 
-use crate::profile::values::{article, only_in, string, strings, want_table};
+use crate::profile::values::{article, boolean, only_in, string, strings, want_table};
 
 /// The name of the file.
 pub const FILE: &str = ".podvm.toml";
@@ -40,7 +40,13 @@ pub const MAX_VALUE: usize = 4096;
 
 const TOP: &[&str] = &["schema", "name", "os", "box", "env", "limits", "caps"];
 const OS: &[&str] = &["image"];
-const BOX: &[&str] = &["siblings", "mounts", "trust"];
+const BOX: &[&str] = &[
+    "siblings",
+    "mounts",
+    "trust",
+    "kernel_policy",
+    "allow_emulation",
+];
 const ENV: &[&str] = &["set"];
 const LIMITS: &[&str] = &["memory", "cpus"];
 
@@ -86,6 +92,10 @@ pub struct Repo {
     /// `box.trust` (TODO/cli.md T-2307): a file can ask for `untrusted`;
     /// `--trust` goes over it.
     pub trust: Option<super::select::Trust>,
+    /// `box.kernel_policy` (TODO/cli.md T-2312); `--kernel` goes over it.
+    pub kernel: Option<super::profile::Kernel>,
+    /// `box.allow_emulation` (TODO/cli.md T-2312).
+    pub allow_emulation: Option<bool>,
     /// The lines of what podvm ignored.
     pub notes: Vec<String>,
 }
@@ -147,6 +157,14 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
                 })
             })
             .transpose()?;
+        r.kernel = string(b, "box", "kernel_policy")?
+            .map(|w| {
+                super::profile::Kernel::of_word(&w).ok_or_else(|| {
+                    format!("`box.kernel_policy` takes \"shared\" or \"own\", not {w:?}")
+                })
+            })
+            .transpose()?;
+        r.allow_emulation = boolean(b, "box", "allow_emulation")?;
         r.siblings.dedup();
         r.mounts.dedup();
     }

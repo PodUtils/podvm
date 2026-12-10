@@ -11,7 +11,8 @@
 //!
 //! The record is the spec of the box (its directory, its image, the bind
 //! of the directory and each other bind, the environment, the limits, the
-//! `.podvm.toml` of T-2274 it came from, the rung of its last entry) and
+//! `.podvm.toml` of T-2274 it came from, the trust of T-2307, the profile
+//! of T-2312, the rung of its last entry) and
 //! `stopped_reason`:
 //! `user` where `podvm box stop` stopped it, `idle` and `ttl` where a
 //! timer stopped it (no timer writes them yet: T-2310), `null` else.
@@ -27,9 +28,11 @@ use serde_json::{json, Value};
 /// the environment and the limits of a `.podvm.toml`; podvm reads a
 /// record of schema 1 as one with none of them. Schema 3 (T-2307) adds
 /// `trust` and `allow_degraded`; a record of schema 1 or 2 is trusted.
-pub const SCHEMA: u64 = 3;
+/// Schema 4 (T-2312) adds `kernel_policy` and `allow_emulation`; a record
+/// of schema 1 to 3 has the profile `shared` with no emulation.
+pub const SCHEMA: u64 = 4;
 /// The schemas that this podvm reads.
-const READS: [u64; 3] = [1, 2, SCHEMA];
+const READS: [u64; 4] = [1, 2, 3, SCHEMA];
 /// The largest record that podvm reads, in bytes.
 pub const MOST: u64 = 64 * 1024;
 /// The most files of `boxes/` that `ls` reads.
@@ -89,6 +92,8 @@ pub struct Spec {
     /// `--allow-degraded` at the make: the box takes a rung below its
     /// trust, with one line at each entry.
     pub allow_degraded: bool,
+    /// The kernel contract of the box (TODO/cli.md T-2312).
+    pub profile: super::profile::Profile,
 }
 
 impl Spec {
@@ -141,6 +146,8 @@ impl Record {
             "config": self.spec.config,
             "trust": self.spec.trust.word(),
             "allow_degraded": self.spec.allow_degraded,
+            "kernel_policy": self.spec.profile.kernel.word(),
+            "allow_emulation": self.spec.profile.allow_emulation,
             "created": self.created,
             "stopped_reason": self.stopped.map(Stopped::word),
         });
@@ -272,10 +279,21 @@ fn extra(v: &Value, dir: &str, shown: &str) -> Result<Spec, String> {
         })?,
         Some(_) => return Err(format!("{shown}: \"trust\" is not text")),
     };
-    s.allow_degraded = match v.get("allow_degraded") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(_) => return Err(format!("{shown}: \"allow_degraded\" is not true or false")),
+    let flag = |key: &str| -> Result<bool, String> {
+        match v.get(key) {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(format!("{shown}: \"{key}\" is not true or false")),
+        }
+    };
+    s.allow_degraded = flag("allow_degraded")?;
+    s.profile.allow_emulation = flag("allow_emulation")?;
+    s.profile.kernel = match v.get("kernel_policy") {
+        None | Some(Value::Null) => super::profile::Kernel::Shared,
+        Some(Value::String(w)) => super::profile::Kernel::of_word(w).ok_or_else(|| {
+            format!("{shown}: \"kernel_policy\" is {w:?}, and podvm knows shared and own")
+        })?,
+        Some(_) => return Err(format!("{shown}: \"kernel_policy\" is not text")),
     };
     s.memory = number("memory")?;
     s.cpus = number("cpus_milli")?;

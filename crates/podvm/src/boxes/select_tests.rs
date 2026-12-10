@@ -142,6 +142,7 @@ fn the_rung_of_a_box_meets_its_trust_or_the_box_is_refused() {
         let p = Policy {
             trust: *trust,
             allow_degraded: *allow,
+            ..Policy::default()
         };
         let got = choose(&ladder(on), p);
         let text = match (&got, want) {
@@ -160,7 +161,8 @@ fn the_rung_of_a_box_meets_its_trust_or_the_box_is_refused() {
                 assert_eq!(degraded.is_some(), !words.is_empty(), "{on:?} {p:?}");
                 degraded.clone().unwrap_or_default()
             }
-            (Choice::Refuse(lines), None) => {
+            (Choice::Refuse { code, lines }, None) => {
+                assert_eq!(*code, 79, "{lines:?}");
                 // One line for each stronger rung, after the head.
                 let stronger = Rung::ALL
                     .iter()
@@ -182,23 +184,253 @@ fn the_rung_of_a_box_meets_its_trust_or_the_box_is_refused() {
         .into_iter()
         .filter(|r| route_of(*r).is_ok())
         .collect();
-    assert_eq!(routed, [MachineKvm, Namespace, OverlayChroot, Userland]);
-    // The rows of doctor are the same choice.
+    assert_eq!(
+        routed,
+        [MachineKvm, Tcg, Namespace, OverlayChroot, Userland]
+    );
+    // The rows of doctor are the same choice: each profile, each trust.
     let l = ladder(&[Tcg, Namespace]);
     let a = answers(&l);
-    assert_eq!(a.len(), 2);
+    assert_eq!(a.len(), 8);
     assert_eq!(
         a[0].line(),
-        "box trusted: namespace (grade cooperative_only); podvm run -d with no tier flag"
+        "box trusted, kernel shared, no emulation: namespace (grade cooperative_only); podvm \
+         run -d with no tier flag"
     );
     assert!(
-        a[1].line()
-            .starts_with("box untrusted: refused (exit 79): machine/kvm (hardware_vm)"),
+        a[1].line().starts_with(
+            "box untrusted, kernel shared, no emulation: refused (exit 79): machine/kvm \
+             (hardware_vm)"
+        ),
         "{}",
         a[1].line()
     );
     assert_eq!(a[0].json()["rung"], "namespace");
+    assert_eq!(a[0].json()["kernel_policy"], "shared");
+    assert_eq!(a[0].json()["allow_emulation"], false);
     assert_eq!(a[1].json()["refusal"].as_array().map(Vec::len), Some(6));
+    assert_eq!(a[1].json()["exit"], 79);
+    // kernel own, no emulation: refused with the one admitted rung.
+    assert!(
+        a[4].line().starts_with(
+            "box trusted, kernel own, no emulation: refused (exit 80): machine/kvm \
+             (hardware_vm): not available"
+        ),
+        "{}",
+        a[4].line()
+    );
+    assert_eq!(a[4].json()["refusal"].as_array().map(Vec::len), Some(1));
+    // kernel own, emulation: TCG on the machine tier.
+    assert_eq!(a[6].json()["rung"], "tcg");
+    assert_eq!(a[6].json()["flags"][0], "--podvm-tier=machine");
+}
+
+/// TODO/cli.md T-2312: the profile is a filter on the ladder before the
+/// trust. `own` never takes a rung of the kernel of the host, no
+/// emulation never takes tcg or pvm, and `--allow-degraded` never crosses
+/// the profile.
+#[test]
+fn the_profile_of_a_box_filters_the_ladder_before_the_trust() {
+    use super::profile::{emulated, own_kernel, Kernel, Profile};
+    use Rung::*;
+    let pr = |kernel, allow_emulation| Profile {
+        kernel,
+        allow_emulation,
+    };
+    let (sh, own) = (Kernel::Shared, Kernel::Own);
+    // (the available rungs, the profile, the trust, --allow-degraded, the
+    // rung taken or Err(the exit code), words of the lines)
+    #[allow(clippy::type_complexity)]
+    let cases: &[(
+        &[Rung],
+        Profile,
+        Trust,
+        bool,
+        Result<Option<Rung>, i32>,
+        &[&str],
+    )] = &[
+        // The cloud host: no KVM, TCG, the host rungs.
+        (
+            &[Tcg, Namespace, OverlayChroot, Userland],
+            pr(own, false),
+            Trust::Trusted,
+            false,
+            Err(80),
+            &[
+                "the profile (kernel own, no emulation) admits only",
+                "  machine/kvm (hardware_vm): not available: no machine/kvm",
+                "--allow-emulation also admits",
+            ],
+        ),
+        // --allow-degraded weakens the trust, never the kernel.
+        (
+            &[Tcg, Namespace],
+            pr(own, false),
+            Trust::Untrusted,
+            true,
+            Err(80),
+            &["exit 80"],
+        ),
+        (
+            &[Tcg, Namespace],
+            pr(own, true),
+            Trust::Trusted,
+            false,
+            Ok(Some(Tcg)),
+            &[],
+        ),
+        (
+            &[Tcg, Namespace],
+            pr(sh, true),
+            Trust::Trusted,
+            false,
+            Ok(Some(Tcg)),
+            &[],
+        ),
+        (
+            &[Tcg, Namespace],
+            pr(sh, false),
+            Trust::Trusted,
+            false,
+            Ok(Some(Namespace)),
+            &[],
+        ),
+        // own with emulation: an admitted rung with no route has its line.
+        (
+            &[MachinePvm, Uml, Namespace],
+            pr(own, true),
+            Trust::Trusted,
+            false,
+            Err(80),
+            &[
+                "  machine/pvm (emulated_vm): available, and podvm box does not drive",
+                "  uml (isolated_container): available, and podvm has no launcher",
+                "  tcg (emulated_vm): not available",
+            ],
+        ),
+        // A KVM host: each profile takes the guest.
+        (
+            &[MachineKvm, Tcg, Namespace],
+            pr(own, false),
+            Trust::Untrusted,
+            false,
+            Ok(Some(MachineKvm)),
+            &[],
+        ),
+        (
+            &[MachineKvm, Tcg, Namespace],
+            pr(sh, false),
+            Trust::Trusted,
+            false,
+            Ok(Some(MachineKvm)),
+            &[],
+        ),
+        // The trust under a profile that admits TCG: 79 stays 79.
+        (
+            &[Namespace],
+            pr(sh, true),
+            Trust::Untrusted,
+            false,
+            Err(79),
+            &["tcg (emulated_vm): not available"],
+        ),
+    ];
+    for (on, profile, trust, allow, want, words) in cases {
+        let p = Policy {
+            trust: *trust,
+            allow_degraded: *allow,
+            profile: *profile,
+        };
+        let got = choose(&ladder(on), p);
+        let text = match (&got, want) {
+            (Choice::Take { rung, .. }, Ok(w)) => {
+                assert_eq!(rung, w, "{on:?} {p:?}");
+                String::new()
+            }
+            (Choice::Refuse { code, lines }, Err(c)) => {
+                assert_eq!(code, c, "{on:?} {p:?}");
+                lines.join("\n")
+            }
+            (g, w) => panic!("{on:?} {p:?}: got {g:?}, want {w:?}"),
+        };
+        for w in *words {
+            assert!(text.contains(w), "{on:?} {p:?}: no {w:?} in {text}");
+        }
+    }
+    // The rule over each ladder of one available rung: own never takes a
+    // rung of the kernel of the host, no emulation never an emulated one.
+    for rung in Rung::ALL {
+        for profile in Profile::ALL {
+            for trust in Trust::ALL {
+                let p = Policy {
+                    trust,
+                    allow_degraded: true,
+                    profile,
+                };
+                if let Choice::Take { rung: Some(r), .. } = choose(&ladder(&[rung]), p) {
+                    assert!(profile.kernel == sh || own_kernel(r), "{p:?} took {r:?}");
+                    assert!(profile.allow_emulation || !emulated(r), "{p:?} took {r:?}");
+                    assert!(
+                        !matches!(r, Namespace | OverlayChroot | Userland) || profile.kernel == sh
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// TODO/cli.md T-2312: a kept box on a rung that the profile of the call
+/// does not admit is refused with one line; podvm makes it on no other
+/// rung.
+#[test]
+fn a_kept_box_outside_the_profile_of_the_call_is_refused() {
+    use super::profile::{check_kept as kept, Kernel, Profile};
+    let pr = |kernel, allow_emulation| Profile {
+        kernel,
+        allow_emulation,
+    };
+    let (sh, own) = (Kernel::Shared, Kernel::Own);
+    // (the rung, the grade of the record, the profile, Err(a word) or Ok)
+    type Case<'a> = (&'a str, Option<&'a str>, Profile, Result<(), &'a str>);
+    let cases: &[Case] = &[
+        ("namespace", Some("cooperative_only"), pr(sh, false), Ok(())),
+        (
+            "namespace",
+            None,
+            pr(own, true),
+            Err("shares the kernel of the host"),
+        ),
+        ("supervise", None, pr(sh, false), Ok(())),
+        ("supervise", None, pr(own, false), Err("exit 80")),
+        ("machine", Some("hardware_vm"), pr(own, false), Ok(())),
+        ("machine", Some("pvm_vm"), pr(own, false), Ok(())),
+        (
+            "machine",
+            Some("emulated_vm"),
+            pr(own, false),
+            Err("--allow-emulation"),
+        ),
+        (
+            "machine",
+            Some("emulated_vm"),
+            pr(sh, false),
+            Err("--allow-emulation"),
+        ),
+        ("machine", Some("emulated_vm"), pr(own, true), Ok(())),
+        ("machine", Some(""), pr(own, false), Err("names no grade")),
+        ("machine", None, pr(own, true), Ok(())),
+    ];
+    for (rung, grade, profile, want) in cases {
+        match (kept("b", rung, *grade, *profile), want) {
+            (Ok(()), Ok(())) => {}
+            (Err(e), Err(w)) => {
+                assert!(e.contains(w), "{e}");
+                assert!(e.contains("podvm box rm b"), "{e}");
+                assert!(!e.contains('\n'), "{e}");
+            }
+            (g, w) => panic!("{rung} {grade:?} {profile:?}: got {g:?}, want {w:?}"),
+        }
+    }
 }
 
 #[test]
@@ -206,6 +438,7 @@ fn a_kept_box_below_the_trust_of_the_call_is_refused() {
     let p = |trust, allow_degraded| Policy {
         trust,
         allow_degraded,
+        ..Policy::default()
     };
     // (the rung, the grade of the record, the policy, Ok(a line) or Err)
     type Case<'a> = (&'a str, Option<&'a str>, Policy, Result<bool, &'a str>);
