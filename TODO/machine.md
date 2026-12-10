@@ -9964,7 +9964,7 @@ The patched `rungvx` that the rung needs does not exist as a release. It needs a
 
 ## Decision
 
--
+Waits (2026-12-10): static-pkgs released `gvx-0.37.10002026120700` with the five patches (PodUtils/static-pkgs#35, R-006). COORD-337 (#829) asks podcrates for the pin in `pod-services`, the rung of the ladder with its grade, and an answer on a shared launcher of an external OCI runtime (rule 2a).
 
 ## Prove
 
