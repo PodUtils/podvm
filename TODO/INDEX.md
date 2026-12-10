@@ -847,7 +847,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2293](enter.md) | P3 | M | none | enter | done | A command of `runsc exec` keeps the capabilities of the init of the sandbox |
 | [T-2294](enter.md) | P2 | M | none | machine | done | The machine tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
 | [T-2295](enter.md) | P2 | S | none | machine | done | The incus tier with `--podvm-init=image` runs the command as root and ignores the `USER` of the image |
-| [T-2296](machine.md) | P1 | S | none | machine | partial | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
+| [T-2296](machine.md) | P1 | S | none | machine | done | The default NIC of a machine guest takes `host-loopback=off` of the QEMU of podos |
 | [T-2297](deps.md) | P2 | M | none | deps | done | Take podcrates `v0.91.0` |
 | [T-2298](machine.md) | P2 | S | none | gate | done | A test of `save` hangs where the shell that starts it ignores SIGHUP or SIGINT |
 | [T-2299](gate.md) | P2 | M | none | gate | done | Three pty tests fail on a host that runs in an Incus container, on main and on older bases |
@@ -870,7 +870,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-801 entries: 36 open, 62 partial, 8 blocked, 695 done.
+801 entries: 36 open, 61 partial, 8 blocked, 696 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -880,10 +880,10 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | Priority | Open | Partial | Blocked | Done | Total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
-| P1 | 1 | 25 | 0 | 304 | 330 |
+| P1 | 1 | 24 | 0 | 305 | 330 |
 | P2 | 24 | 32 | 4 | 258 | 318 |
 | P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 36 | 62 | 8 | 695 | 801 |
+| **All** | 36 | 61 | 8 | 696 | 801 |
 
 ## Work order
 
