@@ -16,7 +16,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   census (#762), the store QEMU with `host-loopback` (#811, T-2296 done:
   `kvm.yml` run 48449388667), and the nested lock (#794, T-2279 done: podvm's
   guards removed, proven as uid 1000 with a range on a fleet machine).
-  Remaining: #806 ask 1 (the outcome of `/proc` in the banner). COORD-331
+  Remaining: #806 ask 1 (the outcome of `/proc` in the banner; COORD-333,
+  #823, asks pod-enter for it). COORD-331
   (#818) gives the take to podcrates; this session cannot write to
   PodUtils/podcrates, so no comment is on PodUtils/podcrates#328.
 * T-2304 is done (five passes of experiment 479 in a row).
