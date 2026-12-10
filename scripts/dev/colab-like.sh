@@ -9,7 +9,8 @@
 # (as the Colab runtime does) and every check below gates the job. In the
 # mode `pivot-refused` the container has Docker's default seccomp profile,
 # which refuses pivot_root even with CAP_SYS_ADMIN: the only check is that a
-# uid-0 run exits 125 with the line of the refusal (it gates the job).
+# uid-0 run exits 125 with the line of the refusal (it gates the job), and a
+# run with the range of root is recorded (T-2318).
 # Each check writes its stderr to OUTDIR. The script exits 1 where a check
 # that must hold fails, and 2 where the profile does not hold (the host is
 # then not Colab-like, and the other checks mean nothing).
@@ -65,8 +66,21 @@ if [ "$mode" = pivot-refused ]; then
     bad "stderr has no 'refused at pivot_root' line"
   grep -q 'does not run on the chroot rung' "$out/run-pivot-refused.err" ||
     bad "stderr has no 'does not run on the chroot rung' line"
+  # T-2318 (PodUtils/podvm#809 ask 2), T-2286: with the subordinate range of
+  # host root, pod-enter moves the root mount where pivot_root gives EPERM.
+  # Recorded only: Docker masks parts of /proc with mounts of its own, and
+  # whether pod-enter can cover them here is not measured yet (-).
+  say "== run with the range of root, default seccomp (recorded only)"
+  PODVM_USERNS_RANGE=1000000:65536 "$podvm" run --rm --verbose "$image" \
+    sh -c 'id -u; cat /proc/self/uid_map' >"$out/run-range-moved.out" \
+    2>"$out/run-range-moved.err"
+  say "range rc=$? stdout: $(tr '\n' ' ' <"$out/run-range-moved.out")"
+  grep -q 'moved root' "$out/run-range-moved.err" &&
+    say "range: the banner names the moved root" ||
+    say "range: no 'moved root' line"
   say "== stderr files"
   cat "$out/run-pivot-refused.err"
+  cat "$out/run-range-moved.err"
   exit "$fail"
 fi
 

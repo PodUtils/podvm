@@ -2263,7 +2263,7 @@ The worker's calls of 2026-12-09 and 2026-12-10 (no ruling of the owner changes)
 
 ## Prove
 
-As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subgid`, `PODVM_USERNS_RANGE=1 podvm run --rm mirror.gcr.io/library/alpine:3.20 cat /proc/self/uid_map` prints `0 1000000 1000000000`, a file that the payload makes on a `-v` volume is owned by 1000000 on the host, and `kill -0` of a host root process fails with `EPERM`. With no `root:` line the run is unchanged and prints one line. The table test fails on the old code.
+As root on a host with `root:1000000:1000000000` in `/etc/subuid` and `/etc/subgid`, `PODVM_USERNS_RANGE=1 podvm run --rm mirror.gcr.io/library/alpine:3.20 sleep 5` gives a payload whose `/proc/PID/uid_map`, read on the host, is `0 1000000 1000000000` (the payload's own view is `0 0 1000000000` under the nested lock of T-2279; call of the lead, 2026-12-10), a file that the payload makes on a `-v` volume is owned by 1000000 on the host, and `kill -0` of a host root process fails with `EPERM`. With no `root:` line the run is unchanged and prints one line. The table test fails on the old code.
 
 ## Done
 

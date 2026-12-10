@@ -733,3 +733,4 @@ The sessions of other people wrote these messages with a title of their own. The
 | #824 | [test machine] requested: podvm T-2317 and T-2309: a box in a fresh HOME on a KVM host takes machine/kvm with the store QEMU; inspect of a machine box gives its size | closed (released: the issue closed on 2026-12-10) | request | T-2317, T-2309 |
 
 | #825 | COORD-334: podvm takes podcrates v0.93.0 (to podcrates) | open | coord | T-2318 |
+| #826 | COORD-335: pod-enter: the ids of a join into a run whose user namespace does not map the caller (to podcrates) | open | coord | T-2286 |
