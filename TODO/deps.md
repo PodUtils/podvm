@@ -3494,7 +3494,7 @@ Proof on the cloud host (x86_64, root, no `/dev/kvm`), at the tree of the record
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3528,6 +3528,8 @@ The worker's calls of 2026-12-10 (no ruling of the owner changes):
 The gate of the commit passes with its size step; `colab.yml` passes on the commit (the CI profile of T-2288: Docker's seccomp); a run as host root with `PODVM_USERNS_RANGE=1` under Docker's default seccomp profile enters the namespace rung (where it exited 125 before) and its banner names the moved root; #814, #815, #817 and #809 ask 2 close with the commit as evidence.
 
 ## Done
+
+**Done (2026-12-10).** Each clause of the Prove holds. The gate of `3da6e17` passes with its size step (the release `podvm` 9 357 792 bytes in the measure of the take, under the ceiling 10 250 000), and `colab.yml` run 48507458121 passes on the take. With T-2286 (`2206be4`), `colab.yml` run 48516358371 (`8b60278`): in the container under Docker's default seccomp profile (moby v28.0.4, `pivot_root` gives EPERM), `PODVM_USERNS_RANGE=1000000:65536 podvm run --rm --verbose alpine:3.20 id -u` prints `0` on the namespace rung, and the banner has "moved root: this host refuses pivot_root (EPERM), so pod-enter moves the root mount in place of the pivot; the old root of the host stays under the root of the payload, the payload can list the mounts of the host ..."; the run of uid 0 with no range still exits 125 with "refused at pivot_root". `colab-like.sh` (mode `pivot-refused`) gates both cases now. #815 and #817 are closed with the take; #809 closes with this run. #814 stays open for `boot_requirements` of PodUtils/podos#44, which is not in the tag. Not taken, as recorded below: `pod_release::latest` for the set of a box, and an outcome of the move for `--report`.
 
 **Partial (2026-12-10).** On branch `t2318` (the lead fills the commits of `main`): `ec221df66` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.93.0` (`0868436`); `adoption/podvm/` of the tag has no patch; `ed25519-dalek` 3, and the release `podvm` links one copy of `curve25519-dalek` (5.0.0; 4.1.3 is gone from the binary). `f6001d764` takes the steps. The breaking changes of the notes:
 

@@ -8,9 +8,9 @@
 # Without a mode, the container has a seccomp profile that allows pivot_root
 # (as the Colab runtime does) and every check below gates the job. In the
 # mode `pivot-refused` the container has Docker's default seccomp profile,
-# which refuses pivot_root even with CAP_SYS_ADMIN: the only check is that a
-# uid-0 run exits 125 with the line of the refusal (it gates the job), and a
-# run with the range of root is recorded (T-2318).
+# which refuses pivot_root even with CAP_SYS_ADMIN: the checks are that a
+# uid-0 run exits 125 with the line of the refusal, and a run with the range
+# of root enters by the moved root (T-2318); both gate the job.
 # Each check writes its stderr to OUTDIR. The script exits 1 where a check
 # that must hold fails, and 2 where the profile does not hold (the host is
 # then not Colab-like, and the other checks mean nothing).
@@ -67,17 +67,19 @@ if [ "$mode" = pivot-refused ]; then
   grep -q 'does not run on the chroot rung' "$out/run-pivot-refused.err" ||
     bad "stderr has no 'does not run on the chroot rung' line"
   # T-2318 (PodUtils/podvm#809 ask 2), T-2286: with the subordinate range of
-  # host root, pod-enter moves the root mount where pivot_root gives EPERM.
-  # Recorded only: Docker masks parts of /proc with mounts of its own, and
-  # whether pod-enter can cover them here is not measured yet (-).
-  say "== run with the range of root, default seccomp (recorded only)"
-  PODVM_USERNS_RANGE=1000000:65536 "$podvm" run --rm --verbose "$image" \
-    sh -c 'id -u; cat /proc/self/uid_map' >"$out/run-range-moved.out" \
-    2>"$out/run-range-moved.err"
-  say "range rc=$? stdout: $(tr '\n' ' ' <"$out/run-range-moved.out")"
-  grep -q 'moved root' "$out/run-range-moved.err" &&
-    say "range: the banner names the moved root" ||
-    say "range: no 'moved root' line"
+  # host root, pod-enter moves the root mount where pivot_root gives EPERM:
+  # the payload runs as uid 0 of the range, and the banner names the moved
+  # root. GATES the job. The payload has no /proc here (the profile refuses
+  # a fresh proc), so the check reads `id -u` only (colab run 48516358371).
+  say "== run with the range of root, default seccomp: the root moves"
+  got=$(PODVM_USERNS_RANGE=1000000:65536 "$podvm" run --rm --verbose "$image" id -u \
+    2>"$out/run-range-moved.err")
+  rc=$?
+  say "range rc=$rc stdout=$got"
+  [ "$rc" -eq 0 ] || bad "range run rc $rc, expected 0 by the moved root"
+  [ "$got" = 0 ] || bad "range run stdout '$got', expected 0 (uid 0 of the range)"
+  grep -q 'moved root' "$out/run-range-moved.err" ||
+    bad "stderr has no 'moved root' line"
   say "== stderr files"
   cat "$out/run-pivot-refused.err"
   cat "$out/run-range-moved.err"

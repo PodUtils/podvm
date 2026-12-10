@@ -111,8 +111,9 @@ jobs:
       # The refusal as its own case. The same container under Docker's
       # default seccomp profile (pivot_root gives EPERM): a uid-0 run must
       # exit 125 with the line `refused at pivot_root ... does not run on
-      # the chroot rung`. GATES the job.
-      - name: uid 0 under Docker's default seccomp exits 125
+      # the chroot rung`, and a run with the range of root must enter by
+      # the moved root (T-2318). GATES the job.
+      - name: uid 0 under Docker's default seccomp exits 125, the range moves the root
         run: |
           mkdir -p "$RUNNER_TEMP/colab-out-refused"
           docker run --rm --init \

@@ -47,9 +47,11 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * T-2285 stays partial: the bind at EACCES, `--podvm-proc`, the `proc:`
   field and the run of uid 1000 remain; #806 in `v0.92.0` gives the outcome
   of the `/proc` step.
-* T-2286 (a host root in its subordinate range) is partial: a foreground
-  run by opt-in (`PODVM_USERNS_RANGE=1`); `run -d`, `create` and `start`
-  wait for podcrates#318.
+* T-2286 (a host root in its subordinate range) is partial: the range goes
+  to pod-enter's plan range (`2206be4`); `run -d`, `create`, `start` and
+  `restart` work, and under Docker's seccomp the root moves (the banner
+  names the risk). `exec` into a running range run is refused until
+  COORD-335 (#826).
 * The owner filed #812 (a gVisor systrap rung, T-2301) and measured the UML
   rung on Colab (#715, #716, #729, #793, #801). The work order has T-2131
   and T-2301 after the current faults.
@@ -70,10 +72,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. T-2318, the take of podcrates `v0.93.0` (PodUtils/podcrates#335; a
-   worker on the branch `t2318` on 2026-12-10), then its COORD, `colab.yml`
-   on it and the closes of #809, #814, #815 and #817. The rest of T-2315
-   (#806 ask 1: COORD-333, #823).
+2. The rest of T-2315 (#806 ask 1: COORD-333, #823) and of T-2286 (`exec`
+   into a range run: COORD-335, #826). T-2318 (podcrates `v0.93.0`) is done;
+   #814 waits for `boot_requirements` of podos.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    then T-2131 and T-2301).

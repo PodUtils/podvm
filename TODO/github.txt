@@ -698,7 +698,7 @@
 806 issue open
 807 issue closed
 808 issue closed
-809 issue open
+809 issue closed
 810 issue closed
 811 issue closed
 812 issue open
