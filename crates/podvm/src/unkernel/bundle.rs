@@ -57,7 +57,7 @@ pub fn release() -> &'static str {
 /// The ABI of kwemu in the pinned kernel (the fact `abi`, the member `abi`
 /// of `distros.json`), or `None` where the service does not give it.
 pub fn abi() -> Option<i64> {
-    pod_services::get(kernel_podos::SERVICE).and_then(|s| s.int("abi"))
+    kernel_podos::SERVICE.int("abi")
 }
 
 /// One file of the release, as `pod-services` pins it.

@@ -41,8 +41,9 @@ use pod_guest::fetch::{Ceiling, Origin, Refusal};
 
 use super::kernel::Assets;
 
-/// The service of `pod-services` that pins the kernels.
-pub const SERVICE: &str = "podos-kernels";
+/// The service of `pod-services` that pins the kernels (its handle,
+/// PodUtils/podvm#745).
+pub const SERVICE: &pod_services::Service = &pod_services::id::PODOS_KERNELS;
 
 /// The longest wait for the fetch of another run.
 const LOCK_WAIT: Duration = Duration::from_secs(600);
@@ -60,22 +61,22 @@ pub struct Pin {
 
 /// The pin of `endpoint`, or the line that tells which part is absent.
 pub fn pin(endpoint: &'static str) -> Result<Pin, String> {
-    let s = pod_services::get(SERVICE)
-        .ok_or_else(|| format!("pod-services has no service {SERVICE}"))?;
+    let s = SERVICE;
+    let id = s.id();
     let e = s
         .endpoint(endpoint)
-        .ok_or_else(|| format!("the service {SERVICE} has no endpoint {endpoint}"))?;
+        .ok_or_else(|| format!("the service {id} has no endpoint {endpoint}"))?;
     let sha_name = format!("{endpoint}-sha256");
     let sha256 = s
         .text(&sha_name)
         .filter(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-        .ok_or_else(|| format!("the service {SERVICE} has no SHA-256 fact {sha_name}"))?;
+        .ok_or_else(|| format!("the service {id} has no SHA-256 fact {sha_name}"))?;
     let bytes_name = format!("{endpoint}-bytes");
     let bytes = s
         .int(&bytes_name)
         .and_then(|n| u64::try_from(n).ok())
         .filter(|n| *n > 0)
-        .ok_or_else(|| format!("the service {SERVICE} has no length fact {bytes_name}"))?;
+        .ok_or_else(|| format!("the service {id} has no length fact {bytes_name}"))?;
     Ok(Pin {
         endpoint,
         url: e.url(),
@@ -86,9 +87,7 @@ pub fn pin(endpoint: &'static str) -> Result<Pin, String> {
 
 /// The release that the service pins (its fact `release`).
 pub fn release() -> &'static str {
-    pod_services::get(SERVICE)
-        .and_then(|s| s.text("release"))
-        .unwrap_or("-")
+    SERVICE.text("release").unwrap_or("-")
 }
 
 /// Why the kernel of podos is not there.

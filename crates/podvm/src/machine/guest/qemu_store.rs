@@ -26,13 +26,13 @@ use super::arch::{Arch, Spec};
 const LOCK_WAIT: Duration = Duration::from_secs(900);
 
 /// The firmware archive.
-const DATA_SERVICE: &str = "podos-qemu";
+const DATA_SERVICE: &pod_services::Service = &pod_services::id::PODOS_QEMU;
 const DATA: &str = "data";
 
 /// Where the store copy of `arch` comes from on a host of `host`: the
 /// service and its endpoint; none where `pod-services` pins no static
 /// emulator for the pair.
-pub fn source(arch: Arch, host: Arch) -> Option<(&'static str, String)> {
+pub fn source(arch: Arch, host: Arch) -> Option<(&'static pod_services::Service, String)> {
     let host = match host {
         Arch::Amd64 => "amd64",
         Arch::Arm64 => "arm64",
@@ -40,10 +40,10 @@ pub fn source(arch: Arch, host: Arch) -> Option<(&'static str, String)> {
     };
     match arch {
         Arch::Amd64 => None,
-        Arch::Arm64 if host == "amd64" => Some(("podos-qemu", "qemu-system-aarch64".into())),
+        Arch::Arm64 if host == "amd64" => Some((DATA_SERVICE, "qemu-system-aarch64".into())),
         Arch::Arm64 => None,
         _ => Some((
-            "podos-qemu-system",
+            &pod_services::id::PODOS_QEMU_SYSTEM,
             format!("{}-{host}", arch.spec().emulator),
         )),
     }
@@ -65,10 +65,6 @@ pub struct Archive {
     pub members: Vec<Member>,
 }
 
-fn svc(id: &str) -> Result<&'static pod_services::Service, String> {
-    pod_services::get(id).ok_or_else(|| format!("pod-services has no service {id}"))
-}
-
 fn text(s: &pod_services::Service, name: &str) -> Result<String, String> {
     s.text(name)
         .map(str::to_string)
@@ -84,8 +80,12 @@ fn bytes(s: &pod_services::Service, name: &str) -> Result<u64, String> {
 
 /// The two archives of the copy of `spec` from `(service, endpoint)`: the
 /// emulator, then its firmware (none where the row needs none).
-pub fn plan(spec: &Spec, service: &str, endpoint: &str) -> Result<Vec<Archive>, String> {
-    let s = svc(service)?;
+pub fn plan(
+    spec: &Spec,
+    s: &pod_services::Service,
+    endpoint: &str,
+) -> Result<Vec<Archive>, String> {
+    let service = s.id();
     let e = s
         .endpoint(endpoint)
         .ok_or_else(|| format!("the service {service} has no endpoint {endpoint}"))?;
@@ -105,10 +105,10 @@ pub fn plan(spec: &Spec, service: &str, endpoint: &str) -> Result<Vec<Archive>, 
     };
     let mut v = vec![bin];
     if !spec.firmware.is_empty() {
-        let d = svc(DATA_SERVICE)?;
+        let d = DATA_SERVICE;
         let e = d
             .endpoint(DATA)
-            .ok_or_else(|| format!("the service {DATA_SERVICE} has no endpoint {DATA}"))?;
+            .ok_or_else(|| format!("the service {} has no endpoint {DATA}", d.id()))?;
         v.push(Archive {
             url: e.url(),
             sha256: text(d, "data-sha256")?,

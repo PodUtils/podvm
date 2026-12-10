@@ -16,8 +16,7 @@ use podvm_image::net::Net;
 use super::kernel::{self, Assets, LIMITS, MAX_ARCHIVE, MEMBER, MODLOOP};
 
 fn service() -> &'static pod_services::Service {
-    pod_services::get("alpine-netboot-aarch64")
-        .expect("pod-services holds alpine-netboot-aarch64 (podcrates v0.51.0)")
+    &pod_services::id::ALPINE_NETBOOT_AARCH64
 }
 
 fn fact(name: &str) -> &'static str {

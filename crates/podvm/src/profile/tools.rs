@@ -36,8 +36,8 @@ const ARCH: &str = "x86_64";
 #[derive(Debug)]
 pub struct Tool {
     pub name: &'static str,
-    /// The id of the service in `pod-services`.
-    pub service: &'static str,
+    /// The service of `pod-services`, by its handle (PodUtils/podvm#745).
+    pub service: &'static pod_services::Service,
     pub pack: Pack,
     /// Where the run sees the program (under `tool/`) and the files (under
     /// `files/`).
@@ -52,7 +52,7 @@ pub struct Tool {
 /// workerd: the npm package `@cloudflare/workerd-linux-64`.
 pub const WORKERD: Tool = Tool {
     name: "workerd",
-    service: "cloudflare-workerd-npm",
+    service: &pod_services::id::CLOUDFLARE_WORKERD_NPM,
     pack: Pack::TarGz,
     guest_dir: "/opt/podvm-workerd",
     files: &[("config.capnp", super::workerd::CONFIG)],
@@ -63,7 +63,7 @@ pub const WORKERD: Tool = Tool {
 /// issue 176), so the pin is podvm's own measurement.
 pub const WASMTIME: Tool = Tool {
     name: "wasmtime",
-    service: "wasmtime-release",
+    service: &pod_services::id::WASMTIME_RELEASE,
     pack: Pack::TarXz,
     guest_dir: "/opt/podvm-wasmtime",
     files: &[],
@@ -91,28 +91,27 @@ impl Tool {
     }
 
     fn svc(&self) -> &'static pod_services::Service {
-        pod_services::get(self.service)
-            .unwrap_or_else(|| panic!("pod-services holds {} (TODO/cli.md T-1661)", self.service))
+        self.service
     }
 
     fn fact(&self, name: &str) -> &'static str {
         self.svc()
             .text(name)
-            .unwrap_or_else(|| panic!("{} has the fact {name}", self.service))
+            .unwrap_or_else(|| panic!("{} has the fact {name}", self.service.id()))
     }
 
     fn length(&self, name: &str) -> u64 {
         self.svc()
             .int(name)
             .and_then(|n| u64::try_from(n).ok())
-            .unwrap_or_else(|| panic!("{} has the length {name}", self.service))
+            .unwrap_or_else(|| panic!("{} has the length {name}", self.service.id()))
     }
 
     /// The URL of the archive.
     pub fn url(&self) -> String {
         self.svc()
             .endpoint("archive")
-            .unwrap_or_else(|| panic!("{} has the endpoint archive", self.service))
+            .unwrap_or_else(|| panic!("{} has the endpoint archive", self.service.id()))
             .url()
     }
 

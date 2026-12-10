@@ -27,7 +27,7 @@ use podvm_enter::binfmt::arch::{EmuKind, ARCHES};
 pub const VAR: &str = "PODVM_EMULATOR";
 
 /// The service of `pod-services` that pins r64m and arm64emu-user.
-pub const SERVICE: &str = "podos-emulators";
+pub const SERVICE: &pod_services::Service = &pod_services::id::PODOS_EMULATORS;
 
 /// One emulator of a foreign image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

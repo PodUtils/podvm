@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 
 use crate::assets::static_pkgs;
 
-/// The service of `pod-services` that pins the archives.
-pub const SERVICE: &str = "static-pkgs-node";
+/// The service of `pod-services` that pins the archives (its handle:
+/// podvm links only the services that it names, PodUtils/podvm#745).
+pub const SERVICE: &pod_services::Service = &pod_services::id::STATIC_PKGS_NODE;
 
 /// The variable of the runner that names node; where it is set, podvm
 /// fetches no node.
@@ -37,10 +38,9 @@ pub fn endpoint(arch: &str) -> Option<String> {
 
 /// The version of the pinned release.
 pub fn version() -> Result<&'static str, String> {
-    pod_services::get(SERVICE)
-        .ok_or_else(|| format!("pod-services has no service {SERVICE}"))?
+    SERVICE
         .text("version")
-        .ok_or_else(|| format!("{SERVICE} has no fact version"))
+        .ok_or_else(|| format!("{} has no fact version", SERVICE.id()))
 }
 
 /// The static node in `store_root`, fetched where it is not there yet.

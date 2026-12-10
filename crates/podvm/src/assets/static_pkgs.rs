@@ -17,6 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use pod_release::tool::{Asset, Limits, Pack, Tool};
+use pod_services::Service;
 
 /// The most bytes that an archive gives out of its decoder before the
 /// member comes: a bound of a stream that decompresses without end.
@@ -45,10 +46,11 @@ pub struct Pin {
     pub bin_bytes: u64,
 }
 
-/// The pin of `endpoint` of `service` from the facts of the service.
-pub fn pin(service: &str, endpoint: &str) -> Result<Pin, String> {
-    let s = pod_services::get(service)
-        .ok_or_else(|| format!("pod-services has no service {service}"))?;
+/// The pin of `endpoint` of `s` from the facts of the service. Each
+/// caller names the service by its handle (`pod_services::id::NAME`), so
+/// podvm links only the services that it reads (PodUtils/podvm#745).
+pub fn pin(s: &Service, endpoint: &str) -> Result<Pin, String> {
+    let service = s.id();
     let text = |fact: &str| {
         s.text(&format!("{endpoint}-{fact}"))
             .ok_or_else(|| format!("{service} has no fact {endpoint}-{fact}"))
@@ -77,14 +79,13 @@ pub fn pin(service: &str, endpoint: &str) -> Result<Pin, String> {
 /// the host architecture `arch`. Its version is the fact `version` of the
 /// service, else `NAME-version` (a service of several tools:
 /// `podos-emulators`, podcrates `v0.91.0`).
-pub fn tool(service: &str, endpoint: &str, name: &str, arch: &str) -> Result<(Tool, Pin), String> {
-    let s = pod_services::get(service)
-        .ok_or_else(|| format!("pod-services has no service {service}"))?;
+pub fn tool(s: &Service, endpoint: &str, name: &str, arch: &str) -> Result<(Tool, Pin), String> {
+    let service = s.id();
     let version = s
         .text("version")
         .or_else(|| s.text(&format!("{name}-version")))
         .ok_or_else(|| format!("{service} has no fact version or {name}-version"))?;
-    let p = pin(service, endpoint)?;
+    let p = pin(s, endpoint)?;
     // The pinned length of the member lets `Tool::cached` take a copy of
     // the store with no hash (podcrates `v0.91.0`, PodUtils/podvm#746).
     let asset = Asset::archive(arch, &p.url, &p.sha256, p.bytes, Pack::TarGz).member_sized(
@@ -128,7 +129,7 @@ pub fn path_in(tools: &Path, t: &Tool, p: &Pin) -> PathBuf {
 /// says that it is not there.
 pub fn cached(
     store_root: &Path,
-    (service, endpoint, name): (&str, &str, &str),
+    (service, endpoint, name): (&Service, &str, &str),
 ) -> Result<PathBuf, String> {
     let arch = std::env::consts::ARCH;
     let (t, p) = tool(service, endpoint, name, arch)?;
@@ -144,7 +145,7 @@ pub fn cached(
 pub fn ensure(
     store_root: &Path,
     verb: &str,
-    (service, endpoint, name): (&str, &str, &str),
+    (service, endpoint, name): (&Service, &str, &str),
     what: &str,
 ) -> Result<PathBuf, String> {
     let arch = std::env::consts::ARCH;
@@ -225,7 +226,7 @@ mod tests {
             let suffix = host_suffix(host).expect(host);
             for q in names {
                 let ep = format!("qemu-{q}-{suffix}");
-                let (t, p) = tool("podos-qemu-user", &ep, "qemu-user", host)
+                let (t, p) = tool(&pod_services::id::PODOS_QEMU_USER, &ep, "qemu-user", host)
                     .unwrap_or_else(|e| panic!("{ep}: {e}"));
                 assert_eq!(
                     p.member,
@@ -243,13 +244,17 @@ mod tests {
                 assert!(at.to_string_lossy().starts_with(&want), "{at:?}");
             }
         }
-        for (svc, ep) in [
-            ("podos-qemu-user", "qemu-mips-amd64"),
-            ("podos-qemu-user", ""),
-            ("no-such-service", "qemu-riscv64-amd64"),
-        ] {
-            let e = tool(svc, ep, "qemu-user", "x86_64").unwrap_err();
-            assert!(e.contains(svc) || e.contains(ep), "{e}");
+        // A service that is not there is a build error now: podvm names
+        // each service by its handle (PodUtils/podvm#745).
+        for ep in ["qemu-mips-amd64", ""] {
+            let e = tool(
+                &pod_services::id::PODOS_QEMU_USER,
+                ep,
+                "qemu-user",
+                "x86_64",
+            )
+            .unwrap_err();
+            assert!(e.contains("podos-qemu-user") && e.contains(ep), "{e}");
         }
         assert_eq!(host_suffix("riscv64"), None);
     }

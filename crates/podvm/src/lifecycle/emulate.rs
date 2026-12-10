@@ -53,7 +53,7 @@ pub fn find_qemu(arch: &str, path: &str) -> Result<std::path::PathBuf, String> {
 
 /// The service of `pod-services` that pins the static qemu-user emulators
 /// (podcrates `v0.88.0`, PodUtils/podvm#720).
-pub const QEMU_USER_SERVICE: &str = "podos-qemu-user";
+pub const QEMU_USER_SERVICE: &pod_services::Service = &pod_services::id::PODOS_QEMU_USER;
 
 /// The endpoint of [`QEMU_USER_SERVICE`] for the qemu name `q` on the host
 /// architecture `host` (`std::env::consts::ARCH`): `qemu-riscv64-amd64`.

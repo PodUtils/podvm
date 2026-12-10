@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use pod_release::tool::{Asset, How, Limits, Pack, Tool};
 
 /// The service of `pod-services` that holds the pins.
-pub const SERVICE: &str = "gvisor-release";
+pub const SERVICE: &pod_services::Service = &pod_services::id::GVISOR_RELEASE;
 
 /// The member that the tier runs.
 pub const RUNSC: &str = "runsc";
@@ -83,9 +83,7 @@ pub fn tool_of(service: &pod_services::Service) -> Result<Tool, String> {
 
 /// The pinned tool of [`SERVICE`].
 pub fn tool() -> Result<Tool, String> {
-    let service = pod_services::get(SERVICE)
-        .ok_or_else(|| format!("pod-services holds no service {SERVICE}"))?;
-    tool_of(service)
+    tool_of(SERVICE)
 }
 
 /// The directory of the pinned tools in a store.

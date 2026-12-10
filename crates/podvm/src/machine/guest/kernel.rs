@@ -18,8 +18,7 @@ use podvm_image::net::{Limits, Net};
 /// (`alpine-netboot`, TODO/deps.md T-1679): podvm keeps no second copy of a
 /// host of another party.
 fn netboot() -> &'static pod_services::Service {
-    pod_services::get("alpine-netboot")
-        .expect("pod-services holds alpine-netboot (TODO/deps.md T-1679)")
+    &pod_services::id::ALPINE_NETBOOT
 }
 
 /// The URL of the netboot archive.
