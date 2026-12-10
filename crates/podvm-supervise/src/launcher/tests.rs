@@ -117,137 +117,38 @@ fn a_failed_spawn_keeps_the_exit_code_of_a_foreground_run() {
 
 /// TODO/probe.md T-1911: one rule for each row: only a payload of pod-enter
 /// on the namespace rung, with no init of the image, takes the user
-/// namespace with the range. PodUtils/podvm#754: an overlay volume or a
-/// read-only root takes it only for a payload of uid 0, so that the mounts
-/// stay locked for the ids of a user.
+/// namespace with the range. TODO/probe.md T-2279 (PodUtils/podvm#794): an
+/// overlay volume, a read-only root and ids that are not 0 do not change
+/// the route, as the nested lock of pod-enter (podcrates `v0.92.0`) locks
+/// the mounts of each run with the range; `74bec4c2` kept a user under a
+/// read-only surface off the range, and refused a static payload there. A
+/// `:ro` volume and a static payload are no input of the route at all.
 #[test]
 fn only_a_payload_of_pod_enter_on_the_namespace_rung_takes_the_range() {
     use super::{range_route, RangeAsk};
-    let plain = RangeAsk {
-        namespace_rung: true,
-        loader: false,
-        init: false,
-        overlay: false,
-        read_only: false,
-        user: false,
-    };
+    // (namespace rung, loader, init, overlay, --read-only, ids not 0, range)
     let rows = [
-        (plain, true),
-        (
-            RangeAsk {
-                user: true,
-                ..plain
-            },
-            true,
-        ),
-        (
-            RangeAsk {
-                namespace_rung: false,
-                ..plain
-            },
-            false,
-        ),
-        (
-            RangeAsk {
-                loader: true,
-                ..plain
-            },
-            false,
-        ),
-        (
-            RangeAsk {
-                init: true,
-                ..plain
-            },
-            false,
-        ),
-        (
-            RangeAsk {
-                overlay: true,
-                ..plain
-            },
-            true,
-        ),
-        (
-            RangeAsk {
-                read_only: true,
-                ..plain
-            },
-            true,
-        ),
-        (
-            RangeAsk {
-                overlay: true,
-                user: true,
-                ..plain
-            },
-            false,
-        ),
-        (
-            RangeAsk {
-                read_only: true,
-                user: true,
-                ..plain
-            },
-            false,
-        ),
+        (true, false, false, false, false, false, true),
+        (true, false, false, false, false, true, true),
+        (true, false, false, true, false, false, true),
+        (true, false, false, true, false, true, true),
+        (true, false, false, false, true, false, true),
+        (true, false, false, false, true, true, true),
+        (true, false, false, true, true, true, true),
+        (false, false, false, false, false, true, false),
+        (true, true, false, false, false, true, false),
+        (true, false, true, false, false, true, false),
+        (true, false, true, true, true, true, false),
     ];
-    for (ask, want) in rows {
+    for (namespace_rung, loader, init, overlay, read_only, user, want) in rows {
+        let ask = RangeAsk {
+            namespace_rung,
+            loader,
+            init,
+            overlay,
+            read_only,
+            user,
+        };
         assert_eq!(range_route(ask), want, "{ask:?}");
-    }
-}
-
-/// PodUtils/podvm#754: one rule for each row: under a `:ro` volume where
-/// the interposer drops (`locked`), the plan names no ids that the range
-/// holds, so that pod-enter locks the mounts; each other case keeps them.
-#[test]
-fn a_ro_volume_keeps_the_lock_of_the_mounts() {
-    use super::ids_after_range;
-    type Ids = Option<(u32, u32)>;
-    let rows: [(Ids, Option<u64>, bool, Ids); 7] = [
-        (Some((1234, 1234)), Some(65536), true, None),
-        (Some((1234, 1234)), Some(65536), false, Some((1234, 1234))),
-        (Some((65537, 0)), Some(65536), true, Some((65537, 0))),
-        (Some((1234, 1234)), None, true, Some((1234, 1234))),
-        (Some((1234, 1234)), Some(0), true, Some((1234, 1234))),
-        (None, Some(65536), true, None),
-        (None, None, false, None),
-    ];
-    for (ids, top, locked, want) in rows {
-        assert_eq!(
-            ids_after_range(ids, top, locked),
-            want,
-            "{ids:?} {top:?} {locked}"
-        );
-    }
-}
-
-/// PodUtils/podvm#794 (COORD-319): one rule for each row, for the
-/// foreground run and the launcher: ids that the range holds, with a
-/// read-only surface and no interposer, are refused (62126087 ran them
-/// with no lock of the mounts); each other run goes on.
-#[test]
-fn a_static_payload_of_a_user_under_a_read_only_mount_is_refused() {
-    use super::refusal;
-    // (ids, top, locked, preloaded, refused)
-    let rows = [
-        (Some((1234, 1234)), Some(65536), true, false, true),
-        (Some((1234, 1234)), Some(65536), true, true, false),
-        (Some((1234, 1234)), Some(65536), false, false, false),
-        (Some((1234, 1234)), None, true, false, false),
-        (Some((1234, 1234)), Some(0), true, false, false),
-        (Some((65537, 1)), Some(65536), true, false, false),
-        (Some((0, 0)), Some(65536), true, false, false),
-        (None, Some(65536), true, false, false),
-    ];
-    for (ids, top, locked, pre, want) in rows {
-        let got = refusal(ids, top, locked, pre);
-        assert_eq!(got.is_some(), want, "{ids:?} {top:?} {locked} {pre}");
-        if let Some(l) = got {
-            assert!(
-                l.contains("PodUtils/podvm#794") && l.lines().count() == 1,
-                "{l}"
-            );
-        }
     }
 }

@@ -8,6 +8,24 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a setuid-root file of an image gives no euid 0 in a run with the range, 2026-12-10
+
+Record: T-2279 (PodUtils/podvm#794), done; T-2220.
+Deployed: not deployed; no version change.
+
+- A run with the subordinate range of the caller gives its ids to
+  pod-enter, which nests a user namespace with no uid 0 and a mount
+  namespace before it changes to them (podcrates `v0.92.0`). So the
+  kernel locks each mount of the run, and a setuid file of the caller or
+  of the image gives no euid 0. Measured as uid 1000: a setuid probe that
+  printed `euid=0` with `-u 1234` now prints `euid=1234`, with a `:ro`
+  volume, `--read-only` and an overlay volume.
+- `--read-only` and an overlay volume now take the range also for ids
+  that are not 0, in place of a user namespace of one id.
+- A static payload of the image's `USER` under a read-only mount runs; it
+  was refused with exit 125. A static payload with `-u` stays refused
+  (TODO/cli.md T-1757).
+
 ### Added: the size of a new box from the host, 2026-12-10
 
 Record: T-2309, partial.

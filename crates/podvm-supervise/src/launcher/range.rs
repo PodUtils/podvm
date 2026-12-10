@@ -34,111 +34,27 @@ pub struct RangeAsk {
 /// loader family runs on the host with no root; the init of the image opens
 /// its own namespace with the range (T-2002).
 ///
-/// The plan keeps its ids: where the namespace maps them, pod-enter changes
-/// the payload to them before the exec, with no nested namespace (podcrates
-/// `v0.90.0`), so a write of root's file fails as in docker; else it nests
-/// a namespace of one id, as before.
-///
-/// ⛔ PodUtils/podvm#754 (T-2220): an overlay volume or a read-only root
-/// with ids that are not 0 stays off the range (a `:ro` volume takes the
-/// range, and [`ids_after_range`] keeps its lock). With no nested namespace
-/// the kernel does not lock the mounts (`MNT_LOCK_READONLY`), and a
-/// setuid-root file of the image gives uid 0 of the namespace that owns
-/// them: `mount -o remount,rw` would then write the files of the caller.
-/// Its launcher keeps the user namespace of one id
-/// (`podvm_enter::overlay`, T-2101, T-2108), whose nested map locks the
-/// mounts. A payload of uid 0 takes the range: pod-enter nests the lock for
-/// it.
+/// The plan keeps its ids. TODO/probe.md T-2279 (PodUtils/podvm#794,
+/// podcrates `v0.92.0`): where the namespace maps them, pod-enter makes a
+/// nested user namespace with the identity of the range lines, with no
+/// uid 0 for a payload of another uid, and a mount namespace in it, and
+/// then changes the payload to the ids. So the kernel locks each mount of
+/// the run (`MNT_LOCK_READONLY`), and a setuid-root file of the image gives
+/// no euid 0. An overlay volume, a read-only root, a `:ro` volume and a
+/// static payload take the range as each other run: their fields do not
+/// change the route.
 pub fn range_route(ask: RangeAsk) -> bool {
-    let unlocked = (ask.overlay || ask.read_only) && ask.user;
-    ask.namespace_rung && !ask.loader && !ask.init && !unlocked
-}
-
-/// PodUtils/podvm#754: the ids of the plan after the entry with the range
-/// that holds the ids up to `top`, for a run with a `:ro` volume where the
-/// interposer drops to the ids (`locked`: `PODVM_IDENTITY` is set and a
-/// bind is read-only). There the plan names none: the payload starts as
-/// uid 0, pod-enter nests a namespace that locks the mounts, and the
-/// interposer drops in it. With ids, pod-enter would change to them with no
-/// nested namespace, and a setuid-root file of the image could remount the
-/// volume read-write. Each other case keeps the ids.
-pub fn ids_after_range(
-    ids: Option<(u32, u32)>,
-    top: Option<u64>,
-    locked: bool,
-) -> Option<(u32, u32)> {
-    match (ids, top) {
-        (Some((u, g)), Some(top)) if locked && u64::from(u.max(g)) <= top => None,
-        _ => ids,
-    }
-}
-
-/// True where the interposer loads into the payload: `LD_PRELOAD` of `env`
-/// names it (`table::PRELOAD_GUEST_PATH`). The one parse of the variable for
-/// the run and the launcher.
-pub fn preloads<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> bool {
-    podvm_enter::envvar::last(env, "LD_PRELOAD").is_some_and(|v| {
-        v.split([' ', ':'])
-            .any(|p| p == crate::table::PRELOAD_GUEST_PATH)
-    })
-}
-
-/// True where the interposer drops to the ids at load: it loads
-/// ([`preloads`]) and `PODVM_IDENTITY` names the ids.
-pub(super) fn interposer_drops<S: AsRef<std::ffi::OsStr>>(env: &[S]) -> bool {
-    podvm_enter::envvar::first(env, "PODVM_IDENTITY").is_some() && preloads(env)
-}
-
-/// ⛔ PodUtils/podvm#754, COORD-319 (#794): the line of a run that podvm
-/// refuses, or `None`. A payload of the ids `ids` (not 0) that the range up
-/// to `top` holds, with a read-only surface (`locked`: `--read-only`, a
-/// `:ro` volume, tmpfs or device, an overlay volume), that loads no
-/// interposer (`preloaded` false): pod-enter of podcrates `v0.90.0` would
-/// change it to the ids with no nested namespace, so the kernel would not
-/// lock the mounts, and a setuid-root file of the image could make them
-/// writable. Until pod-enter nests the lock, podvm refuses the run (exit
-/// 125), as it did before the range (T-1757). The foreground run and the
-/// launcher of `run -d`, `create` and `start` take this one rule.
-pub fn refusal(
-    ids: Option<(u32, u32)>,
-    top: Option<u64>,
-    locked: bool,
-    preloaded: bool,
-) -> Option<String> {
-    let (u, g) = ids.filter(|ids| *ids != (0, 0))?;
-    let held = top.is_some_and(|t| t > 0 && u64::from(u.max(g)) <= t);
-    (held && locked && !preloaded).then(|| {
-        format!(
-            "the ids {u}:{g} with a read-only mount (--read-only, a :ro volume, tmpfs or device, \
-             or an overlay volume) need the interposer to keep the mounts locked, and this \
-             payload loads none; podvm refuses rather than run it as another user without the \
-             lock (PodUtils/podvm#794)"
-        )
-    })
+    ask.namespace_rung && !ask.loader && !ask.init
 }
 
 /// The launcher's entry with the range for the run of `ask` and the tree
-/// `rootfs` ([`RANGE_ENTRY`]), then the ids of `plan`. The plan keeps its
-/// ids: pod-enter changes to the ids that the range holds, except under a
-/// `:ro` volume (`ro_binds`) where the interposer drops
-/// ([`ids_after_range`]); a payload with no interposer under a read-only
-/// surface is refused ([`refusal`]). True where the range was entered.
-pub(super) fn enter<S: AsRef<std::ffi::OsStr>>(
-    ask: RangeAsk,
-    rootfs: &str,
-    plan: &mut podvm_enter::Plan,
-    env: &[S],
-    ro_binds: bool,
-) -> Result<bool, String> {
-    let top = range_route(ask)
+/// `rootfs` ([`RANGE_ENTRY`]). The plan keeps its ids: pod-enter changes to
+/// the ids that the range holds under its nested lock ([`range_route`]).
+/// True where the range was entered.
+pub(super) fn enter(ask: RangeAsk, rootfs: &str) -> bool {
+    range_route(ask)
         .then(|| RANGE_ENTRY.get())
         .flatten()
-        .and_then(|entry| entry(std::path::Path::new(rootfs)));
-    let read_only = ask.read_only || ask.overlay || ro_binds;
-    if let Some(why) = refusal(plan.userns_ids, top, read_only, preloads(env)) {
-        return Err(format!("starting the payload: {why}"));
-    }
-    let drops = ro_binds && interposer_drops(env);
-    plan.userns_ids = ids_after_range(plan.userns_ids, top, drops);
-    Ok(top.is_some())
+        .and_then(|entry| entry(std::path::Path::new(rootfs)))
+        .is_some()
 }

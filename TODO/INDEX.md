@@ -830,7 +830,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2276](deps.md) | P1 | M | none | deps | done | Take podcrates `v0.90.0` |
 | [T-2277](deps.md) | P3 | S | none | deps | done | Move the pin of zig to 0.17.1 of static-pkgs |
 | [T-2278](machine.md) | P2 | S | none | machine | partial | A command of a pty keeps an ignored SIGHUP of its caller |
-| [T-2279](probe.md) | P1 | M | none | probe | partial | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
+| [T-2279](probe.md) | P1 | M | none | probe | done | A setuid-root file of an image can give euid 0 in the namespace that owns the mounts of a range run |
 | [T-2280](enter.md) | P1 | S | none | enter | done | `--podvm-init=image` on the runsc tier runs the command as uid 0 and ignores the `USER` of the image |
 | [T-2281](machine.md) | P2 | M | none | machine | open | The runsc tier fails with "creating process: out of memory" on a Google Colab runtime |
 | [T-2282](machine.md) | P3 | M | none | machine | open | Study urunc (the unikernel runtime of CNCF) as a reference |

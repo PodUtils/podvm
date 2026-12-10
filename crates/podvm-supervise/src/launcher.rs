@@ -156,8 +156,6 @@ fn enter_in_launcher(
     // TODO/enter.md T-1920: the volumes that pod-enter binds on the
     // namespace rung ride in `PODVM_BINDS`; the payload does not see it.
     let binds = binds_of(&env);
-    // PodUtils/podvm#754: a read-only bind stays off the range for a user.
-    let ro_binds = binds.iter().any(|b| b.read_only);
     let layers = overlays_of(&env); // TODO/enter.md T-2101
     let ro_root = podvm_enter::read_only::take(&mut env); // TODO/cli.md T-2108
     let ro_entry = container.rung == "namespace" && container.userland_exec.is_empty();
@@ -251,7 +249,7 @@ fn enter_in_launcher(
         read_only: ro_root,
         user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
     };
-    let ranged = range::enter(ask, &container.rootfs, &mut plan, &env, ro_binds)?;
+    let ranged = range::enter(ask, &container.rootfs);
     // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
     notice::record_ownership(&table::dir(store, &container.id), range_route(ask));
 
@@ -419,9 +417,7 @@ mod notice; // TODO/enter.md T-2313
 pub use notice::read_ownership; // TODO/probe.md T-2220
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
-pub use range::{
-    ids_after_range, preloads, range_route, refusal, RangeAsk, RangeEntry, RANGE_ENTRY,
-};
+pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?
