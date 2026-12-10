@@ -6,7 +6,7 @@ Read `AGENTS.md` first, then this file, `TODO/PROGRESS.md` and
 when no line is left. Git and the record keep finished work.
 Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
-## State (2026-12-10, midday)
+## State (2026-12-10, afternoon)
 
 * `v0.2.0-beta.45` is the newest release (2026-12-10, release run
   48538777681, the tag on `1210219`; the nightly run on the tag 48540201143
@@ -14,6 +14,14 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step (60
   binaries) and the eighteenth outside pass (T-2319: no P0, no P1). Each
   change after it is in the `## Unreleased` sections of `CHANGELOG.md`.
+* After the release: the data of a box (T-2306, T-2310: `box rm
+  --keep-data`, `volumes`, `rebuild`), the exec port of a new guest
+  (T-2320 done), the podvm part of the hardening of #714 (T-2113 partial:
+  `isolation_grade` in `probe --json`, `--report` and `inspect`;
+  `ipv6=off` on the brokered NIC; one escape of the commas of each QEMU
+  value). COORD-336 (#828) asks pod-enter for a network namespace, an IPC
+  namespace and a default seccomp filter; COORD-337 (#829) asks podcrates
+  for the gvx rung (`gvx-0.37.10002026120700` of static-pkgs is out).
 * podvm takes podcrates `v0.93.0` (T-2318 done) after `v0.92.0` (T-2315 partial, on `main` since
   2026-12-10): the handles of `pod-services` (#745), the scratch of the
   census (#762), the store QEMU with `host-loopback` (#811, T-2296 done:
