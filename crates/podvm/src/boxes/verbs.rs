@@ -10,6 +10,7 @@ use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 
 use super::keep::{self, Want};
 use super::record::{self, Stopped};
+use super::verbs_more::{self as more, CP_USAGE, LOGS_USAGE, RESTART_USAGE};
 
 /// A verb of a box and its words.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,6 +25,21 @@ pub enum Verb {
     Stop(Option<String>),
     Start(Option<String>),
     Rm(Option<String>),
+    Logs {
+        name: Option<String>,
+        follow: bool,
+        tail: Option<String>,
+    },
+    Restart(Option<String>),
+    /// `local` is the host side (a path or `-`), `path` the path in the
+    /// box; `to_box` is true where the host side is the source.
+    Cp {
+        name: Option<String>,
+        recursive: bool,
+        local: String,
+        path: String,
+        to_box: bool,
+    },
 }
 
 pub(crate) const LS_USAGE: &str = "\
@@ -91,12 +107,15 @@ the box of the current directory where none is given. Prints NAME.
 ";
 
 /// The verbs: the word, the usage.
-pub const VERBS: [(&str, &str); 5] = [
+pub const VERBS: [(&str, &str); 8] = [
     ("ls", LS_USAGE),
     ("exec", EXEC_USAGE),
     ("stop", STOP_USAGE),
     ("start", START_USAGE),
     ("rm", RM_USAGE),
+    ("logs", LOGS_USAGE),
+    ("restart", RESTART_USAGE),
+    ("cp", CP_USAGE),
 ];
 
 /// The usage of the verb `word`, or `None` where box has no such verb.
@@ -110,6 +129,8 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
     let usage = usage_of(word).unwrap_or_default();
     let verb = format!("box {word}");
     let (mut name, mut cmd, mut quiet, mut dashes) = (None, Vec::new(), false, false);
+    let (mut follow, mut tail, mut recursive) = (false, None, false);
+    let mut ops: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         if arg == "--" {
@@ -123,6 +144,17 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
             break;
         }
         if !arg.starts_with('-') || arg == "-" {
+            if word == "cp" {
+                if ops.len() == 2 {
+                    eprintln!(
+                        "podvm {verb}: {arg:?} is one word too many; the verb takes SRC and DST"
+                    );
+                    crate::parity::short_usage(&verb, usage);
+                    return Err(EXIT_CLI_ERROR);
+                }
+                ops.push(arg.clone());
+                continue;
+            }
             if word == "ls" || name.is_some() {
                 eprintln!(
                     "podvm {verb}: {arg:?} is one word too many; the verb takes {}",
@@ -148,6 +180,20 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
         match flag {
             "-h" | "--help" => return Ok(None),
             "-q" | "--quiet" => quiet = true,
+            "-f" | "--follow" => follow = true,
+            "-r" | "--recursive" => recursive = true,
+            "--tail" => {
+                let Some(v) = inline.or_else(|| it.next().cloned()) else {
+                    eprintln!("podvm {verb}: --tail needs a value");
+                    crate::parity::short_usage(&verb, usage);
+                    return Err(EXIT_FLAG_ERROR);
+                };
+                if !more::tail_ok(&v) {
+                    eprintln!("podvm {verb}: --tail takes a number or `all`, not {v:?}");
+                    return Err(EXIT_FLAG_ERROR);
+                }
+                tail = Some(v);
+            }
             "--name" => {
                 let Some(v) = inline.or_else(|| it.next().cloned()) else {
                     eprintln!("podvm {verb}: --name needs a value");
@@ -171,12 +217,57 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
         "exec" => Verb::Exec { name, cmd },
         "stop" => Verb::Stop(name),
         "start" => Verb::Start(name),
+        "logs" => Verb::Logs { name, follow, tail },
+        "restart" => Verb::Restart(name),
+        "cp" => return cp_verb(&verb, name, recursive, &ops).map(Some),
         _ => Verb::Rm(name),
     }))
 }
 
+/// The `cp` verb from its two operands: one is the box side.
+fn cp_verb(verb: &str, name: Option<String>, recursive: bool, ops: &[String]) -> Result<Verb, i32> {
+    let usage = CP_USAGE;
+    if ops.len() != 2 {
+        return Err(crate::parity::missing(verb, usage, "SRC and DST"));
+    }
+    let (a, b) = (more::box_side(&ops[0]), more::box_side(&ops[1]));
+    let (side, local, to_box) = match (a, b) {
+        (Some(_), Some(_)) => {
+            eprintln!("podvm {verb}: both words are on a box; one is a path on the host");
+            return Err(EXIT_CLI_ERROR);
+        }
+        (None, None) => {
+            eprintln!("podvm {verb}: one word must be NAME:PATH or :PATH (the box)");
+            crate::parity::short_usage(verb, usage);
+            return Err(EXIT_CLI_ERROR);
+        }
+        (Some(s), None) => (s, ops[1].clone(), false),
+        (None, Some(s)) => (s, ops[0].clone(), true),
+    };
+    let (named, path) = side;
+    let name = match (named, name) {
+        ("", n) => n,
+        (n, None) => Some(crate::run::name_arg(verb, n)?),
+        (_, Some(_)) => {
+            eprintln!("podvm {verb}: two names of the box; give NAME:PATH or --name NAME");
+            return Err(EXIT_CLI_ERROR);
+        }
+    };
+    if path.is_empty() {
+        eprintln!("podvm {verb}: the path in the box is empty");
+        return Err(EXIT_CLI_ERROR);
+    }
+    Ok(Verb::Cp {
+        name,
+        recursive,
+        local,
+        path: path.to_string(),
+        to_box,
+    })
+}
+
 /// The line of a box that the store has no record of.
-fn no_box(verb: &str, name: &str) -> i32 {
+pub(super) fn no_box(verb: &str, name: &str) -> i32 {
     eprintln!(
         "podvm box {verb}: no box {name}; podvm box ls lists the boxes, and podvm box -- \
          COMMAND in a directory makes its box"
@@ -192,6 +283,9 @@ pub fn run(v: Verb) -> i32 {
         Verb::Stop(n) => ("stop", n.clone()),
         Verb::Start(n) => ("start", n.clone()),
         Verb::Rm(n) => ("rm", n.clone()),
+        Verb::Logs { name, .. } => ("logs", name.clone()),
+        Verb::Restart(n) => ("restart", n.clone()),
+        Verb::Cp { name, .. } => ("cp", name.clone()),
     };
     let name = match name {
         Some(n) => n,
@@ -217,6 +311,15 @@ pub fn run(v: Verb) -> i32 {
         Verb::Stop(_) => stop(&store, &name),
         Verb::Start(_) => start(&store, &name),
         Verb::Rm(_) => rm(&store, &name),
+        Verb::Logs { follow, tail, .. } => more::logs(&store, &name, follow, &tail),
+        Verb::Restart(_) => more::restart(&store, &name),
+        Verb::Cp {
+            recursive,
+            local,
+            path,
+            to_box,
+            ..
+        } => more::cp(&store, &name, recursive, &local, &path, to_box),
     };
     match out {
         Ok(()) => 0,
@@ -230,7 +333,7 @@ pub fn run(v: Verb) -> i32 {
 
 /// The failure of a verb: an exit code whose line is on stderr, or a
 /// line to print with exit 125.
-enum Fail {
+pub(super) enum Fail {
     Code(i32),
     Line(String),
 }

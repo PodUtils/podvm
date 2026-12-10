@@ -6,7 +6,7 @@
 //!    `podvm box` takes the same box (one container, the name from the
 //!    directory), and the box sees the directory at the same path.
 //! 3. TODO/cli.md T-2306 and T-2310: the verbs `ls`, `stop`, `exec`,
-//!    `start` and `rm` read the record of the box, `exec` refuses a box
+//!    `start`, `rm`, `logs`, `restart` and `cp` read the record of the box, `exec` refuses a box
 //!    that `podvm box stop` stopped, and a start that fails leaves a
 //!    record whose next line is true.
 
@@ -81,6 +81,15 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "start", "--name"], 125, "needs a value"),
         (&["box", "rm", "--help"], 0, ""),
         (&["box", "rm", "-f"], 125, "-f"),
+        (&["box", "logs", "--help"], 0, ""),
+        (&["box", "logs", "--bogus"], 125, "--bogus"),
+        (&["box", "logs", "--tail", "x"], 125, "--tail takes"),
+        (&["box", "restart", "-h"], 0, ""),
+        (&["box", "restart", "--bogus"], 125, "--bogus"),
+        (&["box", "cp", "--help"], 0, ""),
+        (&["box", "cp", "--bogus"], 125, "--bogus"),
+        (&["box", "cp", "a", "b"], 1, "NAME:PATH"),
+        (&["box", "cp", "b1:/a"], 1, "SRC and DST"),
     ];
     for (args, code, word) in cases {
         let o = podvm(&work, &home, None, args);

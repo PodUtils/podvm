@@ -12,6 +12,16 @@ fn s(v: &[&str]) -> Vec<String> {
 /// The answer of the parse of a verb.
 type Answer = Result<Option<Verb>, i32>;
 
+fn cp(name: Option<String>, recursive: bool, local: &str, path: &str, to_box: bool) -> Answer {
+    Ok(Some(Verb::Cp {
+        name,
+        recursive,
+        local: local.into(),
+        path: path.into(),
+        to_box,
+    }))
+}
+
 #[test]
 fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
     let flag = podvm_image::error::EXIT_FLAG_ERROR;
@@ -63,6 +73,76 @@ fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
         ("rm", s(&["b1"]), Ok(Some(Verb::Rm(n("b1"))))),
         ("rm", s(&["--name="]), Err(flag)),
         ("rm", s(&["-f", "b1"]), Err(flag)),
+        (
+            "logs",
+            s(&[]),
+            Ok(Some(Verb::Logs {
+                name: None,
+                follow: false,
+                tail: None,
+            })),
+        ),
+        (
+            "logs",
+            s(&["b1", "-f", "--tail", "20"]),
+            Ok(Some(Verb::Logs {
+                name: n("b1"),
+                follow: true,
+                tail: n("20"),
+            })),
+        ),
+        (
+            "logs",
+            s(&["--follow", "--tail=all", "--name", "b1"]),
+            Ok(Some(Verb::Logs {
+                name: n("b1"),
+                follow: true,
+                tail: n("all"),
+            })),
+        ),
+        ("logs", s(&["--tail", "x"]), Err(flag)),
+        ("logs", s(&["--tail"]), Err(flag)),
+        ("logs", s(&["--tail=-1"]), Err(flag)),
+        ("logs", s(&["--limit-bytes", "9"]), Err(flag)),
+        ("logs", s(&["b1", "b2"]), Err(cli)),
+        ("logs", s(&["-h"]), Ok(None)),
+        ("restart", s(&[]), Ok(Some(Verb::Restart(None)))),
+        ("restart", s(&["b1"]), Ok(Some(Verb::Restart(n("b1"))))),
+        ("restart", s(&["-f"]), Err(flag)),
+        ("restart", s(&["b1", "b2"]), Err(cli)),
+        (
+            "cp",
+            s(&[":/etc/os-release", "./x"]),
+            cp(None, false, "./x", "/etc/os-release", false),
+        ),
+        (
+            "cp",
+            s(&["./x", ":/tmp/x"]),
+            cp(None, false, "./x", "/tmp/x", true),
+        ),
+        (
+            "cp",
+            s(&["-r", "b1:/d", "out"]),
+            cp(n("b1"), true, "out", "/d", false),
+        ),
+        (
+            "cp",
+            s(&["--name", "b1", "-", ":/d"]),
+            cp(n("b1"), false, "-", "/d", true),
+        ),
+        (
+            "cp",
+            s(&["./a:b", "b1:/d"]),
+            cp(n("b1"), false, "./a:b", "/d", true),
+        ),
+        ("cp", s(&["b1:/a", "--name", "b2", "x"]), Err(cli)),
+        ("cp", s(&["b1:/a", "b2:/b"]), Err(cli)),
+        ("cp", s(&["a", "b"]), Err(cli)),
+        ("cp", s(&["a"]), Err(cli)),
+        ("cp", s(&["a", "b", "c"]), Err(cli)),
+        ("cp", s(&["b1:", "x"]), Err(cli)),
+        ("cp", s(&["bad/n:/a", "x"]), Err(cli)),
+        ("cp", s(&["-x", "a", ":b"]), Err(flag)),
     ];
     for (verb, args, want) in cases {
         assert_eq!(parse(verb, &args), want, "{verb} {args:?}");

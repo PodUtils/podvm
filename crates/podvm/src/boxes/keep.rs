@@ -366,6 +366,21 @@ fn again(
     make(store, name, dir, spec)
 }
 
+/// Replace this process with `podvm ARGS`: the terminal, the pipes and the
+/// signals are the verb's own. The exit code of the run, or 125 and the
+/// line where the call fails.
+pub fn handoff(args: &[String]) -> i32 {
+    let err = match podvm(args) {
+        Ok(mut c) => c.exec(),
+        Err(e) => {
+            eprintln!("podvm box: {e}");
+            return EXIT_RUNTIME_ERROR;
+        }
+    };
+    eprintln!("podvm box: podvm {}: {err}", args[0]);
+    EXIT_RUNTIME_ERROR
+}
+
 /// Replace this process with `podvm exec` of `cmd` in the box: its exit
 /// code is the exit code of the run, and a signal of the terminal reaches
 /// it with no podvm between.
