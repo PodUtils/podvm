@@ -643,7 +643,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #742 | COORD-295: podvm took podcrates v0.87.0 and v0.88.0: six asks taken, a repin of podos-kernels, and five new asks (to podcrates) | open | T-2128, T-2200, T-2170, T-2180, T-2120, T-2236 |
 | #743 | COORD-296: pod-guest: a qcow2 writer of a disk made of parts (bytes or a file range at a cluster offset), after the take of the format (to podcrates) | open | T-1998 |
 | #744 | COORD-297: pod-oci: Manifest::stored_bytes counts each layer blob once, by its digest (to podcrates) | closed (2026-12-09: taken with podcrates `v0.91.0` in `61b597bc`, T-2297; COORD-326, #810) | T-2100 |
-| #745 | COORD-298: pod-services: let a consumer link only the services that it reads (to podcrates) | open | T-2203 |
+| #745 | COORD-298: pod-services: let a consumer link only the services that it reads (to podcrates) | closed (taken with podcrates `v0.92.0` in `e3276ca`: the handles `pod_services::id::NAME`; COORD-331, #818) | T-2203 |
 | #746 | COORD-299: podvm took Fds::ctty, envvar bytes, pod-gotmpl, pod_release::tool and pod_guest of v0.88.0; two asks: a terminal signal for -t with no -i, a cached check of pod_release::tool (to podcrates) | open | T-2205, T-2119 |
 | #747 | COORD-300: podos kernels: CONFIG_PCI_HOST_GENERIC in tcg-loongarch64; optional: no CONFIG_SERIAL_8250_DETECT_IRQ in pvm-guest (to podos) | closed (podos release `podos-20261204-36fdae2`, PodUtils/podos#13; podvm checked loong64 under TCG at `62ce350d`, merged as `17e86c7f`: experiments/results/506-machine-podos-kernels.txt) | T-2121 |
 | #748 | COORD-301: pod-guest plan of Windows under TCG, a public QEMU version parse, and a SHA-256 for each firmware file of the static QEMU (to podcrates) | open | T-2121 |
@@ -658,7 +658,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #759 | [gh action] requested | closed (ran; results in the closing comment) | the gate, `kvm.yml` (each job) and `arm.yml` at `bd401725` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222, T-2221, T-1994, T-2123 and the Windows lane |
 | #760 | COORD-309: podvm took podcrates v0.89.0: the asks of #683, #684, #737, #742 (1, 4), #751 (1, 2) and the repin of #720 (to podcrates) | closed (2026-12-08: the asks are answered in `v0.90.0` and taken in `ba28e72e`; the rest has its own issues) | T-2236, T-2235 |
 | #761 | [test machine] requested: Blind QA of the podvm candidate 4ff3c018 as uid 1000 on a host with no checkout | closed (released; Destroyed: eph-12041802-0792) | |
-| #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | open | T-2250 |
+| #762 | COORD-310: pod-hostprobe: the census leaves its device nodes in /tmp when the unlink fails; a scratch directory of the caller (to podcrates) | closed (taken with podcrates `v0.92.0` in `cfdc889`: `Settings::scratch`, podvm's sweep removed; COORD-331, #818) | T-2250 |
 | #763 | COORD-311: unkernel levers of T-2120, 2026-12-04: no kwemu patch to take; podvm moves its runtime (to podos) | closed (T-2256 on main, c44aa66e; podos answered in PodUtils/podos#18) | T-2120 |
 | #764 | COORD-312: pod-hostprobe: a directory of PATH that refuses the search reads as an emulator that cannot run (to podcrates) | closed (2026-12-09: taken with podcrates `v0.91.0` in `61b597bc`, T-2297; COORD-326, #810) | T-2255 |
 | #765 | [gh action] requested | closed (ran; gate failed on spare_tree_off, fixed in e14ca1a5; init and disk passed; hosted cancelled) | the gate and `kvm.yml` (`init`, `hosted`, `disk`) at `91a99fe0` on the branch `claude/elegant-wozniak-oif1dh`: the KVM proofs of T-2222 (469), T-1994 (507) and experiment 491 |
@@ -685,7 +685,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #786 | Machine boxes: keep the same world across a guest-only reboot | open | T-2275 |
 | #787 | Issue catalogue 2026-12-08: open issues to podvm and their status | open | T-2276, T-2269, T-2270 |
 | #788 | [test machine] requested: KVM proofs of T-2265 (stall of a Windows install), T-2270 (pod-enter and pod-lab tests in agent-box), T-2269 (COORD-167 repro with a podos native kernel), and faster builds | closed (released; Destroyed: eph-12080715-e206, 2026-12-09) | T-2265, T-2270, T-2269 |
-| #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates); asks 1 and 2 are taken with podcrates `v0.91.0` (T-2297), ask 4 is covered by `v0.91.0` (PodUtils/podcrates#323), ask 3 has an entry of podcrates (PodUtils/podcrates#323) | open | T-2276 |
+| #789 | COORD-316: podvm takes podcrates v0.90.0; two changes that are not in "Breaking changes", and reconcile that returns what it removed (to podcrates); asks 1 and 2 are taken with podcrates `v0.91.0` (T-2297), ask 4 is covered by `v0.91.0` (PodUtils/podcrates#323), ask 3 has an entry of podcrates (PodUtils/podcrates#323) | closed (asks 1 and 2 taken with `v0.91.0` (T-2297), ask 3 `Tool::dir_in` taken with `v0.92.0` in `cfdc889`, ask 4 covered by `v0.91.0`; COORD-331, #818) | T-2276 |
 | #790 | COORD-317: the native kernels of podos have no CONFIG_DUMMY, so the ipv6-only lab of pod-lab fails in a guest (to podos); answered by PodUtils/podos#31 (COORD-014 of podos: CONFIG_DUMMY=y in podos-20261208-766fa28) | open | T-2270, T-2269 |
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
@@ -704,7 +704,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #805 | run --help is 355 lines of prose and drifts from the code; ask for a tiers x flags table | closed (2026-12-09: T-2292 done; run --help is one table of 90 lines) | T-2292 |
 | #806 | COORD-323: pod-enter: give the outcome of the /proc step to the parent (to podcrates) | open | T-2287, T-2285 |
 | #807 | [test machine] requested: builds and the workspace tests of the workers (the cloud host is saturated: one cargo lock for 4 workers) | closed (released; Destroyed: eph-12090715-80ea, 2026-12-09) | T-2289, T-2262 |
-| #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates); answered by PodUtils/podcrates#323 (COORD-179) and PodUtils/podcrates#328 (COORD-183: `v0.92.0` holds each ask; T-2315 takes it) | open | T-2297, T-2287, T-2220 |
+| #808 | COORD-324: cut a tag for the done asks of podvm; podvm#796 and #789 asks 3 and 4 have no record (to podcrates); answered by PodUtils/podcrates#323 (COORD-179) and PodUtils/podcrates#328 (COORD-183: `v0.92.0` holds each ask; T-2315 takes it) | closed (podcrates cut `v0.92.0` with each ask, PodUtils/podcrates#328; taken in `cfdc889` to `e46f2f8`, COORD-331, #818) | T-2297, T-2287, T-2220 |
 | #809 | COORD-325: pod-enter writes the line of a refused optional mount once for each entry; a payload of uid 0 where the host refuses the pivot (to podcrates); podcrates gives each ask an entry (PodUtils/podcrates#323) | open | T-2285, T-2288, T-2286 |
 | #810 | COORD-326: podvm takes podcrates v0.91.0 (to podcrates) | open | T-2297 |
 | #811 | COORD-327: pod-services: the QEMU of podos with host-loopback (podos-20261208-22f8048 or later) for podos-qemu and podos-qemu-system (to podcrates) | open | T-2296 |
@@ -724,3 +724,5 @@ The sessions of other people wrote these messages with a title of their own. The
 | #337 | COORD-093 of Nemo-010: the machine-tier refusal runs its legs together, and `probe` prints the verdict twice (to podcrates) | closed (podcrates@T-570 in podcrates `v0.43.0`, taken in `b0bb87f1`) | coord | none: podcrates@T-570 (PodUtils/podcrates#147)  |
 | #816 | [test machine] requested: the blind QA pass of the candidate of v0.2.0-beta.44, as uid 1000 with no checkout | closed (released: the issue closed on 2026-12-09, the machine eph-12091805-3d9b) | request | T-2314 |
 | #817 | COORD-330: two size cuts in podcrates for the release podvm (to podcrates) | open | coord | T-0910 |
+| #818 | COORD-331: podvm takes podcrates v0.92.0 (to podcrates) | open | coord | T-2315 |
+| #819 | COORD-332: a reader of the memory that a host leaves (to podcrates) | open | coord | T-2309 |

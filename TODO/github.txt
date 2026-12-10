@@ -634,7 +634,7 @@
 742 issue open
 743 issue open
 744 issue closed
-745 issue open
+745 issue closed
 746 issue open
 747 issue closed
 748 issue open
@@ -651,7 +651,7 @@
 759 issue closed
 760 issue closed
 761 issue closed
-762 issue open
+762 issue closed
 763 issue closed
 764 issue closed
 765 issue closed
@@ -678,7 +678,7 @@
 786 issue open
 787 issue open
 788 issue closed
-789 issue open
+789 issue closed
 790 issue open
 791 issue closed
 792 issue open
@@ -697,7 +697,7 @@
 805 issue closed
 806 issue open
 807 issue closed
-808 issue open
+808 issue closed
 809 issue open
 810 issue open
 811 issue open
@@ -707,3 +707,5 @@
 815 issue open
 816 issue closed
 817 issue open
+818 issue open
+819 issue open
