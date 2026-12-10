@@ -190,6 +190,32 @@ pub fn delegated() -> bool {
     podvm_probe::cgroup::probe().verdict.is_delegated()
 }
 
+/// The spec of a new box with the size of the host for each limit that it
+/// does not hold (TODO/cli.md T-2309). One line on stderr where the rung
+/// cannot hold the size.
+pub fn sized(spec: &super::record::Spec, route: super::rung::Route) -> super::record::Spec {
+    let place = match route {
+        super::rung::Route::Machine => Place::Guest,
+        super::rung::Route::Host => Place::Native {
+            delegated: delegated(),
+        },
+    };
+    let mut out = spec.clone();
+    match decide(
+        &Facts::read(),
+        place,
+        spec.cpus.is_some(),
+        spec.memory.is_some(),
+    ) {
+        Size::Given { cpus_milli, memory } => {
+            out.cpus = out.cpus.or(cpus_milli);
+            out.memory = out.memory.or(memory);
+        }
+        Size::None(why) => eprintln!("podvm box: {why}"),
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

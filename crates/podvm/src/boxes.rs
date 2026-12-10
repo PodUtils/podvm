@@ -18,6 +18,9 @@ mod config; // TODO/cli.md T-2274
 mod config_paths;
 #[cfg(test)]
 mod config_tests;
+mod data; // TODO/cli.md T-2306
+#[cfg(test)]
+mod data_tests;
 mod keep;
 mod name;
 mod podos; // TODO/cli.md T-2308
@@ -36,6 +39,7 @@ mod size; // TODO/cli.md T-2309
 mod tests;
 mod usage;
 mod verbs; // TODO/cli.md T-2310
+mod verbs_data;
 mod verbs_more;
 #[cfg(test)]
 mod verbs_tests;
@@ -402,6 +406,11 @@ fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
             .unwrap_or_default(),
         allow_degraded: a.allow_degraded,
         profile: profile_of(a, loaded, profile::Profile::default()),
+        // T-2306: the data of the box, `["~"]` where the file names none.
+        persist: loaded
+            .and_then(|l| l.repo.persist.clone())
+            .unwrap_or_else(data::default_persist),
+        persist_size: loaded.and_then(|l| l.repo.persist_size),
         ..spec
     }
 }

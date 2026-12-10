@@ -6,7 +6,7 @@ usage: podvm box [--name NAME] [--image IMAGE] [--bundle DIR] [--trust TRUST]
                  [--allow-degraded] [--kernel KERNEL] [--allow-emulation]
                  [-- COMMAND [ARG...]]
        podvm box up | new | attach | ls | stat | exec | stop | start | rm | logs
-                 | restart | cp [OPTIONS]
+                 | restart | cp | volumes | rebuild [OPTIONS]
 
 Runs COMMAND in the box of the current directory, or /bin/sh where no
 COMMAND is given. The exit code is the exit code of COMMAND.
@@ -99,9 +99,27 @@ rung, and why it stopped. A box that podvm box stop stopped is refused
 until podvm box start; a box that stopped in another way starts again.
 A guest of the machine tier has the image as its root, so a box on the
 machine tier that stopped gets a new guest of its directory and image:
-only the directory stays.
-A signal or an error during the make of a box removes its container and
-its record.
+only the directory and the data stay.
+A signal or an error during the make of a box removes its container, the
+data that the make made, and its record.
+
+The data of a box: box.persist of .podvm.toml (default [\"~\"], the home
+/root: podvm box runs each command as root) names the paths of the box
+that stay apart from its container or guest. Each path under ~ is one
+part, with a key (home for ~, home_.cargo for ~/.cargo), in the store
+under box-data/NAME: on the machine tier a data disk KEY.img (podvm disk
+create, box.persist_size bytes, default 8 GiB and at most a quarter of
+the free space), which run --disk attaches; on another rung a directory
+KEY (mode 0700), which run -v binds. A new part starts empty and hides
+what the image has at its path. A path under the directory of the box
+needs no part: the directory stays on the host. podvm box rm --keep-data
+keeps the data, and the next podvm box of the name takes it; podvm box
+rebuild makes the container or guest again and keeps it; podvm box
+volumes lists it. A part that is a link, of another user or that others
+can write, a new disk that the host has no space for (the line names
+the size and the free bytes), and data of the other kind (a directory
+for a guest, a disk for a container) are refused with one line and exit
+125.
 
 .podvm.toml: podvm box reads the file in the current directory, or in
 the nearest parent up to the root of the git repository (the first
@@ -121,6 +139,8 @@ outside this schema is refused:
   [box] trust = \"untrusted\"      the trust (--trust goes over it)
   [box] kernel_policy = \"own\"    the profile (--kernel goes over it)
   [box] allow_emulation = true   admit an emulated guest
+  [box] persist = [\"~\", \"target\"] the data of the box (default [\"~\"])
+  [box] persist_size = \"8g\"      the bytes of each new data disk
 
 Each path binds at the same path. A path with `..`, an absolute path and
 a path through a symbolic link are refused. podvm runs no command of the
@@ -137,10 +157,12 @@ ENV. A refusal is one line and exit 125, before the store opens.
   exec    run a command in a box
   stop    stop a box; podvm box start starts it again
   start   start a box
-  rm      remove a box and its record
+  rm      remove a box, its data (not with --keep-data) and its record
   logs    print the log of a box (-f, --tail N)
   restart stop a box and start it again
   cp      copy a file between the host and a box (NAME:PATH or :PATH)
+  volumes list the data of the boxes
+  rebuild make the container or guest of a box again, with its data
 
 `podvm box VERB --help` prints the usage of VERB. The help and a bad flag
 make no file.

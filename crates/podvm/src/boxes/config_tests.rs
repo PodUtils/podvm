@@ -48,6 +48,22 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
             "`box.kernel_policy` must be a string",
         ),
         ("[box]\nallow_emulation = \"yes\"", "`box.allow_emulation`"),
+        // T-2306: the data of the box.
+        (
+            "[box]\npersist = [\"/etc\"]",
+            "`box.persist` entry \"/etc\"",
+        ),
+        ("[box]\npersist = [\"~/../x\"]", "`box.persist` entry"),
+        (
+            "[box]\npersist = [\"~\", \"~\"]",
+            "a second path with the key home",
+        ),
+        ("[box]\npersist = \"~\"", "array of strings"),
+        ("[box]\npersist_size = \"1m\"", "`box.persist_size`"),
+        (
+            "[box]\npersist_size = true",
+            "`box.persist_size` must be a string",
+        ),
         ("[os]\npodos = \"agent-box:dev\"", "`os.podos` is a key"),
         ("[box]\nmounts = [\"/etc\"]", "is absolute"),
         ("[box]\nmounts = [\"../x\"]", "holds `..`"),
@@ -111,7 +127,8 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
 fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
     let text = "schema = 1\nname = \"b1\"\n[os]\nimage = \"alpine:3\"\n[box]\n\
                 siblings = [\"podcrates\"]\nmounts = [\"./sub/\", \".\"]\n\
-                trust = \"untrusted\"\nkernel_policy = \"own\"\nallow_emulation = true\n[env.set]\nX = \"hi\"\nA = \"\"\n[limits]\nmemory = \"1g\"\ncpus = 1.5\n\
+                trust = \"untrusted\"\nkernel_policy = \"own\"\nallow_emulation = true\n\
+                persist = [\"~/.cargo\", \"target\"]\npersist_size = \"1g\"\n[env.set]\nX = \"hi\"\nA = \"\"\n[limits]\nmemory = \"1g\"\ncpus = 1.5\n\
                 [caps]\nmax_cpus = 64\n";
     let r = parse(text.as_bytes()).unwrap();
     assert_eq!(
@@ -127,6 +144,8 @@ fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
             trust: Some(super::select::Trust::Untrusted),
             kernel: Some(super::profile::Kernel::Own),
             allow_emulation: Some(true),
+            persist: Some(vec!["~/.cargo".into(), "target".into()]),
+            persist_size: Some(1 << 30),
             notes: vec![
                 "`[caps]` is ignored: a file of a repository cannot set a ceiling of the host"
                     .into()

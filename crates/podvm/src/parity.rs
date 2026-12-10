@@ -1,19 +1,15 @@
-//! The verb and flag parity table, as DATA.
+//! The verb and flag parity table, as DATA ([`TODO/cli.md`](../../../TODO/cli.md) T-0801,
+//! `TOOL.md` section 6.8).
 //!
-//! [`TODO/cli.md`](../../../TODO/cli.md) T-0801, `TOOL.md` section 6.8.
+//! ⭐ **A tool that needs its user to learn its differences has not replaced anything.**
+//! Thousands of agents reach for `docker` because it is the only container language they
+//! know, so the differences have to be enumerable rather than discoverable: `podvm system
+//! info --format '{{json .Parity}}'` prints this table, and a caller decides from it first.
 //!
-//! ⭐ **A tool that needs its user to learn its differences has not replaced
-//! anything.** Thousands of agents reach for `docker` because it is the only
-//! container language they know, so the differences have to be enumerable
-//! rather than discoverable: `podvm system info --format '{{json .Parity}}'`
-//! prints this table, and a caller decides from it before running anything.
-//!
-//! ⛔ **This is the table, not a description of one.** The parsers ask it
-//! whether a flag exists, so a flag with no row here is refused by the parser
-//! with a message saying the table has no row for it, rather than quietly
-//! working. That is what makes "the flag exists and is unlisted" impossible
-//! instead of merely discouraged.
-//! The posture of the table is `dockless`'s ([`status`]).
+//! ⛔ **This is the table, not a description of one.** The parsers ask it whether a flag
+//! exists, so a flag with no row here is refused by the parser with a message saying the
+//! table has no row for it, rather than quietly working. That makes "the flag exists and is
+//! unlisted" impossible, not merely discouraged. The posture is `dockless`'s ([`status`]).
 
 mod status; // the statuses and the row of the table
 pub use status::{Row, Status};
@@ -99,17 +95,21 @@ pub const TABLE: &[Row] = &[
     Row { verb: "box exec", flag: Option::None, status: Native, note: "podvm's own: runs a command in the box NAME (default: the box of the current directory) in its directory, with exec; the exit code is the command's; a box that box stop stopped is refused with the line start it with: podvm box start NAME, and a box that stopped in another way starts first (TODO/cli.md T-2310)" },
     Row { verb: "box stop", flag: Option::None, status: Native, note: "podvm's own: stops the box NAME with stop and writes in its record that its user stopped it, so that box exec refuses it until box start (TODO/cli.md T-2310)" },
     Row { verb: "box start", flag: Option::None, status: Native, note: "podvm's own: starts the box NAME with start and clears the reason of the stop; a record with no container makes the box again from the record (TODO/cli.md T-2310)" },
-    Row { verb: "box rm", flag: Option::None, status: Native, note: "podvm's own: removes the box NAME with rm -f, then its record; the directory stays (TODO/cli.md T-2310)" },
+    Row { verb: "box rm", flag: Option::None, status: Native, note: "podvm's own: removes the box NAME with rm -f, then its data (the directories or the data disks of box.persist in the store), then its record; the directory stays; data with no record (an earlier --keep-data) is removed by NAME (TODO/cli.md T-2310, T-2306)" },
     Row { verb: "box exec", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
     Row { verb: "box stop", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
     Row { verb: "box start", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
-    Row { verb: "box rm", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box rm", flag: Some("--name, --keep-data, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; --keep-data keeps the data of the box, and the next make of NAME takes it again; -h prints this verb's usage and exits 0" },
     Row { verb: "box logs", flag: Option::None, status: Native, note: "podvm's own: prints the log of the box NAME (default: the box of the current directory) with logs; a stopped box has its log, and the exit code is the one of logs (TODO/cli.md T-2310)" },
     Row { verb: "box logs", flag: Some("--name, -f, --follow, --tail, -h, --help"), status: Native, note: "the box NAME as the operand NAME; -f follows the log and --tail N (a number or all) prints the last N lines, as logs; -h prints this verb's usage and exits 0" },
     Row { verb: "box restart", flag: Option::None, status: Native, note: "podvm's own: stops the box NAME where it runs, then starts it, as box stop and box start do; the reason of the stop in its record is cleared (TODO/cli.md T-2310)" },
     Row { verb: "box restart", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME as the operand NAME; -h prints this verb's usage and exits 0" },
     Row { verb: "box cp", flag: Option::None, status: Native, note: "podvm's own: copies between the host and the box NAME:PATH, or :PATH for the box of the current directory, with cp; a box that stopped by itself starts first, and a box that box stop stopped is refused with the line start it with: podvm box start NAME (TODO/cli.md T-2310)" },
     Row { verb: "box cp", flag: Some("--name, -r, --recursive, -h, --help"), status: Native, note: "the box of :PATH; -r copies a directory tree, as cp -r; -h prints this verb's usage and exits 0" },
+    Row { verb: "box volumes", flag: Option::None, status: Native, note: "podvm's own: lists the data of each box of the store, or of the box NAME: the key, the path in the box, the kind (dir or disk), the size, the bytes on the host and the source; data with no record of its box shows the path - (TODO/cli.md T-2306, T-2310)" },
+    Row { verb: "box volumes", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box rebuild", flag: Option::None, status: Native, note: "podvm's own: removes the container or the machine of the box NAME with rm -f and makes it again with run -d from its record (the binds, the environment, the CPUs, the memory, the trust and the profile), with the data of the box (TODO/cli.md T-2306, T-2310)" },
+    Row { verb: "box rebuild", flag: Some("--name, --image, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; --image IMAGE: the image of the new container or machine, which the record keeps; -h prints this verb's usage and exits 0" },
     Row { verb: "lab", flag: Option::None, status: Native, note: "podvm's own: profiles, run and check make a hostile host class on this host with no root (bind-denied, getsockname-denied, userns-off, small-tmp, noexec-tmp, inherited-fds; TODO/net.md T-1916); a network lab in one guest: scenarios and plan run on the host with the offline part of pod-netlab, and up, down, check, try and matrix refuse until its guest parts exist (TODO/net.md T-1662)" },
     Row { verb: "lab", flag: Some("--stack, --nat, --nat-flags, --policy, --tcp, --udp, --no-dns, --broken, --mtu, --icmp, --ping, --delay, --loss, --rate, --dnat, --hairpin, --nat64, --dns64, --cgnat"), status: Native, note: "the knobs of sand-net for lab plan, checked by pod-netlab: each range and each contradiction refuses by name" },
     Row { verb: "lab", flag: Some("--allow-connect"), status: Native, note: "lab run: a TCP connect to each port stays allowed where a part of the profile refuses each TCP connect (bind-denied): the proxy of a host whose only way out is that proxy (TODO/net.md T-1916)" },

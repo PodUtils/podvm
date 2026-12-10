@@ -46,6 +46,8 @@ const BOX: &[&str] = &[
     "trust",
     "kernel_policy",
     "allow_emulation",
+    "persist",
+    "persist_size",
 ];
 const ENV: &[&str] = &["set"];
 const LIMITS: &[&str] = &["memory", "cpus"];
@@ -61,7 +63,6 @@ pub const LATER: &[&str] = &[
     "os.kernel",
     "os.format",
     "os.init",
-    "box.persist",
     "box.ttl",
     "box.idle_timeout",
     "box.workspace_mode",
@@ -96,6 +97,10 @@ pub struct Repo {
     pub kernel: Option<super::profile::Kernel>,
     /// `box.allow_emulation` (TODO/cli.md T-2312).
     pub allow_emulation: Option<bool>,
+    /// `box.persist` (TODO/cli.md T-2306); `None`: the default.
+    pub persist: Option<Vec<String>>,
+    /// `box.persist_size`, in bytes.
+    pub persist_size: Option<u64>,
     /// The lines of what podvm ignored.
     pub notes: Vec<String>,
 }
@@ -165,6 +170,12 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
             })
             .transpose()?;
         r.allow_emulation = boolean(b, "box", "allow_emulation")?;
+        if b.contains_key("persist") {
+            let words = strings(b, "box", "persist")?;
+            super::data::parts(&words)?;
+            r.persist = Some(words);
+        }
+        r.persist_size = number(b, "box", "persist_size", &crate::number::DISK_SIZE)?;
         r.siblings.dedup();
         r.mounts.dedup();
     }
@@ -176,8 +187,8 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
     }
     if let Some(l) = want_table(&t, "limits")? {
         only_in(l, "limits", LIMITS, "")?;
-        r.memory = number(l, "memory", &crate::number::MEMORY)?;
-        r.cpus = number(l, "cpus", &crate::number::CPUS)?;
+        r.memory = number(l, "limits", "memory", &crate::number::MEMORY)?;
+        r.cpus = number(l, "limits", "cpus", &crate::number::CPUS)?;
     }
     Ok(r)
 }
@@ -338,9 +349,15 @@ fn env(set: &Table) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
-/// A number of `limits`, a string or an integer, through its rule of
-/// `crate::number` (the rule of `run --memory` or `run --cpus`).
-fn number(l: &Table, key: &str, rule: &crate::number::Rule) -> Result<Option<u64>, String> {
+/// A number of `limits` or `box`, a string or an integer, through its
+/// rule of `crate::number` (the rule of `run --memory`, `run --cpus` or
+/// `disk create --size`).
+fn number(
+    l: &Table,
+    table: &str,
+    key: &str,
+    rule: &crate::number::Rule,
+) -> Result<Option<u64>, String> {
     let raw = match l.get(key) {
         None => return Ok(None),
         Some(Value::String(s)) => s.clone(),
@@ -348,14 +365,14 @@ fn number(l: &Table, key: &str, rule: &crate::number::Rule) -> Result<Option<u64
         Some(Value::Float(f)) if key == "cpus" => f.to_string(),
         Some(other) => {
             return Err(format!(
-                "`limits.{key}` must be a string or a number, not {}",
+                "`{table}.{key}` must be a string or a number, not {}",
                 article(other)
             ));
         }
     };
     crate::number::check(rule, &raw)
         .map(Some)
-        .map_err(|e| format!("`limits.{key}`: {e}"))
+        .map_err(|e| format!("`{table}.{key}`: {e}"))
 }
 
 /// `limits.cpus` as `run --cpus` takes it: thousandths as a decimal.

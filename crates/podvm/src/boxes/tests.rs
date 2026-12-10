@@ -7,6 +7,7 @@ use super::keep::{binds, enter_argv, machine_binds, make_argv};
 use super::name::{of_dir, refusal, slug};
 use super::record::Spec;
 use super::rung::{banner, grade, Route};
+use super::verbs_up::first_free;
 
 /// The route of a box with the default trust on `l` (TODO/cli.md T-2307).
 fn route(l: &pod_hostprobe::ladder::Ladder) -> Route {
@@ -187,7 +188,7 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
 #[test]
 fn the_argv_of_each_step_is_a_verb_of_podvm() {
     let img = Spec::of_image("img:1");
-    let made = make_argv("box-p-abc123", "/w/p", &img, Route::Host);
+    let made = make_argv("box-p-abc123", "/w/p", &img, Route::Host, &[]);
     assert_eq!(
         made,
         s(&[
@@ -204,7 +205,7 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
             "2147483647"
         ])
     );
-    let machine = make_argv("b", "/w/p", &img, Route::Machine);
+    let machine = make_argv("b", "/w/p", &img, Route::Machine, &[]);
     assert!(machine.contains(&"--podvm-tier=machine".to_string()));
     assert_eq!(machine.last().map(String::as_str), Some("2147483647"));
     // T-2274: the spec of a .podvm.toml; each value is one word after its
@@ -219,7 +220,7 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
         config: Some("/w/p/.podvm.toml".into()),
         ..Spec::default()
     };
-    let full = make_argv("b", "/w/p", &spec, Route::Host);
+    let full = make_argv("b", "/w/p", &spec, Route::Host, &[]);
     assert_eq!(
         full,
         s(&[
@@ -246,7 +247,7 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
         ])
     );
     // The machine tier refuses --podvm-volume-base.
-    let full_m = make_argv("b", "/w/p", &spec, Route::Machine);
+    let full_m = make_argv("b", "/w/p", &spec, Route::Machine, &[]);
     assert!(!full_m.iter().any(|a| a.starts_with("--podvm-volume-base")));
     // A guest takes its size as RAM and whole vCPUs (T-2309).
     assert!(full_m.contains(&"--podvm-mem=1073741824".to_string()));
@@ -406,6 +407,37 @@ fn the_route_and_the_line_come_from_the_ladder() {
             banner("b", rung, g.as_deref(), new),
             format!("podvm box: b: {want}"),
             "{rung} {machine:?}"
+        );
+    }
+}
+
+/// TODO/cli.md T-2310: `podvm box new` with no NAME: the first free name
+/// of BASE-2 to BASE-99 that is a name of a container.
+#[test]
+fn a_new_box_takes_the_first_free_name() {
+    let long = "b".repeat(62);
+    // (the base, the names that are taken, the name)
+    let cases: Vec<(&str, Vec<String>, Option<String>)> = vec![
+        ("box-p-abc123", vec![], Some("box-p-abc123-2".into())),
+        (
+            "box-p-abc123",
+            vec!["box-p-abc123-2".into(), "box-p-abc123-3".into()],
+            Some("box-p-abc123-4".into()),
+        ),
+        ("b", (2..=99).map(|i| format!("b-{i}")).collect(), None),
+        // 62 bytes and `-2` is 64, the longest name; `-10` is 65.
+        (&long, vec![], Some(format!("{long}-2"))),
+        (
+            &long,
+            (2..=9).map(|i| format!("{long}-{i}")).collect(),
+            None,
+        ),
+    ];
+    for (base, taken, want) in cases {
+        assert_eq!(
+            first_free(base, |c| taken.iter().any(|t| t == c)),
+            want,
+            "{base}"
         );
     }
 }

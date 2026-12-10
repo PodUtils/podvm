@@ -86,13 +86,21 @@ pub fn find(store: &podvm_image::Store, name: &str, dir: &str) -> Result<Option<
 /// is one word after its flag, and the image comes after each flag, so no
 /// value of a `.podvm.toml` is read as a flag. The machine tier refuses
 /// `--podvm-volume-base`: there the check of `config_paths::place` is
-/// the only one.
-pub fn make_argv(name: &str, dir: &str, spec: &Spec, route: rung::Route) -> Vec<String> {
-    let mut v: Vec<String> = ["run", "-d", "--name", name, "-v"]
+/// the only one. `data` (the binds or disks of `data::ready`) comes
+/// before the bind of the directory, which goes over it.
+pub fn make_argv(
+    name: &str,
+    dir: &str,
+    spec: &Spec,
+    route: rung::Route,
+    data: &[String],
+) -> Vec<String> {
+    let mut v: Vec<String> = ["run", "-d", "--name", name]
         .iter()
         .map(|s| s.to_string())
         .collect();
-    v.push(format!("{dir}:{dir}"));
+    v.extend(data.iter().cloned());
+    v.extend(["-v".to_string(), format!("{dir}:{dir}")]);
     for m in &spec.mounts {
         v.extend(["-v".to_string(), format!("{m}:{m}")]);
     }
@@ -188,6 +196,9 @@ pub enum Want {
     /// `podvm box new` (TODO/cli.md T-2310): make it; a box, a container
     /// or a machine of the name is refused.
     Make,
+    /// `podvm box rebuild`: remove the container or the machine and make
+    /// it again, with the data of the box.
+    Rebuild,
 }
 
 /// The line of a box that its user stopped (the rule of the issue).
@@ -196,32 +207,6 @@ pub fn refusal_of_stopped(name: &str) -> String {
         "podvm box: the box {name} was stopped with podvm box stop; start it with: podvm \
          box start {name}"
     )
-}
-
-/// The spec of a new box with the size of the host for each limit that it
-/// does not hold (TODO/cli.md T-2309). One line on stderr where the rung
-/// cannot hold the size.
-fn sized(spec: &Spec, route: rung::Route) -> Spec {
-    let place = match route {
-        rung::Route::Machine => size::Place::Guest,
-        rung::Route::Host => size::Place::Native {
-            delegated: size::delegated(),
-        },
-    };
-    let mut out = spec.clone();
-    match size::decide(
-        &size::Facts::read(),
-        place,
-        spec.cpus.is_some(),
-        spec.memory.is_some(),
-    ) {
-        size::Size::Given { cpus_milli, memory } => {
-            out.cpus = out.cpus.or(cpus_milli);
-            out.memory = out.memory.or(memory);
-        }
-        size::Size::None(why) => eprintln!("podvm box: {why}"),
-    }
-    out
 }
 
 /// Make the box `name` in a provision (TODO/cli.md T-2306): the container
@@ -243,13 +228,15 @@ fn make(
     // T-2307: the rung under the trust of the spec, or exit 79. T-2317:
     // a guest fetches the store QEMU here, before the provision.
     let (route, ladder) = super::select::route_for(&mut findings, Some(store.root()), spec, true)?;
-    let spec = &sized(spec, route);
+    let spec = &size::sized(spec, route);
     // T-2308: the agent-box image of the pinned podos set, loaded once.
     if spec.image == super::podos::IMAGE {
         super::podos::ready(store).map_err(fail)?;
     }
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
-    let argv = make_argv(name, dir, spec, route);
+    // T-2306: the data of the box, kept or new; a new part is a resource.
+    let data = super::data::ready(&guard, store.root(), name, dir, spec, route).map_err(fail)?;
+    let argv = make_argv(name, dir, spec, route, &data.argv);
     let gone = name.to_string();
     // T-2312: with no emulation in the profile, a guest runs on KVM or
     // fails with its own error; the machine tier does not fall back to TCG.
@@ -281,6 +268,7 @@ fn make(
         rung: kept.rung.clone(),
         created: record::now(),
         stopped: None,
+        data: data.kind,
     };
     let (root, gone) = (store.root().to_path_buf(), name.to_string());
     guard
@@ -314,7 +302,10 @@ pub fn ready(
     let mut size_words = rec
         .as_ref()
         .and_then(|r| size::words(r.spec.cpus, r.spec.memory));
-    let found = find(store, name, dir).map_err(fail)?;
+    let found = match find(store, name, dir).map_err(fail)? {
+        Some(_) if want == Want::Rebuild => remove(name, "of the rebuild").map(|()| None)?,
+        f => f,
+    };
     if want == Want::Make && (rec.is_some() || found.is_some()) {
         eprintln!(
             "podvm box new: the store holds a box, a container or a machine with the name \
@@ -416,6 +407,7 @@ pub fn ready(
                 rung: kept.rung.clone(),
                 created: record::now(),
                 stopped: None,
+                data: None,
             },
         };
         if rec.as_ref() != Some(&want_rec) {
@@ -448,6 +440,13 @@ fn again(
          (TODO/machine.md T-1750); podvm box makes a new guest with the directory and the \
          image of the box, and a write of the old guest outside {dir} did not stay"
     );
+    remove(name, "of the stopped guest")?;
+    make(store, name, dir, spec)
+}
+
+/// `podvm rm -f NAME` of the container or the guest of a box; its data
+/// and its record stay. `Err` is the exit code; the line is on stderr.
+fn remove(name: &str, of: &str) -> Result<(), i32> {
     let rm = ["rm".to_string(), "-f".to_string(), name.to_string()];
     let code = step(&rm, false).map_err(|e| {
         eprintln!("podvm box: {e}");
@@ -455,12 +454,12 @@ fn again(
     })?;
     if code != 0 {
         eprintln!(
-            "podvm box: podvm rm -f {name} of the stopped guest ended with {code}; the record \
-             of the box stays, and `podvm box rm {name}` removes the box"
+            "podvm box: podvm rm -f {name} {of} ended with {code}; the record of the box \
+             stays, and `podvm box rm {name}` removes the box"
         );
         return Err(code);
     }
-    make(store, name, dir, spec)
+    Ok(())
 }
 
 /// Replace this process with `podvm ARGS`: the terminal, the pipes and the

@@ -8,6 +8,23 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### The data of a box: `box.persist`, `rm --keep-data`, `volumes`, `rebuild`, 2026-12-10
+
+Record: T-2306, T-2310, T-2274, T-2110.
+Deployed: not deployed; no version change.
+
+`podvm box` keeps the data of a box apart from its container or guest:
+`box.persist` of `.podvm.toml` (default `["~"]`, the home `/root`) gives
+one part for each path under `~`, in the store under `box-data/NAME/`: a
+data disk of `podvm disk create` that `--disk` attaches on the machine
+tier, or a directory that `-v` binds on another rung. `box.persist_size`
+sets the size of a new disk (default 8 GiB, at most a quarter of the free
+space). `podvm box rm --keep-data` keeps the data, and the next make of
+the name takes it; `podvm box volumes [NAME]` lists it; `podvm box
+rebuild [NAME] [--image IMAGE]` makes the container or guest again from
+the record and keeps it. A full disk and a part of another user are
+refused with one line and exit 125. The record of a box has schema 5.
+
 ## 0.2.0-beta.45 (2026-12-10)
 
 ### Known gaps: what the checks of 0.2.0-beta.45 prove, and what stays open, 2026-12-10

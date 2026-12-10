@@ -1,6 +1,7 @@
 //! TODO/cli.md T-2310: the usage of each verb of a box, which the help and
 //! the manual print, and the list of the verbs.
 
+use super::verbs_data::{REBUILD_USAGE, RM_USAGE, VOLUMES_USAGE};
 use super::verbs_more::{CP_USAGE, LOGS_USAGE, RESTART_USAGE};
 
 pub(crate) const LS_USAGE: &str = "\
@@ -51,17 +52,6 @@ directory and the image. A box on the machine tier gets a new guest in
 the same way (podvm rm -f, then podvm run -d), as the root of a guest is
 the image: only the directory stays. NAME is the box of the current
 directory where none is given. Prints NAME.
-
-  --name NAME  the box NAME
-  -h, --help   print this usage and exit 0
-";
-
-pub(crate) const RM_USAGE: &str = "\
-usage: podvm box rm [NAME | --name NAME]
-
-Removes the box NAME: podvm rm -f of its container or machine, also
-where it runs, then its record. The directory of the box stays. NAME is
-the box of the current directory where none is given. Prints NAME.
 
   --name NAME  the box NAME
   -h, --help   print this usage and exit 0
@@ -153,7 +143,7 @@ given. The box needs no start.
 ";
 
 /// The verbs: the word, the usage.
-pub const VERBS: [(&str, &str); 12] = [
+pub const VERBS: [(&str, &str); 14] = [
     ("up", UP_USAGE),
     ("new", NEW_USAGE),
     ("attach", ATTACH_USAGE),
@@ -166,6 +156,8 @@ pub const VERBS: [(&str, &str); 12] = [
     ("logs", LOGS_USAGE),
     ("restart", RESTART_USAGE),
     ("cp", CP_USAGE),
+    ("volumes", VOLUMES_USAGE),
+    ("rebuild", REBUILD_USAGE),
 ];
 
 /// The usage of the verb `word`, or `None` where box has no such verb.

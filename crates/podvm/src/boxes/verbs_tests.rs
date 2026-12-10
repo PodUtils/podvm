@@ -3,7 +3,6 @@
 
 use super::record::{Record, Spec, Stopped, SCHEMA};
 use super::verbs::{parse, table, Verb};
-use super::verbs_up::first_free;
 use super::verbs_usage::VERBS;
 use super::{parse as parse_box, Args, Mode, Parsed};
 
@@ -77,9 +76,75 @@ fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
         ("start", s(&["b1"]), Ok(Some(Verb::Start(n("b1"))))),
         ("start", s(&["-h"]), Ok(None)),
         ("start", s(&["--podvm-no-such-flag"]), Err(flag)),
-        ("rm", s(&["b1"]), Ok(Some(Verb::Rm(n("b1"))))),
+        (
+            "rm",
+            s(&["b1"]),
+            Ok(Some(Verb::Rm {
+                name: n("b1"),
+                keep_data: false,
+            })),
+        ),
         ("rm", s(&["--name="]), Err(flag)),
         ("rm", s(&["-f", "b1"]), Err(flag)),
+        // T-2306: the data of a box.
+        (
+            "rm",
+            s(&["--keep-data"]),
+            Ok(Some(Verb::Rm {
+                name: None,
+                keep_data: true,
+            })),
+        ),
+        (
+            "rm",
+            s(&["b1", "--keep-data"]),
+            Ok(Some(Verb::Rm {
+                name: n("b1"),
+                keep_data: true,
+            })),
+        ),
+        ("rm", s(&["--keep-data=yes"]), Err(flag)),
+        ("stop", s(&["--keep-data"]), Err(flag)),
+        ("volumes", s(&[]), Ok(Some(Verb::Volumes(None)))),
+        ("volumes", s(&["b1"]), Ok(Some(Verb::Volumes(n("b1"))))),
+        (
+            "volumes",
+            s(&["--name", "b1"]),
+            Ok(Some(Verb::Volumes(n("b1")))),
+        ),
+        ("volumes", s(&["b1", "b2"]), Err(cli)),
+        ("volumes", s(&["-q"]), Err(flag)),
+        ("volumes", s(&["--help"]), Ok(None)),
+        (
+            "rebuild",
+            s(&[]),
+            Ok(Some(Verb::Rebuild {
+                name: None,
+                image: None,
+            })),
+        ),
+        (
+            "rebuild",
+            s(&["b1", "--image", "alpine:3.20"]),
+            Ok(Some(Verb::Rebuild {
+                name: n("b1"),
+                image: n("alpine:3.20"),
+            })),
+        ),
+        (
+            "rebuild",
+            s(&["--image=alpine:3.20"]),
+            Ok(Some(Verb::Rebuild {
+                name: None,
+                image: n("alpine:3.20"),
+            })),
+        ),
+        ("rebuild", s(&["--image"]), Err(flag)),
+        ("rebuild", s(&["--image", "-x"]), Err(flag)),
+        ("rebuild", s(&["--image="]), Err(flag)),
+        ("rebuild", s(&["--keep-data"]), Err(flag)),
+        ("rebuild", s(&["--", "true"]), Err(cli)),
+        ("rm", s(&["--image", "x"]), Err(flag)),
         (
             "logs",
             s(&[]),
@@ -240,6 +305,7 @@ fn rec(stopped: Option<Stopped>) -> Record {
         rung: "namespace".into(),
         created: 1_765_000_000,
         stopped,
+        data: None,
     }
 }
 
@@ -263,8 +329,27 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let good = rec(Some(Stopped::User)).text();
     // (the change of the text, a word of the refusal)
     let cases: &[(&str, &str, &str)] = &[
-        ("\"schema\": 4", "\"schema\": 5", "schema 5"),
-        ("\"schema\": 4", "\"schema\": \"4\"", "no number \"schema\""),
+        ("\"schema\": 5", "\"schema\": 6", "schema 6"),
+        ("\"schema\": 5", "\"schema\": \"5\"", "no number \"schema\""),
+        // T-2306: the data of the box.
+        (
+            "\"data\": null",
+            "\"data\": \"volume\"",
+            "\"data\" is \"volume\"",
+        ),
+        ("\"data\": null", "\"data\": 1", "\"data\" is not text"),
+        (
+            "\"persist\": []",
+            "\"persist\": {}",
+            "\"persist\" is not a list",
+        ),
+        ("\"persist\": []", "\"persist\": [1]", "\"persist\" holds 1"),
+        ("\"persist\": []", "\"persist\": [\"/etc\"]", "box.persist"),
+        (
+            "\"persist_size\": null",
+            "\"persist_size\": \"8g\"",
+            "\"persist_size\" is not a number",
+        ),
         // T-2307: the trust of the box.
         ("\"trusted\"", "\"none\"", "\"trust\" is \"none\""),
         ("\"trusted\"", "1", "\"trust\" is not text"),
@@ -348,7 +433,10 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
             kernel: super::profile::Kernel::Own,
             allow_emulation: true,
         },
+        persist: vec!["~".into(), "~/.cargo".into(), "target".into()],
+        persist_size: Some(1 << 30),
     };
+    full.data = Some(super::data::Kind::Disk);
     assert_eq!(Record::parse(&full.text(), "box-p-abc123", "f"), Ok(full));
     // A record of schema 1 (T-2305) reads as a spec of its image alone.
     let one = "{\"schema\": 1, \"name\": \"box-p-abc123\", \"dir\": \"/w/p\", \"image\": \
@@ -359,6 +447,10 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let three = one.replacen("\"schema\": 1", "\"schema\": 3", 1);
     let r3 = Record::parse(&three, "box-p-abc123", "f").unwrap();
     assert_eq!(r3.spec.profile, super::profile::Profile::default());
+    // A record of schema 4 (T-2312) has no data.
+    let four = one.replacen("\"schema\": 1", "\"schema\": 4", 1);
+    let r4 = Record::parse(&four, "box-p-abc123", "f").unwrap();
+    assert_eq!((r4.spec.persist.len(), r4.data), (0, None));
 }
 
 #[test]
@@ -376,36 +468,5 @@ fn the_table_of_ls_aligns_each_column() {
     ];
     for (rows, want) in cases {
         assert_eq!(table(&rows), want);
-    }
-}
-
-/// `podvm box new` with no NAME: the first free name of BASE-2 to
-/// BASE-99 that is a name of a container.
-#[test]
-fn a_new_box_takes_the_first_free_name() {
-    let long = "b".repeat(62);
-    // (the base, the names that are taken, the name)
-    let cases: Vec<(&str, Vec<String>, Option<String>)> = vec![
-        ("box-p-abc123", vec![], Some("box-p-abc123-2".into())),
-        (
-            "box-p-abc123",
-            vec!["box-p-abc123-2".into(), "box-p-abc123-3".into()],
-            Some("box-p-abc123-4".into()),
-        ),
-        ("b", (2..=99).map(|i| format!("b-{i}")).collect(), None),
-        // 62 bytes and `-2` is 64, the longest name; `-10` is 65.
-        (&long, vec![], Some(format!("{long}-2"))),
-        (
-            &long,
-            (2..=9).map(|i| format!("{long}-{i}")).collect(),
-            None,
-        ),
-    ];
-    for (base, taken, want) in cases {
-        assert_eq!(
-            first_free(base, |c| taken.iter().any(|t| t == c)),
-            want,
-            "{base}"
-        );
     }
 }

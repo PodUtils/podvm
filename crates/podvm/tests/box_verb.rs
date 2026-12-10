@@ -119,6 +119,15 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "attach", "b1"], 125, "not a terminal"),
         (&["box", "stat", "--help"], 0, ""),
         (&["box", "stat", "--bogus"], 125, "--bogus"),
+        // TODO/cli.md T-2306: the data of a box.
+        (&["box", "rm", "--keep-data", "--help"], 0, ""),
+        (&["box", "rm", "--keep-data=1"], 125, "takes no value"),
+        (&["box", "volumes", "--help"], 0, ""),
+        (&["box", "volumes", "--bogus"], 125, "--bogus"),
+        (&["box", "volumes", "b1", "b2"], 1, "one word too many"),
+        (&["box", "rebuild", "-h"], 0, ""),
+        (&["box", "rebuild", "--image"], 125, "needs a value"),
+        (&["box", "rebuild", "--keep-data"], 125, "--keep-data"),
     ];
     for (args, code, word) in cases {
         let o = podvm(&work, &home, None, args);

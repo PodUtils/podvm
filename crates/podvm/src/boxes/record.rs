@@ -29,10 +29,12 @@ use serde_json::{json, Value};
 /// record of schema 1 as one with none of them. Schema 3 (T-2307) adds
 /// `trust` and `allow_degraded`; a record of schema 1 or 2 is trusted.
 /// Schema 4 (T-2312) adds `kernel_policy` and `allow_emulation`; a record
-/// of schema 1 to 3 has the profile `shared` with no emulation.
-pub const SCHEMA: u64 = 4;
+/// of schema 1 to 3 has the profile `shared` with no emulation. Schema 5
+/// (T-2306) adds `persist`, `persist_size` and `data`; a record of
+/// schema 1 to 4 has no data.
+pub const SCHEMA: u64 = 5;
 /// The schemas that this podvm reads.
-const READS: [u64; 4] = [1, 2, 3, SCHEMA];
+const READS: [u64; 5] = [1, 2, 3, 4, SCHEMA];
 /// The largest record that podvm reads, in bytes.
 pub const MOST: u64 = 64 * 1024;
 /// The most files of `boxes/` that `ls` reads.
@@ -94,6 +96,10 @@ pub struct Spec {
     pub allow_degraded: bool,
     /// The kernel contract of the box (TODO/cli.md T-2312).
     pub profile: super::profile::Profile,
+    /// `box.persist`: the paths of the data of the box (T-2306).
+    pub persist: Vec<String>,
+    /// `box.persist_size`: the bytes of each new data disk.
+    pub persist_size: Option<u64>,
 }
 
 impl Spec {
@@ -119,6 +125,8 @@ pub struct Record {
     /// The time of the make, in seconds since the epoch.
     pub created: u64,
     pub stopped: Option<Stopped>,
+    /// The kind of the data that the make gave the box; `None`: no data.
+    pub data: Option<super::data::Kind>,
 }
 
 impl Record {
@@ -148,6 +156,9 @@ impl Record {
             "allow_degraded": self.spec.allow_degraded,
             "kernel_policy": self.spec.profile.kernel.word(),
             "allow_emulation": self.spec.profile.allow_emulation,
+            "persist": self.spec.persist,
+            "persist_size": self.spec.persist_size,
+            "data": self.data.map(super::data::Kind::word),
             "created": self.created,
             "stopped_reason": self.stopped.map(Stopped::word),
         });
@@ -196,6 +207,13 @@ impl Record {
                     )
                 })?),
                 Some(_) => return Err(format!("{shown}: \"stopped_reason\" is not text")),
+            },
+            data: match v.get("data") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(w)) => Some(super::data::Kind::of_word(w).ok_or_else(|| {
+                    format!("{shown}: \"data\" is {w:?}, and podvm knows dir, disk and null")
+                })?),
+                Some(_) => return Err(format!("{shown}: \"data\" is not text")),
             },
         };
         if r.name != name {
@@ -295,6 +313,18 @@ fn extra(v: &Value, dir: &str, shown: &str) -> Result<Spec, String> {
         })?,
         Some(_) => return Err(format!("{shown}: \"kernel_policy\" is not text")),
     };
+    s.persist = match v.get("persist") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|w| match w.as_str() {
+                Some(t) => super::data::word(t).map_err(|e| format!("{shown}: {e}")),
+                None => Err(format!("{shown}: \"persist\" holds {w}, not text")),
+            })
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(format!("{shown}: \"persist\" is not a list")),
+    };
+    s.persist_size = number("persist_size")?;
     s.memory = number("memory")?;
     s.cpus = number("cpus_milli")?;
     s.base = text("volume_base")?;

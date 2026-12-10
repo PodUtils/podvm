@@ -1,5 +1,6 @@
 //! TODO/cli.md T-2310: the verbs of a box, `podvm box VERB`: `ls`,
-//! `exec`, `stop`, `start` and `rm` (and `attach`, a shell with `exec`;
+//! `exec`, `stop`, `start` (`rm`, `volumes` and `rebuild` are in
+//! `verbs_data.rs`; `attach` is a shell with `exec`;
 //! `up` and `new` are a make of `podvm box`, `boxes.rs`). Each one reads the record of the box
 //! (T-2306, `record.rs`) and is a call of the verbs of podvm, as in
 //! T-2305: `stop`, `start`, `exec` and `rm -f` from `/proc/self/exe`.
@@ -11,6 +12,7 @@ use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 
 use super::keep::{self, Want};
 use super::record::{self, Stopped};
+use super::verbs_data as data;
 use super::verbs_more::{self as more, CP_USAGE};
 pub use super::verbs_usage::usage_of;
 
@@ -30,7 +32,16 @@ pub enum Verb {
     },
     Stop(Option<String>),
     Start(Option<String>),
-    Rm(Option<String>),
+    Rm {
+        name: Option<String>,
+        keep_data: bool,
+    },
+    /// `volumes`: the data of each box, or of NAME.
+    Volumes(Option<String>),
+    Rebuild {
+        name: Option<String>,
+        image: Option<String>,
+    },
     Logs {
         name: Option<String>,
         follow: bool,
@@ -64,6 +75,7 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
     }
     let (mut name, mut cmd, mut quiet, mut dashes) = (None, Vec::new(), false, false);
     let (mut follow, mut tail, mut recursive) = (false, None, false);
+    let (mut keep_data, mut image) = (false, None);
     let mut ops: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -116,12 +128,27 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
             "-q" | "--quiet" => quiet = true,
             "-f" | "--follow" => follow = true,
             "-r" | "--recursive" => recursive = true,
-            "--tail" => {
+            "--keep-data" => {
+                if inline.is_some() {
+                    eprintln!("podvm {verb}: --keep-data takes no value");
+                    return Err(EXIT_FLAG_ERROR);
+                }
+                keep_data = true;
+            }
+            "--tail" | "--image" => {
                 let Some(v) = inline.or_else(|| it.next().cloned()) else {
-                    eprintln!("podvm {verb}: --tail needs a value");
+                    eprintln!("podvm {verb}: {flag} needs a value");
                     crate::parity::short_usage(&verb, usage);
                     return Err(EXIT_FLAG_ERROR);
                 };
+                if flag == "--image" {
+                    if v.is_empty() || v.starts_with('-') {
+                        eprintln!("podvm {verb}: --image needs a reference, not {v:?}");
+                        return Err(EXIT_FLAG_ERROR);
+                    }
+                    image = Some(v);
+                    continue;
+                }
                 if !more::tail_ok(&v) {
                     eprintln!("podvm {verb}: --tail takes a number or `all`, not {v:?}");
                     return Err(EXIT_FLAG_ERROR);
@@ -156,7 +183,9 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
         "attach" => Verb::Attach(name),
         "stat" => Verb::Stat(name),
         "cp" => return cp_verb(&verb, name, recursive, &ops).map(Some),
-        _ => Verb::Rm(name),
+        "volumes" => Verb::Volumes(name),
+        "rebuild" => Verb::Rebuild { name, image },
+        _ => Verb::Rm { name, keep_data },
     }))
 }
 
@@ -226,14 +255,16 @@ pub fn run(v: Verb) -> i32 {
         Verb::Exec { name, .. } => ("exec", name.clone()),
         Verb::Stop(n) => ("stop", n.clone()),
         Verb::Start(n) => ("start", n.clone()),
-        Verb::Rm(n) => ("rm", n.clone()),
+        Verb::Rm { name, .. } => ("rm", name.clone()),
+        Verb::Volumes(n) => ("volumes", n.clone()),
+        Verb::Rebuild { name, .. } => ("rebuild", name.clone()),
         Verb::Logs { name, .. } => ("logs", name.clone()),
         Verb::Restart(n) => ("restart", n.clone()),
         Verb::Cp { name, .. } => ("cp", name.clone()),
     };
     let name = match name {
         Some(n) => n,
-        None if word == "ls" => String::new(),
+        None if word == "ls" || word == "volumes" => String::new(),
         None => match super::here_name() {
             Ok((_, n)) => n,
             Err(e) => {
@@ -257,7 +288,9 @@ pub fn run(v: Verb) -> i32 {
         Verb::Make(..) => Ok(()),
         Verb::Stop(_) => stop(&store, &name),
         Verb::Start(_) => start(&store, &name),
-        Verb::Rm(_) => rm(&store, &name),
+        Verb::Rm { keep_data, .. } => data::rm(&store, &name, keep_data),
+        Verb::Volumes(n) => data::volumes(&store, n.as_deref()),
+        Verb::Rebuild { image, .. } => data::rebuild(&store, &name, image.as_deref()),
         Verb::Logs { follow, tail, .. } => more::logs(&store, &name, follow, &tail),
         Verb::Restart(_) => more::restart(&store, &name),
         Verb::Cp {
@@ -326,30 +359,6 @@ fn stop(store: &podvm_image::Store, name: &str) -> Result<(), Fail> {
     }
     r.stopped = Some(Stopped::User);
     record::write(root, &r)?;
-    println!("{name}");
-    Ok(())
-}
-
-/// `podvm box rm NAME`: the container or the machine, then the record.
-fn rm(store: &podvm_image::Store, name: &str) -> Result<(), Fail> {
-    let root = store.root();
-    let _lock = record::lock(root, name)?;
-    let Some(r) = record::read(root, name)? else {
-        return Err(Fail::Code(no_box("rm", name)));
-    };
-    if keep::find(store, name, &r.dir)?.is_some() {
-        let code = keep::step(
-            &["rm".to_string(), "-f".to_string(), name.to_string()],
-            false,
-        )?;
-        if code != 0 {
-            return Err(format!(
-                "podvm rm -f {name} ended with {code}; the record of the box stays"
-            )
-            .into());
-        }
-    }
-    record::remove(root, name)?;
     println!("{name}");
     Ok(())
 }
