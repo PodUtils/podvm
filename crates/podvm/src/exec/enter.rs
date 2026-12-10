@@ -435,7 +435,8 @@ pub(super) fn enter(
         caps: container.of.hardening.caps_entry().caps, // docker's `exec` (PodUtils/podvm#751)
     };
     let sealed = |p: &Plan| super::ns::seal_for_join(p, &container_env, rootfs); // T-2108
-    if let Err(c) = serve_devices(&mut plan).and_then(|()| sealed(&plan)) {
+    let ranged = super::ns::root_range(&mut plan, &container_env); // TODO/probe.md T-2286
+    if let Err(c) = ranged.and_then(|()| serve_devices(&mut plan).and_then(|()| sealed(&plan))) {
         return c;
     }
     let root = match RootDir::open(rootfs) {

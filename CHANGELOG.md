@@ -8,6 +8,35 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the range of host root goes to the plan of pod-enter, 2026-12-10
+
+Record: T-2286 (PodUtils/podvm#799), partial; T-2318 (PodUtils/podvm#809
+ask 2), partial.
+Deployed: not deployed; no version change.
+
+- A caller that is host root with `PODVM_USERNS_RANGE=1` or
+  `=START:COUNT` keeps its own store and `HOME`: podvm opens no user
+  namespace of its own, and gives the range to pod-enter, which maps
+  `0 START COUNT` for the payload only. A store or a home of host root
+  no longer turns the range off.
+- `run -d`, `create`, `start` and `restart` with the value work (they
+  stopped with exit 125). The record keeps the range, so `start` and
+  `restart` need no value. `inspect` says `mapped (0 -> START, COUNT
+  ids)`.
+- A foreground run with a volume enters the namespace rung with the range
+  (pod-enter binds the volume), where it entered the loader family.
+- `-u UID` runs as host uid START+UID under the lock of T-2279; a UID
+  outside the range stops the run with one line and exit 125.
+- The tree of such a container goes to the range before the entry, and a
+  `podvm cp` into it gives its files to the range.
+- Where `pivot_root` gives `EPERM` (Docker's default seccomp profile),
+  such a run enters the namespace rung by the moved root of pod-enter,
+  where it exited 125. The banner names the accepted risk in the line
+  `moved root: ...`.
+- Not covered: `exec` into a running run with the range (`docs/limits.md`).
+- The verbs of the store with the value are verbs of host root, as with
+  no value.
+
 ### Changed: podcrates `v0.93.0`, 2026-12-10
 
 Record: T-2318 (PodUtils/podcrates#335), partial.
@@ -27,9 +56,9 @@ Deployed: not deployed; no version change.
 - The kernels of podos are the release `podos-20261209-20df62d`.
 - The release `podvm` links one copy of `curve25519-dalek`
   (`ed25519-dalek` 3); it is 32 768 bytes smaller on the cloud host.
-- Not changed: where `pivot_root` gives `EPERM` (Docker's default seccomp
-  profile), a run of host root with `PODVM_USERNS_RANGE` still exits 125.
-  `docs/limits.md` gives the cause and the risk of the move of the root.
+- Not changed in this take: where `pivot_root` gives `EPERM` (Docker's
+  default seccomp profile), a run of host root with `PODVM_USERNS_RANGE`
+  still exited 125. The entry above (T-2286) changes it.
 
 ### Added: `podvm box up`, `new`, `attach` and `stat`, 2026-12-10
 

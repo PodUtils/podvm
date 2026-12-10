@@ -196,7 +196,6 @@ fn a_tool_that_refuses_gives_one_line() {
         let p = Plan {
             maps: Maps::of_range((1000, 100), [r, r], tools),
             top: 65536,
-            root: None,
         };
         let got = write_maps(&p, 42);
         match (got, words) {

@@ -3,28 +3,25 @@
 //! root that sets no value of [`super::VAR`] gets the run as before.
 //!
 //! `PODVM_USERNS_RANGE=1` takes the lines of `root` in `/etc/subuid` and
-//! `/etc/subgid`; `PODVM_USERNS_RANGE=START:COUNT` names the range. A
-//! foreground run then opens podvm's own user, PID and UTS namespace (as
-//! for a caller that is not uid 0, T-1909) with the maps `0 START COUNT`:
-//! host uid 0 is not in the maps, so no process of the run can become it.
-//! The helper of the maps is host root, outside the namespace, and writes
-//! both maps itself (`setgroups` stays `allow`): no `newuidmap` is
-//! necessary. The process then changes to uid 0 of the namespace, which is
-//! host uid START.
+//! `/etc/subgid`; `PODVM_USERNS_RANGE=START:COUNT` names the range. A run
+//! on the namespace rung of pod-enter then gives the range to the plan
+//! (`Plan::userns_range`, podcrates `v0.92.0`, PodUtils/podcrates#318):
+//! pod-enter makes the user namespace of the payload only, writes `0 START
+//! COUNT` itself (no `newuidmap`), and nests its lock (T-2279). Host uid 0
+//! is in no map, so no process of the payload can become it. podvm itself
+//! stays host root: the store, `HOME` and each verb of the store stay
+//! those of host root, and `run -d`, `create`, `start` and `restart` take
+//! the range from the record
+//! (`podvm_supervise::launcher::ROOT_RANGE_VAR`).
 //!
-//! ⛔ podvm itself runs as host uid START in that namespace, so the store
-//! must be a directory of uid START that START can reach. A store of host
-//! root (`/root/.local/share/podvm`) is not: the run then goes as before,
-//! with one line that says why. `PODVM_STORE` names another store.
-
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::Path;
+//! The tree of the run is given to the range before the entry
+//! (`podvm_supervise::launcher::shift_tree`): an id X of the image becomes
+//! host id START+X, so that uid 0 of the payload owns the files of root.
 
 use pod_hostprobe::subid::{self, Range};
-use pod_hostprobe::userns::Maps;
 
 use super::fits::outside;
-use super::plan::{Plan, Refusal};
+use super::plan::Refusal;
 
 /// What the value of [`super::VAR`] asks of a caller that is uid 0.
 #[derive(Debug, PartialEq, Eq)]
@@ -71,20 +68,19 @@ pub fn ask(var: Option<&str>) -> Result<Ask, String> {
     Ok(Ask::Named(Range { start, count }))
 }
 
-/// What the host gives for the plan of uid 0.
+/// What the host gives for the range of uid 0.
 pub(super) struct RootFacts<'a> {
     pub(super) ask: Result<Ask, String>,
     pub(super) subuid: Result<Option<Vec<u8>>, String>,
     pub(super) subgid: Result<Option<Vec<u8>>, String>,
     pub(super) maps: (&'a str, &'a str),
-    /// The store, for the uid and the gid START: `Err` gives why START
-    /// cannot use it ([`store_for`]).
-    pub(super) store: &'a dyn Fn(u32, u32) -> Result<(), String>,
 }
 
-/// The ranges of uid 0, or why there are none. [`Refusal::Silent`] where
-/// the caller does not ask; else each defect is one line.
-pub(super) fn decide_root(f: RootFacts) -> Result<[Range; 2], Refusal> {
+/// The range of uid 0, or why there is none. [`Refusal::Silent`] where the
+/// caller does not ask; else each defect is one line. pod-enter maps one
+/// range for the uids and the gids, so the lines of root in the two files
+/// must name the same range.
+pub(super) fn decide_root(f: RootFacts) -> Result<Range, Refusal> {
     let said = |why: &str| Refusal::Said(super::plan::said_line(0, why));
     let ranges = match f.ask.map_err(|w| said(&w))? {
         Ask::No => return Err(Refusal::Silent),
@@ -111,206 +107,84 @@ pub(super) fn decide_root(f: RootFacts) -> Result<[Range; 2], Refusal> {
                 "the range of root in {file} starts at 0, so it maps uid 0 of the host"
             )));
         }
+        if r.count == 0 || r.start.checked_add(r.count).is_none_or(|e| e == u32::MAX) {
+            return Err(said(&format!(
+                "the range of root in {file} holds no id, or goes past the last id"
+            )));
+        }
+    }
+    if ranges[0] != ranges[1] {
+        let shown = |r: Range| format!("{}:{}", r.start, r.count);
+        return Err(said(&format!(
+            "the lines of root name {} in {} and {} in {}, and pod-enter maps one range for \
+             the uids and the gids; set {}=START:COUNT",
+            shown(ranges[0]),
+            subid::SUBUID,
+            shown(ranges[1]),
+            subid::SUBGID,
+            super::VAR
+        )));
     }
     if let Some(why) = outside(f.maps.0, f.maps.1, ranges[0], ranges[1]) {
         return Err(said(&why));
     }
-    (f.store)(ranges[0].start, ranges[1].start).map_err(|w| said(&w))?;
-    Ok(ranges)
+    Ok(ranges[0])
 }
 
-/// The plan of the ranges `r`: the maps `0 START COUNT`, which host root
-/// writes itself, and the highest id inside (COUNT - 1).
-pub(super) fn plan_of(r: [Range; 2]) -> Plan {
-    let fit = |r: Range| Range {
-        count: r.count.min(u32::MAX - 1),
-        ..r
+/// What a run of a caller that is uid 0 of the initial namespace gets.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    /// The ids of the host, with no line: no value asks for the range.
+    Host,
+    /// The ids of the host, with this line: the value asks, and the host
+    /// or the entry does not give the range.
+    Line(String),
+    /// The range goes to the plan of pod-enter.
+    Range(Range),
+    /// The run stops with this line and 125: the ids of the payload are
+    /// not in the range.
+    Refuse(String),
+}
+
+/// The route of a run of uid 0 ([`Route`]): `decided` is [`decide_root`];
+/// `refused_entry` names the entry of the run where it is not a payload of
+/// pod-enter on the namespace rung (a loader, a forced rung, the init of
+/// the image), the only entry that takes the range; `ids` are the ids of
+/// the payload (`-u`, the image's `USER`; `None`: uid 0).
+pub fn route(
+    decided: &Result<Range, Refusal>,
+    refused_entry: Option<&str>,
+    ids: Option<(u32, u32)>,
+) -> Route {
+    let r = match decided {
+        Err(Refusal::Silent) => return Route::Host,
+        Err(Refusal::Said(w)) => return Route::Line(w.clone()),
+        Ok(r) => *r,
     };
-    let (u, g) = (fit(r[0]), fit(r[1]));
-    let line = |r: Range| format!("0 {} {}\n", r.start, r.count).into_bytes();
-    Plan {
-        maps: Maps::of_lines(line(u), line(g)),
-        top: u64::from(u.count.min(g.count)) - 1,
-        root: Some((u.start, u.count)),
+    if let Some(what) = refused_entry {
+        return Route::Line(super::plan::said_line(
+            0,
+            &format!("the range needs a payload of pod-enter on the namespace rung, and {what}"),
+        ));
     }
-}
-
-/// Can a process of the uid and the gid `id` search the directory of the
-/// mode `mode` and of the owner `owner` (uid, gid)? The bits of the owner,
-/// the group or the others, as the kernel checks them.
-pub(super) fn searchable(mode: u32, owner: (u32, u32), id: (u32, u32)) -> bool {
-    let bit = if owner.0 == id.0 {
-        0o100
-    } else if owner.1 == id.1 {
-        0o010
-    } else {
-        0o001
-    };
-    mode & bit != 0
-}
-
-/// Can the uid and the gid `id` reach `dir`: each directory from `/` to it
-/// (with `dir` where `this`) searchable? A directory that does not exist is
-/// left out. `Err`: the first directory that refuses, in one line.
-pub(super) fn reach(dir: &Path, id: (u32, u32), this: bool, what: &str) -> Result<(), String> {
-    for a in dir.ancestors().skip(usize::from(!this)) {
-        let m = match std::fs::metadata(a) {
-            Ok(m) => m,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("{what} {}: {}: {e}", dir.display(), a.display())),
-        };
-        if !searchable(m.mode(), (m.uid(), m.gid()), id) {
-            return Err(format!(
-                "uid {} cannot reach {what} {}: {} has the mode {:o} of uid {}",
-                id.0,
-                dir.display(),
-                a.display(),
-                m.mode() & 0o7777,
-                m.uid()
-            ));
-        }
+    let (uid, gid) = ids.unwrap_or((0, 0));
+    if uid >= r.count || gid >= r.count || (uid == 0 && gid != 0) {
+        return Route::Refuse(format!(
+            "the ids {uid}:{gid} of the payload are not in the subordinate id range of uid 0 \
+             ({}:{}, the ids 0-{} inside; uid 0 takes gid 0), so podvm refuses rather than run \
+             them as another id",
+            r.start,
+            r.count,
+            r.count - 1
+        ));
     }
-    Ok(())
+    Route::Range(r)
 }
 
-/// Is the store `root` usable by the uid and the gid `id`: each directory
-/// above it searchable, and `root` a directory of the uid? A store that
-/// does not exist yet is made, as podvm makes a store, and given to the
-/// uid; a directory above it that this call makes takes the mode 755.
-pub(super) fn store_at(root: &Path, id: (u32, u32)) -> Result<(), String> {
-    let shown = root.display();
-    let hint = |w: String| {
-        format!(
-            "{w}; set PODVM_STORE to a directory of uid {} that it can reach",
-            id.0
-        )
-    };
-    let above = || reach(root, id, false, "the store").map_err(hint);
-    above()?;
-    match std::fs::symlink_metadata(root) {
-        Ok(m) if m.is_dir() && m.uid() == id.0 => return table_of(root, id),
-        Ok(m) if m.is_dir() => {
-            return Err(format!(
-                "the store {shown} belongs to uid {}, not to uid {}; set PODVM_STORE to a \
-                 directory of uid {}",
-                m.uid(),
-                id.0,
-                id.0
-            ))
-        }
-        Ok(_) => return Err(format!("the store {shown} is not a directory")),
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            return Err(format!("the store {shown}: {e}"))
-        }
-        Err(_) => {}
-    }
-    let mut made = Vec::new();
-    let mut at = Some(root);
-    while let Some(d) = at.filter(|d| !d.exists()) {
-        made.push(d.to_path_buf());
-        at = d.parent();
-    }
-    let make = || -> std::io::Result<()> {
-        for d in made.iter().rev() {
-            std::fs::create_dir(d)?;
-            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755))?;
-        }
-        std::os::unix::fs::chown(root, Some(id.0), Some(id.1))
-    };
-    make().map_err(|e| format!("the store {shown} could not be made for uid {}: {e}", id.0))?;
-    above()
-}
-
-/// The table of the runs of the store `root` (`containers.json`), where it
-/// exists, belongs to the uid of `id` too: a verb of host root without the
-/// range replaced it, and the run with the range could not record itself
-/// (TODO/supervise.md T-1851).
-fn table_of(root: &Path, id: (u32, u32)) -> Result<(), String> {
-    let table = root.join("containers.json");
-    match std::fs::symlink_metadata(&table) {
-        Ok(m) if m.uid() != id.0 => Err(format!(
-            "{} belongs to uid {}, not to uid {}: a verb of uid 0 without {} wrote it; \
-             chown -R {}:{} {}",
-            table.display(),
-            m.uid(),
-            id.0,
-            super::VAR,
-            id.0,
-            id.1,
-            root.display()
-        )),
-        _ => Ok(()),
-    }
-}
-
-/// The places of this process for the ids START: `HOME` and
-/// `XDG_CONFIG_HOME`, where podvm reads its configuration and the
-/// credentials of a registry, reachable ([`reach`]), and [`store_at`] of
-/// the store (`PODVM_STORE`, else the root under `XDG_DATA_HOME` or
-/// `HOME`). A home of host root (`/root`, mode 700) is not reachable: the
-/// line names it.
-pub(super) fn places_for(uid: u32, gid: u32) -> Result<(), String> {
-    for var in ["HOME", "XDG_CONFIG_HOME"] {
-        let Some(dir) = std::env::var_os(var).map(std::path::PathBuf::from) else {
-            continue;
-        };
-        if dir.is_absolute() {
-            reach(&dir, (uid, gid), true, var)
-                .map_err(|w| format!("{w}; set {var} to a directory that uid {uid} can reach"))?;
-        }
-    }
-    let root = podvm_image::default_root().map_err(|e| format!("no store: {e}"))?;
-    store_at(&root, (uid, gid))
-}
-
-unsafe extern "C" {
-    fn setgroups(n: usize, list: *const u32) -> i32;
-    fn setresgid(r: u32, e: u32, s: u32) -> i32;
-    fn setresuid(r: u32, e: u32, s: u32) -> i32;
-    fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
-}
-
-/// `PR_SET_DUMPABLE` of `<linux/prctl.h>`.
-const PR_SET_DUMPABLE: i32 = 4;
-
-/// After the maps of uid 0: this process is still host uid 0, which the
-/// maps do not hold. It changes to uid 0 and gid 0 of the namespace (host
-/// START), with no supplementary group. `Err`: the call that failed.
-///
-/// The change of the ids makes the process not dumpable, and the files of
-/// `/proc/self` of a process that is not dumpable belong to uid 0 of the
-/// namespace of its program: host root, which the maps do not hold. The
-/// nested namespace of pod-enter then could not write its
-/// `/proc/self/uid_map` (EACCES), so the process is dumpable again, as a
-/// process of a caller that is not uid 0 is.
-pub fn become_zero() -> Result<(), String> {
-    let calls: [(&str, &dyn Fn() -> i32); 4] = [
-        // SAFETY: an empty list.
-        ("setgroups", &|| unsafe { setgroups(0, std::ptr::null()) }),
-        // SAFETY: plain ids.
-        ("setresgid", &|| unsafe { setresgid(0, 0, 0) }),
-        // SAFETY: plain ids.
-        ("setresuid", &|| unsafe { setresuid(0, 0, 0) }),
-        // SAFETY: a plain option.
-        ("prctl(PR_SET_DUMPABLE)", &|| unsafe {
-            prctl(PR_SET_DUMPABLE, 1, 0, 0, 0)
-        }),
-    ];
-    for (name, call) in calls {
-        if call() != 0 {
-            return Err(format!(
-                "{name} in the user namespace of uid 0: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// The ranges of uid 0 of this process, or why there are none; one
-/// computation for each process ([`root_plan`], [`root_check`]).
-fn checked() -> &'static Result<[Range; 2], Refusal> {
-    static ONCE: std::sync::OnceLock<Result<[Range; 2], Refusal>> = std::sync::OnceLock::new();
+/// The range of uid 0 of this process, or why there is none; one
+/// computation for each process.
+fn checked() -> &'static Result<Range, Refusal> {
+    static ONCE: std::sync::OnceLock<Result<Range, Refusal>> = std::sync::OnceLock::new();
     ONCE.get_or_init(|| {
         let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
         let maps = (read("/proc/self/uid_map"), read("/proc/self/gid_map"));
@@ -319,106 +193,83 @@ fn checked() -> &'static Result<[Range; 2], Refusal> {
             subuid: super::plan::bounded(subid::SUBUID),
             subgid: super::plan::bounded(subid::SUBGID),
             maps: (&maps.0, &maps.1),
-            store: &places_for,
         })
     })
 }
 
-/// The plan of uid 0 where it asks and the host gives the range.
-pub fn root_plan() -> Option<Plan> {
-    checked().as_ref().ok().map(|r| plan_of(*r))
+/// Does this process of host root have a range that a run can take? A
+/// foreground run then lets pod-enter bind its volumes
+/// (`run::binds::serves`), so that it enters the namespace rung.
+pub fn root_has_range() -> bool {
+    super::super::host_root() && checked().is_ok()
 }
 
-/// Does uid 0 ask for the range ([`ask`])? A value that is not a range
-/// asks too: [`root_check`] then says its line.
-pub fn root_asks() -> bool {
-    ask(std::env::var(super::VAR).ok().as_deref()) != Ok(Ask::No)
-}
+/// The range that the run of this process gives to the plan of pod-enter.
+static TAKEN: std::sync::OnceLock<Range> = std::sync::OnceLock::new();
 
-/// True where uid 0 gets the range; else its line on stderr where it
-/// asked, and false.
-pub fn root_check() -> bool {
-    match checked() {
-        Ok(_) => true,
-        Err(Refusal::Said(w)) => {
+/// In `run` and `create`, before the banner: the [`route`] of a caller that
+/// is host root. The range goes into [`TAKEN`] (the banner, `--report` and
+/// `inspect` say it), and its highest id inside is returned. A [`Route::Line`]
+/// is said once on stderr; a [`Route::Refuse`] stops with its line and 125.
+/// `None` for each other caller and route.
+pub fn take_root_range(
+    verb: &str,
+    refused_entry: Option<&str>,
+    ids: Option<(u32, u32)>,
+) -> Result<Option<u64>, i32> {
+    if let Some(r) = TAKEN.get() {
+        return Ok(Some(u64::from(r.count) - 1));
+    }
+    if !super::super::host_root() {
+        return Ok(None);
+    }
+    match route(checked(), refused_entry, ids) {
+        Route::Host => Ok(None),
+        Route::Line(w) => {
             eprintln!("podvm: {w}; the payload keeps the ids of the host (TODO/probe.md T-2286)");
-            false
+            Ok(None)
         }
-        Err(Refusal::Silent) => false,
+        Route::Refuse(w) => {
+            eprintln!("podvm {verb}: {w} (TODO/probe.md T-2286)");
+            Err(podvm_image::error::EXIT_RUNTIME_ERROR)
+        }
+        Route::Range(r) => {
+            let _ = TAKEN.set(r);
+            Ok(Some(u64::from(r.count) - 1))
+        }
     }
 }
 
-/// Does the verb of `argv` only read and write the store, so that uid 0
-/// that asks for its range runs it in a user namespace with the range
-/// ([`super::enter_alone`])? The store of such a run belongs to START: a
-/// file that host root writes there (`containers.json` after `rm`) would
-/// belong to host root, which the next run with the range sees as 65534
-/// and cannot replace. Each other verb keeps the ids of the host: `run`
-/// and `cp` and `exec` of a container that is not running take the range
-/// on their own path, and `start`, `create` and `run -d` do not take it.
-pub fn store_verb(argv: &[String]) -> bool {
-    const VERBS: [&str; 19] = [
-        "rm", "wait", "kill", "stop", "logs", "ps", "pull", "save", "load", "import", "login",
-        "logout", "extract", "images", "rmi", "tag", "inspect", "verify", "image",
-    ];
-    const IN_CONTAINER: [&str; 11] = [
-        "rm", "prune", "ls", "list", "ps", "inspect", "logs", "stop", "kill", "wait", "rename",
-    ];
-    let word = |n: usize| argv.get(n).map(String::as_str).unwrap_or("");
-    VERBS.contains(&word(1)) || (word(1) == "container" && IN_CONTAINER.contains(&word(2)))
-}
-
-/// In `userns::enter_if`, with one thread: a verb of the store
-/// ([`store_verb`]) of uid 0 that asks for its range enters a user
-/// namespace with it. True where it entered; a namespace that does not
-/// open stops podvm with one line and 125, as the store must stay START's.
-pub fn root_store_entry(argv: &[String]) -> bool {
-    if !(root_asks() && store_verb(argv) && root_plan().is_some()) {
-        return false;
-    }
-    if !super::enter_alone() {
-        eprintln!(
-            "podvm: the user namespace with the subordinate id range of uid 0 did not open, \
-             so the store of the range stays as it is (TODO/probe.md T-2286)"
-        );
-        std::process::exit(125);
-    }
-    true
-}
-
-/// Does uid 0 enter its foreground run with its range? `foreground`: the
-/// entry of `userns::wanted` holds for the verb. Where uid 0 asks and the
-/// host does not give the range, one line ([`root_check`]).
-///
-/// ⛔ `run -d`, `create`, `start` and `restart` (and a `run` that takes no
-/// entry, `--podvm-tier`) of uid 0 that asks stop with one line and 125: a
-/// launcher of host root writes the table of the store (`containers.json`,
-/// mode 600) as host root, and each later verb with the range then cannot
-/// read it.
-pub fn root_run(argv: &[String], foreground: bool) -> bool {
-    if !root_asks() {
-        return false;
-    }
-    let verb = argv.get(1).map(String::as_str).unwrap_or("");
-    if !foreground && ["run", "create", "start", "restart"].contains(&verb) {
-        eprintln!(
-            "podvm {verb}: the subordinate id range of uid 0 ({}) serves a foreground run only; \
-             unset it for this verb (TODO/probe.md T-2286)",
-            super::VAR
-        );
-        std::process::exit(125);
-    }
-    foreground && root_check()
-}
-
-/// The range of uid 0 that this namespace maps, `(START, COUNT)`: the
-/// banner and the report say `ownership: mapped (0 -> START, COUNT ids)`.
+/// The range of uid 0 that the payload of this run takes, `(START, COUNT)`:
+/// the banner and the report say `ownership: mapped (0 -> START, COUNT ids)`.
 pub fn root_mapped() -> Option<(u32, u32)> {
-    MAPPED.get().copied()
+    TAKEN.get().map(|r| (r.start, r.count))
 }
 
-/// Set where the maps of uid 0 went in (`userns::mapped`).
-pub(crate) static MAPPED: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+/// The name of the row of pod-hostprobe that calls `pivot_root(2)` with two
+/// paths that do not exist: the kernel answers `ENOENT`, and a filter
+/// (Docker's default seccomp profile) answers `EPERM` first.
+pub const PIVOT_ROW: &str = "pivot_root(2) bogus paths";
+
+/// The banner line of the moved root (PodUtils/podvm#809 ask 2, T-2318),
+/// or `None`: where `mapped` (the range of this run) is set and the row
+/// [`PIVOT_ROW`] of `findings` got `EPERM`, pod-enter moves the root mount
+/// in place of the pivot. The line names the accepted risk.
+pub fn moved_root_line(findings: &podvm_probe::Findings, mapped: bool) -> Option<String> {
+    let eperm = pod_hostprobe::sys::EPERM;
+    let refused = findings
+        .rows
+        .iter()
+        .any(|(n, out)| *n == PIVOT_ROW && out.errno == Some(eperm));
+    (mapped && refused).then(|| {
+        "moved root: this host refuses pivot_root (EPERM), so pod-enter moves the root mount \
+         in place of the pivot; the old root of the host stays under the root of the payload, \
+         the payload can list the mounts of the host (paths, types and sources; no file \
+         content) on Linux 6.8 and later, and each mount of the host stays busy until the run \
+         ends (docs/limits.md, PodUtils/podvm#809)\n"
+            .to_string()
+    })
+}
 
 #[cfg(test)]
 mod tests;

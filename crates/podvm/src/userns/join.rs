@@ -131,17 +131,10 @@ pub(super) fn join_if() {
     let joined = fd >= 0 && into_owner && (flags == 0 || unsafe { setns(fd as i32, flags) } == 0);
     // TODO/probe.md T-2286: the maps of a run of uid 0 with its range do
     // not hold host uid 0, so host root shows as 65534 after the join; it
-    // changes to uid 0 of the run (host START), as the run itself did.
-    if joined
-        && was_root
-        // SAFETY: getuid cannot fail.
-        && unsafe { getuid() } != 0
-        && let Err(why) = super::range::become_zero()
-    {
-        eprintln!(
-            "podvm: the join of the run of uid 0 with its range: {why} (TODO/probe.md T-2286)"
-        );
-        std::process::exit(125);
+    // keeps its ids for the store of host root ([`unmapped_join_line`]).
+    // SAFETY: getuid cannot fail.
+    if joined && was_root && unsafe { getuid() } != 0 {
+        UNMAPPED.store(true, Ordering::Relaxed);
     }
     if !joined {
         // ⛔ Not on with the verb: outside the namespaces of the run, the
@@ -192,6 +185,27 @@ pub(super) fn join_if() {
     // pod-enter (podcrates@T-1113): the payload, with no capability in the
     // user namespace of the caller, cannot. A refusal leaves it as before.
     let _ = pod_hostprobe::sys::set_dumpable(false);
+}
+
+/// Set where host root joined a run whose maps do not hold host uid 0: a
+/// run of host root with its range ([`join_if`]).
+static UNMAPPED: AtomicBool = AtomicBool::new(false);
+
+/// TODO/probe.md T-2286: the line of the refusal of a command of `exec`
+/// in a running run of host root with its range, or `None`. pod-enter keeps
+/// the ids of the caller at a join, and host uid 0 is not in the maps of
+/// the run: the command would run as host uid 0. The change to uid 0 of
+/// the run before the join (host START) loses the store of host root, which
+/// `exec` reads after the join; a change after the checks of pod-enter is a
+/// step of pod-enter (a COORD ask to podcrates).
+pub fn unmapped_join_line() -> Option<String> {
+    UNMAPPED.load(Ordering::Relaxed).then(|| {
+        "host root cannot run a command in a running run with its subordinate id range: \
+         pod-enter keeps the ids of the caller at a join, and host uid 0 is not in the maps \
+         of the run, so podvm refuses rather than run it as host uid 0; stop the run and \
+         exec, or run the command with `podvm run` (TODO/probe.md T-2286)"
+            .to_string()
+    })
 }
 
 /// The process of the run `pid` (a host pid) that a join opens, with a

@@ -8,7 +8,57 @@
 //! record the ids of `--user`, else of the image's `USER`, resolved against
 //! the tree, and the launcher hands them to the plan. Uid 0 records nothing.
 
+use podvm_supervise::launcher::ROOT_RANGE_VAR;
 use podvm_supervise::table::USERNS_IDS_VAR;
+
+/// TODO/probe.md T-2286: the route of a caller that is host root and sets
+/// `PODVM_USERNS_RANGE`, before the interposer and the banner: the range
+/// goes to the plan of pod-enter only for a payload of pod-enter on the
+/// namespace rung (`userns::range::take_root_range`), with the ids of `-u`
+/// or the image's `USER` in it. `Err`: the exit code of a refusal.
+pub(super) fn root_route(
+    verb: &str,
+    o: &super::Opts,
+    image_user: &str,
+    rootfs: &str,
+    userland: bool,
+    own: bool,
+    findings: &podvm_probe::Findings,
+) -> Result<(), i32> {
+    if !crate::userns::host_root() {
+        return Ok(());
+    }
+    let rung = podvm_enter::entered_rung(podvm_probe::select::Selection::choose(findings).rung);
+    let refused = if userland {
+        Some("this run enters the loader family".to_string())
+    } else if own {
+        Some("this run takes a forced rung or the init of the image".to_string())
+    } else if rung != podvm_probe::select::Rung::Namespace {
+        Some(format!("this run enters the {} rung", rung.word()))
+    } else {
+        None
+    };
+    let image = (!image_user.is_empty()).then(|| image_user.to_string());
+    let ids = match o.user.as_ref().or(image.as_ref()) {
+        Some(spec) if refused.is_none() => {
+            Some(crate::lifecycle::resolve_user(verb, rootfs, spec)?)
+        }
+        _ => None,
+    };
+    crate::userns::range::take_root_range(verb, refused.as_deref(), ids).map(|_| ())
+}
+
+/// TODO/probe.md T-2286: before the read-only seal and the open of the root
+/// of a foreground run, the tree goes to the range of host root that the
+/// environment of the run names (`podvm_supervise::launcher::shift_tree`);
+/// then the seal of `--read-only` (TODO/cli.md T-2108). `Err`: one line.
+pub(super) fn ready_root(p: &crate::lifecycle::Prepared) -> Result<(), String> {
+    let mut env = p.env.clone();
+    if let Some(r) = podvm_supervise::launcher::take_root_range(&mut env)? {
+        podvm_supervise::launcher::shift_tree(std::path::Path::new(&p.rootfs), r)?;
+    }
+    super::read_only::seal_foreground(p).map_err(|e| format!("--read-only: {e}"))
+}
 
 /// Record the ids for the launcher in `env`, where they apply.
 pub(super) fn push(
@@ -20,13 +70,27 @@ pub(super) fn push(
     findings: &podvm_probe::Findings,
     env: &mut Vec<String>,
 ) -> Result<(), i32> {
-    env.retain(|e| !e.starts_with(&format!("{USERNS_IDS_VAR}=")));
+    let root_var = format!("{ROOT_RANGE_VAR}=");
+    env.retain(|e| !e.starts_with(&format!("{USERNS_IDS_VAR}=")) && !e.starts_with(&root_var));
     let discard = crate::initns::discards(o.rm, &o.volumes, &o.ro_volumes);
     crate::initns::mark_env(env, o.init_image, o.ask.verbose, discard, o.tty); // T-2002, T-2010
     let rung = podvm_enter::entered_rung(podvm_probe::select::Selection::choose(findings).rung);
     // A detached run (pod-enter's user namespace) and a foreground run in
-    // podvm's own (podcrates `v0.63.0` nests one); a host root keeps its ids.
+    // podvm's own (podcrates `v0.63.0` nests one); a host root keeps its ids,
+    // or takes its range in the plan of pod-enter (TODO/probe.md T-2286).
     if crate::userns::host_root() {
+        let Some((start, count)) = crate::userns::range::root_mapped() else {
+            return Ok(());
+        };
+        let range = crate::userns::range::Range { start, count };
+        env.push(podvm_supervise::launcher::root_range_entry(range));
+        let image = (!image_user.is_empty()).then(|| image_user.to_string());
+        if let Some(spec) = o.user.as_ref().or(image.as_ref()) {
+            let (uid, gid) = crate::lifecycle::resolve_user(verb, rootfs, spec)?;
+            if uid != 0 {
+                env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
+            }
+        }
         return Ok(());
     }
     // TODO/cli.md T-2263 (QA-B46-03): `--verbose` with no `--user` names a
@@ -117,11 +181,13 @@ pub(super) fn user_drop(
     let ids = podvm_enter::envvar::last(env, crate::interpose::IDENTITY_VAR)
         .and_then(podvm_supervise::table::ids_value);
     let rung = podvm_enter::entered_rung(podvm_probe::select::Selection::choose(findings).rung);
+    // TODO/probe.md T-2286: the range of host root ([`root_route`]).
+    let root = crate::userns::range::root_mapped().map(|(_, count)| u64::from(count) - 1);
     let namespace = rung == podvm_probe::select::Rung::Namespace
         && !userland
         && !own
-        && !crate::userns::host_root();
-    let top = namespace.then(|| range_top(verb, o)).flatten();
+        && (!crate::userns::host_root() || root.is_some());
+    let top = root.or_else(|| namespace.then(|| range_top(verb, o)).flatten());
     drop_of(namespace, o.detach || verb == "create", top, ids)
 }
 

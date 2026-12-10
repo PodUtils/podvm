@@ -18,7 +18,8 @@ static PLANNED: AtomicBool = AtomicBool::new(false);
 /// Does pod-enter bind the volumes of this run? A detached run or `create`
 /// of a caller outside podvm's own user namespace, where the namespace rung
 /// is reachable. A foreground run in that namespace binds them itself
-/// (`userns::bind_volumes`).
+/// (`userns::bind_volumes`). TODO/probe.md T-2286: a foreground run of host
+/// root with its range too, as only the namespace rung takes the range.
 pub(super) fn served(
     verb: &str,
     detach: bool,
@@ -45,7 +46,7 @@ pub(super) fn serves(
         .all(|v| !v.host.contains([',', ':']) && !v.guest.contains([',', ':']));
     !volumes.is_empty()
         && fits
-        && (detach || verb == "create")
+        && (detach || verb == "create" || crate::userns::range::root_has_range())
         && !crate::userns::active()
         && crate::ladder::ns_reachable(findings)
 }

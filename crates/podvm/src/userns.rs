@@ -88,6 +88,7 @@ mod sweep; // PodUtils/podvm#535
 mod title; // TODO/enter.md T-2054
 pub use host::{bind_devices, bind_onto, bind_volumes, check_volume_under_base};
 pub use host::{host_binfmt_dir, host_pid};
+pub use join::unmapped_join_line; // TODO/probe.md T-2286
 pub use join::{joined_mount_ns, joined_pid, joined_pidfd, joined_root, rejoin, target};
 pub use range::{again_in_range, available as range_available, cp_in_range, enter_alone};
 pub use sweep::{end_tree, kill_others, sweep};
@@ -140,14 +141,15 @@ extern "C" fn forward(sig: i32) {
 
 /// True for an argument vector of a foreground `run` of a caller that is
 /// not uid 0, where `PODVM_USERNS` is not `0`. A caller that is uid 0 takes
-/// the entry only with its range (`root_range`, TODO/probe.md T-2286).
-pub fn wanted(argv: &[String], euid: u32, var: Option<&str>, root_range: bool) -> bool {
+/// no namespace of podvm: its range goes to the plan of pod-enter
+/// (`range::take_root_range`, TODO/probe.md T-2286).
+pub fn wanted(argv: &[String], euid: u32, var: Option<&str>) -> bool {
     // `probe` and `system info` take the same entry, so that the rung that
     // they report is the rung that `run` enters (T-1713).
     let verb = argv.get(1).map(String::as_str);
     let reports = verb == Some("probe")
         || (verb == Some("system") && argv.get(2).map(String::as_str) == Some("info"));
-    if var == Some("0") || (euid == 0 && !root_range) || (verb != Some("run") && !reports) {
+    if var == Some("0") || euid == 0 || (verb != Some("run") && !reports) {
         return false;
     }
     if reports {
@@ -230,13 +232,7 @@ fn open_namespaces(uid: u32, gid: u32) -> bool {
     } else {
         var.as_deref()
     };
-    // TODO/probe.md T-2286: uid 0 takes its range only where it asked.
-    let p = if uid == 0 {
-        range::root_plan()
-    } else {
-        range::plan(want)
-    };
-    if let Some(p) = p {
+    if let Some(p) = range::plan(want) {
         return with_range(&p, uid, gid, CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWUTS);
     }
     // SAFETY: one thread (the contract of the callers).
@@ -304,9 +300,6 @@ pub fn enter_if(argv: &[String]) {
     join::join_if();
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (getuid(), getgid()) };
-    if uid == 0 && range::root_store_entry(argv) {
-        return; // TODO/probe.md T-2286
-    }
     // T-1908: uid 0 has the right to a UTS namespace of its own; `run
     // --hostname` takes one, and each other namespace stays pod-enter's.
     if uid == 0
@@ -322,9 +315,7 @@ pub fn enter_if(argv: &[String]) {
         return;
     }
     let var = std::env::var(VAR).ok();
-    // TODO/probe.md T-2286: uid 0 enters with its range only.
-    let root_range = uid == 0 && range::root_run(argv, wanted(argv, uid, var.as_deref(), true));
-    if !wanted(argv, uid, var.as_deref(), root_range) {
+    if !wanted(argv, uid, var.as_deref()) {
         return;
     }
     range::remember(); // T-2263 (QA-B46-03): before the caller becomes uid 0

@@ -504,51 +504,56 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
 - The subordinate id range of a host root (T-2286). By default a caller
   that is uid 0 runs its payload with the ids of the host: the payload is
   host uid 0. `PODVM_USERNS_RANGE=1` takes the line `root:START:COUNT` of
-  `/etc/subuid` and `/etc/subgid`, and `PODVM_USERNS_RANGE=START:COUNT`
-  names the range. A foreground `run` then opens a user namespace with the
-  map `0 START COUNT`, which host root writes (no `newuidmap` is
-  necessary), and the banner, `--report` and `probe` say `ownership:
-  mapped (0 -> START, COUNT ids)`. Host uid 0 is not in the map: the
-  payload is host uid START, a file that it makes in a volume belongs to
-  host uid START, and it cannot signal a process of host root (EPERM). The
-  payload reads its own map as `0 0 COUNT`, because pod-enter nests it in
-  the namespace of podvm; the host reads `0 START COUNT`. podvm itself runs
-  as host uid START in that namespace, so `HOME` and the store must be
-  directories that START can reach, and the store must belong to START
-  (podvm makes a store that does not exist); a home or a store of host
-  root (`/root`, mode 700) gives one line, and the run keeps the ids of the
-  host. A volume of host root shows as 65534 in the payload, and the
-  payload can write only where host uid START can. `rm`, `ps`, `pull`,
-  `images` and the other verbs of the store run in the same range with the
-  value, and `cp` and `exec` with the value copy and run as uid 0 of the
-  range, so the files of the store stay START's. Host root can always
-  read, copy from and remove such a store. `run -d`, `create`, `start` and
-  `restart` with the value stop with one line and exit 125 (Not covered:
-  their launcher would write the store as host root). A verb of host root
-  without the value on that store (`rm`) writes its table as host root;
-  the next run with the value then says so in one line, with the `chown`
-  that repairs it.
+  `/etc/subuid` and `/etc/subgid` (the two lines must name the same
+  range), and `PODVM_USERNS_RANGE=START:COUNT` names the range. A run on
+  the namespace rung of pod-enter (a foreground `run`, `run -d`,
+  `create`, `start` and `restart`) then gives the range to the plan of
+  pod-enter (`Plan::userns_range`, podcrates `v0.92.0`): pod-enter makes
+  the user namespace of the payload with the map `0 START COUNT` and nests
+  its lock in it (T-2279). podvm itself stays host root, with the store
+  and the `HOME` of host root; it opens no namespace of its own. The
+  banner, `--report`, `probe` and `inspect` say `ownership: mapped (0 ->
+  START, COUNT ids)`. Host uid 0 is not in the map: the payload is host
+  uid START, `-u UID` (UID under COUNT) is host uid START+UID, a file that
+  it makes in a volume belongs to that id, and it cannot signal a process
+  of host root (EPERM). The host reads `/proc/PID/uid_map` of the payload
+  as `0 START COUNT`; the payload reads its own map as `0 0 COUNT` (the
+  nested lock). A `-u` or a `USER` of the image outside the range stops
+  the run with one line and exit 125. `run -d` and `create` write the
+  range into the record, so `start` and `restart` take it with no value.
+  Before the entry podvm gives the tree of the container to the range: an
+  id X of the image under START and under COUNT becomes host id START+X
+  (a setuid bit stays). So `podvm export` and `podvm commit` of such a
+  container (not measured), and a copy out of it, see the host ids
+  START+X. A copy into such a container gives its files to the range too;
+  a copy through a join of the mounts of a running run (T-2170) and a copy
+  onto a volume keep the owner of host root, which the payload sees as
+  65534. A volume of host root shows as 65534 in the payload. `rm`, `ps`,
+  `pull`, `images` and the other verbs of the store are verbs of host root
+  as before. `exec` of host root into a running run with the range stops
+  with one line and exit 125: pod-enter keeps the ids of the caller at a
+  join, and host uid 0 is not in the maps of the run (Not covered: a
+  change of the ids after the join, a step of pod-enter). The range needs
+  a payload of pod-enter on the namespace rung: the loader family, a
+  forced rung and the init of the image keep the ids of the host, with one
+  line.
 - The moved root of a range of host root (T-2318, PodUtils/podvm#809 ask
   2). Where `pivot_root` gives `EPERM` (the default seccomp profile of
-  Docker), a foreground `run` of host root with `PODVM_USERNS_RANGE`
-  still exits 125. pod-enter (podcrates `v0.93.0`) moves the root mount
-  onto `/` in place of the pivot only for a range of its own plan
-  (`userns_range`), and podvm gives the range through its own user and
-  PID namespace (T-2286). In that namespace podvm mounts a fresh `/proc`
-  over the host's `/proc`, and pod-enter cannot cover the host's `/proc`
-  under it by its path, so it does not move the root. Measured on the
-  cloud host (Linux 6.18, a seccomp filter that gives `EPERM` to
-  `pivot_root`): a plan with the range `1000000:65536` from host root,
-  with no namespace of podvm, runs `alpine:3.20` on the namespace rung,
-  and the payload is host uid 1000000. Not covered: that route (the store
-  of host root, the ownership of the banner and `--report`). The move
-  has an accepted risk: it is not the isolation of a pivot. The old tree
-  of the host stays in the mount namespace of the payload, under its
-  root. On Linux 6.8 and later the payload can list the mounts of the
-  host (paths, types and sources; no file content) with `listmount` and
-  `statmount`, and each mount of the host stays busy until the run ends.
-  pod-enter gives podvm no outcome of the move, and the banner comes
-  before the fork, so a banner cannot name the moved root.
+  Docker), a run of host root with `PODVM_USERNS_RANGE` enters the
+  namespace rung: pod-enter (podcrates `v0.93.0`) moves the root mount
+  onto `/` in place of the pivot for a range of its plan (T-2286).
+  Measured on a cloud host (Linux 6.18, a seccomp filter that gives
+  `EPERM` to `pivot_root`, `alpine:3.20`): with `PODVM_USERNS_RANGE=1000000:65536`
+  the run exits 0 as uid 0 and with `-u 1234`, and a file on a volume
+  belongs to host uid 1000000 and 1001234; the binary before this change
+  exits 125. The move has an accepted risk: it is not the isolation of a
+  pivot. The old tree of the host stays in the mount namespace of the
+  payload, under its root. On Linux 6.8 and later the payload can list the
+  mounts of the host (paths, types and sources; no file content) with
+  `listmount` and `statmount`, and each mount of the host stays busy until
+  the run ends. pod-enter gives podvm no outcome of the move. The banner
+  adds the line `moved root: ...` where the probe row `pivot_root(2) bogus
+  paths` gets `EPERM` for a run with the range of host root.
 - What podvm hands to the payload of an entry with a root (T-2054): a
   payload that loads the interposer gets descriptor 17 (the ownership
   memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,

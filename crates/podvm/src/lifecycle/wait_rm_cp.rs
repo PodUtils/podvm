@@ -321,7 +321,44 @@ pub fn cp(args: &[String]) -> i32 {
             EXIT_CLI_ERROR
         }
         (true, false) => copy_named(&s, a, std::path::Path::new(b), true, o.recursive),
-        (false, true) => copy_named(&s, b, std::path::Path::new(a), false, o.recursive),
+        (false, true) => {
+            let code = copy_named(&s, b, std::path::Path::new(a), false, o.recursive);
+            if code == 0 {
+                root_range_after_cp(&s, b)
+            } else {
+                code
+            }
+        }
+    }
+}
+
+/// TODO/probe.md T-2286: a copy of host root into the tree of a container
+/// whose record names the range of host root gives the files that it made
+/// to the range (`podvm_supervise::launcher::shift_tree`): uid 0 of the
+/// payload owns them, as docker's `cp` gives them to root of the container.
+/// A path on a volume of the run, and a copy through a join of the mounts
+/// of the run (T-2170; the tree is not in reach there), stay as they are.
+/// The exit code.
+fn root_range_after_cp(s: &podvm_image::Store, side: &str) -> i32 {
+    let Some((name, _)) = split(side).filter(|_| !crate::userns::joined()) else {
+        return 0;
+    };
+    let Ok(c) = podvm_supervise::get(s, &name) else {
+        return 0;
+    };
+    let mut env = c.env.clone();
+    let shifted = podvm_supervise::launcher::take_root_range(&mut env).and_then(|r| match r {
+        Some(r) => {
+            podvm_supervise::launcher::shift_tree(std::path::Path::new(&c.rootfs), r).map(drop)
+        }
+        None => Ok(()),
+    });
+    match shifted {
+        Ok(()) => 0,
+        Err(why) => {
+            eprintln!("podvm cp: the copy is done, and {why} (TODO/probe.md T-2286)");
+            EXIT_RUNTIME_ERROR
+        }
     }
 }
 

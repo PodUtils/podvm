@@ -148,8 +148,8 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         }
     };
     // TODO/cli.md T-2108: the read-only root, before the open of the root.
-    if let Err(e) = super::read_only::seal_foreground(&p) {
-        eprintln!("podvm run: --read-only: {e} (TODO/cli.md T-2108)"); // reentrant
+    if let Err(e) = super::user_ns::ready_root(&p) {
+        eprintln!("podvm run: {e} (TODO/cli.md T-2108, TODO/probe.md T-2286)"); // reentrant
         let _ = std::fs::remove_file(&p.memo_host_path);
         return podvm_image::error::EXIT_RUNTIME_ERROR;
     }
@@ -186,10 +186,10 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
     let volumes = podvm_supervise::launcher::binds_of(&env);
     env.retain(|e| !e.starts_with("PODVM_BINDS=") && !e.starts_with("PODVM_BINDS_BASE="));
     podvm_enter::read_only::take(&mut env); // TODO/cli.md T-2108: sealed above
-                                            // TODO/machine.md T-1968: the tmpfs mounts with a limit, as the volumes.
-    let tmpfs = podvm_supervise::launcher::tmpfs::of(&env);
+    let tmpfs = podvm_supervise::launcher::tmpfs::of(&env); // TODO/machine.md T-1968: as the volumes
     podvm_supervise::launcher::tmpfs::drop_var(&mut env);
     let qemu = podvm_supervise::launcher::qemu::take(&mut env); // TODO/enter.md T-2118
+    let userns_range = podvm_supervise::launcher::take_root_range(&mut env).unwrap_or(None);
     let (tmpfs, qemu) = match tmpfs.and_then(|t| Ok((t, qemu?))) {
         Ok(v) => v,
         Err(e) => {
@@ -251,7 +251,7 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         limits: p.hardening.limits(),
         no_new_privs: p.hardening.no_new_privs || caps.no_new_privs,
         proc: podvm_enter::ProcMode::Fresh,
-        userns_range: None,
+        userns_range, // TODO/probe.md T-2286: the range of host root (`user_ns::ready_root`)
         // TODO/supervise.md T-1748: SIGKILL when this podvm dies, as for the
         // launcher of `run -d` (T-1732). The fork below is on this thread,
         // which waits for the payload: PR_SET_PDEATHSIG follows it (T-0603).

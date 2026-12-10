@@ -17,12 +17,19 @@ pub const OWNERSHIP_FILE: &str = "ownership";
 
 /// Write the outcome of the entry of the launcher into [`OWNERSHIP_FILE`] of
 /// `dir`: `entered`: the launcher took the route of the range; else the file is removed. A file that
-/// cannot be written is dropped (a note never stops a payload).
-pub fn record_ownership(dir: &std::path::Path, entered: bool) {
+/// cannot be written is dropped (a note never stops a payload). `planned`:
+/// the ownership of the plan of pod-enter (the range of host root,
+/// TODO/probe.md T-2286), in place of the map of the launcher.
+pub fn record_ownership(
+    dir: &std::path::Path,
+    entered: bool,
+    planned: Option<podvm_probe::ownership::Ownership>,
+) {
     use podvm_probe::ownership::Ownership;
     let path = dir.join(OWNERSHIP_FILE);
     let map = std::fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
-    match Ownership::of_uid_map(&map).filter(|_| entered) {
+    let got = planned.or_else(|| Ownership::of_uid_map(&map).filter(|_| entered));
+    match got {
         Some(o) => {
             let _ = std::fs::write(&path, o.words());
         }

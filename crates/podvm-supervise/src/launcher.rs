@@ -141,6 +141,7 @@ fn enter_in_launcher(
     // `create` refuses the start naming it.
     let mut env = container.env.clone();
     let user_mark = range::take_user_mark(&mut env); // TODO/cli.md T-2316
+    let root_range = root_range::take(&mut env)?; // TODO/probe.md T-2286
     let opened = podvm_enter::device::specs_of(&env)
         .and_then(|s| podvm_enter::device::open_all(&s))
         .map_err(|e| format!("starting with --device: {e}"))?;
@@ -193,7 +194,7 @@ fn enter_in_launcher(
         limits: container.of.hardening.limits(),
         no_new_privs: container.of.hardening.no_new_privs || caps.no_new_privs,
         proc: podvm_enter::ProcMode::Fresh,
-        userns_range: None,
+        userns_range: root_range, // TODO/probe.md T-2286: host root, by the record
         // podcrates v0.22.0 (COORD-046, T-205): the payload gets SIGKILL
         // when this launcher dies, so it never outlives a killed
         // supervisor. The launcher forks from its one thread.
@@ -250,11 +251,18 @@ fn enter_in_launcher(
         read_only: ro_root,
         user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
     };
-    let top = range::enter(ask, &container.rootfs);
-    let ranged = top.is_some();
+    let dir = table::dir(store, &container.id);
+    let top = match root_range {
+        // TODO/probe.md T-2286: the range of host root goes to the plan.
+        Some(r) => Some(root_range::enter(&container.rootfs, r, &dir)?),
+        None => range::enter(ask, &container.rootfs),
+    };
+    let ranged = top.is_some() && root_range.is_none();
     range::check_user(user_mark, top)?; // TODO/cli.md T-2316
-                                        // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
-    notice::record_ownership(&table::dir(store, &container.id), range_route(ask));
+    if root_range.is_none() {
+        // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
+        notice::record_ownership(&dir, range_route(ask), None);
+    }
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
     // handed to the payload immediately before the fork that leads to its
@@ -421,6 +429,9 @@ pub use notice::read_ownership; // TODO/probe.md T-2220
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
 pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY, USER_RANGE_VAR};
+mod root_range; // TODO/probe.md T-2286
+pub use root_range::{entry as root_range_entry, shift_tree, take as take_root_range};
+pub use root_range::{shifted, ROOT_RANGE_VAR};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?

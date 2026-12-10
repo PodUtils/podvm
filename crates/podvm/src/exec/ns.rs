@@ -93,6 +93,27 @@ pub(super) fn serve_devices(plan: &mut podvm_enter::Plan) -> std::result::Result
 /// entry of pod-enter where the join is refused (its fallback to a mount
 /// namespace of its own) also lands on a read-only root. Where it cannot,
 /// the exec stops: no exec gets a writable root of such a run.
+/// TODO/probe.md T-2286: a fresh entry of `exec` (a run that is not
+/// running) of host root takes the range of host root that the record
+/// names, as its run did. A value that is not a range stops the exec with
+/// one line and 125.
+pub(super) fn root_range(plan: &mut podvm_enter::Plan, env: &[String]) -> Result<(), i32> {
+    if !crate::userns::host_root() {
+        return Ok(());
+    }
+    let mut env = env.to_vec();
+    match podvm_supervise::launcher::take_root_range(&mut env) {
+        Ok(r) => {
+            plan.userns_range = r;
+            Ok(())
+        }
+        Err(why) => {
+            eprintln!("podvm exec: {why}");
+            Err(podvm_image::error::EXIT_RUNTIME_ERROR)
+        }
+    }
+}
+
 pub(super) fn seal_for_join(
     plan: &podvm_enter::Plan,
     env: &[String],
@@ -164,6 +185,9 @@ pub(crate) fn spawn_joined(
 ) -> podvm_enter::Result<podvm_enter::Child> {
     use std::os::fd::{AsFd, AsRawFd};
     let mnt = crate::userns::joined_mount_ns();
+    if let Some(line) = crate::userns::unmapped_join_line() {
+        return Err(podvm_enter::runtime(line)); // TODO/probe.md T-2286
+    }
     podvm_enter::spawn_joined_mount_ns(
         podvm_enter::Root::Tree(root),
         plan,

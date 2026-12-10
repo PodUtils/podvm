@@ -263,6 +263,8 @@ pub(crate) fn prepare(
     let mut interpose_note = String::new();
     let first = podvm_enter::program_in(gargv.first().map_or("", String::as_str), &working_dir);
     let own = ladder.is_some() || o.init_image; // T-1953 (#547)
+    let ul_some = userland.is_some(); // TODO/probe.md T-2286: the route of host root
+    super::user_ns::root_route(verb, &o, &cfg.config.user, &rootfs, ul_some, own, &findings)?;
     let user_drop = super::user_ns::user_drop(verb, &o, userland.is_some(), own, &findings, &env);
     if let Err(e) = crate::interpose::apply(
         verb,

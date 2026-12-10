@@ -41,6 +41,8 @@ pub(super) fn entry_banner(
         banner.push_str(&note);
     }
     banner.push_str(&crate::userns::shown_line().unwrap_or_default()); // T-2054
+    let mapped = crate::userns::range::root_mapped().is_some(); // TODO/probe.md T-2286
+    banner.push_str(&crate::userns::range::moved_root_line(findings, mapped).unwrap_or_default());
     banner.push_str(interpose_note);
     // ⭐ TODO/enter.md T-0501. Every mapping is named before anything of
     // the payload's runs: what the guest spelling serves (a duplicate of a
@@ -74,7 +76,8 @@ pub(super) fn entry_banner(
 pub(super) fn facts(o: &Opts, pid_init: bool, rootfs: &str) -> podvm_probe::isolation::Facts {
     podvm_probe::isolation::Facts {
         userns_active: crate::userns::active(),
-        host_root: crate::userns::host_root(),
+        // TODO/probe.md T-2286: with its range, pod-enter makes a user namespace.
+        host_root: crate::userns::host_root() && crate::userns::range::root_mapped().is_none(),
         pid_init,
         hostname: o.hostname.is_some(),
         // pod-enter mounts a procfs on a directory of the image, not on a

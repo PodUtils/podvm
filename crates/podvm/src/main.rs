@@ -375,9 +375,13 @@ fn probe(args: &[String]) -> i32 {
         println!("{}", selection.rung.word());
         // TODO/cli.md T-2070 (OR-B38-10): the parts of a foreground run of
         // this caller, which took the entry of `run` (T-1713).
+        // TODO/probe.md T-2286: the range that a run of host root takes.
+        let ns = selection.rung == podvm_probe::select::Rung::Namespace;
+        let other = (!ns).then_some("this host selects another rung");
+        let _ = userns::range::take_root_range("probe", other, None);
         let facts = podvm_probe::isolation::Facts {
             userns_active: userns::active(),
-            host_root: userns::host_root(),
+            host_root: userns::host_root() && userns::range::root_mapped().is_none(),
             pid_init: true,
             hostname: false,
             proc: podvm_probe::isolation::Proc::Unchecked,

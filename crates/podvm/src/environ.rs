@@ -102,17 +102,16 @@ pub const USER: &[Group] = &[
                  gets the reason in one line, with -u UID or --verbose. Any other value leaves it \
                  on. For uid 0 the range is off by default (the ids of the host); 1 asks for the \
                  line of root in /etc/subuid and /etc/subgid, and START:COUNT names the range \
-                 (START 1 or more). A foreground run of uid 0 then maps 0 START COUNT, so the \
-                 payload is host uid START, not host root, and each verb of the store (rm, ps, \
-                 pull, images and others) runs in that range too. HOME and the store must be \
-                 directories that uid START can reach (PODVM_STORE); else one line says why and \
-                 the run keeps the ids of the host. run -d, create and start of uid 0 with the \
-                 value stop with exit 125. Where pivot_root gives EPERM (Docker's default \
-                 seccomp profile), such a run still exits 125: pod-enter moves the root mount \
-                 in place of the pivot only for a range of its own plan, which podvm does not \
-                 give yet. That move has an accepted risk: on Linux 6.8 and later the payload \
-                 can list the mounts of the host with listmount and statmount, and they stay \
-                 busy until the run ends (T-2318, limits.md).",
+                 (START 1 or more). A run of uid 0 on the namespace rung (run, run -d, create, \
+                 start, restart) then gives the range to pod-enter, which maps 0 START COUNT \
+                 for the payload only: the payload is host uid START, not host root, and -u UID \
+                 is host uid START+UID. podvm keeps the store of host root; the record keeps the \
+                 range for start. The tree of the run goes to the range first. exec into such a \
+                 running run stops with exit 125. Where pivot_root gives EPERM (Docker's \
+                 default seccomp profile), pod-enter moves the root mount in place of the \
+                 pivot, with an accepted risk that the banner names: on Linux 6.8 and later \
+                 the payload can list the mounts of the host with listmount and statmount, and \
+                 they stay busy until the run ends (T-2286, T-2318, limits.md).",
             ),
             v(
                 "PODVM_PROC",

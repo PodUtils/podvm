@@ -34,7 +34,8 @@ mod root; // TODO/probe.md T-2286 (PodUtils/podvm#799)
 pub use outcome::{ownership, planned, strict_reason};
 pub use plan::{available, own_plan, plan, refused, remember, why_not, write_maps, Plan};
 use plan::{host_plan, REFUSED};
-pub(crate) use root::{become_zero, root_mapped, root_plan, root_run, root_store_entry, MAPPED};
+pub(crate) use root::take_root_range;
+pub(crate) use root::{moved_root_line, root_has_range, root_mapped};
 
 /// The variable that asks for the range.
 pub const VAR: &str = "PODVM_USERNS_RANGE";
@@ -104,16 +105,11 @@ pub const AGAIN_ARG: &str = "--podvm-range-again";
 /// container keeps its own path (`cp` and `exec` join it, T-1775, T-1910).
 /// None: go on here.
 pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32> {
-    if running || super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+    let in_range = super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0;
+    if !runs_again(super::host_root(), running, in_range) {
         return None;
     }
-    // TODO/probe.md T-2286: uid 0 that asks for its range copies in it
-    // too, so that a file that it puts in the tree belongs to uid 0 inside.
-    if super::host_root() {
-        root_plan()?;
-    } else {
-        own_plan()?;
-    }
+    own_plan()?;
     let me = std::env::current_exe().ok()?;
     let mut cmd = Command::new(me);
     // TODO/cli.md T-2087: the arguments go as bytes.
@@ -137,6 +133,15 @@ pub fn again_in_range(verb: &str, running: bool, args: &[String]) -> Option<i32>
     }
     let st = cmd.status().ok()?;
     Some(st.code().unwrap_or(125))
+}
+
+/// Does `cp` or `exec` of a container run again in a user namespace with
+/// the range ([`again_in_range`])? Only a container that is not running,
+/// from a process outside the range. TODO/probe.md T-2286: not for host
+/// root, which holds each id of a run with its range and runs the verb as
+/// itself, on the store of host root.
+pub(crate) fn runs_again(host_root: bool, running: bool, in_range: bool) -> bool {
+    !host_root && !running && !in_range
 }
 
 /// The `cp` form of [`again_in_range`]: the container of either side. A
@@ -165,8 +170,7 @@ pub fn cp_in_range(s: &podvm_image::Store, a: &str, b: &str, args: &[String]) ->
 pub fn enter_alone() -> bool {
     // SAFETY: getuid and getgid cannot fail.
     let (uid, gid) = unsafe { (super::getuid(), super::getgid()) };
-    let p = if uid == 0 { root_plan() } else { host_plan() };
-    p.is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
+    host_plan().is_some_and(|p| super::with_range(&p, uid, gid, super::CLONE_NEWUSER))
         && super::owners::TOP.load(std::sync::atomic::Ordering::Relaxed) > 0
 }
 

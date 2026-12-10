@@ -113,7 +113,7 @@ pub fn decide(argv: &[String], uid: u32) -> bool {
         return false;
     }
     let var = std::env::var(crate::userns::VAR).ok();
-    let userns = crate::userns::wanted(argv, uid, var.as_deref(), false);
+    let userns = crate::userns::wanted(argv, uid, var.as_deref());
     let range = crate::userns::range_available();
     // TODO/enter.md T-2004: where the rest holds, the user manager of
     // systemd can give the missing subtree.
