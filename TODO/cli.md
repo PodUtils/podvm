@@ -8748,3 +8748,34 @@ The profile is a filter on the ladder of T-2307, before the selection: `own` adm
 ## Prove
 
 A table test of the profile against the ladder (`own` never takes `namespace`; `allow_emulation = false` never takes `tcg`); on the cloud host (no KVM) a box with `kernel_policy = own` and no emulation exits non-zero with the reason of each own-kernel rung; on a KVM host it takes `machine/kvm`; a failed boot gives its error, not a weaker rung.
+
+# T-2316: `-u` refuses a static payload where the range holds the ids and pod-enter drops to them
+
+**Source:** the worker of T-2279 (2026-12-10, a fleet machine as uid 1000 with a range, request #820)
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podvm run --rm -u 1234 IMAGE /static-program` exits 125 with "--user 1234 cannot reach ...: ... is statically linked (no PT_INTERP), so no loader reads LD_PRELOAD for it. podvm refuses rather than run it as another user (TODO/cli.md T-1757)" (`crates/podvm/src/interpose.rs`, `Reach::Declined` with an identity). The rule of T-1757 holds where only the interposer can act on `--user`. On the namespace rung with a subordinate range that holds the ids, pod-enter changes the payload to them itself under its nested lock (T-2279), so the refusal is no longer necessary there. The same static payload under the `USER` of its image already runs as that user with the range (T-2279: `uid=65532 euid=65532`).
+
+## Premise
+
+The refusal fires before podvm enters the range (`interpose.rs`, while it places the interposer). Where the plan of pod-enter takes the ids (`PODVM_USERNS_IDS`, `run/user_ns.rs`) and the range holds them (`holds`), the drop does not need the interposer. Where the range does not hold the ids (one id, no range, another rung), the refusal of T-1757 stays.
+
+## Approach
+
+1. Decide the refusal from the route: refuse only where no step of the run changes to the ids (no range that holds them, or a rung where pod-enter does not drop).
+2. A table test of the decision (rung, range holds the ids or not, static or dynamic payload, `-u` or the image's `USER`): the refusal for each row where nothing drops, a run for each row where pod-enter drops.
+3. Keep the line of T-1757 word for word where it stays.
+
+## Decision
+
+-
+
+## Prove
+
+As uid 1000 with a range on a fleet machine, `podvm run --rm -u 1234 IMAGE /static-probe` prints `uid=1234 euid=1234` (a static program that prints its ids), and with no range (`PODVM_USERNS_RANGE=0`, or a host with no `/etc/subuid` line) the same run exits 125 with the line of T-1757. The table test fails on the old code.
