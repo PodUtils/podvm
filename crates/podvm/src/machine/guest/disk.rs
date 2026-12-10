@@ -26,13 +26,13 @@ pub mod root;
 
 use std::path::{Path, PathBuf};
 
-pub(crate) use guest::end_run;
 #[cfg(test)]
 pub(crate) use guest::end_with;
 pub use guest::main as guest_main;
 #[cfg(test)]
 pub(crate) use guest::root_args;
 pub use guest::root_main as guest_root_main;
+pub(crate) use guest::{end_run, mount_data};
 
 /// The tree of the image at `rootfs` for a disk of it
 /// (`pod_guest::ext4::tree`), with the owners, the modes and the

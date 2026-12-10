@@ -16,6 +16,7 @@ mod broker;
 mod complete;
 mod descriptors; // TODO/enter.md T-2246
 mod diagnose;
+mod disks; // TODO/machine.md T-2110
 mod doctor;
 mod environ; // TODO/cli.md T-2001 OP-01
 mod exec;
@@ -175,6 +176,7 @@ fn main() -> std::process::ExitCode {
         Some("profile") => exit(profile::main(rest)), // TODO/cli.md T-1654
         Some("notebook") => exit(notebook::main(rest)), // TODO/cli.md T-1660
         Some("box") => exit(boxes::main(rest)),       // TODO/cli.md T-2305
+        Some("disk") => exit(disks::main(rest)),      // TODO/machine.md T-2110
         Some("lab") => exit(lab::main(rest)),         // TODO/net.md T-1662
         Some("probe-inside") => exit(sandprobe::probe_inside(rest)), // T-1666
         Some("compare") => exit(sandprobe::compare(rest)), // T-1666

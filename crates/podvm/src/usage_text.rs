@@ -17,6 +17,7 @@ usage: podvm <command> [options]
   profile      list and show the profiles that `run --profile` takes
   notebook     run cycles of a notebook that keep only one directory
   box          run a command in the box of this directory, a container that stays
+  disk         make, list and remove the data disks of the machine tier
   lab          plan a network lab in one guest: scenarios, steps, verdicts
   probe-inside run podvm's probe inside an image and write what it gets there
   compare      compare a report of probe-inside with a reference

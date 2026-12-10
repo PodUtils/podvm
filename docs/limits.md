@@ -1111,6 +1111,20 @@ states:
   `PODVM_MACHINE_KERNEL` refuses it where its config does not build ext4,
   the virtio disk and overlay in, or where podvm cannot read its config
   (T-2269), with the cause.
+- `--disk SRC:GUEST[:ro]` attaches a persistent ext4 data disk (T-2110).
+  `podvm disk create NAME|PATH --size N` writes the disk with no tool of
+  the host; `podvm disk ls` and `podvm disk rm NAME` list and remove the
+  disks of the store. `podvm guest-root` mounts each disk by its serial at
+  GUEST before the init of the run or of the image (systemd), so a file
+  that the guest writes there is on the disk for the next run. `:ro`
+  mounts a snapshot read-only: a write gets EROFS, and the file does not
+  change. A run holds a lock of each disk: one writer, or readers only. A
+  second run that breaks this rule, a file that is no ext4 disk of the
+  caller, and a guest with its root in the initramfs (`--podvm-engine`,
+  `PODVM_MACHINE_ROOT=initramfs`, a foreign guest) exit 125 with one
+  line. The data reaches the disk at the `sync` of the end of the run;
+  `stop --sync` with `FIFREEZE`, a qcow2 disk and the incus tier are not
+  done yet.
 
 The guest does not honour `--podvm-confine`, `--user`, `--hostname`, `--add-host`,
 `--read-only`, `--tmpfs`, `--ulimit`, `--security-opt`, `--cap-add`,

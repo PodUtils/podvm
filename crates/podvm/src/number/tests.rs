@@ -73,6 +73,9 @@ fn probes(flag: &str) -> Vec<Probe> {
         "--storage-opt size" => vec![("run", |x| {
             run_takes(|x| v(&["--storage-opt", &format!("size={x}"), "img"]))(x)
         })],
+        "--size" => vec![("disk create", |x| {
+            crate::disks::parse(&v(&["create", "d1", "--size", x])).is_ok()
+        })],
         "--tmpfs size" => vec![("run", |x| {
             run_takes(|x| v(&["--tmpfs", &format!("/t:size={x}"), "img"]))(x)
         })],
@@ -356,6 +359,7 @@ fn the_help_names_each_range() {
         (&PODVM_CPUS, "run", &run),
         (&PODVM_MEM, "run", &run),
         (&STORAGE_SIZE, "run", &run),
+        (&DISK_SIZE, "disk create", crate::disks::CREATE_USAGE),
         (&PODVM_MEM, "exec", crate::exec::EXEC_USAGE),
         (&MEMORY, "update", crate::incus::update::USAGE),
         (&CPUS, "update", crate::incus::update::USAGE),

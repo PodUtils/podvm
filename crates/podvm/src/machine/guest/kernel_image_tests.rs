@@ -19,6 +19,7 @@ fn request() -> Request<'static> {
         keeper: None,
         pids: None,
         disk: None,
+        data: Vec::new(),
         arch: Arch::Amd64,
         loud: false,
         store_root: Path::new("/store"),

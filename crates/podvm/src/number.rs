@@ -52,6 +52,15 @@ pub(crate) static CPUS: Rule = rule("--cpus", "a number of CPUs", Kind::Milli, 1
 pub(crate) static MEMORY: Rule = rule("--memory", SIZE, Kind::Bytes, 6 << 20, I64_MAX);
 pub(crate) static STORAGE_SIZE: Rule =
     rule("--storage-opt size", SIZE, Kind::Bytes, 64 << 20, I64_MAX);
+/// `disk create --size` (TODO/machine.md T-2110): the sizes of an ext4
+/// disk of `pod_guest::ext4`.
+pub(crate) static DISK_SIZE: Rule = rule(
+    "--size",
+    SIZE,
+    Kind::Bytes,
+    pod_guest::ext4::MIN_BYTES,
+    pod_guest::ext4::MAX_BYTES,
+);
 /// 0 is docker's "no limit".
 pub(crate) static TMPFS_SIZE: Rule = rule("--tmpfs size", SIZE, Kind::Bytes, 0, I64_MAX);
 pub(crate) static PORTS: Rule = rule("--ports", "a port", Kind::Whole, 1, 65535);
@@ -159,6 +168,7 @@ pub(crate) static RULES: &[&Rule] = &[
     &CPUS,
     &MEMORY,
     &STORAGE_SIZE,
+    &DISK_SIZE,
     &TMPFS_SIZE,
     &PORTS,
     &PUBLISH,

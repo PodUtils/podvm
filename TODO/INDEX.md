@@ -746,7 +746,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2107](enter.md) | P2 | S | none | enter | done | `run -d` with an `:overlay` volume has no device nodes |
 | [T-2108](cli.md) | P1 | M | none | cli | partial | The faults of the eleventh outside pass (2026-11-27, the gate of 0.2.0-beta.42) |
 | [T-2109](machine.md) | P2 | S | none | machine | done | Machine-tier records ignore `PODVM_STORE`, so `inspect` and `wait` cannot find them |
-| [T-2110](machine.md) | P2 | L | none | machine | open | Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers |
+| [T-2110](machine.md) | P2 | L | none | machine | partial | Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers |
 | [T-2111](machine.md) | P2 | L | none | machine | open | `--user`, a multiplexed `exec` with a pty, and host-to-guest forwarding on the machine and incus tiers |
 | [T-2112](machine.md) | P2 | L | none | machine | partial | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
 | [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
@@ -873,7 +873,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-804 entries: 32 open, 60 partial, 8 blocked, 704 done.
+804 entries: 31 open, 61 partial, 8 blocked, 704 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -884,9 +884,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 307 | 331 |
-| P2 | 21 | 32 | 4 | 263 | 320 |
+| P2 | 20 | 33 | 4 | 263 | 320 |
 | P3 | 10 | 5 | 4 | 58 | 77 |
-| **All** | 32 | 60 | 8 | 704 | 804 |
+| **All** | 31 | 61 | 8 | 704 | 804 |
 
 ## Work order
 

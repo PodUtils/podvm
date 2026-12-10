@@ -123,6 +123,7 @@ fn parse_flags_with(
                 "--podvm-qemu-arg" => o.qemu_args.push(a.clone()),
                 "--podvm-init" => o.init_image = opts::init_arg(verb, a)?, // T-1993
                 "--podvm-balloon" => o.balloon = Some(opts::balloon_arg(verb, a)?), // T-2123
+                "--disk" => o.disks.push(opts::disk_arg(verb, a)?),        // TODO/machine.md T-2110
                 "--podvm-net" if a == "none" => o.net_none = true,
                 "--podvm-net" => {
                     eprintln!(
@@ -266,6 +267,8 @@ fn parse_flags_with(
             "--podvm-vm" => o.vm = true, // T-1998
             "--podvm-init" => expecting = Some("--podvm-init"),
             "--podvm-balloon" => expecting = Some("--podvm-balloon"),
+            "--disk" => expecting = Some("--disk"),
+            x if x.starts_with("--disk=") => o.disks.push(opts::disk_arg(verb, &x[7..])?),
             x if x.starts_with("--podvm-balloon=") => {
                 o.balloon = Some(opts::balloon_arg(verb, &x["--podvm-balloon=".len()..])?)
             }
@@ -381,8 +384,7 @@ fn parse_flags_with(
                     }
                 }
             }
-            // TODO/cli.md T-1811: the `=` forms of the two machine flags,
-            // as their space forms; they reached the T-0801 "bug" text.
+            // TODO/cli.md T-1811: the `=` forms of two machine flags, as their space forms.
             "--podvm-net=none" => o.net_none = true,
             other if other.starts_with("--podvm-net=") => {
                 eprintln!(

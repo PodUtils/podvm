@@ -1,5 +1,14 @@
 //! The statuses of a row of the parity table (`TOOL.md` section 6.8), and
 //! the row.
+//!
+//! ⭐ The posture is `dockless`'s, at
+//! `references/ylang-ylang__dockless/tree/dockless/run.py:129-160`: it refuses
+//! `run --name` up front because the engine beneath it cannot honour it, rather
+//! than accepting the flag and losing it. ⛔ dockless carries no licence statement of any
+//! kind ([`TODO/reference-map.md`](../../../../TODO/reference-map.md)): the posture is a design, and no line of it is copied.
+//! ⚠ Its other half is worth keeping too: where it cannot determine the target
+//! it says the guardrail itself is degraded and continues. A guard that goes
+//! quiet is worse than one that says it went quiet.
 
 /// The four statuses `TOOL.md` section 6.8 defines, and podvm has no fifth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

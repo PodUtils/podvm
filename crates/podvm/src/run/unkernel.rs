@@ -24,13 +24,14 @@ pub(super) fn unserved(verb: &str, o: &Opts) -> Option<String> {
         || o.sealed
         || o.engine
         || o.balloon.is_some()
+        || !o.disks.is_empty()
         || o.init
         || o.init_image
     {
         return Some(
             "takes no --podvm-qemu-arg, --podvm-net, --podvm-channel, --podvm-sealed, \
-             --podvm-engine, --podvm-balloon, --network broker, --podvm-confine, --timeout, \
-             --tmpfs, --init or --podvm-init yet"
+             --podvm-engine, --podvm-balloon, --disk, --network broker, --podvm-confine, \
+             --timeout, --tmpfs, --init or --podvm-init yet"
                 .into(),
         );
     }

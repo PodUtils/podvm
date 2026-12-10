@@ -102,10 +102,12 @@ pub(crate) fn incus_unserved(o: &Opts) -> Option<&'static str> {
         || !o.qemu_args.is_empty()
         || o.broker
         || o.sealed
-        || o.balloon.is_some();
+        || o.balloon.is_some()
+        || !o.disks.is_empty();
     given.then_some(
         "--podvm-tier=incus takes no --podvm-mem, --podvm-cpus, --podvm-qemu-arg, \
-         --podvm-sealed, --podvm-balloon or --network broker yet (TODO/machine.md T-1718)",
+         --podvm-sealed, --podvm-balloon, --disk or --network broker yet (TODO/machine.md \
+         T-1718, T-2110)",
     )
 }
 

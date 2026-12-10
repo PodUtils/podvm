@@ -87,6 +87,7 @@ fn every_field_of_opts_is_classified(o: Opts) {
         sealed: _,            // machine only; incus refuses
         engine: _,            // machine only; incus refuses
         balloon: _,           // machine only; each other tier refuses (T-2123)
+        disks: _,             // machine only; each other tier refuses (T-2110)
         init_image: _,        // TABLE below: where_the_init_of_the_image_holds
         vm: _,                // incus only: crate::incus::vm::refusal, its table (T-1998)
         init: _,              // the namespace rung; each guest tier refuses (OR-B40-06)

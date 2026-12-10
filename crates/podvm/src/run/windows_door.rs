@@ -42,6 +42,7 @@ pub(crate) fn unhonoured(o: &Opts) -> Vec<&'static str> {
         (o.sealed, "--podvm-sealed"),
         (o.engine, "--podvm-engine"),
         (o.balloon.is_some(), "--podvm-balloon"), // TODO/machine.md T-2123
+        (!o.disks.is_empty(), "--disk"),          // TODO/machine.md T-2110
         (o.init_image, "--podvm-init=image"),
         (o.vm, "--podvm-vm"),
         (o.profile.is_some(), "--profile"),
@@ -169,6 +170,7 @@ mod tests {
             sealed: _,            // refused
             engine: _,            // refused
             balloon: _,           // refused (T-2123)
+            disks: _,             // refused (T-2110)
             init_image: _,        // refused
             vm: _,                // refused
             init: _,              // refused (unhonoured_flags)

@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: persistent data disks of the machine tier, 2026-12-10
+
+Record: T-2110 (PodUtils/podvm#712, requirement 1), partial.
+Deployed: not deployed; no version change.
+
+- `podvm disk create NAME|PATH --size SIZE [--fs ext4]` writes a sparse
+  ext4 disk with no `mkfs` and no root: NAME into the store
+  (`disks/NAME.img`), PATH as a new file. `podvm disk ls [-q]` lists the
+  disks of the store; `podvm disk rm NAME...` removes them.
+- `run --podvm-tier=machine --disk SRC:GUEST[:ro]` attaches the disk as a
+  virtio disk. `podvm guest-root` mounts it at GUEST before the init of
+  the run or of the image (systemd), and a file that the guest writes
+  there stays for the next run. `:ro` mounts a snapshot read-only (EROFS;
+  the file does not change).
+- A run holds a lock of each disk: one writer, or readers only. A second
+  run that breaks the rule, `disk rm` of a disk in use, a file that is no
+  ext4 disk of the caller and a guest with its root in the initramfs exit
+  125 with one line. Each other tier refuses `--disk` by name.
+
 ### Changed: the range of host root goes to the plan of pod-enter, 2026-12-10
 
 Record: T-2286 (PodUtils/podvm#799), partial; T-2318 (PodUtils/podvm#809

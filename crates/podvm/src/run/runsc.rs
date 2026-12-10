@@ -51,12 +51,13 @@ pub(crate) fn unserved(verb: &str, o: &Opts) -> Option<&'static str> {
         || o.sealed
         || o.engine
         || o.balloon.is_some()
+        || !o.disks.is_empty()
         || o.init
     {
         return Some(
             "takes no --podvm-mem, --podvm-cpus, --podvm-qemu-arg, --podvm-net, \
-             --podvm-channel, --podvm-sealed, --podvm-engine, --podvm-balloon, --network broker, \
-             --podvm-confine, --timeout, --tmpfs or --init yet",
+             --podvm-channel, --podvm-sealed, --podvm-engine, --podvm-balloon, --disk, \
+             --network broker, --podvm-confine, --timeout, --tmpfs or --init yet",
         );
     }
     None

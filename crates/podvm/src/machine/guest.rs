@@ -19,6 +19,7 @@ pub(crate) mod arch; // TODO/machine.md T-1890
 pub(crate) mod archive;
 pub(crate) mod channel;
 pub(crate) mod cpio;
+pub(crate) mod data; // TODO/machine.md T-2110
 pub(crate) mod disk; // TODO/machine.md T-1968
 mod drive;
 pub(crate) mod drivers; // TODO/machine.md T-2269
@@ -140,6 +141,7 @@ pub struct Request<'a> {
     /// `--storage-opt size=N`: the bytes of the sized disk that holds the
     /// root and the working directory of the guest ([`disk`], T-1968).
     pub disk: Option<u64>,
+    pub data: Vec<data::Spec>, // `--disk SRC:GUEST[:ro]`, TODO/machine.md T-2110
 }
 
 /// Boot the guest, run the command, and give its exit code.
@@ -267,6 +269,10 @@ pub fn boot(r: &Request) -> i32 {
         Some(Ok(d)) => Some(d),
         Some(Err(e)) => return fail(e),
     };
+    let data = match data::attach(r.store_root, &r.data, root.is_some()) {
+        Ok(d) => d, // TODO/machine.md T-2110: held until the emulator ends
+        Err(e) => return fail(e),
+    };
     if let Some(why) = tools
         .is_none()
         .then(|| archive::needs_tools(r, init_image))
@@ -366,6 +372,7 @@ pub fn boot(r: &Request) -> i32 {
             };
             let mut a = run_archive(&script, tools.as_ref(), &copies, r.stdin.as_deref())?;
             a.extend(more);
+            a.extend(data.archive()?); // T-2110: the plan of the mounts
             Ok(a)
         })
         .and_then(|extra| {
@@ -422,6 +429,7 @@ pub fn boot(r: &Request) -> i32 {
     }
     extra.extend(disk_file.iter().flat_map(|d| disk::argv(d)));
     extra.extend(root.iter().flat_map(|(p, _)| disk::root::argv(p))); // T-1994
+    extra.extend(data.argv.iter().cloned()); // T-2110
     extra.extend(firmware);
     extra.extend(r.qemu_args.iter().cloned());
     let mut argv = qemu_argv(
@@ -480,12 +488,7 @@ pub fn boot(r: &Request) -> i32 {
     if r.pvm {
         pvm_host::report(r, &mut code); // T-2112: no marker, no exit 0
     }
-    let _ = std::fs::remove_file(&sock);
-    let _ = std::fs::remove_file(tty::socket_path(&sock));
-    if let Some(d) = channel::socket_path(&sock).parent() {
-        let _ = std::fs::remove_dir_all(d);
-    }
-    let _ = std::fs::remove_dir_all(&dir);
+    rundir::end(&sock, &dir);
     code
 }
 

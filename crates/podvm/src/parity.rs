@@ -13,15 +13,7 @@
 //! with a message saying the table has no row for it, rather than quietly
 //! working. That is what makes "the flag exists and is unlisted" impossible
 //! instead of merely discouraged.
-//!
-//! ⭐ The posture is `dockless`'s, at
-//! `references/ylang-ylang__dockless/tree/dockless/run.py:129-160`: it refuses
-//! `run --name` up front because the engine beneath it cannot honour it, rather
-//! than accepting the flag and losing it. ⛔ dockless carries no licence statement of any
-//! kind ([`TODO/reference-map.md`](../../../TODO/reference-map.md)): the posture is a design, and no line of it is copied.
-//! ⚠ Its other half is worth keeping too: where it cannot determine the target
-//! it says the guardrail itself is degraded and continues. A guard that goes
-//! quiet is worse than one that says it went quiet.
+//! The posture of the table is `dockless`'s ([`status`]).
 
 mod status; // the statuses and the row of the table
 pub use status::{Row, Status};
@@ -200,6 +192,13 @@ pub const TABLE: &[Row] = &[
     Row { verb: "volume rm", flag: Option::None, status: Degraded, note: "removes the host directory HOST of a volume of the incus tier and what its instances wrote there as the ids of their maps: a short instance with each map that the runs of the store recorded removes what its root can, then podvm removes the rest as the caller. HOST is the caller's own directory, not a link, not /, not the home directory, with no mount under it; no id of the caller goes into a map (TODO/machine.md T-2103)" },
     Row { verb: "volume rm", flag: Some("--podvm-tier"), status: Native, note: "requires incus" },
     Row { verb: "volume rm", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
+    Row { verb: "disk", flag: Option::None, status: Native, note: "podvm's own: the persistent data disks of the machine tier that run --disk attaches; podvm writes each disk with no tool of the host and never mounts it on the host. The subverbs are create, ls and rm (TODO/machine.md T-2110)" },
+    Row { verb: "disk create", flag: Option::None, status: Native, note: "podvm's own: makes a data disk NAME in the store (disks/NAME.img) or at a PATH (a word with a /): a sparse file of SIZE bytes with an empty ext4 file system, mode 0600, with no mkfs and no root; the host must have SIZE bytes free, and a file that is there already is refused (TODO/machine.md T-2110)" },
+    Row { verb: "disk create", flag: Some("--size, --fs, -h, --help"), status: Native, note: "--size SIZE: the bytes of the disk, 64M or more, with K, M, G or T; --fs ext4: the one file system (another value exits 1); -h prints this verb's usage and exits 0" },
+    Row { verb: "disk ls", flag: Option::None, status: Native, note: "podvm's own: lists the data disks of the store: NAME, SIZE, the bytes on the host (USED) and IN USE (a run holds its lock) (TODO/machine.md T-2110)" },
+    Row { verb: "disk ls", flag: Some("-q, --quiet, -h, --help"), status: Native, note: "the names of the disks only; -h prints this verb's usage and exits 0" },
+    Row { verb: "disk rm", flag: Option::None, status: Native, note: "podvm's own: removes each data disk NAME of the store; a disk that a run holds is refused with one line and exit 125, and a PATH is the caller's own file, which podvm does not remove (TODO/machine.md T-2110)" },
+    Row { verb: "disk rm", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
     Row { verb: "compose", flag: Option::None, status: NoneStatus, note: "not implemented; it needs the lifecycle and a network" },
     Row { verb: "swarm", flag: Option::None, status: NoneStatus, note: "not implemented, and out of the shape TOOL.md section 2.0 describes" },
     Row { verb: "builder", flag: Option::None, status: NoneStatus, note: "the counterpart of a verb podvm does not have" },
@@ -274,6 +273,7 @@ pub const TABLE: &[Row] = &[
     Row { verb: "run", flag: Some("--podvm-sealed"), status: Native, note: "podvm's own, machine tier only: the command, the environment, the working directory and the files come as a tar bundle on stdin and reach the guest through the channel only; no NIC, no host file of the run (T-1751)" },
     Row { verb: "run", flag: Some("--podvm-mem"), status: Native, note: "podvm's own, machine and unkernel tiers, refused elsewhere: the guest memory in bytes with an optional K/M/G/T suffix, judged against the RLIMIT_FSIZE ceiling before anything starts (T-1305)" },
     Row { verb: "run", flag: Some("--podvm-balloon"), status: Native, note: "podvm's own, machine tier only and refused elsewhere: on (the default) gives the guest a virtio balloon with free-page reporting, so the host gets back the memory that the guest frees; off boots the guest with no balloon; another value exits 125 (TODO/machine.md T-2123)" },
+    Row { verb: "run", flag: Some("--disk"), status: Native, note: "podvm's own, machine tier only and refused elsewhere: --disk SRC:GUEST[:ro] attaches the data disk SRC (a NAME of podvm disk create, or a PATH) as a virtio disk, and podvm guest-root mounts it at GUEST before the init of the run or of the image (systemd); what the guest writes there stays on the disk for the next run. :ro mounts it read-only (a write gets EROFS) over a snapshot, so the file does not change. A run holds a lock of each disk: a second run that writes a disk in use, or attaches a disk that a run writes, exits 125 with one line; so does a disk that is no ext4 file of the caller, a guest with its root in the initramfs and a saved state (TODO/machine.md T-2110)" },
     Row { verb: "run", flag: Some("--podvm-cpus"), status: Native, note: "podvm's own, machine and unkernel tiers, refused elsewhere: the guest's vCPUs, 1 to 64, as -smp of the machine tier or the CPUs of the unkernel VM (TODO/cli.md T-1654, TODO/machine.md T-2119)" },
     Row { verb: "run", flag: Some("--podvm-volume-base"), status: Native, note: "podvm's own, the namespace rung of run, run -d and create: each -v source under DIR opens under it with openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS), and the bind takes that descriptor, so a symbolic link made in the source after a check of the caller cannot redirect the bind; a link under DIR is a refusal that names the volume (exit 125). The syscall tier (--podvm-tier=syscall) opens each volume under DIR the same way, and its handler resolves each path under that descriptor; the interposer of the loader family opens the volume and the rest of each path under DIR again at each path call, and the call takes that descriptor (/proc/self/fd/N), so a link that the host makes under DIR between the walk of links in guest names and the call gives ELOOP, and a link in a volume resolves in guest names, never to a host file out of DIR (T-1972, T-2040). Each guest tier refuses it by name (PodUtils/podrunner#277, #300, T-1945)" },
     Row { verb: "run", flag: Some("--report"), status: Native, note: "podvm's own: one JSON document of the run at PATH, written with a rename at its end, also when podvm refuses: the image and its digest, the rung, argv, the exit code or the signal, the times, the CPU time and the peak resident set, the timeout, the limits, the labels and the fixups; no value of an environment variable; its field schema names the layout version, and each release publishes the JSON Schema of it as podvm-run-report.v1.schema.json (TODO/cli.md T-1695 and T-1752)" },

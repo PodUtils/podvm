@@ -80,6 +80,7 @@ const EXAMPLES: &[(&str, &str, &[&str])] = &[
     ("--podvm-channel", "H:127.0.0.1:P", &["--podvm-channel", "/tmp/s:127.0.0.1:80"]),
     ("--podvm-engine", "", &["--podvm-engine"]),
     ("--podvm-balloon", "on|off", &["--podvm-balloon", "off"]),
+    ("--disk", "SRC:GUEST[:ro]", &["--disk", "d1:/data"]),
     ("--podvm-init", "image|podvm", &["--podvm-init", "image"]),
     ("--podvm-vm", "", &["--podvm-vm", "--podvm-init", "image", "-d"]),
     ("--podvm-sealed", "", &["--podvm-sealed"]),

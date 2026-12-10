@@ -379,6 +379,12 @@ incus instance gets security.nesting and the intercepts of mknod and setxattr (T
 --podvm-balloon\ton|off\trrrrnrrr\ta virtio balloon in the guest\tpodvm's own: on, the \
 default, gives the guest a virtio balloon with free-page reporting, so the host gets back the \
 memory that the guest frees; off boots the guest with no balloon (TODO/machine.md T-2123)\n\
+--disk\tSRC:GUEST[:ro]\trrrrnrrr\ta persistent data disk at GUEST\tpodvm's own: SRC is a \
+NAME of podvm disk create or a PATH of an ext4 disk file of the caller; the guest mounts it at \
+GUEST before the init (also systemd as PID 1), and a write stays on the disk for the next run; \
+:ro is read-only (EROFS) and leaves the file as it is. A disk that another run holds, a file \
+that is no ext4 disk of the caller, or a guest with its root in the initramfs exits 125 with \
+one line (TODO/machine.md T-2110)\n\
 --podvm-init\timage|podvm\tndnrnnnr\tboot the image's init\tpodvm's own: image boots \
 the init of the image (/sbin/init, systemd) as PID 1, waits for systemctl is-system-running \
 (180 s, PODVM_INIT_BOOT_TIMEOUT), then runs the command, and ends the init when the command \

@@ -56,6 +56,9 @@ pub(crate) struct Opts {
     /// the guest has the balloon. The machine tier takes it; each other
     /// tier refuses it by name.
     pub(crate) balloon: Option<bool>,
+    /// `--disk SRC:GUEST[:ro]` (TODO/machine.md T-2110): the persistent
+    /// data disks of the machine tier; each other tier refuses it by name.
+    pub(crate) disks: Vec<crate::machine::guest::data::Spec>,
     /// `--podvm-init=image`: the init of the image is PID 1 of an incus
     /// instance (PodUtils/podrunner#313, TODO/machine.md T-1993).
     pub(crate) init_image: bool,
@@ -152,6 +155,7 @@ impl Opts {
             || self.sealed
             || self.engine
             || self.balloon.is_some()
+            || !self.disks.is_empty()
     }
 
     /// The refusal of a flag of a guest on a rootfs tier, or `None`. An
@@ -167,7 +171,7 @@ impl Opts {
             Some("--podvm-mem needs --podvm-tier=machine")
         } else if self.names_a_guest_flag() {
             Some(
-                "--podvm-cpus, --podvm-sealed, --podvm-engine and --podvm-balloon need \
+                "--podvm-cpus, --podvm-sealed, --podvm-engine, --podvm-balloon and --disk need \
                  --podvm-tier=machine; --podvm-net and --podvm-channel need \
                  --podvm-tier=machine or incus",
             )
@@ -217,6 +221,7 @@ impl Opts {
             sealed: false,
             engine: false,
             balloon: None,
+            disks: Vec::new(),
             init_image: false,
             vm: false,
             init: false,
@@ -371,6 +376,15 @@ pub(super) fn balloon_arg(verb: &str, a: &str) -> Result<bool, i32> {
             Err(podvm_image::error::EXIT_FLAG_ERROR)
         }
     }
+}
+
+/// `--disk VALUE` (TODO/machine.md T-2110): one data disk, or a refusal
+/// that names the flag and the value.
+pub(super) fn disk_arg(verb: &str, a: &str) -> Result<crate::machine::guest::data::Spec, i32> {
+    crate::machine::guest::data::parse(a).map_err(|why| {
+        eprintln!("podvm {verb}: --disk {why} (TODO/machine.md T-2110)");
+        podvm_image::error::EXIT_FLAG_ERROR
+    })
 }
 
 /// `--podvm-init=VALUE`, as [`init_arg`].

@@ -216,6 +216,7 @@ mod tests {
             keeper: None,
             pids: None,
             disk: None,
+            data: Vec::new(),
             arch: super::super::arch::Arch::Amd64,
             loud: false,
             store_root: p,

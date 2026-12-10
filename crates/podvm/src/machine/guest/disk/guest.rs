@@ -108,6 +108,14 @@ fn mkdir(p: &str) -> Result<(), String> {
     std::fs::create_dir_all(p).map_err(|e| format!("mkdir {p}: {e}"))
 }
 
+/// TODO/machine.md T-2110: mount the data disk with the serial `serial` at
+/// `guest` of the root, read-only where `ro` is true.
+pub(crate) fn mount_data(serial: &str, ro: bool, guest: &str) -> Result<(), String> {
+    let dev = device(serial)?;
+    mkdir(guest)?;
+    mount_at(&dev, guest, "ext4", if ro { MS_RDONLY } else { 0 }, "")
+}
+
 /// Where the upper layer of the root goes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Upper {
@@ -370,7 +378,17 @@ pub fn root_main(args: &[String]) -> i32 {
     };
     let modules: Vec<&str> = a.load.iter().map(String::as_str).collect();
     let upper = if a.disk { Upper::Disk } else { Upper::Tmpfs };
-    let why = match (root_up(&modules, upper), a.init) {
+    let up = root_up(&modules, upper);
+    // TODO/machine.md T-2110: the data disks of --disk, before each init.
+    if up.is_ok()
+        && let Err(e) = crate::machine::guest::data::mount_plan()
+    {
+        end_run(
+            &a.nonce,
+            &format!("podvm: machine tier: --disk: {e} (TODO/machine.md T-2110)\n"),
+        )
+    }
+    let why = match (up, a.init) {
         (Ok(()), None) => format!("the init of the run: {}", exec_sh("/podvm-init")),
         (Ok(()), Some(bound)) => {
             match crate::machine::guest::pid1::prepare(Path::new("/"), &a.nonce, bound, a.held) {

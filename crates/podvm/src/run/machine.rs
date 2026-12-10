@@ -360,6 +360,7 @@ fn machine_tier_of(
             .find(|(_, k, _)| *k == "limits.processes")
             .map(|(_, _, v)| v.clone()),
         disk,
+        data: o.disks.clone(), // TODO/machine.md T-2110
     });
     if let Some(d) = probe {
         let _ = std::fs::remove_dir_all(d);

@@ -112,6 +112,8 @@ pub struct Asks {
     /// `--storage-opt size=`: the root of the guest on a disk of the run
     /// (T-1968), which the saved guest does not have.
     pub disk: bool,
+    /// `--disk`: a data disk (T-2110), which the saved guest does not have.
+    pub data: bool,
     pub volumes: usize,
     /// A `:mapped` volume: the devices of a saved state use
     /// `security_model=none` (T-2103).
@@ -135,6 +137,7 @@ impl Asks {
             broker: r.broker.is_some(),
             copies: !r.copies.is_empty(),
             disk: r.disk.is_some(),
+            data: !r.data.is_empty(),
             volumes: r.volumes.len(),
             mapped: !r.mapped.is_empty(),
             stdin: r.stdin.as_ref().map_or(0, Vec::len),
@@ -182,6 +185,9 @@ pub fn refusal(a: &Asks) -> Option<String> {
     }
     if a.disk {
         return no("--storage-opt size= (TODO/machine.md T-1968)");
+    }
+    if a.data {
+        return no("--disk (TODO/machine.md T-2110)");
     }
     if a.mapped {
         return no("a :mapped volume (TODO/machine.md T-2103)");
