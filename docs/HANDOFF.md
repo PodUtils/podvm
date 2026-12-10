@@ -18,10 +18,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   #794 (remove podvm's guards that the nested lock of pod-enter replaces;
   prove it as uid 1000 with a range on a fleet machine), #806 ask 1 (the
   outcome of `/proc` in the banner), the Prove of T-2296 with the store QEMU
-  (`kvm.yml` `only=guest`), `colab.yml` on the take, the COORD of the take
-  and the comment on PodUtils/podcrates#328 (drafts of the worker in the
-  scratch directory of the session: write them again if they are gone).
-* `podvm box` is on `main`: T-2305 done (experiment 521 on KVM), T-2306,
+  (`kvm.yml` `only=guest`, run 48447438746, then close #811) and
+  `colab.yml` on the take (run 48447434684). COORD-331 (#818) gives the
+  take to podcrates; this session cannot write to PodUtils/podcrates, so no
+  comment is on PodUtils/podcrates#328.
+* `podvm box` is on `main`: T-2309 partial (the size from the host;
+  COORD-332, #819, asks podcrates for the reader of the memory), T-2305 done (experiment 521 on KVM), T-2306,
   T-2310 and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
   tier gets a new guest from its record: `podvm start` keeps its refusal of
   a stopped Linux guest (T-1750).
