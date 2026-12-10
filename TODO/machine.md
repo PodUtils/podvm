@@ -10007,3 +10007,32 @@ Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, with podvm
 
 **Done (2026-12-10).** Experiment 479 passed in five `kvm.yml` runs (`only=incus`) in a row, with podvm alone sending the new events of `podvm update --cpus` (`incus/update_cpu.rs`): runs 48362924836 (`5ee4116`), 48369075626 (`ec2fa04`), 48452156235 (`54c61cd`), 48467157546 (`6c19786`) and 48470472570 (`577dde5`). The experiment keeps its strict poll of 30 s and does not repair the count.
 
+
+# T-2320: The first guest after a fetch of the store QEMU can miss its exec port, and leaves its files in `/tmp`
+
+**Source:** the worker of T-2306 (2026-12-10, the cloud host, TCG, the store QEMU 11.1.3)
+**Category:** machine
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Once in a series of runs, the first `podvm box` on the machine route after the fetch of the store QEMU exited 125 with "podvm exec: the exec port of the guest (...): No such file or directory (TODO/machine.md T-1750)" (`machine/guest/exec.rs`). That guest left `/tmp/podvm-guest-HASH.chd` and `/tmp/podvm-guest-HASH.err` (`machine/guest/stderr.rs`, `channel.rs`). The next run did not repeat the fault. A failure must give the cause and leave nothing behind (T-1859).
+
+## Premise
+
+Not measured: whether `exec` reads the port before the guest made it (a race of the first boot, slower after a fetch), or whether the guest ended before (-). The files in `/tmp` are the stderr file and the channel directory of the guest; the path of the failure does not remove them.
+
+## Approach
+
+Find the order between the keeper that starts the guest and the `exec` of the box: wait for the port with a bound and say which side is missing. Remove the stderr file and the channel directory on each exit of a guest, the failure included. A test that ends a guest before its port exists and checks that no file stays.
+
+## Decision
+
+-
+
+## Prove
+
+The test above fails on the old code. Ten runs in a row of `podvm box --kernel own --allow-emulation --image mirror.gcr.io/library/alpine:3.20 -- true` in a fresh `HOME` (each with a new fetch of the store QEMU) under TCG exit 0, and `/tmp` has no `podvm-guest-*` after them.
