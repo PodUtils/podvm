@@ -6,7 +6,7 @@ Read `AGENTS.md` first, then this file, `TODO/PROGRESS.md` and
 when no line is left. Git and the record keep finished work.
 Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
-## State (2026-12-10, afternoon)
+## State (2026-12-10, 15:30 UTC)
 
 * `v0.2.0-beta.45` is the newest release (2026-12-10, release run
   48538777681, the tag on `1210219`; the nightly run on the tag 48540201143
@@ -14,6 +14,22 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step (60
   binaries) and the eighteenth outside pass (T-2319: no P0, no P1). Each
   change after it is in the `## Unreleased` sections of `CHANGELOG.md`.
+* In flight at this handoff: a worker on T-2017 and T-2002 (the init of
+  the image with a range and a delegated cgroup2 subtree) on the fleet
+  machine of request #831; its worktree `.claude/worktrees/t2017` had no
+  change yet. If the session ended, release #831
+  (`sh scripts/test-machine.sh release PodUtils/podvm#831`) and start the
+  entries again. `kvm.yml` `only=init` run 48575077614 on `e342ecf` (the
+  box after T-2274) was in progress: read it first.
+* Backup: the local branches with commits that `git cherry` does not find
+  on `main` are pushed as `wip/NAME` (boxverbs2, colab23, itest, ktest,
+  notice, rtest, t2130, t2220, t2272, t2289, t2292, t2293, t2299, t2302).
+  Most are the branches of workers whose work is on `main` with another
+  patch (a resolved conflict); check before you take anything from them.
+* T-2274 (`~/.config/podvm/config.toml`, `[caps]`, `extends`, `[setup]`
+  behind `--trust-repo`, `box provision`) is on `main`; COORD-338 (#830)
+  tells podcrates that `podvm box` is out and asks for its `.podvm.toml`
+  and one parser.
 * After the release: the data of a box (T-2306, T-2310: `box rm
   --keep-data`, `volumes`, `rebuild`), the exec port of a new guest
   (T-2320 done), the podvm part of the hardening of #714 (T-2113 partial:
@@ -83,9 +99,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The rest of T-2315 (#806 ask 1: COORD-333, #823) and of T-2286 (`exec`
-   into a range run: COORD-335, #826). T-2318 (podcrates `v0.93.0`) is done;
-   #814 waits for `boot_requirements` of podos.
+2. The result of the worker of T-2017 and T-2002 (above), or its restart.
+   Then the answers of podcrates: COORD-333 (#823, the outcome of `/proc`),
+   COORD-335 (#826, `exec` into a range run), COORD-336 (#828, the network
+   namespace), COORD-337 (#829, gvx), COORD-338 (#830); the frame filter of
+   #796 in the next tag closes T-2283. #814 waits for `boot_requirements`
+   of podos.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    then T-2131 and T-2301).
