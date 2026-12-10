@@ -144,6 +144,17 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
         (s(&["--trust", "maybe"]), Err(flag)),
         (s(&["--trust"]), Err(flag)),
         (s(&["--allow-degraded=1"]), Err(flag)),
+        // T-2308: the bundle of the podos set.
+        (
+            s(&["--bundle", "/b", "--", "true"]),
+            Ok(Parsed::Run(Args {
+                cmd: s(&["true"]),
+                bundle: Some("/b".to_string()),
+                ..Args::default()
+            })),
+        ),
+        (s(&["--bundle="]), Err(flag)),
+        (s(&["--bundle"]), Err(flag)),
         (s(&["up"]), Err(cli)),
         (s(&["true"]), Err(cli)),
         (s(&["-"]), Err(cli)),

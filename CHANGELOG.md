@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: the default image of a box is the agent-box image of podos, 2026-12-10
+
+Record: T-2308 (PodUtils/podvm#783), done; T-2272, T-2306.
+Deployed: not deployed; no version change.
+
+- `podvm box` with no `--image` and no `[os] image` now runs
+  `agent-box:debian13`, the agent-box image of the podos release that
+  podvm pins (`podos-20261208-22f8048`), not `debian:trixie-slim`.
+- Where the store does not have it, podvm box fetches `SHA256SUMS` and
+  the OCI archive of the release with a lock and a resume, checks each
+  file against its pin (SHA-256 and length) and the line of the archive in
+  `SHA256SUMS`, loads the archive as `podvm load` does, and removes the
+  fetched files. The store loads one set once: a later box loads nothing
+  and dials nothing.
+- `--bundle DIR` is the offline route: DIR holds the files of the set,
+  podvm checks each one and dials nothing.
+- A file that is missing or that is not its pin is refused with one line
+  that names the file, the pinned and the found SHA-256, and exit 125,
+  before the box is made.
+
 ### Fixed: `-u` runs a static payload where the range holds the ids, 2026-12-10
 
 Record: T-2316, done; T-1757, T-2279.

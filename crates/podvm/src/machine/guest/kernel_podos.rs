@@ -174,6 +174,14 @@ pub fn classify(url: &str, f: &pod_core::Failure) -> Fetch {
     }
 }
 
+/// The soft limit of the size of a file of this process (`RLIMIT_FSIZE`),
+/// the second bound of a fetch: a write past it ends with `SIGXFSZ`.
+pub fn fsize() -> Result<u64, String> {
+    podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE)
+        .map(|(cur, _)| cur)
+        .map_err(|e| format!("prlimit(RLIMIT_FSIZE) could not be read: {}", e.name()))
+}
+
 /// Fetch `p` from `origin` to its file in `dir`.
 pub fn fetch_from<O: Origin>(
     origin: &mut O,
@@ -254,15 +262,7 @@ pub fn ensure(store_root: &Path, verb: &str, endpoint: &'static str) -> Result<A
     }
     crate::assets::space_floor(&dir, "the guest kernel of the machine tier", 4 * p.bytes)
         .map_err(Fetch::Refused)?;
-    let fsize = match podvm_probe::sys::prlimit(podvm_probe::sys::RLIMIT_FSIZE) {
-        Ok((cur, _)) => cur,
-        Err(e) => {
-            return Err(Fetch::Refused(format!(
-                "prlimit(RLIMIT_FSIZE) could not be read: {}",
-                e.name()
-            )))
-        }
-    };
+    let fsize = fsize().map_err(Fetch::Refused)?;
     eprintln!(
         "podvm {verb}: machine tier: podvm fetches the guest kernel {endpoint} of the podos \
          release {} ({} MiB, pinned by SHA-256 and length) into {}",

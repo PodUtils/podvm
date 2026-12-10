@@ -234,6 +234,10 @@ fn make(
     // T-2307: the rung under the trust of the spec, or exit 79.
     let (route, ladder) = super::select::route_for(&findings, Some(store.root()), spec)?;
     let spec = &sized(spec, route);
+    // T-2308: the agent-box image of the pinned podos set, loaded once.
+    if spec.image == super::podos::IMAGE {
+        super::podos::ready(store).map_err(fail)?;
+    }
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
     let argv = make_argv(name, dir, spec, route);
     let gone = name.to_string();

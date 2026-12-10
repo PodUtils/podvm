@@ -20,6 +20,10 @@ mod config_paths;
 mod config_tests;
 mod keep;
 mod name;
+mod podos; // TODO/cli.md T-2308
+mod podos_check;
+#[cfg(test)]
+mod podos_tests;
 mod record; // TODO/cli.md T-2306
 pub(crate) mod rung;
 pub(crate) mod select; // TODO/cli.md T-2307
@@ -37,13 +41,13 @@ use std::path::PathBuf;
 
 use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 
-/// The image of a new box where `--image` gives none. TODO/cli.md T-2308
-/// replaces it with the agent-box image of the pinned podos release.
-pub const DEFAULT_IMAGE: &str = "mirror.gcr.io/library/debian:trixie-slim";
+/// The image of a new box where `--image` and `.podvm.toml` give none:
+/// the agent-box image of the pinned podos release (TODO/cli.md T-2308).
+pub const DEFAULT_IMAGE: &str = podos::IMAGE;
 
 pub(crate) const USAGE: &str = "\
-usage: podvm box [--name NAME] [--image IMAGE] [--trust TRUST] [--allow-degraded]
-                 [-- COMMAND [ARG...]]
+usage: podvm box [--name NAME] [--image IMAGE] [--bundle DIR] [--trust TRUST]
+                 [--allow-degraded] [-- COMMAND [ARG...]]
        podvm box ls | exec | stop | start | rm [OPTIONS]
 
 Runs COMMAND in the box of the current directory, or /bin/sh where no
@@ -79,15 +83,34 @@ the trust and the transport are independent: podvm never takes a weaker
 kernel or an emulated guest to find a rung.
 
   --name NAME    the box NAME, not the name from the directory
-  --image IMAGE  the image of a new box (default:
-                 mirror.gcr.io/library/debian:trixie-slim); a kept box
+  --image IMAGE  the image of a new box (default: agent-box:debian13, the
+                 agent-box image of the pinned podos release); a kept box
                  keeps its image. The image needs sh and sleep.
+  --bundle DIR   the files of the podos set in DIR (SHA256SUMS and
+                 agent-box-ARCH.oci.tar of the release): podvm checks
+                 each one against its pin and dials nothing
   --trust TRUST  trusted or untrusted (default: trusted, or box.trust of
                  .podvm.toml)
   --allow-degraded
                  take a rung below the trust, with one line, in place of
                  exit 79
   -h, --help     print this usage and exit 0
+
+The podos set: the default image comes from the podos release that
+podvm pins (the service podos-kernels of pod-services): SHA256SUMS and
+the OCI archive of agent-box for this architecture, each pinned by its
+SHA-256 and its length. Where the store does not have the image, podvm
+box fetches each file (a lock, a resume of a break, the SHA-256 before
+the name), checks that the line of the archive in SHA256SUMS is its pin,
+loads the archive as podvm load does, and removes the fetched files. The
+store loads one set once: a second box loads nothing and dials nothing.
+--bundle DIR is the offline route. A file that is missing, that has
+another length or another SHA-256, or a SHA256SUMS that does not agree
+with the pin is refused with one line that names the file, the pinned
+value and the found value, and exit 125, before the box is made. A box
+on the machine tier takes the guest kernel of the machine tier, which
+the machine tier fetches where its store does not hold it: --bundle
+gives the image, not that kernel.
 
 The store keeps a record of each box: its directory, its image, its
 rung, and why it stopped. A box that podvm box stop stopped is refused
@@ -145,6 +168,8 @@ pub struct Args {
     /// `--trust` (TODO/cli.md T-2307).
     pub trust: Option<select::Trust>,
     pub allow_degraded: bool,
+    /// `--bundle DIR` (TODO/cli.md T-2308).
+    pub bundle: Option<String>,
 }
 
 /// What the arguments ask for.
@@ -209,6 +234,14 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
                 }
                 a.image = Some(v);
             }
+            "--bundle" => {
+                let v = value()?;
+                if v.is_empty() {
+                    eprintln!("podvm box: --bundle needs a directory, not an empty word");
+                    return Err(EXIT_FLAG_ERROR);
+                }
+                a.bundle = Some(v);
+            }
             "--trust" => {
                 let v = value()?;
                 a.trust = Some(select::Trust::of_word(&v).ok_or_else(|| {
@@ -262,6 +295,15 @@ pub fn main(args: &[String]) -> i32 {
         Ok(Parsed::Run(a)) => a,
         Err(code) => return code,
     };
+    if let Some(b) = &a.bundle {
+        match std::fs::canonicalize(b) {
+            Ok(p) => podos::set_bundle(p),
+            Err(e) => {
+                eprintln!("podvm box: the bundle {b}: {e}");
+                return EXIT_RUNTIME_ERROR;
+            }
+        }
+    }
     let (dir, from_dir) = match here_name() {
         Ok(d) => d,
         Err(e) => {

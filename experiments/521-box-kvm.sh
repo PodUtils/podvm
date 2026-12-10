@@ -10,7 +10,8 @@
 #   podvm   PODVM_521_BIN (default the release build of the workspace)
 #   KVM     /dev/kvm that this user can open; qemu-system-x86_64 on PATH
 #           (the job `init` of .github/workflows/kvm.yml gives both)
-#   image   the default image of `podvm box` (mirror.gcr.io, debian:trixie-slim)
+#   image   mirror.gcr.io/library/debian:trixie-slim with --image (the
+#           default image of `podvm box` before TODO/cli.md T-2308)
 #   HOME    a new directory; PODVM_STORE is unset, so the store is in HOME
 #
 # Clauses:
@@ -92,7 +93,7 @@ rc=$?
 show
 if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then ok "1: doctor --fetch exit $rc"; else bad "1: doctor --fetch exit $rc"; fi
 
-P 900 box -- sh -c 'exit 7' >"$WORK/out" 2>&1
+P 900 box --image mirror.gcr.io/library/debian:trixie-slim -- sh -c 'exit 7' >"$WORK/out" 2>&1
 rc=$?
 cp "$WORK/out" "$WORK/err"
 show
@@ -100,7 +101,7 @@ if [ "$rc" -eq 7 ]; then ok "2: exit 7"; else bad "2: exit $rc, want 7"; fi
 if grep -q 'new box on the rung machine' "$WORK/out"; then ok "2: new box on the rung machine"; else bad "2: no 'new box on the rung machine'"; fi
 if grep -q 'new box on the rung machine (grade hardware_vm)' "$WORK/out"; then ok "2: grade hardware_vm"; else bad "2: no grade hardware_vm"; fi
 
-P 300 box -- true >"$WORK/out" 2>&1
+P 300 box --image mirror.gcr.io/library/debian:trixie-slim -- true >"$WORK/out" 2>&1
 rc=$?
 cp "$WORK/out" "$WORK/err"
 show
