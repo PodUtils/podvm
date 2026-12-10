@@ -856,7 +856,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2302](enter.md) | P3 | S | none | machine | done | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
 | [T-2303](cli.md) | P2 | S | none | cli | partial | The runsc and unkernel tiers take seven flags of `run` and do not apply them |
 | [T-2304](machine.md) | P3 | S | none | machine | open | Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times |
-| [T-2305](cli.md) | P2 | M | none | cli | partial | `podvm box -- CMD` and `podvm box`: a box that stays, named from the directory |
+| [T-2305](cli.md) | P2 | M | none | cli | done | `podvm box -- CMD` and `podvm box`: a box that stays, named from the directory |
 | [T-2306](cli.md) | P2 | L | none | cli | partial | The store of a box: the record of its spec, its state and its data |
 | [T-2307](cli.md) | P2 | M | none | cli | open | The rung of a box and its isolation grade: each rung, `--trust` and exit 79 |
 | [T-2308](cli.md) | P2 | L | none | cli | open | The podos set of a box: fetch, check and cache one pinned set |
@@ -870,7 +870,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-801 entries: 38 open, 60 partial, 9 blocked, 694 done.
+801 entries: 38 open, 59 partial, 9 blocked, 695 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -881,9 +881,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 2 | 24 | 0 | 304 | 330 |
-| P2 | 25 | 31 | 5 | 257 | 318 |
+| P2 | 25 | 30 | 5 | 258 | 318 |
 | P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 38 | 60 | 9 | 694 | 801 |
+| **All** | 38 | 59 | 9 | 695 | 801 |
 
 ## Work order
 

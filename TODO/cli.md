@@ -8499,7 +8499,7 @@ Each finding has a disposition in this entry; each fixed one has its test; `sh s
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8519,9 +8519,11 @@ podvm adds no second runtime and no second selection: the steps are the verbs `r
 
 ## Prove
 
-In a clean `HOME`: `podvm box -- sh -c 'exit 7'` exits 7, a second `podvm box -- true` names the same box as `kept`, and `podvm box --help` and `podvm box --bogus` leave `HOME` empty. On a KVM host with QEMU ready (`podvm doctor --fetch`), the first box is on the rung `machine` with the grade `hardware_vm`. The tests `boxes::tests` and `tests/box_verb.rs` pass.
+In a clean `HOME`: `podvm box -- sh -c 'exit 7'` exits 7, a second `podvm box -- true` names the same box as `kept`, and `podvm box --help` and `podvm box` with an unknown option leave `HOME` empty. On a KVM host with QEMU ready (`podvm doctor --fetch`), the first box is on the rung `machine` with the grade `hardware_vm`. The tests `boxes::tests` and `tests/box_verb.rs` pass.
 
 ## Done
+
+**Done (2026-12-10).** `kvm.yml` run 48432525394 (`only=init`, `4f3bd9c`, experiment 521 on a hosted runner with KVM) holds the Prove: in a new `HOME`, `podvm box -- sh -c 'exit 7'` exits 7 on the rung machine with the grade `hardware_vm`, a second `podvm box -- true` takes the kept box, and the verbs of T-2310 (`ls`, `stop`, the refusal of `exec` on a box that its user stopped, `start` with a new guest, `exec` with exit 4, `rm`) each hold, with no emulator left. `tests/box_verb.rs` holds the zero mutation of `--help` and a bad flag.
 
 **Partial (2026-12-09).** The host rungs. The cloud host (root, no `/dev/kvm`, no QEMU), the binary of this change, `HOME` a new directory, no `PODVM_STORE`, the directory `.../work/demo repo`: `podvm box -- sh -c 'exit 7'` pulled the default image, printed `podvm box: box-demo-repo-fecdc9: new box on the rung namespace (grade cooperative_only); machine/kvm: ...no qemu-system-x86_64 on PATH...; open(/dev/kvm, O_RDWR)=ENOENT; ...` and exited 7. `podvm box -- sh -c 'pwd; cat /etc/debian_version'` printed `kept box`, the directory and `13.8`, exit 0; `podvm ps -a` listed one container, `box-demo-repo-fecdc9`, and `fecdc9` is the first 6 hex digits of `sha256sum` of the path. After `podvm stop`, `podvm box -- true` started the box again (exit 0). `podvm box` with the script `echo in-shell $(pwd); exit 3` on stdin exited 3. In a second clean `HOME`, `podvm box --help` (0), `--bogus` (125) and `--name` with no value (125) left the directory empty (`find`). After `podvm rm -f` no process of the box stayed. `boxes::tests` (6 tables) and `tests/box_verb.rs` (the zero-mutation table of 9 cases and the kept box on an image of the host's programs) pass. Remaining: the machine tier on a KVM host (the KVM run of the Prove). The KVM run is `experiments/521-box-kvm.sh`, the job `init` of `kvm.yml` (`only=init`).
 
