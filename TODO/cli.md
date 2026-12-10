@@ -8627,7 +8627,7 @@ In a clean `HOME` on the cloud host, `podvm box -- cat /etc/os-release` runs in 
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8648,6 +8648,11 @@ One pure function from the facts of the host (CPUs, `MemAvailable`, swap, the ca
 ## Prove
 
 The table test of the size (each fact, the caps, a host below the floor); on a KVM host the line of a new box names the CPUs and the memory, and `podvm inspect` of the guest gives the same values.
+
+## Done
+
+**Partial (2026-12-10).** `crates/podvm/src/boxes/size.rs`: one pure function `decide` from the facts of the host to the size of a new box, and the readers `Facts::read`. CPUs are three quarters of the CPUs that the process may use (`available_parallelism`, which reads the affinity and the cgroup quota), at least one, at most 64 for a guest. Memory is three quarters of the least of `MemAvailable` and the room under `memory.max` less `memory.current` of the cgroup of the caller and of each parent, rounded down to MiB; a guest gets at least 512 MiB, a native tier at least 128 MiB, and where the host leaves less than the floor the box has no size and says so. A value from a flag or from `.podvm.toml` is kept; only a missing one is sized. A native rung without a delegated cgroup2 subtree passes no limit (`run` refuses one there) and prints one line. The size is written in the record (`memory`, `cpus_milli`), so `start` and `rebuild` of the box keep it, and the banner ends with `; size 3 CPUs, 1024 MiB`. The machine route now gives `--podvm-mem` and `--podvm-cpus` (whole vCPUs, rounded up); before, a limit of the spec became `--memory`, which the machine tier refuses. The table test `the_size_comes_from_the_host_and_its_guards` (15 cases and the native cases) pins the rule. On the cloud host (root, namespace rung, no delegated cgroup2 subtree, no KVM), `podvm box -- true` in a new directory printed `no size: this rung holds --memory and --cpus only in a delegated cgroup2 subtree ...` and exit 0, and the box was removed. Remaining: `[caps]` of `~/.config/podvm/config.toml`, the check of swap, zswap and earlyoom (PodUtils/podvm#716), one vCPU for a utility box, and the run on a KVM host (`podvm inspect` of the guest).
+
 
 # T-2310: The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest
 

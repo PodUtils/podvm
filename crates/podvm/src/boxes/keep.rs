@@ -18,6 +18,7 @@ use pod_hostprobe::ladder::Ladder;
 
 use super::record::{self, Record, Spec, Stopped};
 use super::rung;
+use super::size;
 
 /// The command that keeps a box alive: a sleep of about 68 years, with the
 /// `sleep` of the image (GNU and busybox both take the number).
@@ -99,16 +100,27 @@ pub fn make_argv(name: &str, dir: &str, spec: &Spec, route: rung::Route) -> Vec<
     for (k, val) in &spec.env {
         v.extend(["-e".to_string(), format!("{k}={val}")]);
     }
-    if let Some(m) = spec.memory {
-        v.extend(["--memory".to_string(), m.to_string()]);
-    }
-    if let Some(c) = spec.cpus {
-        v.extend(["--cpus".to_string(), super::config::cpus_word(c)]);
-    }
     if route == rung::Route::Machine {
+        // A guest takes its size as RAM and vCPUs; `run` refuses --memory
+        // and --cpus on the machine tier.
+        if let Some(m) = spec.memory {
+            v.push(format!("--podvm-mem={m}"));
+        }
+        if let Some(c) = spec.cpus {
+            let n = c.div_ceil(1000).clamp(1, size::MOST_VCPUS);
+            v.push(format!("--podvm-cpus={n}"));
+        }
         v.push("--podvm-tier=machine".into());
-    } else if let Some(b) = &spec.base {
-        v.push(format!("--podvm-volume-base={b}"));
+    } else {
+        if let Some(m) = spec.memory {
+            v.extend(["--memory".to_string(), m.to_string()]);
+        }
+        if let Some(c) = spec.cpus {
+            v.extend(["--cpus".to_string(), super::config::cpus_word(c)]);
+        }
+        if let Some(b) = &spec.base {
+            v.push(format!("--podvm-volume-base={b}"));
+        }
     }
     v.push(spec.image.clone());
     v.extend(KEEPER.iter().map(|s| s.to_string()));
@@ -177,6 +189,32 @@ pub fn refusal_of_stopped(name: &str) -> String {
     )
 }
 
+/// The spec of a new box with the size of the host for each limit that it
+/// does not hold (TODO/cli.md T-2309). One line on stderr where the rung
+/// cannot hold the size.
+fn sized(spec: &Spec, route: rung::Route) -> Spec {
+    let place = match route {
+        rung::Route::Machine => size::Place::Guest,
+        rung::Route::Host => size::Place::Native {
+            delegated: size::delegated(),
+        },
+    };
+    let mut out = spec.clone();
+    match size::decide(
+        &size::Facts::read(),
+        place,
+        spec.cpus.is_some(),
+        spec.memory.is_some(),
+    ) {
+        size::Size::Given { cpus_milli, memory } => {
+            out.cpus = out.cpus.or(cpus_milli);
+            out.memory = out.memory.or(memory);
+        }
+        size::Size::None(why) => eprintln!("podvm box: {why}"),
+    }
+    out
+}
+
 /// Make the box `name` in a provision (TODO/cli.md T-2306): the container
 /// or the guest of `run -d` and the record are its resources, and an
 /// error, a panic, SIGINT, SIGTERM or SIGHUP before the commit removes
@@ -187,13 +225,14 @@ fn make(
     name: &str,
     dir: &str,
     spec: &Spec,
-) -> Result<(Kept, Ladder), i32> {
+) -> Result<(Kept, Ladder, Spec), i32> {
     let fail = |e: String| {
         eprintln!("podvm box: {e}");
         EXIT_RUNTIME_ERROR
     };
     let findings = crate::run::probe_cache::findings("box", store);
     let ladder = rung::ladder(&findings);
+    let spec = &sized(spec, rung::route(&ladder));
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
     let argv = make_argv(name, dir, spec, rung::route(&ladder));
     let gone = name.to_string();
@@ -230,7 +269,7 @@ fn make(
         )
         .map_err(fail)?;
     guard.commit();
-    Ok((kept, ladder))
+    Ok((kept, ladder, spec.clone()))
 }
 
 /// Make the box `name` where the store has none, start it where it
@@ -251,10 +290,14 @@ pub fn ready(
     let _lock = record::lock(root, name).map_err(fail)?;
     let mut rec = record::read(root, name).map_err(fail)?;
     let mut new = None;
+    let mut size_words = rec
+        .as_ref()
+        .and_then(|r| size::words(r.spec.cpus, r.spec.memory));
     let mut kept = match find(store, name, dir).map_err(fail)? {
         Some(k) => k,
         None => {
-            let (k, ladder) = make(store, name, dir, spec)?;
+            let (k, ladder, sized) = make(store, name, dir, spec)?;
+            size_words = size::words(sized.cpus, sized.memory);
             new = Some(ladder);
             k
         }
@@ -288,7 +331,8 @@ pub fn ready(
                 Some(r) => r.spec.clone(),
                 None => Spec::of_image(&kept.image),
             };
-            let (k, ladder) = again(store, name, dir, &again_spec)?;
+            let (k, ladder, sized) = again(store, name, dir, &again_spec)?;
+            size_words = size::words(sized.cpus, sized.memory);
             new = Some(ladder);
             kept = k;
         } else {
@@ -328,7 +372,10 @@ pub fn ready(
             record::write(root, &want_rec).map_err(fail)?;
         }
     }
-    let line = rung::banner(name, &kept.rung, kept.grade.as_deref(), new.as_ref());
+    let mut line = rung::banner(name, &kept.rung, kept.grade.as_deref(), new.as_ref());
+    if let Some(w) = size_words {
+        line.push_str(&format!("; {w}"));
+    }
     eprintln!("{line}");
     Ok(())
 }
@@ -345,7 +392,7 @@ fn again(
     name: &str,
     dir: &str,
     spec: &Spec,
-) -> Result<(Kept, Ladder), i32> {
+) -> Result<(Kept, Ladder, Spec), i32> {
     eprintln!(
         "podvm box: {name} is a stopped guest of the machine tier, whose root is the image \
          (TODO/machine.md T-1750); podvm box makes a new guest with the directory and the \

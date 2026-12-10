@@ -187,6 +187,10 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
     // The machine tier refuses --podvm-volume-base.
     let full_m = make_argv("b", "/w/p", &spec, Route::Machine);
     assert!(!full_m.iter().any(|a| a.starts_with("--podvm-volume-base")));
+    // A guest takes its size as RAM and whole vCPUs (T-2309).
+    assert!(full_m.contains(&"--podvm-mem=1073741824".to_string()));
+    assert!(full_m.contains(&"--podvm-cpus=2".to_string()));
+    assert!(!full_m.iter().any(|a| a == "--memory" || a == "--cpus"));
     // Each flag of a step has its row under the verb of the step.
     for (verb, argv) in [
         ("run", &made),

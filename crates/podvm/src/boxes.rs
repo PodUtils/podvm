@@ -22,6 +22,7 @@ mod keep;
 mod name;
 mod record; // TODO/cli.md T-2306
 mod rung;
+mod size; // TODO/cli.md T-2309
 #[cfg(test)]
 mod tests;
 mod verbs; // TODO/cli.md T-2310

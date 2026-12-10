@@ -8,6 +8,18 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the size of a new box from the host, 2026-12-10
+
+Record: T-2309, partial.
+Deployed: not deployed; no version change.
+
+- A new `podvm box` takes three quarters of the CPUs and of the memory
+  that the host leaves (the cgroup limit of the caller counts), with a
+  floor for a guest, where no flag and no `.podvm.toml` gives a value. A
+  rung that cannot hold a limit gets none, with one line. The banner
+  names the size. A guest of the machine tier now gets `--podvm-mem` and
+  `--podvm-cpus` (T-2309).
+
 ### Changed: podcrates `v0.92.0`, 2026-12-10
 
 Record: T-2315 (PodUtils/podcrates#328), partial; T-2203, T-2250, T-2285, T-2296.

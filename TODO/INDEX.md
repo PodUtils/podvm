@@ -860,7 +860,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2306](cli.md) | P2 | L | none | cli | partial | The store of a box: the record of its spec, its state and its data |
 | [T-2307](cli.md) | P2 | M | none | cli | open | The rung of a box and its isolation grade: each rung, `--trust` and exit 79 |
 | [T-2308](cli.md) | P2 | L | none | cli | open | The podos set of a box: fetch, check and cache one pinned set |
-| [T-2309](cli.md) | P2 | S | none | cli | open | The size of a box from the host: CPUs, memory and the guards of the host |
+| [T-2309](cli.md) | P2 | S | none | cli | partial | The size of a box from the host: CPUs, memory and the guards of the host |
 | [T-2310](cli.md) | P2 | L | none | cli | partial | The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest |
 | [T-2311](cli.md) | P3 | M | none | cli | open | Remote boxes: `--remote TARGET` and `PODVM_BOX_HOST` over podssh |
 | [T-2312](cli.md) | P2 | M | none | cli | open | The profile of a box with no reboot of the provider: `kernel_policy` and `allow_emulation` |
@@ -870,7 +870,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-801 entries: 37 open, 61 partial, 8 blocked, 695 done.
+801 entries: 36 open, 62 partial, 8 blocked, 695 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -881,9 +881,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 25 | 0 | 304 | 330 |
-| P2 | 25 | 31 | 4 | 258 | 318 |
+| P2 | 24 | 32 | 4 | 258 | 318 |
 | P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 37 | 61 | 8 | 695 | 801 |
+| **All** | 36 | 62 | 8 | 695 | 801 |
 
 ## Work order
 
