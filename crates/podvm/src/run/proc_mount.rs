@@ -4,16 +4,20 @@
 //! pod-enter mounts a fresh proc on the `/proc` of the image in its child.
 //! A refused mount does not stop the rung: the child writes one line to
 //! the standard error of the payload, and the payload runs with no `/proc`
-//! (T-1758 lists what then breaks). pod-enter `v0.90.0` binds the host's
-//! `/proc` in place of it only where the kernel answers `EPERM` in a user
-//! namespace and the entry has no PID namespace. A Linux security module
-//! (AppArmor of a Google Colab runtime) answers `EACCES`, and the kernel
-//! asks the module before it checks the capability (`path_mount` calls
-//! `security_sb_mount` before `may_mount` and `mount_capable`), so the
-//! module's errno comes first in each shape of the entry.
+//! (T-1758 lists what then breaks). A Linux security module (AppArmor of a
+//! Google Colab runtime) answers `EACCES`, and the kernel asks the module
+//! before it checks the capability (`path_mount` calls `security_sb_mount`
+//! before `may_mount` and `mount_capable`), so the module's errno comes
+//! first in each shape of the entry. pod-enter `v0.92.0`
+//! (PodUtils/podvm#806 ask 2, T-3453) binds the host's `/proc` in place of
+//! it at `EPERM` and at `EACCES` where the entry has no PID namespace (in a
+//! user namespace, and for a caller with `CAP_SYS_ADMIN`); an entry with a
+//! PID namespace never binds (`ns_optional::binds_host_proc`).
 //!
-//! podvm cannot see the outcome of the mount in the child of pod-enter
-//! (PodUtils/podcrates#317 asks for it). Before the entry, podvm mounts a
+//! pod-enter `v0.92.0` gives the outcome of the mount in `Child::proc`
+//! (PodUtils/podvm#806 ask 1) only after the fork, and it writes the
+//! banner before it: `PODVM_PROC=require` must stop the run before the
+//! banner and the payload. So, before the entry, podvm mounts a
 //! fresh proc on the `/proc` of the tree in a child that it throws away,
 //! with the namespaces of the entry, and [`decide`] takes the outcome:
 //! a run whose payload would get no `/proc` goes on with one line that names
@@ -40,10 +44,9 @@ pub(crate) enum Fresh {
 /// The shape of the entry: what pod-enter's fallback depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Shape {
-    /// The entry has a PID namespace (pod-enter's or podvm's).
+    /// The entry has a PID namespace (pod-enter's or podvm's). Since
+    /// pod-enter `v0.92.0` the bind does not depend on the user namespace.
     pub pid: bool,
-    /// The payload is in a user namespace: it is not uid 0 of the host.
-    pub user: bool,
 }
 
 /// What the payload gets, and what podvm does.
@@ -51,8 +54,8 @@ pub(crate) struct Shape {
 pub(crate) enum Verdict {
     /// A fresh proc: the run goes on.
     Fresh,
-    /// pod-enter binds the host's `/proc` (`EPERM` in a user namespace with
-    /// no PID namespace): the run goes on.
+    /// pod-enter binds the host's `/proc` (`EPERM` or `EACCES` with no PID
+    /// namespace): the run goes on.
     Bound,
     /// The probe could not tell: the run goes on, and pod-enter's line
     /// names a refused mount.
@@ -72,17 +75,19 @@ pub(crate) fn decide(fresh: Fresh, shape: Shape, require: bool) -> Verdict {
         Fresh::Unknown => return Verdict::Unknown,
         Fresh::Refused(e) => e,
     };
-    let why = if !shape.user {
-        "the payload is uid 0 of the host, so podvm does not give it the host's /proc: \
-         with it the payload could signal each process of the host (TODO/enter.md T-1930)"
-    } else if shape.pid {
-        "in a PID namespace pod-enter does not bind the host's /proc (podcrates v0.90.0, \
-         PodUtils/podcrates#317)"
-    } else if e == sys::EPERM {
+    // The rule of pod-enter `v0.92.0` (`ns_optional::binds_host_proc`,
+    // which the crate does not export): with no PID namespace, `EPERM` and
+    // `EACCES` call for the bind, in a user namespace and for a caller of
+    // the initial namespace.
+    let bind_errno = e == sys::EPERM || e == sys::EACCES;
+    let why = if shape.pid {
+        "in a PID namespace pod-enter does not bind the host's /proc: that /proc shows the \
+         processes of another namespace (podcrates v0.92.0, PodUtils/podvm#806)"
+    } else if bind_errno {
         return Verdict::Bound;
     } else {
-        "pod-enter binds the host's /proc only at EPERM (podcrates v0.90.0, \
-         PodUtils/podcrates#317)"
+        "pod-enter binds the host's /proc only at EPERM or EACCES (podcrates v0.92.0, \
+         PodUtils/podvm#806)"
     };
     let cause = format!(
         "the host refuses a fresh proc on the namespace rung (mount: {} ({})), and {why}",
@@ -198,7 +203,6 @@ pub(super) fn check_rung(
     }
     let shape = Shape {
         pid: opened.has(Part::Pid),
-        user: opened.has(Part::User),
     };
     let target = std::path::Path::new(rootfs).join("proc");
     let fresh = probe(&target.to_string_lossy(), shape);
@@ -220,45 +224,31 @@ pub(super) fn check_rung(
 mod tests {
     use super::*;
 
-    /// One table: the outcome of the fresh proc, the PID namespace, a
-    /// payload of host uid 0 or not, and `PODVM_PROC=require`. Before T-2285
-    /// each refused row ran with no `/proc`, no line of podvm, and exit 0.
+    /// One table: the outcome of the fresh proc, the PID namespace and
+    /// `PODVM_PROC=require`. Before T-2285 each refused row ran with no
+    /// `/proc`, no line of podvm, and exit 0.
     #[test]
     fn a_payload_with_no_proc_gets_a_line_and_stops_at_require() {
-        const NS: Shape = Shape {
-            pid: true,
-            user: true,
-        };
-        const ROOT_PID: Shape = Shape {
-            pid: true,
-            user: false,
-        };
-        const USER: Shape = Shape {
-            pid: false,
-            user: true,
-        };
-        const ROOT: Shape = Shape {
-            pid: false,
-            user: false,
-        };
+        const NS: Shape = Shape { pid: true };
+        const NO_PID: Shape = Shape { pid: false };
         let (perm, acces) = (Fresh::Refused(sys::EPERM), Fresh::Refused(sys::EACCES));
+        let noent = Fresh::Refused(sys::ENOENT);
         // (outcome, shape, opt-in, verdict: F fresh, B bound, U unknown,
-        // W without, R refused, words of the line)
+        // W without, R refused, words of the line). pod-enter `v0.92.0`
+        // binds at EPERM and EACCES with no PID namespace (T-2315).
         let rows: &[(Fresh, Shape, bool, char, &str)] = &[
             (Fresh::Mounted, NS, false, 'F', ""),
-            (Fresh::Mounted, ROOT_PID, true, 'F', ""),
-            (Fresh::Unknown, ROOT_PID, false, 'U', ""),
-            (perm, USER, false, 'B', ""),
-            (perm, USER, true, 'B', ""),
-            (acces, USER, false, 'W', "only at EPERM"),
-            (acces, USER, true, 'R', "EACCES (13)"),
+            (Fresh::Mounted, NO_PID, true, 'F', ""),
+            (Fresh::Unknown, NS, false, 'U', ""),
+            (perm, NO_PID, false, 'B', ""),
+            (perm, NO_PID, true, 'B', ""),
+            (acces, NO_PID, false, 'B', ""),
+            (acces, NO_PID, true, 'B', ""),
+            (noent, NO_PID, false, 'W', "only at EPERM or EACCES"),
+            (noent, NO_PID, true, 'R', "ENOENT (2)"),
             (perm, NS, false, 'W', "in a PID namespace"),
             (acces, NS, false, 'W', "EACCES (13)"),
             (acces, NS, true, 'R', "in a PID namespace"),
-            (acces, ROOT_PID, false, 'W', "uid 0 of the host"),
-            (acces, ROOT_PID, true, 'R', "uid 0 of the host"),
-            (perm, ROOT, false, 'W', "EPERM (1)"),
-            (perm, ROOT, true, 'R', "uid 0 of the host"),
         ];
         // The guard of `check_rung`: a directory in the image (`Unchecked`)
         // is probed, as `PODVM_PROC=require` needs; no directory is not.
@@ -301,10 +291,7 @@ mod tests {
     /// cannot make the namespaces gives no outcome.
     #[test]
     fn the_probe_gives_the_errno_of_the_mount() {
-        let shape = Shape {
-            pid: true,
-            user: true,
-        };
+        let shape = Shape { pid: true };
         let got = probe("/nonexistent-podvm-t2285/proc", shape);
         assert!(
             matches!(got, Fresh::Refused(e) if e == sys::ENOENT) || got == Fresh::Unknown,

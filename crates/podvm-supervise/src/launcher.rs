@@ -193,11 +193,11 @@ fn enter_in_launcher(
         names: podvm_enter::NAMES,
         limits: container.of.hardening.limits(),
         no_new_privs: container.of.hardening.no_new_privs || caps.no_new_privs,
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         // podcrates v0.22.0 (COORD-046, T-205): the payload gets SIGKILL
         // when this launcher dies, so it never outlives a killed
         // supervisor. The launcher forks from its one thread.
-        proc: podvm_enter::ProcMode::Fresh,
-        userns_range: None,
         die_with_parent: true,
         // TODO/enter.md T-1658: the confine layer of `run -d`.
         confine: container.of.hardening.confine_spec(&container.rootfs)?,

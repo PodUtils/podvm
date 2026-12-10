@@ -418,11 +418,9 @@ pub fn exec(args: &[String]) -> i32 {
     };
     let memo_host = std::os::fd::AsRawFd::as_raw_fd(&memo) as i64;
     let mut pass = vec![(podvm_supervise::table::MEMO_CHILD_FD, memo_host)];
-    pass.extend(term.as_ref().map(tty::Term::pass).into_iter().flatten());
+    pass.extend(term.iter().flat_map(tty::Term::pass));
     let ctty = tty::ctty(term.as_ref(), o.interactive); // T-2171
-                                                        // PodUtils/podvm#751 ask 3: an entry of an image has no run, and gets
-                                                        // docker's default sets, as `run` with no flag.
-    let caps = podvm_enter::caps::entry(None);
+    let caps = podvm_enter::caps::entry(None); // #751 ask 3: no run: docker's default sets
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(argv),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none(), &mut pass)), // T-2054

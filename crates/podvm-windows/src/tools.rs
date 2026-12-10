@@ -87,7 +87,7 @@ macro_rules! archive {
         Archive {
             name: $name,
             url: concat!(
-                "https://github.com/PodUtils/podos/releases/download/podos-20261204-30d303b/",
+                "https://github.com/PodUtils/podos/releases/download/podos-20261209-fdc1262/",
                 $name
             ),
             size: $size,

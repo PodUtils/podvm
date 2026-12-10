@@ -11,17 +11,16 @@
 //! [`Error::Runtime`]; [`ExitCode::exit_code`] maps each error to docker's
 //! code, and [`runtime`] makes one from podvm's text.
 
-pub use pod_enter::PtsSource;
 pub use pod_enter::Qemu; // podcrates v0.88.0: `Plan::qemu` (TODO/enter.md T-2118)
 pub use pod_enter::{
     abi, binfmt, block_forwarded, check_exec, check_exec_argv, check_exec_guest, check_workdir,
     chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, mount_ns,
     ns_setup_step, ns_tmp_target, plan, run, run_ladder, run_namespace, run_selected, run_userland,
     spawn, spawn_joined, spawn_joined_mount_ns, spawn_ladder, spawn_namespace, spawn_selected,
-    spawn_userland, status, Bounded, Child, Error, Fds, Member, Names, NsMount, Plan, ProcMode,
-    ProcOutcome, Program, Result, Root, RootDir, VolumeBind, DEVPTS_FLAGS, DEVPTS_OPTIONS,
-    ENTERED_RUNG, WAIT_FORWARDED,
+    spawn_userland, status, Bounded, Child, Error, Fds, Member, Names, NsMount, Plan, Program,
+    Result, Root, RootDir, VolumeBind, DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
 };
+pub use pod_enter::{ProcMode, PtsSource};
 mod exec_workdir; // TODO/cli.md T-2100 (OR-B41-17)
 pub use exec_workdir::{check_container_workdir, check_exec_workdir};
 pub use pod_enter::{tmpfs_label, TmpfsMount, TMPFS_MOST}; // `--tmpfs`, podcrates v0.86.0 // the devpts of `run -t`, podcrates v0.88.0

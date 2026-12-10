@@ -393,12 +393,7 @@ pub(super) fn enter(
     use std::os::fd::AsRawFd;
     let memo_host = memo.as_raw_fd() as i64;
     let mut pass = vec![(podvm_supervise::table::MEMO_CHILD_FD, memo_host)];
-    pass.extend(
-        term.as_ref()
-            .map(super::tty::Term::pass)
-            .into_iter()
-            .flatten(),
-    );
+    pass.extend(term.iter().flat_map(super::tty::Term::pass));
     let mut plan = Plan {
         argv: podvm_enter::envvar::os(o.command.clone()),
         env: podvm_enter::envvar::os(super::host_paths_out(env, userland.is_none(), &mut pass)), // T-2054

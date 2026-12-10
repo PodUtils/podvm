@@ -250,13 +250,11 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         names: podvm_enter::NAMES,
         limits: p.hardening.limits(),
         no_new_privs: p.hardening.no_new_privs || caps.no_new_privs,
-        // TODO/supervise.md T-1748: the payload gets SIGKILL when this
-        // podvm dies (a caller's SIGKILL on a timeout), as the payload of
-        // `run -d` does with its launcher (T-1732). The fork below is on
-        // this thread, which waits for the payload: PR_SET_PDEATHSIG
-        // follows the creating thread (T-0603).
         proc: podvm_enter::ProcMode::Fresh,
         userns_range: None,
+        // TODO/supervise.md T-1748: SIGKILL when this podvm dies, as for the
+        // launcher of `run -d` (T-1732). The fork below is on this thread,
+        // which waits for the payload: PR_SET_PDEATHSIG follows it (T-0603).
         die_with_parent: true,
         confine: p.confine.clone(),
         // TODO/enter.md T-1908: pod-enter names a UTS namespace of the
