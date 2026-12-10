@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.93.0`, 2026-12-10
+
+Record: T-2318 (PodUtils/podcrates#335), partial.
+Deployed: not deployed; no version change.
+
+- `/etc/hostname` and `/etc/hosts` of the runsc and unkernel tiers come
+  from `pod-rootfs` (PodUtils/podvm#815). The lines of a regular
+  `/etc/hosts` of the image stay, and a name that is not one word is
+  refused.
+- `podvm man` pages with the pager of `pod-manual`: `PAGER`, else `less`
+  with a `TERM`, else a built-in pager, only where stdin and stdout are
+  terminals. A `PAGER` that cannot start gives one line, and the text
+  follows with no pager.
+- The row `machine-kvm` of `podvm doctor` names whether this host can
+  load `kvm_pvm` (evidence `pvm_host`), and its fix names what is
+  missing where `/dev/kvm` is refused.
+- The kernels of podos are the release `podos-20261209-20df62d`.
+- The release `podvm` links one copy of `curve25519-dalek`
+  (`ed25519-dalek` 3); it is 32 768 bytes smaller on the cloud host.
+- Not changed: where `pivot_root` gives `EPERM` (Docker's default seccomp
+  profile), a run of host root with `PODVM_USERNS_RANGE` still exits 125.
+  `docs/limits.md` gives the cause and the risk of the move of the root.
+
 ### Added: `podvm box up`, `new`, `attach` and `stat`, 2026-12-10
 
 Record: T-2310 (PodUtils/podvm#783), partial.

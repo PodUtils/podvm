@@ -3494,7 +3494,7 @@ Proof on the cloud host (x86_64, root, no `/dev/kvm`), at the tree of the record
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -3512,8 +3512,36 @@ Bump each `pod-*` dependency, both locks and `issue-sync.yml` to `v0.93.0`, and 
 
 ## Decision
 
--
+The worker's calls of 2026-12-10 (no ruling of the owner changes):
+
+- podvm has no reset of SIGINT and SIGQUIT before `enter`, no retry of `ETXTBSY`, no rewrite of a loopback URL of a command output, and no cleanup of `pod-*-qemu-*` entries of `binfmt_misc`: nothing to drop. `machine/proxy.rs` rewrites the host of a proxy variable to the address of the host in a guest and keeps the credentials and the port; `pod_core::url::from_output` puts a found URL onto a base, which is another job, so it stays. `userns/sigrelay.rs` is the relay of the outer process (#535), not a reset.
+- `hostfacts`: podvm's own read of the flag `hypervisor` (`windows/doctor_more.rs`) takes `pod_hostprobe::hostfacts`. The read of `model name` of `run/pcache.rs` stays: `hostfacts` has no such fact. No PVM rung of podvm depends on the facts of the host (the pvm tier boots a PVM host kernel under TCG; `podvm box` does not drive `machine/pvm`), so `Readiness::reason()` goes where `/dev/kvm` is refused: the row `machine-kvm` of `podvm doctor` has the evidence `pvm_host`, and its fix names what `kvm_pvm` needs.
+- `pod_manual::pager`: podvm had its own spawn of `$PAGER` in `man.rs`, a second copy of the crate (AGENTS.md 2a). `podvm man` takes `pager::show`; no test of podvm expected the built-in pager.
+- `Role::Bench` and the PVM kernels by target: podvm reads a podos manifest only in `machine/guest/drivers.rs` (`of_manifest`, by the SHA-256 of role `kernel`), and has no exhaustive `match` on `Role`. The UML manifests now parse there. podvm reads no `pvm-host-artifact.json` or `pvm-guest-artifact.json` by target yet; the reader of the L1 host kernel and modules waits for `boot_requirements` (PodUtils/podos#44).
+- `pod_extract::flatten_with`: the closures of `incus/image.rs` do not name `Entries`; no change.
+- `pod_release::latest`: not taken now. The set of `podvm box` comes from the pins of `pod-services` (`podos-kernels`), and `latest::resolve` reads a moving pointer and writes a pin into `.podvm.toml`. That is a new verb or flag of the box and a change of T-2308, larger than this take: remaining.
+- `reverse::node::Exit::NoReverseRoad`: `podvm-ssh` gives its line as the reason, with the exit code of each other end of a node (the runtime code of `podvm-ssh`, not 69): one code for each failure of the node, as before.
+- #809 ask 2: podvm does not give the plan a range yet. Measured (Done): with podvm's own namespace of T-2286, pod-enter does not move the root, as podvm's fresh `/proc` hides the host's `/proc` from the cover by path. A range of the plan from host root with no namespace of podvm enters by the move. To take it, the route of T-2286 for host root changes (the store of host root, the ownership of the banner and `--report`, the verbs of the store): remaining, not forced. The first try gave the plan `0:COUNT` inside podvm's own namespace: no move, and a payload of `-u 1234` under the filter lost its fallback to chroot (exit 125), so it was not kept. pod-enter gives no outcome of the move to its caller, and the banner comes before the fork: no banner can name the moved root; `docs/limits.md` says the risk.
 
 ## Prove
 
 The gate of the commit passes with its size step; `colab.yml` passes on the commit (the CI profile of T-2288: Docker's seccomp); a run as host root with `PODVM_USERNS_RANGE=1` under Docker's default seccomp profile enters the namespace rung (where it exited 125 before) and its banner names the moved root; #814, #815, #817 and #809 ask 2 close with the commit as evidence.
+
+## Done
+
+**Partial (2026-12-10).** On branch `t2318` (the lead fills the commits of `main`): `ec221df66` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.93.0` (`0868436`); `adoption/podvm/` of the tag has no patch; `ed25519-dalek` 3, and the release `podvm` links one copy of `curve25519-dalek` (5.0.0; 4.1.3 is gone from the binary). `f6001d764` takes the steps. The breaking changes of the notes:
+
+* `pod_relay::reverse::node::Exit::NoReverseRoad`: `podvm-ssh/src/mux/node.rs` gives its line; the table test has the row.
+* `pod_rootfs::IDS` has `hostname`: `podvm-complete::entry` gives it to T-2303 (the test `each_id_of_the_crate_has_its_entry` failed first).
+* `podos-kernels` is `podos-20261209-20df62d`: the three files of the unkernel bundle keep their SHA-256 and length; the test of the release follows it. The tests of the set of `podvm box` (T-2308) pass with the new pins.
+* No other item touches podvm: `Peer`, `Settings::gids`, `StandIn`, `rank::*`, `Flags`, `pod_dns::txt::Record`, `Broker::control`, `request::answer`, `failures::SILENT` and `parse_socket_link` have no literal, call or exhaustive `match` in podvm. podvm links no `p521`.
+
+The steps of the section "podvm" of PodUtils/podcrates#335 (each call in Decision):
+
+* #815: `runsc/applied.rs::write_tree` takes `net::write_hostname` and `net::write_hosts` (`keep_image_lines`); `hosts_text` goes. The tests: the lines of the image stay and a second write adds nothing, a name of two words is refused, and the table of the links of the tree.
+* `hostfacts`, the pager, #814, #817 (`flatten_with`, `ed25519-dalek` 3), the reset of SIGINT and SIGQUIT, the retry of `ETXTBSY`, the cleanup of `binfmt_misc`, `url::from_output`, `latest`: as in Decision.
+* #809 ask 2. Measured on the cloud host (Linux 6.18, root, no `/dev/kvm`), `alpine:3.20`, under a seccomp filter that gives `EPERM` to `pivot_root` and allows each other call (a stand-in for the default profile of Docker, which has no entry for `pivot_root`; no Docker on this host), `PODVM_USERNS_RANGE=1000000:65536` (no `/etc/subuid` or `/etc/subgid` needed), a store of uid 1000000: the release `podvm` of `89faa46` and of the branch exit 125 with `a payload of uid 0 needs the pivot and the lock of the namespace rung, and the namespace rung refused at pivot_root into the root (EPERM (1)); it does not run on the chroot rung`; with no value, both exit 125 with the line of `run/foreground/pid_ns.rs` (`refused at pivot_root` ... `does not run on the chroot rung`), so the expectations of `colab.yml` and `scripts/dev/colab-like.sh` hold. With no filter, both runs of the range exit 0 (`ownership: mapped (0 -> 1000000, 65536 ids)`). A build of the branch that only gives the plan the range `1000000:65536` from host root, with no namespace of podvm (a test build, not kept), enters the namespace rung under the filter, `-u 0` and `-u 1234` exit 0, and the host reads the payload as `Uid: 1000000` with the map `0 1000000 65536`: the move of pod-enter works from the initial namespace.
+
+Proof on the cloud host at `f6001d764`: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --release -p podvm --bin podvm` 0 (882 passed); `cargo test --workspace --no-fail-fast` gave one failure, the id `hostname` (fixed in `ec221df66`), and `cargo test -p podvm-complete` passes after it. The release `podvm` with the three interposer objects: 9 390 560 bytes at `89faa46`, 9 357 792 bytes at `f6001d764` (-32 768), no PT_INTERP; 892 208 bytes under the ceiling of 10 250 000.
+
+Remaining: the gate of the commit with its size step and `colab.yml` (the lead, CI); #809 ask 2 in podvm: the route of T-2286 for host root through the range of the plan of pod-enter (the store of host root, the ownership of the banner and `--report`, the verbs of the store), or a cover of pod-enter that takes a proc of the host under another proc (a COORD ask to podcrates), then the run under Docker's default profile of Prove; `pod_release::latest` for the set of `podvm box` (T-2308); the COORD `(to podcrates)` of the take.
