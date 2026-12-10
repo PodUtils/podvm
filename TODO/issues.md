@@ -728,3 +728,4 @@ The sessions of other people wrote these messages with a title of their own. The
 | #819 | COORD-332: a reader of the memory that a host leaves (to podcrates) | open | coord | T-2309 |
 | #820 | [test machine] requested: T-2279: the nested lock of podcrates v0.92.0 as uid 1000 with a range | closed (released: the issue closed on 2026-12-10) | request | T-2279 |
 | #821 | [test machine] requested: T-2316: a static payload with -u under the range, as uid 1000 | closed (released: the issue closed on 2026-12-10) | request | T-2316 |
+| #822 | [test machine] requested: KVM halves of T-2307, T-2309 and T-2312 (podvm box on machine/kvm) | closed (released: the issue closed on 2026-12-10) | request | T-2307, T-2309, T-2312 |

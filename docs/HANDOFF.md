@@ -23,9 +23,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * The sweep of the COORD rows (2026-12-10) closed #739, #742, #743, #750,
   #751, #753 and #810; each other open row waits on a peer or a take.
 * `podvm box` is on `main`: T-2307 partial (`--trust`, `--allow-degraded`,
-  exit 79, and `doctor` names the rung of a box; incus and runsc are not
-  routes of a box yet), T-2312 partial (`--kernel own|shared`,
-  `--allow-emulation`, exit 80; the KVM half of its Prove remains), T-2308
+  exit 79, and `doctor` names the rung of a box; the routes of incus and
+  runsc remain), T-2312 done (`--kernel own|shared`, `--allow-emulation`,
+  exit 80; proven on a KVM fleet machine, request #822), T-2317 open (a box
+  in a fresh `HOME` does not count the store QEMU that `run` fetches), T-2308
   done (the agent-box image of the pinned podos set, about 580 MiB at the
   first box; `--bundle DIR` offline), T-2316 done, T-2309 partial (the size from the host;
   COORD-332, #819, asks podcrates for the reader of the memory), T-2305 done (experiment 521 on KVM), T-2306,
@@ -50,6 +51,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * The owner filed #812 (a gVisor systrap rung, T-2301) and measured the UML
   rung on Colab (#715, #716, #729, #793, #801). The work order has T-2131
   and T-2301 after the current faults.
+* A fleet machine with `--user user` and `--kvm required` gives
+  `/dev/kvm` to the group `kvm` only, and the user is not in it: a worker
+  runs `usermod -aG kvm user` as root there first (request #822).
 * Each worker's own Cargo target directory takes 2 to 13 GB: remove it when
   its branch is on `main` (the disk filled once on 2026-12-09). A worker
   that changes `/etc/subuid` of this host for a proof must remove it again:
@@ -64,8 +68,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The rest of T-2315 (#806 ask 1). The KVM halves of T-2307 and T-2312
-   (a fleet machine with `--kvm required`).
+2. The rest of T-2315 (#806 ask 1), T-2317, and `inspect` of the size of
+   a guest (T-2309).
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    T-2303, then T-2131 and T-2301).
