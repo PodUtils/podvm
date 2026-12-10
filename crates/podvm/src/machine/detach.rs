@@ -144,10 +144,9 @@ fn wait_up(root: &Path, r: Record, dir: &Path, keeper: u32) -> Result<(), String
             }
         }
         if !machines::alive(keeper, keeper_start) {
-            let log = std::fs::read_to_string(dir.join("keeper.log")).unwrap_or_default();
             return Err(format!(
                 "the keeper ended before the guest started: {}",
-                log.lines().last().unwrap_or("no line")
+                keeper_tail(dir)
             ));
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -156,6 +155,25 @@ fn wait_up(root: &Path, r: Record, dir: &Path, keeper: u32) -> Result<(), String
         "the guest did not start within {} s",
         START_WAIT.as_secs()
     ))
+}
+
+/// The last line of `keeper.log` (podvm's own lines of the keeper) in the
+/// directory `dir` of a machine, from its last 4 KiB; `no line in
+/// keeper.log` where it has none (TODO/machine.md T-2320).
+pub fn keeper_tail(dir: &Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut b = Vec::new();
+    let read = std::fs::File::open(dir.join("keeper.log")).and_then(|mut f| {
+        let n = f.seek(SeekFrom::End(0))?;
+        f.seek(SeekFrom::Start(n.saturating_sub(4096)))?;
+        f.take(4096).read_to_end(&mut b)
+    });
+    let text = String::from_utf8_lossy(&b);
+    match (read, text.lines().rev().find(|l| !l.trim().is_empty())) {
+        (Ok(_), Some(l)) => l.trim().to_string(),
+        (Ok(_), None) => "no line in keeper.log".to_string(),
+        (Err(e), _) => format!("keeper.log: {e}"),
+    }
 }
 
 /// TODO/cli.md T-2100 (OR-B41-17): in the keeper, before the boot, write

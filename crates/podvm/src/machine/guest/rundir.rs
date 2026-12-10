@@ -26,10 +26,12 @@ pub(super) fn sweep(dir: &Path) {
     }
 }
 
-/// The end of a run: its sockets and its directory go.
+/// The end of a run: its sockets and its directory go, at its end and
+/// at an end with a signal (TODO/machine.md T-2320).
 pub(super) fn end(sock: &Path, dir: &Path) {
     let _ = std::fs::remove_file(sock);
     let _ = std::fs::remove_file(super::tty::socket_path(sock));
+    let _ = std::fs::remove_file(sock.with_extension("qmp")); // a state's run
     if let Some(d) = super::channel::socket_path(sock).parent() {
         let _ = std::fs::remove_dir_all(d);
     }

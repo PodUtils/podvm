@@ -25,6 +25,22 @@ rebuild [NAME] [--image IMAGE]` makes the container or guest again from
 the record and keeps it. A full disk and a part of another user are
 refused with one line and exit 125. The record of a box has schema 5.
 
+### Fixed: `exec` waits for the exec port of a new guest, and a guest that a signal ends leaves no files, 2026-12-10
+
+Record: T-2320.
+Deployed: not deployed; no version change.
+
+`podvm run -d` of the machine tier returns when the emulator runs, and the
+emulator makes the exec port of the guest later. A `podvm exec` directly
+after it (the first `podvm box` after a fetch of the store QEMU) exited 125
+with "No such file or directory". Now `exec` waits for the port while the
+emulator runs, for at most 60 s. Where the port does not come, its line
+says that the guest ended (with the end of the record or the last line of
+`keeper.log`) or that the emulator runs and made no port; the exit code
+stays 125. A keeper that a signal ends before its guest takes signals
+(`podvm box rm` or `podvm stop` during the boot) now ends the emulator and
+removes `/tmp/podvm-guest-*.err`, `.chd` and the run directory.
+
 ## 0.2.0-beta.45 (2026-12-10)
 
 ### Known gaps: what the checks of 0.2.0-beta.45 prove, and what stays open, 2026-12-10

@@ -26,7 +26,9 @@
 //! client, so a second `exec` waits for the first to end.
 
 use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The name of the port in the guest.
 pub const PORT_NAME: &str = "podvm.exec";
@@ -145,7 +147,7 @@ pub fn request(
 /// The writer of the host's frames: the stdin thread writes `0` and `E`,
 /// and the reader of the answer writes `Z` and closes it, so that no frame
 /// of stdin follows `Z` (TODO/cli.md T-2043).
-type Input = std::sync::Arc<std::sync::Mutex<Option<std::os::unix::net::UnixStream>>>;
+type Input = std::sync::Arc<std::sync::Mutex<Option<UnixStream>>>;
 
 /// Copy stdin to the guest as `0` frames and end it with `E`; with a pty
 /// (`tty`), the end is VEOF in the bytes as for `run -it` (T-1817).
@@ -182,29 +184,19 @@ fn send_stdin(to: Input, tty: bool) {
     }
 }
 
-/// The host side: send the command to the guest of the socket `sock`, copy
-/// its output, and give its exit code (125 where the guest cannot be
-/// reached or the stream ends with no code). With `mode.stdin` the stdin
+/// The host side: send the command to the guest on the stream `s` of its
+/// exec port ([`port`]), copy its output, and give its exit code (125
+/// where the guest takes no command or the stream ends with no code). With `mode.stdin` the stdin
 /// of the host goes to the command; with `mode.tty` and a terminal on
 /// stdin, that terminal is raw until the end, as for `run -it`.
 pub fn client(
     verb: &str,
-    sock: &Path,
+    mut s: UnixStream,
     argv: (&[String], Option<&str>),
     env: &[String],
     workdir: &str,
     mode: Mode,
 ) -> i32 {
-    let mut s = match std::os::unix::net::UnixStream::connect(sock) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!(
-                "podvm {verb}: the exec port of the guest ({}): {e} (TODO/machine.md T-1750)",
-                sock.display()
-            );
-            return podvm_image::error::EXIT_RUNTIME_ERROR;
-        }
-    };
     if s.write_all(request(argv, env, workdir, mode).as_bytes())
         .is_err()
     {
@@ -295,15 +287,77 @@ pub fn exec_machine(
         eprintln!("podvm exec: name a command to run in {}", r.name);
         return podvm_image::error::EXIT_FLAG_ERROR;
     }
-    let sock = podvm_windows::machines::exec_socket(&podvm_windows::machines::root(), &r.name);
-    client(
-        "exec",
-        &sock,
-        (argv, user),
-        env,
-        workdir.unwrap_or(""),
-        mode,
-    )
+    let root = podvm_windows::machines::root();
+    let sock = podvm_windows::machines::exec_socket(&root, &r.name);
+    // TODO/machine.md T-2320: `run -d` returns once the emulator runs, and
+    // the emulator makes the port later.
+    let alive = || podvm_windows::machines::read(&root, &r.name).is_some_and(|n| n.running());
+    let why = || {
+        let dir = podvm_windows::machines::dir_in(&root, &r.name);
+        match podvm_windows::machines::read(&root, &r.name) {
+            Some(n) if !n.ended.is_empty() => n.ended,
+            _ => crate::machine::detach::keeper_tail(&dir),
+        }
+    };
+    let s = match port(&sock, PORT_WAIT, alive, why) {
+        Ok(s) => s,
+        Err(line) => {
+            eprintln!("podvm exec: {line}");
+            return podvm_image::error::EXIT_RUNTIME_ERROR;
+        }
+    };
+    client("exec", s, (argv, user), env, workdir.unwrap_or(""), mode)
+}
+
+/// The bound of the wait for the exec port of a guest whose emulator runs
+/// (TODO/machine.md T-2320). The emulator makes the port at its start,
+/// before the boot of the guest; under TCG a cold start of the emulator
+/// takes seconds.
+pub const PORT_WAIT: Duration = Duration::from_secs(60);
+
+/// TODO/machine.md T-2320: connect to the exec port `sock` of a guest.
+/// While the socket is not there or refuses, and `alive` holds (the
+/// emulator runs), wait within `bound`. `Err` is the line: the guest ended
+/// before the port came (with `why`, the end or the last line of its
+/// keeper), or the emulator runs and made no port within the bound, or the
+/// error of the socket.
+pub fn port(
+    sock: &Path,
+    bound: Duration,
+    alive: impl Fn() -> bool,
+    why: impl Fn() -> String,
+) -> Result<UnixStream, String> {
+    use std::io::ErrorKind::{ConnectionRefused, NotFound};
+    let t0 = Instant::now();
+    loop {
+        let e = match UnixStream::connect(sock) {
+            Ok(s) => return Ok(s),
+            Err(e) if matches!(e.kind(), NotFound | ConnectionRefused) => e,
+            Err(e) => {
+                return Err(format!(
+                    "the exec port of the guest ({}): {e} (TODO/machine.md T-1750)",
+                    sock.display()
+                ))
+            }
+        };
+        if !alive() {
+            return Err(format!(
+                "the guest ended before its exec port ({}) came: {} (TODO/machine.md T-2320)",
+                sock.display(),
+                why()
+            ));
+        }
+        if t0.elapsed() >= bound {
+            return Err(format!(
+                "the emulator of the guest runs, and its exec port ({}) did not come within \
+                 {} s ({e}): {} (TODO/machine.md T-2320)",
+                sock.display(),
+                bound.as_secs(),
+                why()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// The guest side: `podvm guest-channel exec`.

@@ -458,7 +458,7 @@ pub fn boot(r: &Request) -> i32 {
     super::detach::note_size(mib, r.cpus.unwrap_or(1).max(1));
     with_balloon(&mut argv, r.arch, balloon);
     if let Err(e) = r.pvm.then(|| pvm_host::adjust_argv(&mut argv)).transpose() {
-        let _ = std::fs::remove_dir_all(&dir);
+        rundir::end(&sock, &dir); // T-2320: the channel directory too
         return fail(e);
     }
     pvm_host::reset();

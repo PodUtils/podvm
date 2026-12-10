@@ -90,6 +90,7 @@ pub const DEV: &[&str] = &[
     "PODVM_SWEEP",
     "PODVM_T0215_CAPTURE",
     "PODVM_T1756",
+    "PODVM_T2320_CHILD",
     "PODVM_TARGET",
     "PODVM_TEST_MODLOOP",
     "PODVM_WORKLOAD_MIRROR",

@@ -52,6 +52,8 @@ pub(super) fn drive(
     // Why the guest of a state did not reach the command.
     let mut cold: Option<String> = None;
     let pid = child.id() as i32;
+    // T-2320: an end with a signal ends the emulator and removes the files.
+    fwd.own(sock, dir, pid);
     // TODO/machine.md T-1750: the keeper of `run -d` records the emulator.
     if let Some(k) = &r.keeper {
         let start = podvm_windows::machines::start_of(child.id()).unwrap_or(0);

@@ -10015,7 +10015,7 @@ Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, with podvm
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10031,8 +10031,14 @@ Find the order between the keeper that starts the guest and the `exec` of the bo
 
 ## Decision
 
--
+The cause is an order of two steps. `run -d` (`machine/detach.rs`, `wait_up`) returns when the keeper wrote `emulator.pid`, and the keeper (`machine/guest/drive.rs`) writes that file directly after the spawn of the emulator. The emulator makes the exec port (`-chardev socket,...,server=on,wait=off`) later: it first waits for the stderr port (`wait=on`) and makes the other chardevs in their order. `podvm box` starts `podvm exec` at once after `run -d`, and `exec` connected one time only: a slow start of the emulator (the first start of a QEMU that was just fetched) gave ENOENT. The files stayed because `podvm box rm` then gave SIGTERM to the keeper before the guest took signals: `signals::Forward::poll` ended podvm with the signal (`raise`), and no step removed the files of the run.
+
+The fix: `exec::port` waits for the port while the emulator of the record runs, at most `PORT_WAIT` (60 s), and retries only ENOENT and ECONNREFUSED, each 50 ms. Its line names the missing side: "the guest ended before its exec port (...) came: WHY", or "the emulator of the guest runs, and its exec port (...) did not come within 60 s (ERROR): WHY". WHY is the end in the record, or the last line of `keeper.log` (`detach::keeper_tail`, its last 4 KiB; `wait_up` uses it too). The exit code stays 125. `Forward::own` gives the forward the stderr socket, the run directory and the emulator; before `raise`, `Forward::leave` gives SIGKILL to the process group of the emulator and calls `rundir::end`, which now also removes the QMP socket of a state's run. The failure of `pvm_host::adjust_argv` also calls `rundir::end`, as the channel directory exists then. A keeper that gets SIGKILL still leaves its files: no step of podvm runs then, and the next run does not sweep `/tmp/podvm-guest-*` (-).
 
 ## Prove
 
 The test above fails on the old code. Ten runs in a row of `podvm box --kernel own --allow-emulation --image mirror.gcr.io/library/alpine:3.20 -- true` in a fresh `HOME` (each with a new fetch of the store QEMU) under TCG exit 0, and `/tmp` has no `podvm-guest-*` after them.
+
+## Done
+
+**Done (2026-12-10).** Each clause of the Prove holds. Tests (`cargo test --release -p podvm --bin podvm`): `exec_waits_for_the_port_and_names_the_side_that_is_missing` (4 rows with a stand-in emulator: it ends before the port, the port comes after 400 ms, the bound passes, a path that `connect` refuses) and `the_files_of_a_guest_go_when_a_signal_ends_podvm_before_its_port` (the test binary runs itself as a stand-in keeper with a stand-in emulator and the files of a run, and gets SIGTERM before the guest takes signals: the keeper ends with SIGTERM after its line, the emulator ends, and no file stays). With the old behavior (one `connect`, no `leave`) both fail: the first with "No such file or directory", the second with "podvm-guest-0123456789abcdef.err stays". Evidence (the cloud host, root, no `/dev/kvm`, TCG, the release build of this change): ten runs in a row of `podvm box --kernel own --allow-emulation --image mirror.gcr.io/library/alpine:3.20 -- true`, each with `timeout 900` in a new `HOME` and a new directory, each with a new fetch of the store QEMU 11.1.3 and a pull of the image, exited 0 in 17.5, 19.1, 21.9, 9.7, 9.3, 10.5, 17.9, 11.3, 10.1 and 10.2 s; `podvm box rm` after each exited 0 (0.2 to 0.3 s). After each run, `/tmp` had no `podvm-guest-*`, and `pgrep qemu` found no process. The ten `HOME`s were removed.

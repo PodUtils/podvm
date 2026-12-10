@@ -102,6 +102,15 @@ pub struct Forward {
     up: bool,
     nonce: String,
     verb: String,
+    run: Option<Run>,
+}
+
+/// The files of one guest run and its emulator, which an end with a
+/// signal removes and ends ([`Forward::own`], TODO/machine.md T-2320).
+struct Run {
+    sock: std::path::PathBuf,
+    dir: std::path::PathBuf,
+    emulator: i32,
 }
 
 impl Forward {
@@ -129,6 +138,30 @@ impl Forward {
             up: false,
             nonce: nonce.to_string(),
             verb: verb.to_string(),
+            run: None,
+        }
+    }
+
+    /// TODO/machine.md T-2320 (T-1859): the run of the emulator `emulator`
+    /// (the leader of its process group) has the stderr socket `sock` (and
+    /// the files beside it) and the directory `dir`. Where a signal ends
+    /// podvm, the emulator ends first and these files go.
+    pub fn own(&mut self, sock: &std::path::Path, dir: &std::path::Path, emulator: i32) {
+        self.run = Some(Run {
+            sock: sock.to_path_buf(),
+            dir: dir.to_path_buf(),
+            emulator,
+        });
+    }
+
+    /// End the emulator of the run with SIGKILL, and remove the files of
+    /// the run: podvm ends next, and no other step removes them.
+    fn leave(&mut self) {
+        if let Some(r) = self.run.take() {
+            if r.emulator > 0 {
+                let _ = k::kill(-i64::from(r.emulator), 9);
+            }
+            super::rundir::end(&r.sock, &r.dir);
         }
     }
 
@@ -234,7 +267,8 @@ impl Forward {
                          and the guest with it (TODO/machine.md T-2041)",
                         self.verb
                     );
-                    // The keeper of `run -d` writes the end (T-2042).
+                    self.leave(); // T-2320
+                                  // The keeper of `run -d` writes the end (T-2042).
                     crate::machine::detach::ended(128 + signo);
                     raise(signo);
                 }
@@ -352,6 +386,10 @@ fn deliver(signo: i32) {
 }
 
 #[cfg(test)]
+#[path = "leave_tests.rs"]
+mod leave_tests; // TODO/machine.md T-2320
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -385,6 +423,7 @@ mod tests {
             up: false,
             nonce: nonce.into(),
             verb: "run".into(),
+            run: None,
         };
         assert!(!f.line("PODVM-READY-0123abcd") && !f.up);
         assert!(f.line(&format!("{}\r", up_marker(nonce))) && f.up);
@@ -393,6 +432,7 @@ mod tests {
             up: false,
             nonce: nonce.into(),
             verb: "run".into(),
+            run: None,
         };
         assert!(!g.line(&format!("{}x", up_marker(nonce))) && !g.up);
         let junk = format!(

@@ -244,3 +244,82 @@ fn the_exec_port_serves_each_mode_with_one_exit_code() {
         assert!(err.contains(c.err), "{}: {err:?}", c.what);
     }
 }
+
+/// TODO/machine.md T-2320: `run -d` returns once the emulator runs, before
+/// the emulator made the exec port. `exec` waits for the port within its
+/// bound, while the emulator runs, and its line names the side that is
+/// missing. Each row is (what the stand-in emulator does, the bound, the
+/// words of the line, or `None` where the connection comes).
+#[test]
+fn exec_waits_for_the_port_and_names_the_side_that_is_missing() {
+    use std::os::unix::net::UnixListener;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    let d = std::env::temp_dir().join(format!(
+        "podvm-t2320-{}",
+        crate::machine::guest::init::nonce().unwrap()
+    ));
+    std::fs::create_dir(&d).unwrap();
+    let long = d.join("p".repeat(120));
+    // (the stand-in, its socket after this many ms, the socket, the bound,
+    // the line)
+    type Row<'a> = (&'a str, Option<u64>, &'a Path, u64, Option<&'a str>);
+    let rows: [Row; 4] = [
+        (
+            "exec sleep 0.3",
+            None,
+            &d.join("a"),
+            30,
+            Some("the guest ended before"),
+        ),
+        ("exec sleep 30", Some(400), &d.join("b"), 30, None),
+        (
+            "exec sleep 30",
+            None,
+            &d.join("c"),
+            1,
+            Some("runs, and its exec"),
+        ),
+        ("exec sleep 30", None, &long, 30, Some("the exec port of")),
+    ];
+    for (body, after, sock, bound, want) in rows {
+        let row = format!("{body} {after:?} {bound}");
+        let emulator = Mutex::new(
+            std::process::Command::new("sh")
+                .args(["-c", body])
+                .spawn()
+                .unwrap(),
+        );
+        let alive = || {
+            let mut c = emulator.lock().unwrap();
+            c.try_wait().ok().flatten().is_none()
+        };
+        let maker = after.map(|ms| {
+            let sock = sock.to_path_buf();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(ms));
+                UnixListener::bind(&sock).unwrap()
+            })
+        });
+        let t0 = Instant::now();
+        let got = port(sock, Duration::from_secs(bound), alive, || {
+            "the tail".into()
+        });
+        match (got, want) {
+            (Ok(_), None) => assert!(maker.is_some(), "{row}"),
+            (Err(line), Some(w)) => {
+                assert!(line.contains(w), "{row}: {line}");
+                assert!(
+                    w.starts_with("the exec port of") || line.contains("the tail"),
+                    "{row}: {line}"
+                );
+            }
+            (got, _) => panic!("{row}: {:?}", got.map(drop)),
+        }
+        assert!(t0.elapsed() < Duration::from_secs(bound + 5), "{row}");
+        drop(maker.map(|m| m.join().unwrap()));
+        let _ = emulator.lock().unwrap().kill();
+        let _ = emulator.lock().unwrap().wait();
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
