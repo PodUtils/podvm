@@ -231,7 +231,7 @@ pub fn serial(i: usize) -> String {
 /// the host goes to the guest (`werror=report`), as for the sized disk. A
 /// disk of `:ro` is a snapshot: the host file does not change.
 pub fn argv(i: usize, file: &Path, ro: bool) -> Vec<String> {
-    let f = file.display().to_string().replace(',', ",,");
+    let f = pod_guest::plan::options::escape(file);
     let mode = if ro { "snapshot=on" } else { "cache=writeback" };
     vec![
         "-drive".to_string(),

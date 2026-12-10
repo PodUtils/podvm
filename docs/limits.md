@@ -278,9 +278,23 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `--podvm-net none` has no network.
 - `--network broker` (T-1665) holds a payload to an egress broker of the
   run: on the syscall tier the handler refuses each `connect` but the
-  broker's, and on the machine tier the guest network is restricted to a
-  forward to the broker. Each other rung refuses it. A payload that
-  ignores the proxy variables is refused, not served through the broker.
+  broker's, and on the machine tier the guest network is restricted
+  (`restrict=on`) to a forward to the broker, with `ipv6=off` where the
+  QEMU takes it (one line names a QEMU that does not; T-2113). Each other
+  rung refuses it. A payload that ignores the proxy variables is refused,
+  not served through the broker.
+- `isolation_grade` (T-2113, PodUtils/podvm#714) is in `podvm probe
+  --json` (the rung that a run with no tier flag enters, and
+  `tiers.machine.isolation_grade` for each NIC), in `--report` and in
+  `podvm inspect` (`IsolationGrade`). Each host rung is
+  `cooperative_only`: the namespace rung opens no network and no IPC
+  namespace and has no seccomp filter yet (asked of pod-enter), and
+  runsc runs rootless with the network of the host (gVisor refuses
+  `--network=sandbox` with `--rootless`). A guest of the machine tier has
+  the grade of its accelerator (`hardware_vm` under hardware KVM,
+  `emulated_vm` under TCG) only with `--podvm-net none` or `--network
+  broker`; with the default NIC it reaches the addresses of the host
+  (T-2283) and is `cooperative_only`.
 - `--podvm-tier=syscall` (T-1657) runs an x86_64 program of the image
   on the native-static rung (a dynamic one with the image's interpreter,
   T-1731), and the handler also answers `uname` with the

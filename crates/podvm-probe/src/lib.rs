@@ -19,6 +19,7 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 pub mod exit;
+pub mod grade; // TODO/enter.md T-2113
 pub mod inside;
 pub mod isolation; // TODO/cli.md T-2053
 pub mod json;

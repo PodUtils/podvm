@@ -96,7 +96,21 @@ fn windows_lifecycle_names_and_status() {
     for ok in ["dos1", "a", "win-11.test_2"] {
         assert!(valid_name(ok), "{ok}");
     }
-    for bad in ["", "-a", "../x", "a/b", "a b", &"x".repeat(65)] {
+    // TODO/enter.md T-2113: a comma or a control character never makes a
+    // name, so no name adds an option to a line of the emulator.
+    for bad in [
+        "",
+        "-a",
+        "../x",
+        "a/b",
+        "a b",
+        &"x".repeat(65),
+        "a,id=evil",
+        ",id=evil",
+        "a\nb",
+        "a\u{7}",
+        "a\tb",
+    ] {
         assert!(!valid_name(bad), "{bad}");
     }
     let mut r = Record {

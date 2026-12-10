@@ -137,6 +137,9 @@ pub(crate) fn fields(
         match *k {
             "LogPath" => *v = log.display().to_string(),
             "RootfsPath" => *v = "-".to_string(),
+            // TODO/enter.md T-2113: the grade of the accelerator where the
+            // NIC is none or the broker, else cooperative_only.
+            "IsolationGrade" => *v = guest_grade(r),
             // TODO/cli.md T-2309: the `-m` and `-smp` of the guest.
             "HostConfig.Memory" => *v = size_word(r.memory_mib.checked_mul(1 << 20)),
             "HostConfig.NanoCpus" => {
@@ -149,6 +152,15 @@ pub(crate) fn fields(
         }
     }
     (c, f)
+}
+
+/// TODO/enter.md T-2113: the `isolation_grade` of the guest of `r`, from
+/// the grade and the NIC that its keeper wrote; a dash where the record
+/// names no grade (a Windows or DOS machine, or an older record).
+fn guest_grade(r: &Record) -> String {
+    use podvm_probe::grade::{of_guest, Nic};
+    of_guest(&r.grade, Nic::of_word(&r.net))
+        .map_or_else(|| "-".to_string(), |g| g.word().to_string())
 }
 
 /// The text of a size of a guest: the number, or a dash where the record
@@ -419,6 +431,39 @@ mod tests {
         let typed = super::super::typed::fields(&super::super::container_fields(&s, &c), &c);
         let doc = super::super::typed::document(&typed);
         assert!(doc["HostConfig"]["Memory"].is_null() && doc["HostConfig"]["NanoCpus"].is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// TODO/enter.md T-2113: `inspect` of a guest gives the grade of the
+    /// record and its NIC: the accelerator's where the NIC is none or the
+    /// broker, else `cooperative_only`; null where the record has none.
+    #[test]
+    fn inspect_of_a_guest_gives_its_isolation_grade() {
+        use serde_json::{json, Value};
+        let d = std::env::temp_dir().join(format!("podvm-t2113-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let s = podvm_image::Store::open(&d).unwrap();
+        let table: [(&str, &str, Value); 6] = [
+            ("hardware_vm", "none", json!("hardware_vm")),
+            ("hardware_vm", "broker", json!("hardware_vm")),
+            ("hardware_vm", "", json!("cooperative_only")),
+            ("emulated_vm", "none", json!("emulated_vm")),
+            ("emulated_vm", "", json!("cooperative_only")),
+            ("", "none", Value::Null),
+        ];
+        for (grade, net, want) in table {
+            let r = Record {
+                name: "g".into(),
+                flavor: "linux".into(),
+                grade: grade.into(),
+                net: net.into(),
+                ..Default::default()
+            };
+            let (c, text) = fields(&s, &r);
+            let typed = super::super::typed::fields(&text, &c);
+            let doc = super::super::typed::document(&typed);
+            assert_eq!(doc["IsolationGrade"], want, "{grade} {net:?}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }

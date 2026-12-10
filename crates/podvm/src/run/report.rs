@@ -233,6 +233,11 @@ impl Report {
         if !self.tmpfs.is_empty() {
             j["tmpfs"] = self.tmpfs.clone().into();
         }
+        // TODO/enter.md T-2113: an added optional field, as `oom_kills`:
+        // the grade of the rung that ran, or of the guest and its NIC.
+        if let Some(g) = self.isolation_grade() {
+            j["isolation_grade"] = g.word().into();
+        }
         // T-2112: an added optional field, as `oom_kills`.
         if let Some(v) = &self.vm {
             j["machine"] = serde_json::json!({
@@ -253,6 +258,15 @@ impl Report {
             }
         }
         j
+    }
+
+    /// TODO/enter.md T-2113: the `isolation_grade` of the run, from the
+    /// guest of the machine tier and its NIC, else from the rung that ran.
+    pub fn isolation_grade(&self) -> Option<podvm_probe::grade::Grade> {
+        match &self.vm {
+            Some(v) => podvm_probe::grade::of_guest(v.grade, v.nic),
+            None => self.rung.as_deref().and_then(podvm_probe::grade::of_rung),
+        }
     }
 
     /// Write the document to `path`: the one atomic replace of a file
@@ -336,6 +350,9 @@ pub struct Vm {
     /// The module of the `/dev/kvm` that the guest itself has: `kvm_pvm`
     /// on the pvm tier, after the guest's marker (T-2112).
     pub guest_kvm: Option<&'static str>,
+    /// The NIC of the guest, for its `isolation_grade` (TODO/enter.md
+    /// T-2113).
+    pub nic: podvm_probe::grade::Nic,
 }
 
 thread_local! {

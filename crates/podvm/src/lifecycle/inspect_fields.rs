@@ -168,6 +168,14 @@ pub(super) fn container_fields(
                 .to_string(),
         ),
         ("Rung", c.rung.clone()),
+        // TODO/enter.md T-2113 (PodUtils/podvm#714, requirement 3): the
+        // isolation grade of the rung that the run entered; a dash where
+        // the word names no rung. A guest of the machine tier has its own
+        // (`target::fields`).
+        (
+            "IsolationGrade",
+            podvm_probe::grade::of_rung(&c.rung).map_or_else(|| "-".into(), |g| g.word().into()),
+        ),
         // TODO/probe.md T-2220: what the user namespace of the run mapped
         // (an added key); a dash where the run opened none.
         (

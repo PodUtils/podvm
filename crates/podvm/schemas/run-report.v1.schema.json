@@ -63,6 +63,18 @@
       ],
       "description": "The rung or tier that the run entered."
     },
+    "isolation_grade": {
+      "type": "string",
+      "enum": [
+        "hardware_vm",
+        "unknown_vm",
+        "pvm_vm",
+        "emulated_vm",
+        "isolated_container",
+        "cooperative_only"
+      ],
+      "description": "Optional: the isolation grade of the run (TODO/enter.md T-2113): of a guest of the machine tier, the grade of its accelerator where its NIC is none or the broker, else cooperative_only; of each other tier, the grade of the rung that ran. Absent where the run entered no rung."
+    },
     "measured_by": {
       "type": "string",
       "description": "How podvm knows the rung."

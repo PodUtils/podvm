@@ -287,7 +287,7 @@ pub fn boot(r: &Request) -> i32 {
         r.pvm.then_some(kernel.as_path()),
     );
     let kvm = podvm_probe::kvm::backend(); // TODO/machine.md T-2112
-    super::detach::note_vm(accel == Accel::Kvm, kvm); // T-2112, TODO/cli.md T-2305
+    super::detach::note_vm(accel == Accel::Kvm, kvm, r.nic()); // T-2112, T-2113
     let notice = line::Notice::new(line::notice_of(r, accel, kvm, &source)); // T-1994
                                                                              // T-2008: the run from a saved state, or with the save of one.
     if by_state {

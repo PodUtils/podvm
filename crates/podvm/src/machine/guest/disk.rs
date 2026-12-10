@@ -319,7 +319,7 @@ pub fn make(dir: &Path, bytes: u64) -> Result<PathBuf, String> {
 /// disposable, so no write waits for the host's disk (`cache=unsafe`).
 pub fn argv(path: &Path) -> Vec<String> {
     // QEMU reads a comma of a value as the end of the option; two are one.
-    let file = path.display().to_string().replace(',', ",,");
+    let file = pod_guest::plan::options::escape(path);
     vec![
         "-drive".to_string(),
         format!(

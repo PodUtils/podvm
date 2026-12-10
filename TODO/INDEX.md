@@ -749,7 +749,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2110](machine.md) | P2 | L | none | machine | partial | Persistent data disks, a crash-consistent stop and a balloon on the machine and incus tiers |
 | [T-2111](machine.md) | P2 | L | none | machine | open | `--user`, a multiplexed `exec` with a pty, and host-to-guest forwarding on the machine and incus tiers |
 | [T-2112](machine.md) | P2 | L | none | machine | partial | A trusted host rung and own-kernel rungs (PVM, UML, WASM), each with its measured cost |
-| [T-2113](enter.md) | P2 | L | none | enter | open | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
+| [T-2113](enter.md) | P2 | L | none | enter | partial | Hardened defaults (network, IPC and seccomp on the namespace rung, runsc, slirp), an `isolation_grade`, and a full `podvm-api` |
 | [T-2114](machine.md) | P2 | S | none | machine | done | The bytes in use of the root disk of an incus instance in `inspect` |
 | [T-2115](probe.md) | P2 | S | none | probe | done | The cgroup leg of `podvm probe --json`: the delegated path and its controllers |
 | [T-2116](gate.md) | P2 | S | none | gate | blocked | Adopt `todo archive` of pod-todo, so the area files hold the working entries |
@@ -875,7 +875,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-806 entries: 31 open, 61 partial, 8 blocked, 706 done.
+806 entries: 30 open, 62 partial, 8 blocked, 706 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -886,9 +886,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 307 | 331 |
-| P2 | 20 | 33 | 4 | 265 | 322 |
+| P2 | 19 | 34 | 4 | 265 | 322 |
 | P3 | 10 | 5 | 4 | 58 | 77 |
-| **All** | 31 | 61 | 8 | 706 | 806 |
+| **All** | 30 | 62 | 8 | 706 | 806 |
 
 ## Work order
 

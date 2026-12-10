@@ -16,6 +16,7 @@ fn nic_of(knows: bool, mode: &str, env: &[&str]) -> String {
         no_nic(&mut argv);
     }
     with_broker(&mut argv, (mode == "broker").then_some(9999));
+    with_ipv6_off(&mut argv, knows);
     let env: Vec<String> = env.iter().map(|e| e.to_string()).collect();
     let env = crate::machine::proxy::rewrite_env(&env).unwrap();
     Net {
@@ -30,7 +31,8 @@ fn nic_of(knows: bool, mode: &str, env: &[&str]) -> String {
 /// One rule for each (QEMU knows the option) x (network mode) x (proxy on
 /// localhost): `host-loopback=off` on the default NIC where the QEMU
 /// lists it; no NIC for `none`; `restrict=on` with the broker alone, with
-/// neither the option nor a proxy forward; a proxy forward on the default
+/// `ipv6=off` where the QEMU takes it (T-2113) and with neither
+/// `host-loopback` nor a proxy forward; a proxy forward on the default
 /// NIC with each QEMU, never on the gateway.
 #[test]
 fn the_default_nic_takes_host_loopback_off_where_the_qemu_knows_it() {
@@ -46,10 +48,12 @@ fn the_default_nic_takes_host_loopback_off_where_the_qemu_knows_it() {
                 match mode {
                     "none" => assert_eq!(nic, "none", "{what}"),
                     "broker" => {
-                        assert!(
-                            nic.contains(",restrict=on,guestfwd=tcp:10.0.2.100:3128"),
-                            "{what}: {nic}"
-                        );
+                        let want = if knows {
+                            ",restrict=on,ipv6=off,guestfwd=tcp:10.0.2.100:3128"
+                        } else {
+                            ",restrict=on,guestfwd=tcp:10.0.2.100:3128"
+                        };
+                        assert!(nic.contains(want), "{what}: {nic}");
                         assert!(!off && !nic.contains(PROXY_ADDR), "{what}: {nic}");
                     }
                     _ => {
@@ -57,6 +61,7 @@ fn the_default_nic_takes_host_loopback_off_where_the_qemu_knows_it() {
                         assert_eq!(off, knows, "{what}: {nic}");
                         assert_eq!(nic.contains(&fwd), proxy == "localhost", "{what}: {nic}");
                         assert!(!nic.contains("restrict=on"), "{what}: {nic}");
+                        assert!(!nic.contains(IPV6_OFF), "{what}: {nic}");
                         if proxy == "localhost" {
                             assert!(nic.ends_with(" 127.0.0.1:3128 [::1]:3128"), "{what}: {nic}");
                         }
@@ -110,9 +115,17 @@ fn a_program_is_probed_once_and_each_failure_says_no() {
         "echo \"Invalid parameter 'host-loopback'\" >&2; exit 1",
     );
     let hang = fake(&dir, "hang", "exec sleep 30");
+    // A QEMU that takes `ipv6=off` and no `host-loopback` (T-2113).
+    let v6 = fake(
+        &dir,
+        "v6",
+        "case \"$*\" in *'-netdev user,id=podvm-probe,ipv6=off'*) exit 0;; esac\nexit 1",
+    );
     let wait = Duration::from_secs(10);
     assert!(knows_within(&yes, wait) && knows_within(&yes, wait) && knows(&yes));
     assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 1);
+    assert!(takes_within(&v6, IPV6_OFF, wait) && !knows_within(&v6, wait));
+    assert!(!takes_within(&yes, IPV6_OFF, wait) && !takes(&no, IPV6_OFF));
     assert!(!knows_within(&no, wait));
     assert!(!knows_within(&dir.0.join("missing"), wait));
     let start = Instant::now();

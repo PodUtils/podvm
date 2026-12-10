@@ -92,7 +92,10 @@ pub(super) fn line(r: &Request, accel: Accel, mem: u64, kernel: &Path, p: &Paths
     extra.extend(r.qemu_args.iter().cloned());
     if let Some(q) = p.qmp {
         extra.push("-qmp".to_string());
-        extra.push(format!("unix:{},server=on,wait=off", q.display()));
+        extra.push(format!(
+            "unix:{},server=on,wait=off",
+            pod_guest::plan::options::escape(q)
+        ));
     }
     if let Some(root) = &p.root {
         extra.extend(super::super::disk::root::argv(root.disk));

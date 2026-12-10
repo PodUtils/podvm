@@ -7,6 +7,12 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
     let mut o = json::Obj::new(&mut s);
     o.str("podvm", VERSION);
     o.str("rung", sel.rung.word());
+    // TODO/enter.md T-2113 (PodUtils/podvm#714, requirement 3): the
+    // isolation grade of the rung that a run with no tier flag enters.
+    o.opt_str(
+        "isolation_grade",
+        crate::grade::of_selected(sel.rung).map(|g| g.word()),
+    );
     o.str("rung_must_never_claim", &never_claim(sel.rung));
     // ⚠ The rung and only the rung: `controls_answered` is beside it and is a
     // statement about the diagnostic. See `Selection::exit_code`.
@@ -227,7 +233,20 @@ pub fn document(f: &Findings, sel: &Selection) -> String {
             let full = matches!(mach.profile, Some(crate::machine::Profile::Full));
             m.opt_str("kvm_backend", full.then(|| kvm.word()));
             m.opt_str("kvm_module", full.then(|| kvm.module()).flatten());
-            m.opt_str("grade", mach.profile.map(|_| crate::kvm::grade(full, kvm)));
+            let accel = mach.profile.map(|_| crate::kvm::grade(full, kvm));
+            m.opt_str("grade", accel);
+            // TODO/enter.md T-2113: the isolation grade of a guest for each
+            // NIC (null where no profile runs).
+            m.obj("isolation_grade", |n| {
+                use crate::grade::{of_guest, Nic};
+                for (k, nic) in [
+                    ("net_none", Nic::None),
+                    ("broker", Nic::Broker),
+                    ("default", Nic::Default),
+                ] {
+                    n.opt_str(k, accel.and_then(|a| of_guest(a, nic)).map(|g| g.word()));
+                }
+            });
         });
         // TODO/machine.md T-2112: the route of the variables of the pvm
         // tier. A run of it is a guest of TCG: its grade is emulated_vm,

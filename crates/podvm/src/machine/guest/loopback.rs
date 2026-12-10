@@ -41,6 +41,24 @@ pub const PROBE: &[&str] = &[
     "/dev/null",
 ];
 
+/// TODO/enter.md T-2113 (PodUtils/podvm#714, requirement 2): the option
+/// of a brokered NIC that shuts IPv6 of the user-mode network. The QEMU of
+/// podos `podos-20261209-fdc1262` and the store QEMU 11.1.3 take it (exit 0
+/// on [`probe_of`]), and refuse a bad value with "Parameter 'ipv6' expects
+/// 'on' or 'off'" (measured 2026-12-10).
+pub const IPV6_OFF: &str = "ipv6=off";
+
+/// The arguments of [`PROBE`] with `option` in place of `host-loopback=off`.
+fn probe_of(option: &str) -> Vec<String> {
+    PROBE
+        .iter()
+        .map(|a| match *a {
+            "user,id=podvm-probe,host-loopback=off" => format!("user,id=podvm-probe,{option}"),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
 /// The longest wait for the probe of the emulator.
 const PROBE_WAIT: Duration = Duration::from_secs(10);
 
@@ -49,12 +67,13 @@ const PROBE_WAIT: Duration = Duration::from_secs(10);
 /// ([`crate::broker::GUEST_FORWARD`]).
 pub const PROXY_ADDR: &str = "10.0.2.101";
 
-/// Does `program` exit 0 on [`PROBE`] within `wait`? A program that does
+/// Does `program` exit 0 on [`PROBE`] with `option` ([`probe_of`]) within
+/// `wait`? A program that does
 /// not start, does not end in time (it is killed), or exits with an error
 /// says no. Its output is not read.
-fn accepts(program: &Path, wait: Duration) -> bool {
+fn accepts(program: &Path, option: &str, wait: Duration) -> bool {
     let Ok(mut child) = Command::new(program)
-        .args(PROBE)
+        .args(probe_of(option))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -83,14 +102,26 @@ pub fn knows(program: &Path) -> bool {
 }
 
 fn knows_within(program: &Path, wait: Duration) -> bool {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+    takes_within(program, "host-loopback=off", wait)
+}
+
+/// Does the QEMU at `program` take `option` on a user netdev? One probe
+/// for each program and option in a process ([`accepts`]).
+pub fn takes(program: &Path, option: &'static str) -> bool {
+    takes_within(program, option, PROBE_WAIT)
+}
+
+fn takes_within(program: &Path, option: &'static str, wait: Duration) -> bool {
+    type Cache = Mutex<HashMap<(PathBuf, &'static str), bool>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(known) = cache.lock().ok().and_then(|c| c.get(program).copied()) {
+    let key = (program.to_path_buf(), option);
+    if let Some(known) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
         return known;
     }
-    let known = accepts(program, wait);
+    let known = accepts(program, option, wait);
     if let Ok(mut c) = cache.lock() {
-        c.insert(program.to_path_buf(), known);
+        c.insert(key, known);
     }
     known
 }
@@ -117,6 +148,25 @@ pub(super) fn with_host_loopback(argv: &mut [String], knows: bool) {
     if let Some(n) = nic(argv).filter(|n| knows && !n.contains("restrict=on")) {
         n.push_str(",host-loopback=off");
     }
+}
+
+/// TODO/enter.md T-2113: the brokered NIC (`restrict=on`) takes
+/// [`IPV6_OFF`] where the QEMU takes it (`takes`), right after
+/// `restrict=on`; each other NIC stays as it is.
+pub(super) fn with_ipv6_off(argv: &mut [String], takes: bool) {
+    if let Some(n) = nic(argv).filter(|n| takes && n.contains(",restrict=on")) {
+        *n = n.replacen(",restrict=on", &format!(",restrict=on,{IPV6_OFF}"), 1);
+    }
+}
+
+/// The line where the QEMU does not take [`IPV6_OFF`] on a brokered NIC.
+pub fn no_ipv6_off_line(verb: &str, program: &Path) -> String {
+    format!(
+        "podvm {verb}: machine tier: {} did not accept {IPV6_OFF} of -netdev user in a probe, so \
+         the brokered NIC keeps the IPv6 of the user-mode network; restrict=on still holds the \
+         guest to the broker (TODO/enter.md T-2113)",
+        program.display()
+    )
 }
 
 /// The ports of the proxy variables that name [`PROXY_ADDR`], once each.
@@ -179,7 +229,15 @@ impl Net {
     }
 }
 
-/// The NIC of a boot: none for `--podvm-net none`, the broker, else the
+impl super::Request<'_> {
+    /// TODO/enter.md T-2113: the NIC of the run, for its isolation grade.
+    pub fn nic(&self) -> podvm_probe::grade::Nic {
+        podvm_probe::grade::Nic::of(self.net_none, self.broker.is_some())
+    }
+}
+
+/// The NIC of a boot: none for `--podvm-net none`, the broker (with
+/// [`IPV6_OFF`], or one line where the QEMU does not take it), else the
 /// default NIC with the change of [`Net`]. Under `--verbose`, one line
 /// where the default NIC keeps the loopback of the host open.
 pub(super) fn set_nic(argv: &mut [String], r: &super::Request, qemu: &Path) {
@@ -187,6 +245,13 @@ pub(super) fn set_nic(argv: &mut [String], r: &super::Request, qemu: &Path) {
         super::no_nic(argv);
     }
     super::with_broker(argv, r.broker);
+    if r.broker.is_some() {
+        let v6 = takes(qemu, IPV6_OFF);
+        with_ipv6_off(argv, v6);
+        if !v6 {
+            eprintln!("{}", no_ipv6_off_line(r.verb, qemu));
+        }
+    }
     let net = Net::of(qemu, &r.env);
     if !net.loopback_off && !r.net_none && r.broker.is_none() && r.loud {
         eprintln!("{}", missing_line(r.verb, qemu));

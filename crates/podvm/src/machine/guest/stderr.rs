@@ -42,7 +42,7 @@ pub fn argv(sock: &Path) -> Vec<String> {
         "-chardev".to_string(),
         format!(
             "socket,id=podvmerr,path={},server=on,wait=on",
-            sock.display()
+            pod_guest::plan::options::escape(sock)
         ),
         "-serial".to_string(),
         "chardev:podvmerr".to_string(),

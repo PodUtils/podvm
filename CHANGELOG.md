@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### The isolation grade of a run, `ipv6=off` on the brokered NIC, and the commas of each QEMU value, 2026-12-10
+
+Record: T-2113, T-1959.
+Deployed: not deployed; no version change.
+
+`podvm probe --json` gives `isolation_grade` (the rung that a run with no
+tier flag enters) and `tiers.machine.isolation_grade` (one grade for each
+NIC of a guest); `--report` gives `isolation_grade`, and `podvm inspect`
+gives `IsolationGrade`. The words are those of `pod_hostprobe::ladder`.
+Each host rung is `cooperative_only`: the namespace rung opens no network
+and no IPC namespace and has no seccomp filter yet, and runsc runs with
+the network of the host. A guest of the machine tier has the grade of its
+accelerator only with `--podvm-net none` or `--network broker`; with the
+default NIC it is `cooperative_only`. The brokered NIC of the machine tier
+takes `ipv6=off` beside `restrict=on` where the QEMU takes it, and one
+line names a QEMU that does not. Each socket path of a QEMU option
+(`-chardev`, `-qmp`, `-serial`, `-vnc`) now doubles its commas, as the
+disk, data and 9p paths did, so a `TMPDIR` or a store path with `,id=evil`
+adds no option.
+
 ### The data of a box: `box.persist`, `rm --keep-data`, `volumes`, `rebuild`, 2026-12-10
 
 Record: T-2306, T-2310, T-2274, T-2110.

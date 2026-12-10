@@ -81,6 +81,9 @@ fn allows(prop: &serde_json::Value, value: &serde_json::Value) -> bool {
     if let Some(c) = prop.get("const") {
         return c == value;
     }
+    if let Some(e) = prop.get("enum") {
+        return e.as_array().is_some_and(|a| a.contains(value));
+    }
     let types: Vec<&str> = match &prop["type"] {
         serde_json::Value::String(t) => vec![t.as_str()],
         serde_json::Value::Array(a) => a.iter().filter_map(|t| t.as_str()).collect(),
@@ -130,8 +133,14 @@ fn each_record_validates_against_the_schema_of_its_version() {
         let obj = j.as_object().unwrap();
         let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
         let mut want = required.clone();
-        // T-2289: `store` is optional in the schema and set in each record.
-        keys.retain(|k| *k != "store");
+        // T-2289: `store` is optional in the schema and set in each record;
+        // T-2113: `isolation_grade` is optional and set where a rung ran.
+        assert_eq!(
+            obj.contains_key("isolation_grade"),
+            obj["rung"].is_string(),
+            "{j}"
+        );
+        keys.retain(|k| *k != "store" && *k != "isolation_grade");
         keys.sort_unstable();
         want.sort_unstable();
         assert_eq!(keys, want, "the record and the required keys differ");
@@ -279,6 +288,7 @@ fn the_machine_volumes_are_an_optional_field_of_the_same_layout() {
         kvm_backend: None,
         grade: "emulated_vm",
         guest_kvm: None,
+        nic: podvm_probe::grade::Nic::None,
     });
     assert!(r.json()["machine"].get("volumes").is_none());
     r.volumes = vec![("/g".to_string(), "9p-mapped,ro")];

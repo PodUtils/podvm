@@ -287,7 +287,7 @@ pub fn ensure(store_root: &Path, digest: &str, rootfs: &Path) -> Result<(PathBuf
 /// The emulator's arguments of the root disk: read-only, so no guest can
 /// change the disk of the cache.
 pub fn argv(path: &Path) -> Vec<String> {
-    let file = path.display().to_string().replace(',', ",,");
+    let file = pod_guest::plan::options::escape(path);
     vec![
         "-drive".to_string(),
         format!("if=none,id=podvmroot,format=raw,file={file},readonly=on"),

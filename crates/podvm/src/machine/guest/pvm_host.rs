@@ -316,6 +316,7 @@ pub fn report(r: &super::Request, code: &mut i32) {
             kvm_backend: None,
             grade: podvm_probe::kvm::grade(false, podvm_probe::kvm::Backend::Pvm),
             guest_kvm: Some("kvm_pvm"),
+            nic: r.nic(),
         });
         if r.loud {
             eprintln!(

@@ -35,7 +35,8 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "RootfsPath",
     "LogPath",
     "Rung",
-    "Ownership", // TODO/probe.md T-2220
+    "IsolationGrade", // TODO/enter.md T-2113
+    "Ownership",      // TODO/probe.md T-2220
     "Tier",
     "Labels",
     "Complete.Fixups",
@@ -102,9 +103,10 @@ const NUMBERS: &[&str] = &[
     "HostConfig.NanoCpus",
 ];
 
-/// The fields that are a time or a path, and null where the record has
-/// none.
+/// The fields that are a time, a path or a grade, and null where the
+/// record has none.
 const TIMES: &[&str] = &[
+    "IsolationGrade",
     "StartedAt",
     "FinishedAt",
     "State.StartedAt",
@@ -373,6 +375,12 @@ mod tests {
             ("Config.Env", json!(["A=1"]), "[A=1]"),
             ("Config.Cmd", json!(["sleep", "9"]), "[sleep 9]"),
             ("Config.Image", json!("img"), "img"),
+            // TODO/enter.md T-2113: the grade of the rung of the record.
+            (
+                "IsolationGrade",
+                json!("cooperative_only"),
+                "cooperative_only",
+            ),
             ("Config.WorkingDir", json!("/w"), "/w"),
             // TODO/machine.md T-1968: each tmpfs with a limit is memory.
             (

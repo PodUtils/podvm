@@ -85,7 +85,7 @@ pub fn vols(guests: &[(String, bool)], mapped: &[String]) -> Vec<Vol> {
 /// A value of an option of the emulator: a `,` of `s` doubles, as QEMU
 /// reads it.
 fn opt(s: &std::path::Path) -> String {
-    s.display().to_string().replace(',', ",,")
+    pod_guest::plan::options::escape(s)
 }
 
 /// The volumes of the `-v` of a run ([`super::Request::volumes`]).

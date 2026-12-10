@@ -200,16 +200,21 @@ fn note(change: impl FnOnce(&mut Record)) {
 /// report of `--report` notes it (TODO/machine.md T-2112), and the keeper
 /// writes its isolation grade into the record (TODO/cli.md T-2305), so
 /// that `podvm box` names the grade of a kept box from the record, as of
-/// a new one.
-pub(crate) fn note_vm(kvm: bool, backend: podvm_probe::kvm::Backend) {
+/// a new one. The NIC goes beside it, for the `isolation_grade` of the
+/// guest (TODO/enter.md T-2113).
+pub(crate) fn note_vm(kvm: bool, backend: podvm_probe::kvm::Backend, nic: podvm_probe::grade::Nic) {
     let grade = podvm_probe::kvm::grade(kvm, backend);
     crate::run::report::note_vm(crate::run::report::Vm {
         accel: if kvm { "kvm" } else { "tcg" },
         kvm_backend: kvm.then(|| backend.word()),
         grade,
         guest_kvm: None,
+        nic,
     });
-    note(|r| r.grade = grade.to_string());
+    note(|r| {
+        r.grade = grade.to_string();
+        r.net = nic.word().to_string();
+    });
 }
 
 /// TODO/cli.md T-2309: in the keeper, before the boot, write the memory in

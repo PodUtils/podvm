@@ -83,7 +83,7 @@ pub fn argv(sock: &Path) -> Vec<String> {
         "-chardev".into(),
         format!(
             "socket,id=podvmchd,path={},server=on,wait=off",
-            sock.display()
+            pod_guest::plan::options::escape(sock)
         ),
         "-device".into(),
         format!("virtserialport,bus=podvmch.0,chardev=podvmchd,name={PORT_NAME}"),

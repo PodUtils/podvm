@@ -41,7 +41,7 @@ pub fn argv(sock: &Path) -> Vec<String> {
         "-chardev".into(),
         format!(
             "socket,id=podvmexec,path={},server=on,wait=off",
-            sock.display()
+            pod_guest::plan::options::escape(sock)
         ),
         "-device".into(),
         format!("virtserialport,chardev=podvmexec,name={PORT_NAME}"),
@@ -64,7 +64,10 @@ pub struct Keeper {
 pub fn keeper_args(k: &Keeper) -> Vec<String> {
     let mut v = argv(&k.exec);
     v.push("-qmp".into());
-    v.push(format!("unix:{},server=on,wait=off", k.qmp.display()));
+    v.push(format!(
+        "unix:{},server=on,wait=off",
+        pod_guest::plan::options::escape(&k.qmp)
+    ));
     v
 }
 

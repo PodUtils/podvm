@@ -31,7 +31,7 @@ pub fn argv(sock: &Path) -> Vec<String> {
         "-chardev".into(),
         format!(
             "socket,id=podvmtty,path={},server=on,wait=on",
-            sock.display()
+            pod_guest::plan::options::escape(sock)
         ),
         "-device".into(),
         "virtconsole,chardev=podvmtty,name=podvm.tty".into(),

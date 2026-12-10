@@ -304,3 +304,7 @@ mod tests {
         assert_eq!((quiet.take(), quiet.take()), (None, None));
     }
 }
+
+#[cfg(test)]
+#[path = "quote_tests.rs"]
+mod quote_tests;

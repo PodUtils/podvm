@@ -82,7 +82,10 @@ pub(crate) fn keeper(args: &[String]) -> i32 {
     let screen = plan.options.vnc.is_some();
     let argv = if r.flavor == "dos" {
         let extra: Vec<String> = if screen {
-            vec!["-vnc".to_string(), format!("unix:{}", vnc.display())]
+            vec![
+                "-vnc".to_string(),
+                format!("unix:{}", pod_guest::plan::options::escape(&vnc)),
+            ]
         } else {
             Vec::new()
         };

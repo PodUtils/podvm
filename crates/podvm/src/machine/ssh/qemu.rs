@@ -87,7 +87,7 @@ pub(super) fn qemu_argv(
     push("-serial");
     push(&format!(
         "unix:{},server=on,wait=off",
-        serial_sock.display()
+        pod_guest::plan::options::escape(serial_sock)
     ));
     argv.extend(firmware.iter().cloned());
     for extra in emu_args {
