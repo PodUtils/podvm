@@ -178,7 +178,7 @@ root, Docker, a kernel feature, more CPUs or memory, or a run as uid 1000
 (COORD-161, PodUtils/podcrates#287). `scripts/test-machine.sh` and its
 self-test `scripts/test-machine-test.sh` are the files of podcrates at
 `v0.90.0` (`5b8b2fd`), pinned by SHA-256; item 7 of
-[the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.91.0/docs/session-protocol.md)
+[the session protocol of podcrates](https://github.com/PodUtils/podcrates/blob/v0.92.0/docs/session-protocol.md)
 gives each field and each reply.
 
 Before each request, read <https://eph.ajam.dev/llms.txt> (the classes,

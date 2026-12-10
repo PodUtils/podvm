@@ -28,7 +28,6 @@ pub mod nongoals;
 pub mod ownership; // TODO/probe.md T-2220
 pub mod pvm_host; // TODO/machine.md T-2112
 pub mod report;
-pub mod scratch; // TODO/cli.md T-2250 (QA-B43-02)
 pub mod select;
 
 pub use pod_hostprobe::{
@@ -60,6 +59,13 @@ pub fn settings() -> Settings {
             std::env::var_os("PATH").as_deref(),
             STORE_QEMU.get().map(|f| f()),
         ),
+        // TODO/cli.md T-2250 (QA-B43-02), podcrates `v0.92.0`
+        // (PodUtils/podvm#762): the census makes its nodes in a private
+        // directory `pod-hostprobe-RANDOM` of `/tmp` and names a node that
+        // stays. The base stays `/tmp`, as before: the store can be absent
+        // at the first probe, or on a file system that gives another
+        // verdict for `mknod`, and a skip of the row changes the rung.
+        scratch: None,
     }
 }
 
@@ -163,14 +169,8 @@ pub fn entry_variant() -> &'static str {
 
 /// Run the whole set with podvm's settings. One disposable child per probe,
 /// in a fixed order.
-///
-/// TODO/cli.md T-2250 (QA-B43-02): after the set, the device nodes of the
-/// census that stayed in `/tmp` go ([`scratch`]), also where a child ended
-/// between its `mknod` and its unlink.
 pub fn run() -> Findings {
-    let findings = pod_hostprobe::run(&settings(), &candidates());
-    scratch::sweep();
-    findings
+    pod_hostprobe::run(&settings(), &candidates())
 }
 
 /// What a probe child does: run exactly one probe, in this process, and report

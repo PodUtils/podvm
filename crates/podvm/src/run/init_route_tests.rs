@@ -131,6 +131,8 @@ fn answer(mut o: Opts, route: Route) -> Result<(), String> {
         names: podvm_enter::NAMES,
         limits: o.hardening.limits(),
         no_new_privs: o.hardening.no_new_privs,
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: true,
         confine: None,
         hostname: None,

@@ -433,6 +433,8 @@ pub fn exec(args: &[String]) -> i32 {
         names: podvm_enter::NAMES,
         limits: Vec::new(),
         no_new_privs: caps.no_new_privs,
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: false,
         confine: None,
         hostname: None,      // T-1908: the name rides in the env of the record

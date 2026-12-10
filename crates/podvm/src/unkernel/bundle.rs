@@ -117,20 +117,6 @@ pub fn tool(pins: &[Pin]) -> Result<Tool, String> {
     Ok(t)
 }
 
-/// The directory of the bundle in `tools` (`<store>/tools`), as
-/// `pod_release::tool` names the directory of several assets: the release
-/// and the first 16 digits of the SHA-256 of the pins, one line each.
-/// podvm uses the name only to find the files with no hash; the fetch
-/// gives the directory itself.
-fn dir_in(tools: &Path, pins: &[Pin]) -> PathBuf {
-    let lines: String = pins.iter().map(|p| format!("{}\n", p.sha256)).collect();
-    let digest: String = crate::machine::guest::kernel::sha256_hex(lines.as_bytes())
-        .chars()
-        .take(16)
-        .collect();
-    tools.join(NAME).join(format!("{}-{digest}", release()))
-}
-
 /// True where `file` is a regular file of the pinned length. A file gets
 /// its name only after its SHA-256 matched (`pod_release::tool`), so the
 /// length finds a file that something else cut or replaced.
@@ -159,7 +145,13 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
             &p.sha256[..16]
         )));
     }
-    let dir = dir_in(&tools, &pins);
+    // The directory that `pod_release::tool` gives the assets of one
+    // architecture (`Tool::dir_in`, podcrates `v0.92.0`, PodUtils/podvm#789
+    // ask 3). Each architecture holds the same pins, so it is one directory.
+    let t = tool(&pins)?;
+    let dir = t
+        .dir_in(&tools, ARCHES[0])
+        .ok_or_else(|| format!("{NAME} has no asset for {}", ARCHES[0]))?;
     if pins.iter().all(|p| present(&dir.join(&p.name), p)) {
         return Ok(bundle(&dir));
     }
@@ -173,7 +165,7 @@ pub fn ensure(store_root: &Path, verb: &str) -> Result<Bundle, String> {
         total >> 20,
         tools.join(NAME).display()
     );
-    let got = crate::assets::pinned_tool(&tool(&pins)?, &tools, &Limits::default())?;
+    let got = crate::assets::pinned_tool(&t, &tools, &Limits::default())?;
     for p in &pins {
         let file = got.path(&p.name);
         if !present(&file, p) {
@@ -258,19 +250,21 @@ mod tests {
                 assert_eq!(a.members[0].path, p.name);
             }
         }
-        assert_eq!(
-            dir_in(Path::new("/s/tools"), &pins),
-            Path::new("/s/tools/podos-unkernel").join(format!(
-                "podos-20261208-766fa28-{}",
-                &crate::machine::guest::kernel::sha256_hex(
-                    format!(
-                        "{}\n{}\n{}\n",
-                        pins[0].sha256, pins[1].sha256, pins[2].sha256
-                    )
-                    .as_bytes()
-                )[..16]
-            ))
-        );
+        // The directory of the bundle is the one of `Tool::dir_in`, the
+        // same for each architecture.
+        let want = Path::new("/s/tools/podos-unkernel").join(format!(
+            "podos-20261208-766fa28-{}",
+            &crate::machine::guest::kernel::sha256_hex(
+                format!(
+                    "{}\n{}\n{}\n",
+                    pins[0].sha256, pins[1].sha256, pins[2].sha256
+                )
+                .as_bytes()
+            )[..16]
+        ));
+        for arch in ARCHES {
+            assert_eq!(t.dir_in(Path::new("/s/tools"), arch), Some(want.clone()));
+        }
         // An endpoint that the service does not have is one line, not a
         // panic.
         let e = pin("no-such-endpoint").unwrap_err();
@@ -359,7 +353,10 @@ mod tests {
             match bad {
                 None => {
                     let got = got.unwrap();
-                    assert_eq!(got.dir, dir_in(&tools, &pins));
+                    assert_eq!(
+                        Some(got.dir.clone()),
+                        t.dir_in(&tools, std::env::consts::ARCH)
+                    );
                     for (p, (_, body)) in pins.iter().zip(files) {
                         assert!(present(&got.path(&p.name), p));
                         assert_eq!(std::fs::read(got.path(&p.name)).unwrap(), body);

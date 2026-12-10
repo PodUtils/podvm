@@ -21,6 +21,8 @@ fn plan_of(program: &str) -> Plan {
         names: podvm_enter::NAMES,
         limits: Vec::new(),
         no_new_privs: false,
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: false,
         confine: None,
         hostname: None,

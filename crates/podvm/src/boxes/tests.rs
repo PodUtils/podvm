@@ -254,6 +254,7 @@ fn the_route_and_the_line_come_from_the_ladder() {
         isolation_grade: grade,
         reason: reason.map(str::to_string),
         fix: None,
+        isolation: None,
     };
     let ladder = |kvm: bool, tcg: bool| Ladder {
         rungs: vec![

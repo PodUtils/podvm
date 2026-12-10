@@ -65,6 +65,8 @@ fn plan_of(
         names: podvm_enter::NAMES,
         limits,
         no_new_privs,
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: true,
         confine: None,
         hostname: None,

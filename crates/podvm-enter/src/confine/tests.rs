@@ -203,6 +203,8 @@ fn the_first_program_takes_the_rule_of_exec() {
         names: crate::NAMES,
         limits: Vec::new(),
         no_new_privs: false,
+        proc: pod_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: false,
         confine: Some(host_spec(&ask, &maps).unwrap()),
         hostname: None,

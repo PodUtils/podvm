@@ -255,6 +255,8 @@ fn run_inner(args: &[String], r: &mut super::report::Report) -> i32 {
         // `run -d` does with its launcher (T-1732). The fork below is on
         // this thread, which waits for the payload: PR_SET_PDEATHSIG
         // follows the creating thread (T-0603).
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: true,
         confine: p.confine.clone(),
         // TODO/enter.md T-1908: pod-enter names a UTS namespace of the

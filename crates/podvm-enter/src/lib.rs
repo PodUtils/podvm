@@ -18,8 +18,9 @@ pub use pod_enter::{
     chroot_landed, entered_rung, entered_word, exit_status, fuse, joinable, mount_ns,
     ns_setup_step, ns_tmp_target, plan, run, run_ladder, run_namespace, run_selected, run_userland,
     spawn, spawn_joined, spawn_joined_mount_ns, spawn_ladder, spawn_namespace, spawn_selected,
-    spawn_userland, status, Bounded, Child, Error, Fds, Member, Names, NsMount, Plan, Program,
-    Result, Root, RootDir, VolumeBind, DEVPTS_FLAGS, DEVPTS_OPTIONS, ENTERED_RUNG, WAIT_FORWARDED,
+    spawn_userland, status, Bounded, Child, Error, Fds, Member, Names, NsMount, Plan, ProcMode,
+    ProcOutcome, Program, Result, Root, RootDir, VolumeBind, DEVPTS_FLAGS, DEVPTS_OPTIONS,
+    ENTERED_RUNG, WAIT_FORWARDED,
 };
 mod exec_workdir; // TODO/cli.md T-2100 (OR-B41-17)
 pub use exec_workdir::{check_container_workdir, check_exec_workdir};

@@ -413,6 +413,8 @@ pub(super) fn enter(
         names: podvm_enter::NAMES,
         limits: Vec::new(),
         no_new_privs: container.of.hardening.caps_entry().no_new_privs, // #751: of the run
+        proc: podvm_enter::ProcMode::Fresh,
+        userns_range: None,
         die_with_parent: false,
         confine,
         hostname: None, // T-1908: `exec` joins the UTS namespace of the run
