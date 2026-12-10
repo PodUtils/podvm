@@ -737,3 +737,4 @@ The sessions of other people wrote these messages with a title of their own. The
 | #827 | [test machine] requested: Blind QA of the podvm candidate of v0.2.0-beta.45, as uid 1000 with no checkout | closed (released: the issue closed on 2026-12-10) | request | T-2319 |
 | #828 | COORD-336: pod-enter: a network namespace, an IPC namespace and a default seccomp filter for the namespace rung (to podcrates) | open | coord | T-2113 |
 | #829 | COORD-337: the gvx rung: a pin of rungvx, a rung of the ladder and its launcher (to podcrates) | open | coord | T-2301 |
+| #830 | COORD-338: podvm box with .podvm.toml is out; a .podvm.toml for podcrates and one parser (to podcrates) | open | coord | T-2274 |
