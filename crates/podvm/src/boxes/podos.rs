@@ -87,7 +87,7 @@ pub fn ready(store: &podvm_image::Store) -> Result<(), String> {
              set {})",
             set.release,
             dir.display(),
-            &digest[..16]
+            digest.chars().take(16).collect::<String>()
         );
         return if have {
             Ok(())
