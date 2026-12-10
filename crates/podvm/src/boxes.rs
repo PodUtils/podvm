@@ -34,10 +34,13 @@ mod select_tests;
 mod size; // TODO/cli.md T-2309
 #[cfg(test)]
 mod tests;
+mod usage;
 mod verbs; // TODO/cli.md T-2310
 mod verbs_more;
 #[cfg(test)]
 mod verbs_tests;
+mod verbs_up;
+mod verbs_usage;
 
 use std::path::PathBuf;
 
@@ -47,148 +50,10 @@ use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 /// the agent-box image of the pinned podos release (TODO/cli.md T-2308).
 pub const DEFAULT_IMAGE: &str = podos::IMAGE;
 
-pub(crate) const USAGE: &str = "\
-usage: podvm box [--name NAME] [--image IMAGE] [--bundle DIR] [--trust TRUST]
-                 [--allow-degraded] [--kernel KERNEL] [--allow-emulation]
-                 [-- COMMAND [ARG...]]
-       podvm box ls | exec | stop | start | rm [OPTIONS]
-
-Runs COMMAND in the box of the current directory, or /bin/sh where no
-COMMAND is given. The exit code is the exit code of COMMAND.
-
-A box is a container that stays. Its name comes from the directory:
-box-SLUG-HASH, with SLUG from the last part of the path and HASH the
-first 6 hex digits of the SHA-256 of the path. A second podvm box in the
-same directory takes the same box, and starts it again where it stopped.
-
-The first podvm box makes the box with `podvm run -d`: the image, the
-directory at the same path (-v DIR:DIR), and the directory as the
-working directory. The rung is the first rung of the ladder of the
-host (`podvm doctor` names it on the lines `box TRUST, kernel ...:`)
-that the profile admits, that is available, that podvm box takes and
-whose isolation grade meets the trust: machine/kvm with
---podvm-tier=machine, else the rung that `podvm run` takes (namespace,
-chroot, userland) with no tier flag. TCG (--podvm-tier=machine with no
-/dev/kvm) needs --allow-emulation. podvm box does not take PVM (no
-route yet), incus (its verbs do not reach an instance yet), runsc (run
--d does not take it) or UML (no launcher). Where /dev/kvm opens and the
-host has no QEMU, machine/kvm counts the pinned static QEMU of the
-store, and podvm box fetches it before the guest starts, with the lines
-of `podvm run`; where the fetch fails, the ladder names the failed fetch
-and the box takes the next rung or is refused by its trust or profile.
-One line on stderr names the box, its rung and its isolation grade. The command runs with `podvm
-exec`: -i, and -t where stdin and stdout are terminals.
-
-Trust: trusted (the default) takes each grade. untrusted asks for the
-grade isolated_container or stronger (hardware_vm, unknown_vm, pvm_vm,
-emulated_vm, isolated_container), never cooperative_only. Where no rung
-that podvm box takes meets it, podvm box exits 79 with one line for each
-stronger rung, its grade and why it is not available, and makes no box
-and no file. --allow-degraded takes the strongest rung that podvm box
-takes, with one line that names the gap; the record keeps it. A kept
-box whose grade is below the trust of the call exits 79 too. The grade,
-the trust and the transport are independent: podvm never takes a weaker
-kernel or an emulated guest to find a rung.
-
-Profile: --kernel shared (the default) admits each rung; --kernel own
-admits only a rung with a kernel of its own: machine/kvm, and with
---allow-emulation also tcg, machine/pvm and uml. Without
---allow-emulation no emulated guest is taken (tcg, machine/pvm, uml),
-and a box on machine/kvm runs with PODVM_MACHINE_ACCEL=kvm, so a guest
-that cannot open /dev/kvm fails with its own error and does not fall
-back to TCG. Where --kernel own finds no admitted rung that is
-available, podvm box exits 80 with one line for each admitted rung and
-its reason, and makes no box and no file; --allow-degraded does not
-cross the profile. A kept box on a rung that the profile of the call
-does not admit exits 80 too. A failure after the selection (the image,
-the boot) returns its own error, and podvm box tries no other rung.
-
-  --name NAME    the box NAME, not the name from the directory
-  --image IMAGE  the image of a new box (default: agent-box:debian13, the
-                 agent-box image of the pinned podos release); a kept box
-                 keeps its image. The image needs sh and sleep.
-  --bundle DIR   the files of the podos set in DIR (SHA256SUMS and
-                 agent-box-ARCH.oci.tar of the release): podvm checks
-                 each one against its pin and dials nothing
-  --trust TRUST  trusted or untrusted (default: trusted, or box.trust of
-                 .podvm.toml)
-  --allow-degraded
-                 take a rung below the trust, with one line, in place of
-                 exit 79
-  --kernel KERNEL
-                 shared or own (default: shared, or box.kernel_policy of
-                 .podvm.toml)
-  --allow-emulation
-                 admit an emulated guest: tcg, machine/pvm, uml (default:
-                 off, or box.allow_emulation of .podvm.toml)
-  -h, --help     print this usage and exit 0
-
-The podos set: the default image comes from the podos release that
-podvm pins (the service podos-kernels of pod-services): SHA256SUMS and
-the OCI archive of agent-box for this architecture, each pinned by its
-SHA-256 and its length. Where the store does not have the image, podvm
-box fetches each file (a lock, a resume of a break, the SHA-256 before
-the name), checks that the line of the archive in SHA256SUMS is its pin,
-loads the archive as podvm load does, and removes the fetched files. The
-store loads one set once: a second box loads nothing and dials nothing.
---bundle DIR is the offline route. A file that is missing, that has
-another length or another SHA-256, or a SHA256SUMS that does not agree
-with the pin is refused with one line that names the file, the pinned
-value and the found value, and exit 125, before the box is made. A box
-on the machine tier takes the guest kernel of the machine tier, which
-the machine tier fetches where its store does not hold it: --bundle
-gives the image, not that kernel.
-
-The store keeps a record of each box: its directory, its image, its
-rung, and why it stopped. A box that podvm box stop stopped is refused
-until podvm box start; a box that stopped in another way starts again.
-A guest of the machine tier has the image as its root, so a box on the
-machine tier that stopped gets a new guest of its directory and image:
-only the directory stays.
-A signal or an error during the make of a box removes its container and
-its record.
-
-.podvm.toml: podvm box reads the file in the current directory, or in
-the nearest parent up to the root of the git repository (the first
-directory with .git). Flags go over the file, and the file goes over the
-defaults. The record of the box keeps the spec of its make, and a kept
-box keeps that spec. The file is UTF-8 of at most 64 KiB, and each key
-outside this schema is refused:
-
-  schema = 1                     required
-  name = \"NAME\"                  the name of the box (--name goes over it)
-  [os] image = \"IMAGE\"           the image (--image goes over it)
-  [box] mounts = [\"PATH\"]        paths under the directory of the file
-  [box] siblings = [\"NAME\"]      directories beside it; an absent one is
-                                 left out with a line
-  [env.set] NAME = \"VALUE\"       the environment of the box
-  [limits] memory, cpus          as run --memory and --cpus
-  [box] trust = \"untrusted\"      the trust (--trust goes over it)
-  [box] kernel_policy = \"own\"    the profile (--kernel goes over it)
-  [box] allow_emulation = true   admit an emulated guest
-
-Each path binds at the same path. A path with `..`, an absolute path and
-a path through a symbolic link are refused. podvm runs no command of the
-file on the host. [caps] is ignored with a line. extends, [setup],
-[remote] and the other keys of PodUtils/podvm#785 are refused until
-podvm takes them, and so are the variables PODVM_*, LD_*, BASH_ENV and
-ENV. A refusal is one line and exit 125, before the store opens.
-
-  ls      list the boxes from their records
-  exec    run a command in a box
-  stop    stop a box; podvm box start starts it again
-  start   start a box
-  rm      remove a box and its record
-  logs    print the log of a box (-f, --tail N)
-  restart stop a box and start it again
-  cp      copy a file between the host and a box (NAME:PATH or :PATH)
-
-`podvm box VERB --help` prints the usage of VERB. The help and a bad flag
-make no file.
-";
+pub(crate) use usage::USAGE;
 
 /// The arguments of `podvm box`.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Args {
     pub name: Option<String>,
     pub image: Option<String>,
@@ -225,23 +90,50 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
             None => Parsed::Help(usage),
         });
     }
+    Ok(match args_of("box", USAGE, args)? {
+        Some(a) => Parsed::Run(a),
+        None => Parsed::Help(USAGE),
+    })
+}
+
+/// The flags of a make of a box, after `podvm box` (`verb` is `box`: the
+/// words after `--` are the command) or after `podvm box up` and `podvm
+/// box new` (TODO/cli.md T-2310: one NAME, and no command). `Ok(None)` is
+/// the help.
+pub(super) fn args_of(verb: &str, usage: &str, args: &[String]) -> Result<Option<Args>, i32> {
     let mut a = Args::default();
     let mut it = args.iter();
+    let two = |verb: &str| {
+        eprintln!("podvm {verb}: two names of the box; give NAME or --name NAME");
+        EXIT_CLI_ERROR
+    };
     while let Some(arg) = it.next() {
-        if arg == "--" {
+        if arg == "--" && verb == "box" {
             a.cmd = it.cloned().collect();
             break;
         }
-        if !arg.starts_with('-') || arg == "-" {
-            eprintln!(
-                "podvm box: {arg:?} is no verb of box: the verbs are ls, exec, stop, start \
-                 and rm, and `podvm box -- COMMAND` runs COMMAND in the box of this \
-                 directory (the other verbs of the box are TODO/cli.md T-2310)"
-            );
-            crate::parity::short_usage("box", USAGE);
+        if arg == "--" {
+            eprintln!("podvm {verb}: takes no COMMAND; podvm box exec runs one");
+            crate::parity::short_usage(verb, usage);
             return Err(EXIT_CLI_ERROR);
         }
-        crate::parity::admit("box", arg, USAGE)?;
+        if (!arg.starts_with('-') || arg == "-") && verb == "box" {
+            eprintln!(
+                "podvm box: {arg:?} is no verb of box: the verbs are {}, and `podvm box -- \
+                 COMMAND` runs COMMAND in the box of this directory",
+                verbs_usage::words()
+            );
+            crate::parity::short_usage("box", usage);
+            return Err(EXIT_CLI_ERROR);
+        }
+        if !arg.starts_with('-') || arg == "-" {
+            if a.name.is_some() {
+                return Err(two(verb));
+            }
+            a.name = Some(crate::run::name_arg(verb, arg)?);
+            continue;
+        }
+        crate::parity::admit(verb, arg, usage)?;
         let (flag, inline) = match arg.split_once('=') {
             Some((f, v)) => (f, Some(v.to_string())),
             None => (arg.as_str(), None),
@@ -251,18 +143,24 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
                 .clone()
                 .or_else(|| it.next().cloned())
                 .ok_or_else(|| {
-                    eprintln!("podvm box: {flag} needs a value");
-                    crate::parity::short_usage("box", USAGE);
+                    eprintln!("podvm {verb}: {flag} needs a value");
+                    crate::parity::short_usage(verb, usage);
                     EXIT_FLAG_ERROR
                 })
         };
         match flag {
-            "-h" | "--help" => return Ok(Parsed::Help(USAGE)),
-            "--name" => a.name = Some(crate::run::name_arg("box", &value()?)?),
+            "-h" | "--help" => return Ok(None),
+            "--name" => {
+                let v = crate::run::name_arg(verb, &value()?)?;
+                if a.name.is_some() {
+                    return Err(two(verb));
+                }
+                a.name = Some(v);
+            }
             "--image" => {
                 let v = value()?;
                 if v.is_empty() {
-                    eprintln!("podvm box: --image needs a reference, not an empty word");
+                    eprintln!("podvm {verb}: --image needs a reference, not an empty word");
                     return Err(EXIT_FLAG_ERROR);
                 }
                 a.image = Some(v);
@@ -270,7 +168,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
             "--bundle" => {
                 let v = value()?;
                 if v.is_empty() {
-                    eprintln!("podvm box: --bundle needs a directory, not an empty word");
+                    eprintln!("podvm {verb}: --bundle needs a directory, not an empty word");
                     return Err(EXIT_FLAG_ERROR);
                 }
                 a.bundle = Some(v);
@@ -278,20 +176,20 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
             "--trust" => {
                 let v = value()?;
                 a.trust = Some(select::Trust::of_word(&v).ok_or_else(|| {
-                    eprintln!("podvm box: --trust takes trusted or untrusted, not {v:?}");
+                    eprintln!("podvm {verb}: --trust takes trusted or untrusted, not {v:?}");
                     EXIT_FLAG_ERROR
                 })?);
             }
             "--kernel" => {
                 let v = value()?;
                 a.kernel = Some(profile::Kernel::of_word(&v).ok_or_else(|| {
-                    eprintln!("podvm box: --kernel takes shared or own, not {v:?}");
+                    eprintln!("podvm {verb}: --kernel takes shared or own, not {v:?}");
                     EXIT_FLAG_ERROR
                 })?);
             }
             "--allow-degraded" | "--allow-emulation" => {
                 if inline.is_some() {
-                    eprintln!("podvm box: {flag} takes no value");
+                    eprintln!("podvm {verb}: {flag} takes no value");
                     return Err(EXIT_FLAG_ERROR);
                 }
                 if flag == "--allow-degraded" {
@@ -300,10 +198,10 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
                     a.allow_emulation = true;
                 }
             }
-            other => return Err(crate::parity::no_arm("box", other)),
+            other => return Err(crate::parity::no_arm(verb, other)),
         }
     }
-    Ok(Parsed::Run(a))
+    Ok(Some(a))
 }
 
 /// The canonical current directory, or the line of why there is none.
@@ -339,11 +237,33 @@ pub fn main(args: &[String]) -> i32 {
         Ok(Parsed::Run(a)) => a,
         Err(code) => return code,
     };
+    take(a, Mode::Enter)
+}
+
+/// What a make of a box does at its end (TODO/cli.md T-2310).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    /// `podvm box [-- COMMAND]`: make or take the box, run the command.
+    Enter,
+    /// `podvm box up`: make or start the box, print its name.
+    Up,
+    /// `podvm box new`: make a box that the store does not hold, print
+    /// its name.
+    New,
+}
+
+/// Make or take the box of `a`, then do what `mode` asks.
+pub(super) fn take(a: Args, mode: Mode) -> i32 {
+    let verb = match mode {
+        Mode::Enter => "box",
+        Mode::Up => "box up",
+        Mode::New => "box new",
+    };
     if let Some(b) = &a.bundle {
         match std::fs::canonicalize(b) {
             Ok(p) => podos::set_bundle(p),
             Err(e) => {
-                eprintln!("podvm box: the bundle {b}: {e}");
+                eprintln!("podvm {verb}: the bundle {b}: {e}");
                 return EXIT_RUNTIME_ERROR;
             }
         }
@@ -351,7 +271,7 @@ pub fn main(args: &[String]) -> i32 {
     let (dir, from_dir) = match here_name() {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("podvm box: {e}");
+            eprintln!("podvm {verb}: {e}");
             return EXIT_RUNTIME_ERROR;
         }
     };
@@ -360,20 +280,29 @@ pub fn main(args: &[String]) -> i32 {
     let loaded = match config_paths::load(std::path::Path::new(&dir)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("podvm box: {e}");
+            eprintln!("podvm {verb}: {e}");
             return EXIT_RUNTIME_ERROR;
         }
     };
     if let Some(l) = &loaded {
         for note in &l.repo.notes {
-            eprintln!("podvm box: {}: {note}", l.file);
+            eprintln!("podvm {verb}: {}: {note}", l.file);
         }
     }
-    let name = a
+    let named = a
         .name
         .clone()
-        .or_else(|| loaded.as_ref().and_then(|l| l.repo.name.clone()))
-        .unwrap_or(from_dir);
+        .or_else(|| loaded.as_ref().and_then(|l| l.repo.name.clone()));
+    // T-2310: `box new` with no NAME takes the first free name after the
+    // name of the directory (or of the file).
+    let name = match (named, mode) {
+        (Some(n), _) => n,
+        (None, Mode::New) => match verbs_up::free_name(&from_dir) {
+            Ok(n) => n,
+            Err(code) => return code,
+        },
+        (None, _) => from_dir,
+    };
     let want = spec_of(&a, loaded.as_ref());
     // T-2307, T-2312: a refusal of the trust or the profile makes no
     // file: it comes before the store opens, where the store has no
@@ -384,13 +313,18 @@ pub fn main(args: &[String]) -> i32 {
     let store = match podvm_image::open_store() {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("podvm box: {e}");
+            eprintln!("podvm {verb}: {e}");
             return e.exit_code();
         }
     };
     // A kept box keeps its spec: the record names it. --image still
-    // names the image of a box that the store makes again.
-    let spec = match record::read(store.root(), &name) {
+    // names the image of a box that the store makes again. `box new`
+    // takes no kept box: `keep::ready` refuses it.
+    let kept = match mode {
+        Mode::New => Ok(None),
+        _ => record::read(store.root(), &name),
+    };
+    let spec = match kept {
         Ok(Some(r)) => {
             let kept = record::Spec {
                 image: a.image.clone().unwrap_or(r.spec.image),
@@ -425,8 +359,17 @@ pub fn main(args: &[String]) -> i32 {
         }
         _ => want,
     };
-    match keep::ready(&store, &name, &dir, &spec, keep::Want::Enter) {
-        Ok(()) => keep::enter(&name, &dir, &a.cmd),
+    let goal = match mode {
+        Mode::Enter => keep::Want::Enter,
+        Mode::Up => keep::Want::Start,
+        Mode::New => keep::Want::Make,
+    };
+    match keep::ready(&store, &name, &dir, &spec, goal) {
+        Ok(()) if mode == Mode::Enter => keep::enter(&name, &dir, &a.cmd),
+        Ok(()) => {
+            println!("{name}");
+            0
+        }
         Err(code) => code,
     }
 }

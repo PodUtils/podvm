@@ -2,8 +2,10 @@
 //! record of a box and the table of `ls`, one table each.
 
 use super::record::{Record, Spec, Stopped, SCHEMA};
-use super::verbs::{parse, table, Verb, VERBS};
-use super::{parse as parse_box, Parsed};
+use super::verbs::{parse, table, Verb};
+use super::verbs_up::first_free;
+use super::verbs_usage::VERBS;
+use super::{parse as parse_box, Args, Mode, Parsed};
 
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
@@ -28,6 +30,11 @@ fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
     let cli = podvm_image::error::EXIT_CLI_ERROR;
     let n = |x: &str| Some(x.to_string());
     let exec = |name: Option<String>, cmd: &[&str]| Ok(Some(Verb::Exec { name, cmd: s(cmd) }));
+    let make = |mode, a| Ok(Some(Verb::Make(mode, a)));
+    let named = |x: &str| Args {
+        name: n(x),
+        ..Args::default()
+    };
     // (the verb, its words, the answer); Ok(None) is the help.
     let cases: Vec<(&str, Vec<String>, Answer)> = vec![
         ("ls", s(&[]), Ok(Some(Verb::Ls { quiet: false }))),
@@ -143,6 +150,44 @@ fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
         ("cp", s(&["b1:", "x"]), Err(cli)),
         ("cp", s(&["bad/n:/a", "x"]), Err(cli)),
         ("cp", s(&["-x", "a", ":b"]), Err(flag)),
+        // `up` and `new`: the flags of a make of `podvm box`, one NAME, no
+        // command.
+        ("up", s(&[]), make(Mode::Up, Args::default())),
+        (
+            "up",
+            s(&["--image", "img:1", "--trust", "untrusted"]),
+            make(
+                Mode::Up,
+                Args {
+                    image: n("img:1"),
+                    trust: Some(super::select::Trust::Untrusted),
+                    ..Args::default()
+                },
+            ),
+        ),
+        ("up", s(&["-h"]), Ok(None)),
+        ("up", s(&["--", "true"]), Err(cli)),
+        ("up", s(&["b1", "b2"]), Err(cli)),
+        ("up", s(&["--bogus"]), Err(flag)),
+        ("up", s(&["--image="]), Err(flag)),
+        ("new", s(&["b1"]), make(Mode::New, named("b1"))),
+        ("new", s(&["--name=b1"]), make(Mode::New, named("b1"))),
+        ("new", s(&["b1", "--name", "b2"]), Err(cli)),
+        ("new", s(&["bad/name"]), Err(flag)),
+        ("new", s(&["--kernel", "mine"]), Err(flag)),
+        ("new", s(&["--help"]), Ok(None)),
+        ("attach", s(&[]), Ok(Some(Verb::Attach(None)))),
+        ("attach", s(&["b1"]), Ok(Some(Verb::Attach(n("b1"))))),
+        (
+            "attach",
+            s(&["--name", "b1"]),
+            Ok(Some(Verb::Attach(n("b1")))),
+        ),
+        ("attach", s(&["b1", "--", "sh"]), Err(cli)),
+        ("attach", s(&["-q"]), Err(flag)),
+        ("stat", s(&["b1"]), Ok(Some(Verb::Stat(n("b1"))))),
+        ("stat", s(&["b1", "b2"]), Err(cli)),
+        ("stat", s(&["--json"]), Err(flag)),
     ];
     for (verb, args, want) in cases {
         assert_eq!(parse(verb, &args), want, "{verb} {args:?}");
@@ -331,5 +376,36 @@ fn the_table_of_ls_aligns_each_column() {
     ];
     for (rows, want) in cases {
         assert_eq!(table(&rows), want);
+    }
+}
+
+/// `podvm box new` with no NAME: the first free name of BASE-2 to
+/// BASE-99 that is a name of a container.
+#[test]
+fn a_new_box_takes_the_first_free_name() {
+    let long = "b".repeat(62);
+    // (the base, the names that are taken, the name)
+    let cases: Vec<(&str, Vec<String>, Option<String>)> = vec![
+        ("box-p-abc123", vec![], Some("box-p-abc123-2".into())),
+        (
+            "box-p-abc123",
+            vec!["box-p-abc123-2".into(), "box-p-abc123-3".into()],
+            Some("box-p-abc123-4".into()),
+        ),
+        ("b", (2..=99).map(|i| format!("b-{i}")).collect(), None),
+        // 62 bytes and `-2` is 64, the longest name; `-10` is 65.
+        (&long, vec![], Some(format!("{long}-2"))),
+        (
+            &long,
+            (2..=9).map(|i| format!("{long}-{i}")).collect(),
+            None,
+        ),
+    ];
+    for (base, taken, want) in cases {
+        assert_eq!(
+            first_free(base, |c| taken.iter().any(|t| t == c)),
+            want,
+            "{base}"
+        );
     }
 }

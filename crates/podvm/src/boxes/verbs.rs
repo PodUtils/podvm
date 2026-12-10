@@ -1,5 +1,6 @@
 //! TODO/cli.md T-2310: the verbs of a box, `podvm box VERB`: `ls`,
-//! `exec`, `stop`, `start` and `rm`. Each one reads the record of the box
+//! `exec`, `stop`, `start` and `rm` (and `attach`, a shell with `exec`;
+//! `up` and `new` are a make of `podvm box`, `boxes.rs`). Each one reads the record of the box
 //! (T-2306, `record.rs`) and is a call of the verbs of podvm, as in
 //! T-2305: `stop`, `start`, `exec` and `rm -f` from `/proc/self/exe`.
 //!
@@ -10,11 +11,16 @@ use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 
 use super::keep::{self, Want};
 use super::record::{self, Stopped};
-use super::verbs_more::{self as more, CP_USAGE, LOGS_USAGE, RESTART_USAGE};
+use super::verbs_more::{self as more, CP_USAGE};
+pub use super::verbs_usage::usage_of;
 
 /// A verb of a box and its words.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verb {
+    /// `up` and `new`: a make of `podvm box` and its flags.
+    Make(super::Mode, super::Args),
+    Attach(Option<String>),
+    Stat(Option<String>),
     Ls {
         quiet: bool,
     },
@@ -42,92 +48,20 @@ pub enum Verb {
     },
 }
 
-pub(crate) const LS_USAGE: &str = "\
-usage: podvm box ls [-q]
-
-Lists the boxes from their records in the store (not each container):
-NAME, STATE, RUNG, IMAGE and DIRECTORY. STATE is running, stopped,
-stopped (user) where podvm box stop stopped the box, or missing where
-the store has the record and no container or machine of the box.
-
-  -q, --quiet  print the names only
-  -h, --help   print this usage and exit 0
-";
-
-pub(crate) const EXEC_USAGE: &str = "\
-usage: podvm box exec [NAME | --name NAME] -- COMMAND [ARG...]
-
-Runs COMMAND in the box NAME, in the directory of the box, with podvm
-exec (-i, and -t where stdin and stdout are terminals). The exit code is
-the exit code of COMMAND. NAME is the box of the current directory where
-none is given. A box that stopped by itself starts first. A box that
-podvm box stop stopped is refused with exit 125 and the line
-`start it with: podvm box start NAME`.
-
-  --name NAME  the box NAME
-  -h, --help   print this usage and exit 0
-";
-
-pub(crate) const STOP_USAGE: &str = "\
-usage: podvm box stop [NAME | --name NAME]
-
-Stops the box NAME with podvm stop, and writes in its record that its
-user stopped it: podvm box exec and podvm box -- COMMAND then refuse it
-until podvm box start. NAME is the box of the current directory where
-none is given. Prints NAME.
-
-  --name NAME  the box NAME
-  -h, --help   print this usage and exit 0
-";
-
-pub(crate) const START_USAGE: &str = "\
-usage: podvm box start [NAME | --name NAME]
-
-Starts the box NAME with podvm start, whoever stopped it, and clears the
-reason of the stop in its record. Where the store has the record and no
-container or machine, it makes the box again from the record: the
-directory and the image. A box on the machine tier gets a new guest in
-the same way (podvm rm -f, then podvm run -d), as the root of a guest is
-the image: only the directory stays. NAME is the box of the current
-directory where none is given. Prints NAME.
-
-  --name NAME  the box NAME
-  -h, --help   print this usage and exit 0
-";
-
-pub(crate) const RM_USAGE: &str = "\
-usage: podvm box rm [NAME | --name NAME]
-
-Removes the box NAME: podvm rm -f of its container or machine, also
-where it runs, then its record. The directory of the box stays. NAME is
-the box of the current directory where none is given. Prints NAME.
-
-  --name NAME  the box NAME
-  -h, --help   print this usage and exit 0
-";
-
-/// The verbs: the word, the usage.
-pub const VERBS: [(&str, &str); 8] = [
-    ("ls", LS_USAGE),
-    ("exec", EXEC_USAGE),
-    ("stop", STOP_USAGE),
-    ("start", START_USAGE),
-    ("rm", RM_USAGE),
-    ("logs", LOGS_USAGE),
-    ("restart", RESTART_USAGE),
-    ("cp", CP_USAGE),
-];
-
-/// The usage of the verb `word`, or `None` where box has no such verb.
-pub fn usage_of(word: &str) -> Option<&'static str> {
-    VERBS.iter().find(|(w, _)| *w == word).map(|(_, u)| *u)
-}
-
 /// Parse the words after `podvm box WORD`. `Ok(None)` is the help of the
 /// verb. `Err` is the exit code; the line is on stderr.
 pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
     let usage = usage_of(word).unwrap_or_default();
     let verb = format!("box {word}");
+    if word == "up" || word == "new" {
+        let a = super::args_of(&verb, usage, args)?;
+        let mode = if word == "up" {
+            super::Mode::Up
+        } else {
+            super::Mode::New
+        };
+        return Ok(a.map(|a| Verb::Make(mode, a)));
+    }
     let (mut name, mut cmd, mut quiet, mut dashes) = (None, Vec::new(), false, false);
     let (mut follow, mut tail, mut recursive) = (false, None, false);
     let mut ops: Vec<String> = Vec::new();
@@ -219,6 +153,8 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
         "start" => Verb::Start(name),
         "logs" => Verb::Logs { name, follow, tail },
         "restart" => Verb::Restart(name),
+        "attach" => Verb::Attach(name),
+        "stat" => Verb::Stat(name),
         "cp" => return cp_verb(&verb, name, recursive, &ops).map(Some),
         _ => Verb::Rm(name),
     }))
@@ -278,6 +214,14 @@ pub(super) fn no_box(verb: &str, name: &str) -> i32 {
 /// Run `v`.
 pub fn run(v: Verb) -> i32 {
     let (word, name) = match &v {
+        Verb::Make(mode, a) => return super::take(a.clone(), *mode),
+        Verb::Attach(n) => {
+            if let Err(code) = super::verbs_up::terminal() {
+                return code;
+            }
+            ("attach", n.clone())
+        }
+        Verb::Stat(n) => ("stat", n.clone()),
         Verb::Ls { .. } => ("ls", None),
         Verb::Exec { name, .. } => ("exec", name.clone()),
         Verb::Stop(n) => ("stop", n.clone()),
@@ -308,6 +252,9 @@ pub fn run(v: Verb) -> i32 {
     let out = match v {
         Verb::Ls { quiet } => return ls(&store, quiet),
         Verb::Exec { cmd, .. } => exec(&store, &name, &cmd),
+        Verb::Attach(_) => exec(&store, &name, &[]),
+        Verb::Stat(_) => super::verbs_up::stat(&store, &name),
+        Verb::Make(..) => Ok(()),
         Verb::Stop(_) => stop(&store, &name),
         Verb::Start(_) => start(&store, &name),
         Verb::Rm(_) => rm(&store, &name),

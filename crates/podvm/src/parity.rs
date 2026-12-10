@@ -57,7 +57,6 @@ pub const CLUSTER_VALUES: &[(&str, char)] = &[
 const CLUSTER_BOUNDARY: &[&str] = &["run", "exec"];
 
 mod filter;
-pub use filter::*;
 
 /// ⛔ THE TABLE. Every verb podvm answers to and every flag it accepts, plus
 /// the docker verbs and flags it does not, each with the reason it does not.
@@ -92,25 +91,27 @@ pub const TABLE: &[Row] = &[
     Row { verb: "notebook", flag: Some("--persist, --cycles, --kill-after, --restart-kernel-after, --image"), status: Native, note: "the kept directory at /persist, the count of cycles, the bound of a cycle (exit 143), a new kernel after a cell, and the image" },
     Row { verb: "notebook", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
     Row { verb: "box", flag: Option::None, status: Native, note: "podvm's own: runs a command (or /bin/sh) in the box of the current directory, a container that stays, named box-SLUG-HASH from the path; the first call makes it with run -d on the machine tier where machine/kvm is available, else on the rung of run, a later call takes it again, and refuses a box that box stop stopped; the exit code is the command's, and the help and a bad flag make no file; the store keeps a record of each box, and a signal during the make removes the box and its record (TODO/cli.md T-2305, T-2306); the .podvm.toml of the directory or of a parent up to the git root gives the name, the image, the binds under the repository and beside it (each opened with no link and no .. above its base), the environment and the limits, a key outside the schema is refused, [caps] is ignored, and a refusal makes no box (TODO/cli.md T-2274)" },
-    Row { verb: "box", flag: Some("--name"), status: Native, note: "the name of the box, in place of the name from the directory" },
+    Row { verb: "box", flag: Some("--name, -h, --help"), status: Native, note: "the name of the box, in place of the name from the directory; -h prints this verb's usage and exits 0" },
     Row { verb: "box", flag: Some("--image, --bundle"), status: Native, note: "--image: the image of a new box; a kept box keeps its image. --bundle DIR: the offline route of the default image: DIR holds SHA256SUMS and the agent-box OCI archive of the pinned podos release; podvm checks each file against its pin (SHA-256, length, its line in SHA256SUMS), refuses a file that is not its pin with one line and exit 125, and dials nothing (TODO/cli.md T-2308)" },
     Row { verb: "box", flag: Some("--trust, --allow-degraded, --kernel, --allow-emulation"), status: Native, note: "the trust of the box, trusted (default) or untrusted (the grade isolated_container or stronger); where no rung that a box takes meets it, exit 79 with each stronger rung and its reason, and no box; --allow-degraded takes the strongest rung with a line (TODO/cli.md T-2307). The profile: --kernel shared (default) or own (only a rung with a kernel of its own, machine/kvm), --allow-emulation admits tcg, machine/pvm and uml; where no admitted rung is available, exit 80 with each admitted rung and its reason, and no box; no flag crosses the profile (TODO/cli.md T-2312)" },
-    Row { verb: "box", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
+    Row { verb: "box up", flag: Option::None, status: Native, note: "podvm's own: makes the box of the current directory as box does, or starts it where it stopped (also where box stop stopped it), runs no command, and prints NAME; the line of the box is on stderr (TODO/cli.md T-2310)" },
+    Row { verb: "box up", flag: Some("--name, --image, --bundle, --trust, --allow-degraded, --kernel, --allow-emulation, -h, --help"), status: Native, note: "the flags of box, and the box NAME as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box new", flag: Option::None, status: Native, note: "podvm's own: makes a box of the current directory with a new name, also where the directory has a box, runs no command, and prints NAME; a name that the store holds is refused with exit 125, and with no NAME the name is the first free one of NAME-2 to NAME-99 (TODO/cli.md T-2310)" },
+    Row { verb: "box new", flag: Some("--name, --image, --bundle, --trust, --allow-degraded, --kernel, --allow-emulation, -h, --help"), status: Native, note: "the flags of box, and the box NAME as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box attach", flag: Option::None, status: Native, note: "podvm's own: a shell (/bin/sh) in the box NAME on the terminal, with exec -i -t; with no terminal on stdin and stdout, exit 125; a box that box stop stopped is refused as by box exec (TODO/cli.md T-2310)" },
+    Row { verb: "box attach", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box stat", flag: Option::None, status: Native, note: "podvm's own: prints the record of the box NAME as one JSON document, with its state and the isolation grade of its rung (TODO/cli.md T-2310)" },
+    Row { verb: "box stat", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
     Row { verb: "box ls", flag: Option::None, status: Native, note: "podvm's own: lists the boxes from their records in the store, not each container: the name, the state (running, stopped, stopped (user), missing), the rung, the image and the directory (TODO/cli.md T-2306, T-2310)" },
-    Row { verb: "box ls", flag: Some("-q, --quiet"), status: Native, note: "the names of the boxes only" },
-    Row { verb: "box ls", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
+    Row { verb: "box ls", flag: Some("-q, --quiet, -h, --help"), status: Native, note: "the names of the boxes only; -h prints this verb's usage and exits 0" },
     Row { verb: "box exec", flag: Option::None, status: Native, note: "podvm's own: runs a command in the box NAME (default: the box of the current directory) in its directory, with exec; the exit code is the command's; a box that box stop stopped is refused with the line start it with: podvm box start NAME, and a box that stopped in another way starts first (TODO/cli.md T-2310)" },
     Row { verb: "box stop", flag: Option::None, status: Native, note: "podvm's own: stops the box NAME with stop and writes in its record that its user stopped it, so that box exec refuses it until box start (TODO/cli.md T-2310)" },
     Row { verb: "box start", flag: Option::None, status: Native, note: "podvm's own: starts the box NAME with start and clears the reason of the stop; a record with no container makes the box again from the record (TODO/cli.md T-2310)" },
     Row { verb: "box rm", flag: Option::None, status: Native, note: "podvm's own: removes the box NAME with rm -f, then its record; the directory stays (TODO/cli.md T-2310)" },
-    Row { verb: "box exec", flag: Some("--name"), status: Native, note: "the box NAME, as the operand NAME" },
-    Row { verb: "box exec", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
-    Row { verb: "box stop", flag: Some("--name"), status: Native, note: "the box NAME, as the operand NAME" },
-    Row { verb: "box stop", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
-    Row { verb: "box start", flag: Some("--name"), status: Native, note: "the box NAME, as the operand NAME" },
-    Row { verb: "box start", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
-    Row { verb: "box rm", flag: Some("--name"), status: Native, note: "the box NAME, as the operand NAME" },
-    Row { verb: "box rm", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
+    Row { verb: "box exec", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box stop", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box start", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
+    Row { verb: "box rm", flag: Some("--name, -h, --help"), status: Native, note: "the box NAME, as the operand NAME; -h prints this verb's usage and exits 0" },
     Row { verb: "box logs", flag: Option::None, status: Native, note: "podvm's own: prints the log of the box NAME (default: the box of the current directory) with logs; a stopped box has its log, and the exit code is the one of logs (TODO/cli.md T-2310)" },
     Row { verb: "box logs", flag: Some("--name, -f, --follow, --tail, -h, --help"), status: Native, note: "the box NAME as the operand NAME; -f follows the log and --tail N (a number or all) prints the last N lines, as logs; -h prints this verb's usage and exits 0" },
     Row { verb: "box restart", flag: Option::None, status: Native, note: "podvm's own: stops the box NAME where it runs, then starts it, as box stop and box start do; the reason of the stop in its record is cleared (TODO/cli.md T-2310)" },
@@ -487,9 +488,8 @@ pub const TABLE: &[Row] = &[
 ];
 
 mod defaults; // TODO/cli.md T-2250 (QA-B43-04, QA-B43-06)
-pub use defaults::*;
 mod lookup;
-pub use lookup::*;
+pub use {defaults::*, filter::*, lookup::*};
 #[cfg(test)]
 mod api_tests;
 #[cfg(test)]

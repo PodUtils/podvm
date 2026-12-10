@@ -185,6 +185,9 @@ pub enum Want {
     Enter,
     /// `podvm box start`: start it, whoever stopped it.
     Start,
+    /// `podvm box new` (TODO/cli.md T-2310): make it; a box, a container
+    /// or a machine of the name is refused.
+    Make,
 }
 
 /// The line of a box that its user stopped (the rule of the issue).
@@ -311,7 +314,15 @@ pub fn ready(
     let mut size_words = rec
         .as_ref()
         .and_then(|r| size::words(r.spec.cpus, r.spec.memory));
-    let mut kept = match find(store, name, dir).map_err(fail)? {
+    let found = find(store, name, dir).map_err(fail)?;
+    if want == Want::Make && (rec.is_some() || found.is_some()) {
+        eprintln!(
+            "podvm box new: the store holds a box, a container or a machine with the name \
+             {name}; give another NAME, or podvm box start {name} to start that box"
+        );
+        return Err(EXIT_RUNTIME_ERROR);
+    }
+    let mut kept = match found {
         Some(k) => k,
         None => {
             let (k, ladder, sized) = make(store, name, dir, spec)?;

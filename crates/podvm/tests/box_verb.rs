@@ -5,8 +5,10 @@
 //! 2. The kept box: `podvm box -- sh -c 'exit 7'` exits 7, a second
 //!    `podvm box` takes the same box (one container, the name from the
 //!    directory), and the box sees the directory at the same path.
-//! 3. TODO/cli.md T-2306 and T-2310: the verbs `ls`, `stop`, `exec`,
-//!    `start`, `rm`, `logs`, `restart` and `cp` read the record of the box, `exec` refuses a box
+//! 3. TODO/cli.md T-2306 and T-2310: the verbs `ls`, `stat`, `stop`,
+//!    `exec`, `start`, `up`, `new` and `rm` read the record of the box
+//!    (`logs`, `restart`, `cp` and `attach` have a proof by hand on the
+//!    cloud host, TODO/cli.md T-2310), `exec` refuses a box
 //!    that `podvm box stop` stopped, and a start that fails leaves a
 //!    record whose next line is true.
 //! 4. TODO/cli.md T-2307: `--trust untrusted` on a kept box of the grade
@@ -71,7 +73,7 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "--name"], 125, "needs a value"),
         (&["box", "--name", "bad/name"], 125, "--name takes"),
         (&["box", "--image="], 125, "--image"),
-        (&["box", "up"], 1, "no verb of box"),
+        (&["box", "upp"], 1, "no verb of box"),
         // TODO/cli.md T-2307: the trust.
         (&["box", "--trust", "untrusted", "--help"], 0, ""),
         (&["box", "--trust", "maybe"], 125, "--trust takes"),
@@ -104,6 +106,19 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "cp", "--bogus"], 125, "--bogus"),
         (&["box", "cp", "a", "b"], 1, "NAME:PATH"),
         (&["box", "cp", "b1:/a"], 1, "SRC and DST"),
+        (&["box", "up", "--help"], 0, ""),
+        (&["box", "up", "--bogus"], 125, "--bogus"),
+        (&["box", "up", "--", "true"], 1, "takes no COMMAND"),
+        (&["box", "up", "--trust", "maybe"], 125, "--trust takes"),
+        (&["box", "new", "-h"], 0, ""),
+        (&["box", "new", "--bogus"], 125, "--bogus"),
+        (&["box", "new", "b1", "b2"], 1, "two names"),
+        (&["box", "new", "bad/name"], 125, "--name takes"),
+        (&["box", "attach", "--help"], 0, ""),
+        (&["box", "attach", "--bogus"], 125, "--bogus"),
+        (&["box", "attach", "b1"], 125, "not a terminal"),
+        (&["box", "stat", "--help"], 0, ""),
+        (&["box", "stat", "--bogus"], 125, "--bogus"),
     ];
     for (args, code, word) in cases {
         let o = podvm(&work, &home, None, args);
@@ -268,6 +283,12 @@ fn the_verbs_of_a_box_follow_its_record() {
     assert!(out.starts_with("NAME "), "{out}");
     assert!(out.contains(&format!("{name}   running")), "{out}");
     assert!(out.contains(&work.display().to_string()), "{out}");
+    // `stat`: the record of the box, its state and its grade.
+    let st = pv(&["box", "stat"]);
+    let doc = text(&st.stdout);
+    assert_eq!(st.status.code(), Some(0), "{}", text(&st.stderr));
+    assert!(doc.contains("\"state\": \"running\""), "{doc}");
+    assert!(doc.contains(&format!("\"name\": \"{name}\"")), "{doc}");
     let stop = pv(&["box", "stop"]);
     assert_eq!(stop.status.code(), Some(0), "{}", text(&stop.stderr));
     assert_eq!(text(&stop.stdout), format!("{name}\n"));
@@ -307,6 +328,28 @@ fn the_verbs_of_a_box_follow_its_record() {
     let ex = pv(&["box", "exec", &name, "--", "sh", "-c", "pwd; exit 4"]);
     assert_eq!(ex.status.code(), Some(4), "{}", text(&ex.stderr));
     assert_eq!(text(&ex.stdout), format!("{}\n", work.display()));
+    // `up` starts a box that its user stopped, runs nothing, prints NAME.
+    let stop = pv(&["box", "stop"]);
+    assert_eq!(stop.status.code(), Some(0), "{}", text(&stop.stderr));
+    let up = pv(&["box", "up"]);
+    assert_eq!(up.status.code(), Some(0), "{}", text(&up.stderr));
+    assert_eq!(text(&up.stdout), format!("{name}\n"));
+    assert!(text(&pv(&["box", "stat"]).stdout).contains("\"state\": \"running\""));
+    // `new`: a second box of the directory, by the first free name; a
+    // second `new` of that name is refused, and the store does not change.
+    let second = format!("{name}-2");
+    let new = pv(&["box", "new", "--image", IMAGE]);
+    let _gone2 = Gone(store.clone(), second.clone());
+    assert_eq!(new.status.code(), Some(0), "{}", text(&new.stderr));
+    assert_eq!(text(&new.stdout), format!("{second}\n"));
+    let again = pv(&["box", "new", &second, "--image", IMAGE]);
+    let err = text(&again.stderr);
+    assert_eq!(again.status.code(), Some(125), "{err}");
+    assert!(err.contains("give another NAME"), "{err}");
+    let ex = pv(&["box", "exec", &second, "--", "pwd"]);
+    assert_eq!(text(&ex.stdout), format!("{}\n", work.display()));
+    let rm = pv(&["box", "rm", &second]);
+    assert_eq!(rm.status.code(), Some(0), "{}", text(&rm.stderr));
     let rm = pv(&["box", "rm", "--name", &name]);
     assert_eq!(rm.status.code(), Some(0), "{}", text(&rm.stderr));
     assert_eq!(text(&pv(&["box", "ls", "-q"]).stdout), "");

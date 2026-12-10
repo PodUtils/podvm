@@ -8,6 +8,24 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `podvm box up`, `new`, `attach` and `stat`, 2026-12-10
+
+Record: T-2310 (PodUtils/podvm#783), partial.
+Deployed: not deployed; no version change.
+
+- `podvm box up [NAME]` makes the box of the current directory, or starts
+  it where it stopped, runs no command, and prints NAME. It takes the
+  flags of `podvm box`.
+- `podvm box new [NAME]` makes a box of the current directory with a new
+  name, also where the directory has a box. A name that the store holds
+  is refused with exit 125, and the store does not change. With no NAME,
+  the name is the first free one of `NAME-2` to `NAME-99`.
+- `podvm box attach [NAME]` gives `/bin/sh` in the box on the terminal
+  (`podvm exec -i -t`). With no terminal on stdin and stdout, it exits
+  125. A box that `podvm box stop` stopped is refused, as by `box exec`.
+- `podvm box stat [NAME]` prints the record of the box as one JSON
+  document, with `state` and `isolation_grade`.
+
 ### Fixed: a box on a KVM host with no QEMU takes `machine/kvm`, and `inspect` of a guest gives its size, 2026-12-10
 
 Record: T-2317, done; T-2309, partial.

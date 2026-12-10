@@ -175,7 +175,7 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
         ),
         (s(&["--bundle="]), Err(flag)),
         (s(&["--bundle"]), Err(flag)),
-        (s(&["up"]), Err(cli)),
+        (s(&["upp"]), Err(cli)),
         (s(&["true"]), Err(cli)),
         (s(&["-"]), Err(cli)),
     ];
