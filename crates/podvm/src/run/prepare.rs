@@ -262,7 +262,16 @@ pub(crate) fn prepare(
     let gargv = userland.as_ref().map_or(&argv, |u| &u.guest_argv);
     let mut interpose_note = String::new();
     let first = podvm_enter::program_in(gargv.first().map_or("", String::as_str), &working_dir);
-    if let Err(e) = crate::interpose::apply(verb, &maps, &first, &mut env, &mut interpose_note) {
+    let own = ladder.is_some() || o.init_image; // T-1953 (#547)
+    let user_drop = super::user_ns::user_drop(verb, &o, userland.is_some(), own, &findings, &env);
+    if let Err(e) = crate::interpose::apply(
+        verb,
+        &maps,
+        &first,
+        &mut env,
+        &mut interpose_note,
+        user_drop,
+    ) {
         eprintln!("{e}");
         return Err(podvm_image::error::EXIT_RUNTIME_ERROR);
     }
@@ -324,7 +333,6 @@ pub(crate) fn prepare(
     // ------------------------------------------------------------- the banner
     // ⭐ TODO/probe.md T-0107, T-0108: the rung is selected here, and the banner
     // names it and what the entry opens (T-2053), from the probe of T-1317.
-    let own = ladder.is_some() || o.init_image; // T-1953 (#547)
     super::fallback::decide(verb, &findings, userland.is_some(), own, detached, &rootfs)?;
     let (mut banner, entered, opened) = entry_banner(
         &findings,

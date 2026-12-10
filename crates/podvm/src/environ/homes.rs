@@ -42,6 +42,8 @@ pub const INTERNAL: &[&str] = &[
     "PODVM_TMPFS",
     "PODVM_USERNS_IDS",
     "PODVM_USERNS_JOIN",
+    // A record of a payload that only the range drops to (TODO/cli.md T-2316).
+    "PODVM_USER_RANGE",
     // `--podvm-volume-base` for the handler and the interposer (T-1972).
     "PODVM_VOLUME_BASE",
     // The write table of `--podvm-confine` (TODO/enter.md T-1985).

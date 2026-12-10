@@ -727,3 +727,4 @@ The sessions of other people wrote these messages with a title of their own. The
 | #818 | COORD-331: podvm takes podcrates v0.92.0 (to podcrates) | open | coord | T-2315 |
 | #819 | COORD-332: a reader of the memory that a host leaves (to podcrates) | open | coord | T-2309 |
 | #820 | [test machine] requested: T-2279: the nested lock of podcrates v0.92.0 as uid 1000 with a range | closed (released: the issue closed on 2026-12-10) | request | T-2279 |
+| #821 | [test machine] requested: T-2316: a static payload with -u under the range, as uid 1000 | closed (released: the issue closed on 2026-12-10) | request | T-2316 |

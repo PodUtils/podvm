@@ -68,7 +68,24 @@ pub(super) fn push(
     // kernel locks each mount of the run (`--read-only`, a `:ro` volume,
     // tmpfs or device, an overlay volume), and a setuid-root file of the
     // image gives no euid 0 over them.
-    let top = if crate::userns::active() {
+    let top = range_top(verb, o);
+    // The plan of pod-enter takes the ids, and a record keeps them.
+    env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
+    if let (false, Some(spec)) = (holds(top, uid, gid), o.user.as_deref()) {
+        // TODO/cli.md T-2263 (QA-B46-03): with the reason of a range that
+        // the run does not use.
+        let why = crate::userns::range::why_not().or_else(|| small(top, uid, gid));
+        say_kept(o.ask.quiet, verb, spec, uid, Kept::OneId(why));
+    }
+    Ok(())
+}
+
+/// The highest id of the range that the payload of a run on the namespace
+/// rung runs in: podvm's own namespace of a foreground run, or the one
+/// that the launcher of `run -d`, `create` and `start` enters. `None`: no
+/// range; `Some(0)`: a namespace of one id.
+fn range_top(verb: &str, o: &super::Opts) -> Option<u64> {
+    if crate::userns::active() {
         Some(crate::userns::owners::TOP.load(std::sync::atomic::Ordering::Relaxed))
     } else if o.detach || verb == "create" {
         crate::userns::range::launcher_takes(podvm_supervise::launcher::RangeAsk {
@@ -81,16 +98,53 @@ pub(super) fn push(
         })
     } else {
         None
-    };
-    // The plan of pod-enter takes the ids, and a record keeps them.
-    env.push(format!("{USERNS_IDS_VAR}={uid}:{gid}"));
-    if let (false, Some(spec)) = (holds(top, uid, gid), o.user.as_deref()) {
-        // TODO/cli.md T-2263 (QA-B46-03): with the reason of a range that
-        // the run does not use.
-        let why = crate::userns::range::why_not().or_else(|| small(top, uid, gid));
-        say_kept(o.ask.quiet, verb, spec, uid, Kept::OneId(why));
     }
-    Ok(())
+}
+
+/// TODO/cli.md T-2316: the step of the run that changes the payload to
+/// the ids of `-u` (`PODVM_IDENTITY` of `env`) where the interposer does
+/// not load. Read before the interposer is placed, from what decides the
+/// route of pod-enter: the rung, a userland drive, a forced rung or the
+/// init of the image (`own`), a host root, and the range.
+pub(super) fn user_drop(
+    verb: &str,
+    o: &super::Opts,
+    userland: bool,
+    own: bool,
+    findings: &podvm_probe::Findings,
+    env: &[String],
+) -> crate::interpose::UserDrop {
+    let ids = podvm_enter::envvar::last(env, crate::interpose::IDENTITY_VAR)
+        .and_then(podvm_supervise::table::ids_value);
+    let rung = podvm_enter::entered_rung(podvm_probe::select::Selection::choose(findings).rung);
+    let namespace = rung == podvm_probe::select::Rung::Namespace
+        && !userland
+        && !own
+        && !crate::userns::host_root();
+    let top = namespace.then(|| range_top(verb, o)).flatten();
+    drop_of(namespace, o.detach || verb == "create", top, ids)
+}
+
+/// The rule of [`user_drop`]: pod-enter changes the payload to the ids
+/// only on the namespace rung of pod-enter, and only where the range holds
+/// them; a detached run proves the range again at each start.
+fn drop_of(
+    namespace: bool,
+    detached: bool,
+    top: Option<u64>,
+    ids: Option<(u32, u32)>,
+) -> crate::interpose::UserDrop {
+    use crate::interpose::UserDrop;
+    match ids {
+        Some((uid, gid)) if namespace && holds(top, uid, gid) => {
+            if detached {
+                UserDrop::AtStart
+            } else {
+                UserDrop::Range
+            }
+        }
+        _ => UserDrop::None,
+    }
 }
 
 /// TODO/probe.md T-1911: does the range, whose highest id is `top`
@@ -264,3 +318,6 @@ fn only_a_range_that_holds_the_ids_drops_for_real() {
         }
     }
 }
+
+#[cfg(test)]
+mod drop_tests; // TODO/cli.md T-2316

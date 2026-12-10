@@ -8,6 +8,23 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: `-u` runs a static payload where the range holds the ids, 2026-12-10
+
+Record: T-2316, done; T-1757, T-2279.
+Deployed: not deployed; no version change.
+
+- `podvm run -u UID IMAGE /static-program` ran on no rung: podvm refused
+  each payload that loads no interposer under `-u` with exit 125. On the
+  namespace rung with a subordinate range that holds the ids, pod-enter
+  changes the payload to them itself. Such a run now goes on there, in
+  the foreground, with `run -d` and with `create`. Measured as uid 1000:
+  a static probe with `-u 1234` prints `uid=1234 euid=1234`.
+- Each other run keeps the refusal of T-1757 (exit 125, the same line): no
+  range, a range that does not hold the ids, another rung, and `exec`.
+- The `start` of a container of such a payload refuses with exit 125 and
+  one line where its range does not hold the ids (for example
+  `PODVM_USERNS_RANGE=0` at `start`).
+
 ### Added: the trust of a box and exit 79, 2026-12-10
 
 Record: T-2307 (PodUtils/podvm#783), partial; T-2272, T-2273, T-2274.

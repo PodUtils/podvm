@@ -394,6 +394,7 @@ pub fn apply<G: GuestRoot + ?Sized>(
     first: &str,
     env: &mut Vec<String>,
     note: &mut String,
+    drop: UserDrop,
 ) -> Result<(), String> {
     // TODO/enter.md T-1707: `first` is the name that resolves, a relative
     // program joined to the workdir ([`podvm_enter::program_in`]).
@@ -472,16 +473,11 @@ pub fn apply<G: GuestRoot + ?Sized>(
                 ),
             }
         }
-        // ⛔ TODO/cli.md T-1757: `--user` acts only through the interposed
-        // payload. Where the tier is declined, a run as the image's user
-        // would ignore the flag, so it refuses.
+        // ⛔ TODO/cli.md T-1757: where the tier is declined, a run as the
+        // image's user would ignore `--user`, so it refuses; T-2316: unless
+        // pod-enter changes the payload to the ids (`drop`).
         Reach::Declined(why) => match &identity {
-            Some(id) => {
-                return Err(format!(
-                    "podvm {verb}: --user {id} cannot reach {first}: {why}. podvm refuses \
-                     rather than run it as another user (TODO/cli.md T-1757)"
-                ));
-            }
+            Some(id) => user_drop::declined(verb, first, why, id, drop, env, note)?,
             None => decline(note, verb, first, why),
         },
     }
@@ -495,5 +491,7 @@ pub use run_files::{own_uid, MemoGuard};
 #[cfg(test)]
 mod place_tests;
 mod shebang;
+mod user_drop; // TODO/cli.md T-2316
+pub use user_drop::UserDrop;
 #[cfg(test)]
 mod tests;

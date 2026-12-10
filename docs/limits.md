@@ -489,9 +489,14 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   `0 1000000 65536`), the range must lie inside the ids of that map, and
   the map must hold uid 0 and gid 0, so that the setuid tools get root.
   Where the caller has a range that podvm does not use, the line
-  of `-u UID`, and the `--verbose` line of a run, give the reason. Not covered: a static payload
-  (`-u` refuses it, T-1757; the image's `USER` gets the map of one id); a
-  run with an overlay volume or `--read-only` (the map of one id);
+  of `-u UID`, and the `--verbose` line of a run, give the reason. A
+  payload that loads no interposer (a static program) runs as the ids of
+  `-u` where the range holds them: pod-enter changes it to them (T-2316).
+  Where no range holds them, or on a rung other than the namespace rung,
+  `-u` refuses it with exit 125 (T-1757), and the `start` of a container
+  of such a payload refuses with exit 125 where its range does not hold
+  the ids. Not covered: a static payload under the image's `USER` with no
+  range (the map of one id); a run with an overlay volume or `--read-only` (the map of one id);
   a container that a run with the range left, started again with
   `PODVM_USERNS_RANGE=0` (a directory of a subordinate id shows as 65534
   and can refuse the payload). A host root needs no range: `-u UID` drops

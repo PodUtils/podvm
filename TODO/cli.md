@@ -8760,7 +8760,7 @@ A table test of the profile against the ladder (`own` never takes `namespace`; `
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8778,8 +8778,12 @@ The refusal fires before podvm enters the range (`interpose.rs`, while it places
 
 ## Decision
 
--
+The detached form decides at `create` from the route that the launcher takes (`launcher_takes`), and the launcher proves it again at each `start`: a record of such a payload carries a mark, and a `start` whose range does not hold the ids refuses with exit 125. The worker of T-2316 made this call (2026-12-10). `exec` keeps the rule of T-1757.
 
 ## Prove
 
 As uid 1000 with a range on a fleet machine, `podvm run --rm -u 1234 IMAGE /static-probe` prints `uid=1234 euid=1234` (a static program that prints its ids), and with no range (`PODVM_USERNS_RANGE=0`, or a host with no `/etc/subuid` line) the same run exits 125 with the line of T-1757. The table test fails on the old code.
+
+## Done
+
+**Done (2026-12-10).** A payload that loads no interposer under `-u` is refused by T-1757 only where no step of the run changes it to the ids. `run/user_ns.rs::user_drop` decides it before podvm places the interposer, from the route of pod-enter: the namespace rung with no userland drive, no forced rung, no init of the image and no host root, and a range that holds the ids (`holds`). The range is podvm's own namespace of a foreground run (`crate::userns::active()`, `owners::TOP`), or the range that the launcher of `run -d` and `create` enters (`launcher_takes`). There the tier is declined with a note (`interpose/user_drop.rs`), and pod-enter changes the payload to the ids under its nested lock (T-2279). A detached record gets the mark `PODVM_USER_RANGE`. The launcher removes the mark from the environment of the payload and refuses each `start` whose range does not hold the ids, with exit 125 and one line (`launcher/range.rs::check_user`). Each other run keeps the line of T-1757 word for word. The table test `a_user_without_an_interposer_runs_only_where_pod_enter_drops` (the rung, the range, a static or a dynamic payload, `-u` or the image's `USER`, foreground or detached) fails on the old rule (the first row, a foreground run on the namespace rung with a range, was refused) and passes; `a_marked_start_needs_a_range_that_holds_the_ids` pins the start. The dynamic rows need an embedded glibc object and skip where none is; they passed on the fleet machine below after `scripts/build-interpose.sh`. Measured on a fleet machine (Debian 13 VM, kernel 6.12.118) as uid 1000 with `user:100000:65536` in `/etc/subuid` and `/etc/subgid` and the tools of `uidmap`, `debian:stable-slim`, a static-pie probe at `-v DIR:/p:ro`, and a binary of this change with no embedded interposer (the static payload loads none): `run --rm -u 1234 IMAGE /p/static-probe` printed `uid=1234 euid=1234`; with `PODVM_USERNS_RANGE=0` it exited 125 with the line of T-1757. `run -d` and `logs` printed `uid=1234 euid=1234` (exit code 0 in `inspect`); `run -d` with `PODVM_USERNS_RANGE=0` exited 125 with the line of T-1757. `create` with the range and then `start` with `PODVM_USERNS_RANGE=0` exited 125 with "podvm start: --user 1234:0 cannot reach /p/static-probe: no interposer loads for it, and this start entered no user namespace with the subordinate range of the caller. podvm refuses rather than run it as another user (TODO/cli.md T-1757, T-2316)"; a `start` again with the range printed `uid=1234 euid=1234`. `inspect` shows no `PODVM_` variable in `Config.Env`. Not changed: `exec -u` of a static payload keeps the refusal of T-1757.

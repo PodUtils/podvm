@@ -196,6 +196,7 @@ pub(super) fn enter(
         &podvm_enter::program_in(gargv.first().map_or("", String::as_str), &working_dir),
         &mut env,
         &mut interpose_note,
+        crate::interpose::UserDrop::None, // T-2316: exec keeps the rule of T-1757
     ) {
         eprintln!("{e}");
         return podvm_image::error::EXIT_RUNTIME_ERROR;

@@ -247,14 +247,9 @@ pub fn exec(args: &[String]) -> i32 {
     // after the decision, so a refusal writes nothing into the image; T-1649:
     // a `#!` payload on the userland rung classifies its interpreter.
     let gargv = userland.as_ref().map_or(&argv, |u| &u.guest_argv);
-    let mut interpose_note = String::new();
-    if let Err(e) = crate::interpose::apply(
-        "exec",
-        &rootfs,
-        &podvm_enter::program_in(gargv.first().map_or("", String::as_str), &working_dir),
-        &mut env,
-        &mut interpose_note,
-    ) {
+    let first = podvm_enter::program_in(gargv.first().map_or("", String::as_str), &working_dir);
+    let (mut inote, no) = (String::new(), crate::interpose::UserDrop::None); // T-2316: T-1757
+    if let Err(e) = crate::interpose::apply("exec", &rootfs, &first, &mut env, &mut inote, no) {
         eprintln!("{e}");
         let _ = std::fs::remove_file(&memo_host_path);
         return podvm_image::error::EXIT_RUNTIME_ERROR;
@@ -327,7 +322,7 @@ pub fn exec(args: &[String]) -> i32 {
         banner.push_str(&note);
     }
     banner.push_str(&degradation());
-    banner.push_str(&interpose_note);
+    banner.push_str(&inote);
     // ⭐ TODO/enter.md T-1317, T-1407 and T-1409: the family account and
     // the anchoring beside it, as on the container path above.
     if let Some(u) = &userland {

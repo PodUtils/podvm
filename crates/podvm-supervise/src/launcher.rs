@@ -140,6 +140,7 @@ fn enter_in_launcher(
     // opens it before its own root changes. A host path gone since
     // `create` refuses the start naming it.
     let mut env = container.env.clone();
+    let user_mark = range::take_user_mark(&mut env); // TODO/cli.md T-2316
     let opened = podvm_enter::device::specs_of(&env)
         .and_then(|s| podvm_enter::device::open_all(&s))
         .map_err(|e| format!("starting with --device: {e}"))?;
@@ -249,8 +250,10 @@ fn enter_in_launcher(
         read_only: ro_root,
         user: plan.userns_ids.is_some_and(|ids| ids != (0, 0)),
     };
-    let ranged = range::enter(ask, &container.rootfs);
-    // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
+    let top = range::enter(ask, &container.rootfs);
+    let ranged = top.is_some();
+    range::check_user(user_mark, top)?; // TODO/cli.md T-2316
+                                        // TODO/probe.md T-2220: what the launcher's namespace mapped, for `inspect`.
     notice::record_ownership(&table::dir(store, &container.id), range_route(ask));
 
     // ⭐ TODO/image.md T-0204 and T-0211. The image lock is taken here and
@@ -417,7 +420,7 @@ mod notice; // TODO/enter.md T-2313
 pub use notice::read_ownership; // TODO/probe.md T-2220
 pub mod qemu; // TODO/enter.md T-2118
 mod range; // TODO/probe.md T-1911
-pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY};
+pub use range::{range_route, RangeAsk, RangeEntry, RANGE_ENTRY, USER_RANGE_VAR};
 pub mod tmpfs; // TODO/machine.md T-1968
 
 /// Is `host` the directory `base` or a path under it?

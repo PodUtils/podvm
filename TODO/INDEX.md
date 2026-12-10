@@ -867,11 +867,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2313](enter.md) | P1 | S | none | enter | done | A line of pod-enter about the setup enters the log of a detached run |
 | [T-2314](cli.md) | P2 | S | none | cli | done | The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`) |
 | [T-2315](deps.md) | P1 | M | none | deps | partial | Take podcrates `v0.92.0` |
-| [T-2316](cli.md) | P2 | S | none | cli | open | `-u` refuses a static payload where the range holds the ids and pod-enter drops to them |
+| [T-2316](cli.md) | P2 | S | none | cli | done | `-u` refuses a static payload where the range holds the ids and pod-enter drops to them |
 
 ## Counts
 
-802 entries: 35 open, 61 partial, 8 blocked, 698 done.
+802 entries: 34 open, 61 partial, 8 blocked, 699 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -882,9 +882,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 306 | 330 |
-| P2 | 24 | 33 | 4 | 258 | 319 |
+| P2 | 23 | 33 | 4 | 259 | 319 |
 | P3 | 10 | 5 | 4 | 58 | 77 |
-| **All** | 35 | 61 | 8 | 698 | 802 |
+| **All** | 34 | 61 | 8 | 699 | 802 |
 
 ## Work order
 
