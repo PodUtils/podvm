@@ -19,14 +19,15 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   Remaining: #806 ask 1 (the outcome of `/proc` in the banner). COORD-331
   (#818) gives the take to podcrates; this session cannot write to
   PodUtils/podcrates, so no comment is on PodUtils/podcrates#328.
-* T-2316 (`-u` refuses a static payload where the range holds the ids)
-  runs in a worker (branch `t2316`); T-2304 is done (five passes of
-  experiment 479 in a row).
+* T-2304 is done (five passes of experiment 479 in a row).
 * The sweep of the COORD rows (2026-12-10) closed #739, #742, #743, #750,
   #751, #753 and #810; each other open row waits on a peer or a take.
 * `podvm box` is on `main`: T-2307 partial (`--trust`, `--allow-degraded`,
   exit 79, and `doctor` names the rung of a box; incus and runsc are not
-  routes of a box yet), T-2309 partial (the size from the host;
+  routes of a box yet), T-2312 partial (`--kernel own|shared`,
+  `--allow-emulation`, exit 80; the KVM half of its Prove remains), T-2308
+  done (the agent-box image of the pinned podos set, about 580 MiB at the
+  first box; `--bundle DIR` offline), T-2316 done, T-2309 partial (the size from the host;
   COORD-332, #819, asks podcrates for the reader of the memory), T-2305 done (experiment 521 on KVM), T-2306,
   T-2310 and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
   tier gets a new guest from its record: `podvm start` keeps its refusal of
@@ -63,7 +64,8 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The rest of T-2315 (#806 ask 1) and T-2316.
+2. The rest of T-2315 (#806 ask 1). The KVM halves of T-2307 and T-2312
+   (a fleet machine with `--kvm required`).
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    T-2303, then T-2131 and T-2301).
