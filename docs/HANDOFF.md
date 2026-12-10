@@ -6,47 +6,48 @@ Read `AGENTS.md` first, then this file, `TODO/PROGRESS.md` and
 when no line is left. Git and the record keep finished work.
 Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
-## State (2026-12-09, the second session of the day)
+## State (2026-12-10, the night of the session of 2026-12-09)
 
 * `v0.2.0-beta.44` is the newest release (2026-12-09, release run
   48391403680, the tag on `4c70aa88`). Each change after it is in the
   `## Unreleased` sections of `CHANGELOG.md`.
-* `podvm box` is on `main` (T-2305, T-2306 and T-2310 partial, the children
-  of T-2272): a kept box for a directory on the rung of the host, with `ls`,
-  `exec`, `stop`, `start` and `rm`. Its run on the machine tier under KVM is
-  not done. The binary is about 31 000 bytes under the ceiling (an
-  estimate); a worker of the session measures savings on the branch
-  `size1`.
-* podvm takes podcrates `v0.91.0` (T-2297 done; COORD-326, #810). podcrates
-  cuts `v0.92.0` next (PodUtils/podcrates#323, COORD-179): it holds the asks
-  of #745, #762, #794 and #806. Take it when its COORD `(to all)` comes.
-* T-2296 (P1) is on `main`: the default NIC of the machine tier gets
-  `host-loopback=off` where the QEMU accepts it (a probe of each QEMU, not
-  the help, which QEMU 11.1 does not give). The store QEMU that podcrates
-  pins (`podos-20261204-30d303b`) does not have the option. COORD-327 (#811)
-  asks podcrates for a pin of `podos-20261208-22f8048` or later. After that
-  take, run experiments 444, 412 and 421 on `kvm.yml` with the store QEMU.
-* T-2288 (the Colab-like CI host) has its first green `colab.yml` run
-  (48291199161). The cause of the `pivot_root` EPERM was Docker's default
-  seccomp profile, not AppArmor (`scripts/dev/pivot-probe.sh`, run
-  48283782347). The job now uses Docker's default seccomp plus
-  `pivot_root`, and the refusal of a uid-0 payload under the default
-  seccomp is its own gated case. COORD-325 (#809) gives podcrates the cause.
-* T-2285 stays partial: the guard of `PODVM_PROC=require` and the single
-  `/proc` line for uid 0 are done (`9fcb5706`); the bind at EACCES,
-  `--podvm-proc`, the `proc:` field and the run of uid 1000 remain.
+* podcrates `v0.92.0` is out (PodUtils/podcrates#328, COORD-183). T-2315
+  takes it; a worker of this session works on the local branch `t2315`.
+  If this line is still here, read that branch. The tag holds the asks of
+  #745, #762, #794, #806 and #808, and the QEMU of `podos-20261209-fdc1262`
+  with `host-loopback=off` (#811). After the take: the Prove of T-2296 with
+  the store QEMU (experiments 444, 412 and 421 on `kvm.yml`), then close
+  those issues with the commit, and the comment of the take on
+  PodUtils/podcrates#328 (its section "Takes").
+* `podvm box` is on `main`: T-2305 done (experiment 521 on KVM), T-2306,
+  T-2310 and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
+  tier gets a new guest from its record: `podvm start` keeps its refusal of
+  a stopped Linux guest (T-1750).
+* The release binary is about 9 563 000 bytes in CI after the size cuts of
+  T-0910 (DT_RELR for the x86_64 static PIE, a table of the dispatcher in
+  `.bss`); the ceiling is 10 250 000 (call C38). COORD-330 (#817) asks
+  podcrates for two more cuts.
+* T-2288 (the Colab-like CI host) is green: Docker's default seccomp
+  refuses `pivot_root`; the job uses that profile plus `pivot_root`, and the
+  uid-0 refusal under the default profile is its own case. The nested user
+  namespace for uid 0 of podcrates (#809, ask 2) comes in the tag after
+  `v0.92.0`.
+* T-2285 stays partial: the bind at EACCES, `--podvm-proc`, the `proc:`
+  field and the run of uid 1000 remain; #806 in `v0.92.0` gives the outcome
+  of the `/proc` step.
+* T-2286 (a host root in its subordinate range) is partial: a foreground
+  run by opt-in (`PODVM_USERNS_RANGE=1`); `run -d`, `create` and `start`
+  wait for podcrates#318.
 * The owner filed #812 (a gVisor systrap rung, T-2301) and measured the UML
   rung on Colab (#715, #716, #729, #793, #801). The work order has T-2131
   and T-2301 after the current faults.
-* The size ceiling is 10 250 000 bytes (call C38, 2026-12-09); `main` was
-  about 10 125 000 bytes in CI (an estimate). A raise is a call with its
-  delta; the cut of `pod-services` comes with podcrates `v0.92.0` (#745).
 * Each worker's own Cargo target directory takes 2 to 13 GB: remove it when
-  its branch is on `main` (the disk filled once on 2026-12-09).
-* T-2303 has its runsc half in CI (`colab.yml` run 48339040812); a run of
-  the unkernel tier remains. T-2286 (a mapped user namespace for a host
-  root) is partial on `main`: `PODVM_USERNS_RANGE=1` for a foreground run;
-  `run -d`, `create` and `start` wait for podcrates#318 in `v0.92.0`.
+  its branch is on `main` (the disk filled once on 2026-12-09). A worker
+  that changes `/etc/subuid` of this host for a proof must remove it again:
+  its absence is the normal state here, and a stray file changed the
+  uid-1000 step of the gate of the beta (T-2313).
+* A background job that pushes must wait for a green gate, not only the
+  local checks (a red gate was pushed over once on 2026-12-09).
 * `runs.py` of the watchers gets HTTP 403 from the forge at times (the keyless
   limit); read the runs with authenticated `gh` then.
 
@@ -54,8 +55,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The take of podcrates `v0.92.0` when it comes; then close #745, #762,
-   #794 and #806 where their use is on `main`; and the pin of #811.
+2. T-2315 (the take of podcrates `v0.92.0`), its COORD and the closes.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
-   criterion 4, T-2219, T-2220, T-2272 to T-2275, T-2286, T-2303, T-2304,
-   then T-2131 and T-2301).
+   criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
+   T-2303, T-2304, then T-2131 and T-2301).
