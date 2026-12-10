@@ -32,7 +32,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
   done (the agent-box image of the pinned podos set, about 580 MiB at the
   first box; `--bundle DIR` offline), T-2316 done, T-2309 partial (the size from the host;
   COORD-332, #819, asks podcrates for the reader of the memory), T-2305 done (experiment 521 on KVM), T-2306,
-  T-2310 and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
+  T-2310 (now with `up`, `new`, `attach` and `stat`) and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
   tier gets a new guest from its record: `podvm start` keeps its refusal of
   a stopped Linux guest (T-1750).
 * The release binary is about 9 563 000 bytes in CI after the size cuts of
@@ -70,9 +70,10 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The rest of T-2315 (#806 ask 1: COORD-333, #823). Take podcrates
-   `v0.93.0` when it is tagged (the retry of `pivot_root` for uid 0, #809
-   ask 2; the frame filter, #796; the writers of `/etc/hosts`, #815).
+2. T-2318, the take of podcrates `v0.93.0` (PodUtils/podcrates#335; a
+   worker on the branch `t2318` on 2026-12-10), then its COORD, `colab.yml`
+   on it and the closes of #809, #814, #815 and #817. The rest of T-2315
+   (#806 ask 1: COORD-333, #823).
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    then T-2131 and T-2301).
