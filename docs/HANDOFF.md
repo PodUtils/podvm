@@ -11,14 +11,16 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * `v0.2.0-beta.44` is the newest release (2026-12-09, release run
   48391403680, the tag on `4c70aa88`). Each change after it is in the
   `## Unreleased` sections of `CHANGELOG.md`.
-* podcrates `v0.92.0` is out (PodUtils/podcrates#328, COORD-183). T-2315
-  takes it; a worker of this session works on the local branch `t2315`.
-  If this line is still here, read that branch. The tag holds the asks of
-  #745, #762, #794, #806 and #808, and the QEMU of `podos-20261209-fdc1262`
-  with `host-loopback=off` (#811). After the take: the Prove of T-2296 with
-  the store QEMU (experiments 444, 412 and 421 on `kvm.yml`), then close
-  those issues with the commit, and the comment of the take on
-  PodUtils/podcrates#328 (its section "Takes").
+* podvm takes podcrates `v0.92.0` (T-2315 partial, on `main` since
+  2026-12-10): the handles of `pod-services` (#745, the binary about
+  9 321 000 bytes, an estimate), the scratch of the census (#762), the store
+  QEMU of `podos-20261209-fdc1262` with `host-loopback` (#811). Remaining:
+  #794 (remove podvm's guards that the nested lock of pod-enter replaces;
+  prove it as uid 1000 with a range on a fleet machine), #806 ask 1 (the
+  outcome of `/proc` in the banner), the Prove of T-2296 with the store QEMU
+  (`kvm.yml` `only=guest`), `colab.yml` on the take, the COORD of the take
+  and the comment on PodUtils/podcrates#328 (drafts of the worker in the
+  scratch directory of the session: write them again if they are gone).
 * `podvm box` is on `main`: T-2305 done (experiment 521 on KVM), T-2306,
   T-2310 and T-2274 (`.podvm.toml`) partial. A stopped box of the machine
   tier gets a new guest from its record: `podvm start` keeps its refusal of
@@ -55,7 +57,7 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. T-2315 (the take of podcrates `v0.92.0`), its COORD and the closes.
+2. The rest of T-2315 (above), its COORD and the closes.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    T-2303, T-2304, then T-2131 and T-2301).
