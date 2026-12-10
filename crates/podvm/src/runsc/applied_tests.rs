@@ -33,14 +33,24 @@ fn the_rlimits_take_each_ulimit_and_the_last_of_a_resource() {
     );
 }
 
+/// The text of `pod_rootfs::net` (PodUtils/podvm#815): the lines of a
+/// regular image file stay, the name and each added host follow once, and
+/// a name that is not one word writes nothing.
 #[test]
 fn the_hosts_file_keeps_the_image_lines_and_adds_the_name_and_the_entries() {
+    let d = std::env::temp_dir().join(format!("podvm-t2318-{}", podvm_supervise::new_id()));
+    std::fs::create_dir_all(d.join("etc")).unwrap();
+    std::fs::write(d.join("etc/hosts"), "1.1.1.1\tx").unwrap();
     let added = vec!["db:10.0.0.2".to_string(), "six:::1".to_string()];
+    write_tree(&d, Some("h1"), &added).unwrap();
+    write_tree(&d, Some("h1"), &added).unwrap();
     assert_eq!(
-        hosts_text(Some("1.1.1.1\tx"), Some("h1"), &added),
+        std::fs::read_to_string(d.join("etc/hosts")).unwrap(),
         "1.1.1.1\tx\n127.0.0.1\th1\n10.0.0.2\tdb\n::1\tsix\n"
     );
-    assert!(hosts_text(Some(" \n"), None, &[]).starts_with("127.0.0.1\tlocalhost\n"));
+    let e = write_tree(&d, Some("two words"), &[]).unwrap_err();
+    assert!(e.contains("one word"), "{e}");
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -114,7 +124,10 @@ fn write_tree_never_writes_through_a_name_of_the_tree() {
         }
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "keep\n", "{what}");
         let h = std::fs::read_to_string(d.join("tree/etc/hosts")).unwrap();
-        assert!(h.contains("127.0.0.1\th3\n1.2.3.4\ta\n"), "{what}: {h}");
+        let named = h
+            .lines()
+            .any(|l| l.starts_with("127.0.0.1\t") && l.ends_with("\th3"));
+        assert!(named && h.contains("1.2.3.4\ta\n"), "{what}: {h}");
         assert_eq!(h.contains("kept"), what == "regular files", "{what}");
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -31,6 +31,9 @@ pub mod shm;
 use std::fmt;
 use std::path::Path;
 
+/// `/etc/hosts` and `/etc/hostname` of a root with no completion
+/// (`write_hosts`, `write_hostname`; podcrates `v0.93.0`, PodUtils/podvm#815).
+pub use pod_rootfs::net;
 pub use pod_rootfs::write::{Kind, Root};
 pub use pod_rootfs::{Action, Libc};
 

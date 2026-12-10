@@ -218,6 +218,10 @@ fn bare_facts<'a>(
         backend: podvm_probe::kvm::Backend::Unknown,
         accel_want: None,
         pvm: podvm_probe::pvm_host::Route::Unset,
+        pvm_host: pod_hostprobe::hostfacts::Readiness {
+            loaded: false,
+            missing: vec!["the CPU flag fsgsbase".into()],
+        },
         runsc_userns: Ok(Ok(())),
         runsc_local: Ok(None),
         runsc_pinned: Ok(("9".into(), false)),
@@ -295,6 +299,8 @@ fn the_json_document_and_the_text_come_from_one_table() {
             false.into(),
         ),
         ("no emulator", |_| {}, "machine-tcg", false.into()),
+        // podcrates `v0.93.0`: the refusal names what kvm_pvm needs.
+        ("no /dev/kvm", |_| {}, "machine-kvm", false.into()),
         (
             "native-static cannot",
             |_| {},
@@ -417,6 +423,10 @@ fn the_json_document_and_the_text_come_from_one_table() {
             .find(|r| r["rung"] == *rung)
             .unwrap();
         assert_eq!(row["available"], *want, "{case}: {row}");
+        if *case == "no /dev/kvm" {
+            let pvm = "kvm_pvm needs: the CPU flag fsgsbase";
+            assert_eq!(row["evidence"]["pvm_host"], pvm, "{case}: {row}");
+        }
     }
 }
 

@@ -12,7 +12,7 @@
 //! verbs minus the argv0 aliases, and [`help_argv`] is pinned against
 //! [`parity::rows_of`] by unit test, so the two cannot fork.
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 
 mod model;
 
@@ -307,48 +307,21 @@ fn run(args: &[String], help: &dyn Fn(&str) -> Option<String>) -> i32 {
         None => return podvm_image::error::EXIT_CLI_ERROR,
     };
     // ⭐ The pager is a display choice, never the answer: `--no-pager` and a
-    // non-terminal stdout print the same bytes, and a pager that cannot
-    // start falls back to stdout rather than failing the manual.
-    let pager: Option<String> = if no_pager || !std::io::stdout().is_terminal() {
-        None
-    } else {
-        Some(
-            std::env::var("PAGER")
-                .ok()
-                .filter(|p| !p.trim().is_empty())
-                .unwrap_or_else(|| "less".to_string()),
-        )
-    };
-    match pager {
-        None => {
-            print!("{text}");
-            0
-        }
-        Some(p) => {
-            let mut child = match std::process::Command::new(&p)
-                .stdin(std::process::Stdio::piped())
-                .spawn()
-            {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("podvm man: {p} could not start ({e}), printing without a pager");
-                    print!("{text}");
-                    return 0;
-                }
-            };
-            let wrote = match child.stdin.take() {
-                Some(mut stdin) => stdin.write_all(text.as_bytes()).is_ok(),
-                None => false,
-            };
-            if !wrote {
-                eprintln!("podvm man: {p} took no input, printing without a pager");
-                print!("{text}");
-                return 0;
-            }
-            let _ = child.wait();
-            0
-        }
-    }
+    // stdin or a stdout that is not a terminal print the same bytes. The
+    // pager is the one of `pod-manual` (podcrates `v0.93.0`, AGENTS.md 2a):
+    // `PAGER` (empty or `cat`: none), else `less` with a `TERM`, else the
+    // built-in pager. A `PAGER` that cannot start, or that fails, gives one
+    // line on stderr, and the text follows with no pager.
+    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    pod_manual::pager::show(
+        &text,
+        no_pager,
+        pod_manual::pager::Tty::probed(),
+        &mut std::io::stdin().lock(),
+        &mut out,
+        &mut err,
+    );
+    0
 }
 
 pub fn man(args: &[String]) -> i32 {

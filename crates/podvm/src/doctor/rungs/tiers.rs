@@ -97,14 +97,16 @@ pub(super) fn machine_rows(x: &Facts) -> Vec<Row> {
 
     let kvm = match (&tier_refusal, kvm_ok, &accel) {
         (Some(r), _, _) => Row::no("machine-kvm", r.clone(), blocked_fix.clone()),
+        // A /dev/kvm of kvm_pvm would serve too: the facts of the host say
+        // whether it can load the module (podcrates `v0.93.0`).
         (None, false, _) => Row::no(
             "machine-kvm",
             leg(machine::KVM_LEG),
-            Some(
+            Some(format!(
                 "give the caller read-write access to /dev/kvm (the group of the node), or run on \
-                 a host with KVM of this architecture"
-                    .into(),
-            ),
+                 a host with KVM of this architecture (a PVM host: {})",
+                x.pvm_host.reason()
+            )),
         ),
         (None, true, Ok(podvm_windows::plan::Accel::Kvm)) => Row::yes("machine-kvm"),
         (None, true, Ok(_)) => Row::no(
@@ -115,6 +117,7 @@ pub(super) fn machine_rows(x: &Facts) -> Vec<Row> {
         (None, true, Err(e)) => Row::no("machine-kvm", e.clone(), None),
     }
     .with(machine::KVM_LEG, leg(machine::KVM_LEG))
+    .with("pvm_host", x.pvm_host.reason())
     .with("backend", x.backend.word())
     .with(
         "vcpu_run",

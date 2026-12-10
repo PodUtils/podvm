@@ -528,6 +528,27 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
   without the value on that store (`rm`) writes its table as host root;
   the next run with the value then says so in one line, with the `chown`
   that repairs it.
+- The moved root of a range of host root (T-2318, PodUtils/podvm#809 ask
+  2). Where `pivot_root` gives `EPERM` (the default seccomp profile of
+  Docker), a foreground `run` of host root with `PODVM_USERNS_RANGE`
+  still exits 125. pod-enter (podcrates `v0.93.0`) moves the root mount
+  onto `/` in place of the pivot only for a range of its own plan
+  (`userns_range`), and podvm gives the range through its own user and
+  PID namespace (T-2286). In that namespace podvm mounts a fresh `/proc`
+  over the host's `/proc`, and pod-enter cannot cover the host's `/proc`
+  under it by its path, so it does not move the root. Measured on the
+  cloud host (Linux 6.18, a seccomp filter that gives `EPERM` to
+  `pivot_root`): a plan with the range `1000000:65536` from host root,
+  with no namespace of podvm, runs `alpine:3.20` on the namespace rung,
+  and the payload is host uid 1000000. Not covered: that route (the store
+  of host root, the ownership of the banner and `--report`). The move
+  has an accepted risk: it is not the isolation of a pivot. The old tree
+  of the host stays in the mount namespace of the payload, under its
+  root. On Linux 6.8 and later the payload can list the mounts of the
+  host (paths, types and sources; no file content) with `listmount` and
+  `statmount`, and each mount of the host stays busy until the run ends.
+  pod-enter gives podvm no outcome of the move, and the banner comes
+  before the fork, so a banner cannot name the moved root.
 - What podvm hands to the payload of an entry with a root (T-2054): a
   payload that loads the interposer gets descriptor 17 (the ownership
   memo, a file of the store), `LD_PRELOAD=/.podvm/interpose.so`,

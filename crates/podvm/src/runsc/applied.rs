@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use podvm_complete::{Kind, Root};
+use podvm_complete::{net, Kind, Root};
 use podvm_enter::{Limit, Resource};
 
 /// The name of the sandbox when the caller gives none.
@@ -60,31 +60,14 @@ pub fn hostname_env(env: &mut Vec<String>, name: &str, asked: &[String]) {
     env.push(format!("HOSTNAME={name}"));
 }
 
-/// The text of `/etc/hosts`: the lines of `existing` (or the two of
-/// localhost), the line of the host name when `hostname` is set, and one
-/// line for each `NAME:IP` of `added`.
-pub fn hosts_text(existing: Option<&str>, hostname: Option<&str>, added: &[String]) -> String {
-    let mut out = match existing.filter(|t| !t.trim().is_empty()) {
-        Some(t) if t.ends_with('\n') => t.to_string(),
-        Some(t) => format!("{t}\n"),
-        None => "127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n".to_string(),
-    };
-    if let Some(n) = hostname {
-        out.push_str(&format!("127.0.0.1\t{n}\n"));
-    }
-    for a in added {
-        let (name, ip) = a.split_once(':').unwrap_or((a, ""));
-        out.push_str(&format!("{ip}\t{name}\n"));
-    }
-    out
-}
-
 /// Write `/etc/hostname` and `/etc/hosts` of the container's own tree for
-/// `--hostname` and `--add-host`; no flag, no write. The writes are those of
-/// `pod-rootfs` (`Root`, through `podvm-complete`): a link at either name
-/// is replaced and never followed, and no path leaves the tree. Only the
-/// text is of podvm: the completion rewrites each file of a tree, which
-/// these tiers do not want (T-2303).
+/// `--hostname` and `--add-host`; no flag, no write. The text and the
+/// writes are those of `pod-rootfs` (`net::write_hostname`,
+/// `net::write_hosts`; podcrates `v0.93.0`, PodUtils/podvm#815): the lines
+/// of a regular `/etc/hosts` of the image stay, a link at either name is
+/// replaced and never followed, no path leaves the tree, and a name that is
+/// not one word is refused. The completion rewrites each file of a tree,
+/// which these tiers do not want (T-2303).
 pub fn write_tree(rootfs: &Path, hostname: Option<&str>, added: &[String]) -> Result<(), String> {
     if hostname.is_none() && added.is_empty() {
         return Ok(());
@@ -93,17 +76,12 @@ pub fn write_tree(rootfs: &Path, hostname: Option<&str>, added: &[String]) -> Re
     if root.kind("etc").map_err(|e| e.to_string())? != Kind::Dir {
         return Err("etc is no directory of the tree".into());
     }
-    let put = |name: &str, text: &str| -> Result<(), String> {
-        root.write(&format!("etc/{name}"), text.as_bytes(), 0o644)
-            .map(|_| ())
-            .map_err(|e| format!("/etc/{name} of the tree: {e}"))
-    };
-    // `read_text` is `None` for a link: its target can lie outside the tree.
-    let existing = root.read_text("etc/hosts").map_err(|e| e.to_string())?;
     if let Some(n) = hostname {
-        put("hostname", &format!("{n}\n"))?;
+        net::write_hostname(&root, n).map_err(|e| format!("/etc/hostname of the tree: {e}"))?;
     }
-    put("hosts", &hosts_text(existing.as_deref(), hostname, added))
+    net::write_hosts(&root, hostname, added, true)
+        .map(drop)
+        .map_err(|e| format!("/etc/hosts of the tree: {e}"))
 }
 
 #[cfg(test)]

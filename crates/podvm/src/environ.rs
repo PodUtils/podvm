@@ -107,7 +107,12 @@ pub const USER: &[Group] = &[
                  pull, images and others) runs in that range too. HOME and the store must be \
                  directories that uid START can reach (PODVM_STORE); else one line says why and \
                  the run keeps the ids of the host. run -d, create and start of uid 0 with the \
-                 value stop with exit 125.",
+                 value stop with exit 125. Where pivot_root gives EPERM (Docker's default \
+                 seccomp profile), such a run still exits 125: pod-enter moves the root mount \
+                 in place of the pivot only for a range of its own plan, which podvm does not \
+                 give yet. That move has an accepted risk: on Linux 6.8 and later the payload \
+                 can list the mounts of the host with listmount and statmount, and they stay \
+                 busy until the run ends (T-2318, limits.md).",
             ),
             v(
                 "PODVM_PROC",

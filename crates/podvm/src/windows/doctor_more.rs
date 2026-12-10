@@ -141,14 +141,13 @@ pub(crate) fn release_of(line: &str) -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
-/// True where the CPU says that a hypervisor runs this host.
+/// True where the CPU says that a hypervisor runs this host: the flag
+/// `hypervisor` of `pod_hostprobe::hostfacts` (podcrates `v0.93.0`), which
+/// reads `/proc/cpuinfo` with no privilege.
 fn in_a_vm() -> bool {
-    std::fs::read_to_string("/proc/cpuinfo")
-        .map(|c| {
-            c.lines()
-                .any(|l| l.starts_with("flags") && l.contains(" hypervisor"))
-        })
-        .unwrap_or(false)
+    pod_hostprobe::hostfacts::read_at(&pod_hostprobe::hostfacts::Roots::host())
+        .cpu
+        .has("hypervisor")
 }
 
 #[cfg(test)]

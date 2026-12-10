@@ -177,6 +177,9 @@ pub struct Facts<'a> {
     /// `PODVM_MACHINE_ACCEL`, where it is set.
     pub accel_want: Option<String>,
     pub pvm: podvm_probe::pvm_host::Route,
+    /// Whether this host can load `kvm_pvm` (`pod_hostprobe::hostfacts`,
+    /// podcrates `v0.93.0`): the reason of a refused `machine-kvm` row.
+    pub pvm_host: pod_hostprobe::hostfacts::Readiness,
     /// `runsc::user_namespaces`, in its bound: `Err` where it gave no
     /// answer.
     pub runsc_userns: Result<Result<(), String>, String>,
@@ -243,6 +246,7 @@ pub fn measure<'a>(
         backend: podvm_probe::kvm::backend(),
         accel_want: std::env::var("PODVM_MACHINE_ACCEL").ok(),
         pvm: podvm_probe::pvm_host::route(),
+        pvm_host: pod_hostprobe::hostfacts::read_at(&pod_hostprobe::hostfacts::Roots::host()).pvm(),
         runsc_userns: bounded(
             "the check of user namespaces",
             BOUND,
