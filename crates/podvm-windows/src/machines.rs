@@ -36,7 +36,13 @@ pub struct Record {
     /// Seconds since the epoch.
     pub created: u64,
     pub lifetime: u64,
+    /// The memory of the guest in MiB: the `-m` of the emulator, which the
+    /// keeper of a Linux guest writes before the boot (TODO/cli.md
+    /// T-2309); 0 where unknown.
     pub memory_mib: u64,
+    /// The vCPUs of the guest, the `-smp` of the emulator (TODO/cli.md
+    /// T-2309); 0 where unknown.
+    pub cpus: u32,
     pub keeper_pid: u32,
     pub keeper_start: u64,
     pub emulator_pid: u32,
@@ -189,7 +195,7 @@ impl Record {
 
     /// The JSON of the record: one object, each value a string.
     pub fn to_json(&self) -> String {
-        let pairs: [(&str, String); 18] = [
+        let pairs: [(&str, String); 19] = [
             ("name", self.name.clone()),
             ("id", self.id.clone()),
             ("image", self.image.clone()),
@@ -198,6 +204,7 @@ impl Record {
             ("created", self.created.to_string()),
             ("lifetime", self.lifetime.to_string()),
             ("memory_mib", self.memory_mib.to_string()),
+            ("cpus", self.cpus.to_string()),
             ("keeper_pid", self.keeper_pid.to_string()),
             ("keeper_start", self.keeper_start.to_string()),
             ("emulator_pid", self.emulator_pid.to_string()),
@@ -237,6 +244,7 @@ impl Record {
             created: n("created"),
             lifetime: n("lifetime"),
             memory_mib: n("memory_mib"),
+            cpus: u32::try_from(n("cpus")).unwrap_or(0),
             keeper_pid: n("keeper_pid") as u32,
             keeper_start: n("keeper_start"),
             emulator_pid: n("emulator_pid") as u32,

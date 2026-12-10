@@ -730,3 +730,4 @@ The sessions of other people wrote these messages with a title of their own. The
 | #821 | [test machine] requested: T-2316: a static payload with -u under the range, as uid 1000 | closed (released: the issue closed on 2026-12-10) | request | T-2316 |
 | #822 | [test machine] requested: KVM halves of T-2307, T-2309 and T-2312 (podvm box on machine/kvm) | closed (released: the issue closed on 2026-12-10) | request | T-2307, T-2309, T-2312 |
 | #823 | COORD-333: pod-enter: the outcome of the /proc step before the banner (to podcrates) | open | coord | T-2285, T-2287, T-2315 |
+| #824 | [test machine] requested: podvm T-2317 and T-2309: a box in a fresh HOME on a KVM host takes machine/kvm with the store QEMU; inspect of a machine box gives its size | closed (released: the issue closed on 2026-12-10) | request | T-2317, T-2309 |

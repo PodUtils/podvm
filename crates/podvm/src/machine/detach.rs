@@ -194,6 +194,17 @@ pub(crate) fn note_vm(kvm: bool, backend: podvm_probe::kvm::Backend) {
     note(|r| r.grade = grade.to_string());
 }
 
+/// TODO/cli.md T-2309: in the keeper, before the boot, write the memory in
+/// bytes and the vCPUs of the guest (the `-m` and the `-smp` of the
+/// emulator) into the record, for `.HostConfig.Memory` and
+/// `.HostConfig.NanoCpus` of `inspect`.
+pub(crate) fn note_size(memory: u64, cpus: u32) {
+    note(|r| {
+        r.memory_mib = memory >> 20;
+        r.cpus = cpus;
+    });
+}
+
 /// TODO/machine.md T-2290: in the keeper, before the boot, write the mode
 /// of each `-v` ([`super::guest::vol::Mode`]) into the record, for the
 /// `.Mounts` of `inspect`.

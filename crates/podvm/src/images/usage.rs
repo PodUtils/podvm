@@ -51,7 +51,9 @@ usage: podvm inspect [--format T] [--verbose] [--podvm-tier incus] <image> [imag
     .Config.Hostname), and docker's .State.Status
     .State.Running .State.ExitCode .State.Pid .State.StartedAt
     .State.FinishedAt .Mounts (each -v; [] for none) .HostConfig.Binds
-    .HostConfig.Tmpfs (T-2108). .State alone is the word (created, running,
+    .HostConfig.Tmpfs (T-2108), .HostConfig.Memory (bytes) and
+    .HostConfig.NanoCpus of a guest of the machine tier, null for a
+    container (T-2309). .State alone is the word (created, running,
     exited, dead); the JSON gives State as docker's object, with null for
     an exit code that does not exist yet. .Name has docker's leading /
     (ps --format {{.Names}} has none). .Config.Entrypoint is the

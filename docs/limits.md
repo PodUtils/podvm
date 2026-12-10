@@ -1021,7 +1021,14 @@ yet and a store pin for it gives the state `fetchable` and exit 0, not a
 refusal; `podvm doctor --fetch` fetches the QEMU, its firmware and the guest
 kernel into the store first, and a later run finds them there. A host with
 no QEMU and no pin, or a failed fetch, gives `refused` and exit 1
-(T-2291, PodUtils/podvm#804). `skip` never moves the exit code. `--podvm-mem` sizes the virtual machine, as QEMU's `-m` does,
+(T-2291, PodUtils/podvm#804). `skip` never moves the exit code.
+`podvm box` and the `box` lines of `podvm doctor` count the store QEMU in
+the same way: where `/dev/kvm` opens and a pin exists, a new box takes
+`machine/kvm` and fetches the QEMU before the guest starts; a failed
+fetch is named in the line of the box, which then takes the next rung or
+is refused by its trust or profile (T-2317). `podvm run` with no tier
+flag never takes the machine tier, so the `selected:` line of `podvm
+doctor` does not change. `--podvm-mem` sizes the virtual machine, as QEMU's `-m` does,
 and the guest kernel keeps a part of it: `MemTotal` is 85 % of 256M,
 92 % of 512M and 95 % of 1G (T-1849). The least value is 256M: a guest
 of 256M booted, a guest of 64M ended before the payload, and 128M is not

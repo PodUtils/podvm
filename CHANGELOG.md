@@ -8,6 +8,23 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: a box on a KVM host with no QEMU takes `machine/kvm`, and `inspect` of a guest gives its size, 2026-12-10
+
+Record: T-2317, done; T-2309, partial.
+Deployed: not deployed; no version change.
+
+- `podvm box` and the `box` lines of `podvm doctor` count the pinned
+  static QEMU of the store where `/dev/kvm` opens and the host has no
+  QEMU. A new box on `machine/kvm` fetches it before the guest starts,
+  with the lines of `podvm run`. Where the fetch fails, the line of
+  `machine/kvm` names the failed fetch, and the box takes the next rung
+  or is refused by its trust (exit 79) or its profile (exit 80).
+- The `selected:` line of `podvm doctor` does not change: `podvm run`
+  with no tier flag never takes the machine tier.
+- `podvm inspect` of a guest of the machine tier gives docker's
+  `HostConfig.Memory` (bytes) and `HostConfig.NanoCpus`; a container
+  gives null for both. The record of a machine keeps `cpus`.
+
 ### Added: the profile of a box, `--kernel` and `--allow-emulation`, exit 80, 2026-12-10
 
 Record: T-2312 (PodUtils/podvm#783), partial; T-2272, T-2307.

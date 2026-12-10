@@ -215,6 +215,10 @@ pub(super) fn container_fields(
         ("HostConfig", String::new()),
         ("HostConfig.Binds", go(super::mounts::binds_json(&mounts))),
         ("HostConfig.Tmpfs", go(super::mounts::tmpfs_json(&mounts))),
+        // TODO/cli.md T-2309: a guest of the machine tier gives its size
+        // (`target::fields`); a container record keeps none.
+        ("HostConfig.Memory", "-".into()),
+        ("HostConfig.NanoCpus", "-".into()),
         // TODO/machine.md T-1968: each `--tmpfs` with a limit, as memory.
         ("Tmpfs", crate::run::tmpfs::words(&c.env).join(",")),
         // TODO/cli.md T-2053 (OQ-07): what `exec` into the running

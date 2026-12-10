@@ -868,11 +868,11 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2314](cli.md) | P2 | S | none | cli | done | The findings of the seventeenth outside pass (2026-12-09, the candidate `ec2fa04e`) |
 | [T-2315](deps.md) | P1 | M | none | deps | partial | Take podcrates `v0.92.0` |
 | [T-2316](cli.md) | P2 | S | none | cli | done | `-u` refuses a static payload where the range holds the ids and pod-enter drops to them |
-| [T-2317](cli.md) | P2 | S | none | cli | open | A box in a fresh `HOME` on a KVM host takes the namespace rung: the ladder counts no QEMU that `run` would fetch |
+| [T-2317](cli.md) | P2 | S | none | cli | done | A box in a fresh `HOME` on a KVM host takes the namespace rung: the ladder counts no QEMU that `run` would fetch |
 
 ## Counts
 
-803 entries: 33 open, 60 partial, 8 blocked, 702 done.
+803 entries: 32 open, 60 partial, 8 blocked, 703 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -883,9 +883,9 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 306 | 330 |
-| P2 | 22 | 32 | 4 | 262 | 320 |
+| P2 | 21 | 32 | 4 | 263 | 320 |
 | P3 | 10 | 5 | 4 | 58 | 77 |
-| **All** | 33 | 60 | 8 | 702 | 803 |
+| **All** | 32 | 60 | 8 | 703 | 803 |
 
 ## Work order
 

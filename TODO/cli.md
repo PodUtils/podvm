@@ -8667,6 +8667,8 @@ The table test of the size (each fact, the caps, a host below the floor); on a K
 
 **Amended (2026-12-10), the KVM run.** On a fleet machine (Debian 13, kernel 6.12, AMD EPYC 7663, KVM; request #822) at `5c1cb4c`, as uid 1000 with a release `podvm`, a fresh `HOME` and `podvm doctor --fetch` first (4 CPUs, 12 GiB): a new box on `machine/kvm` prints "size 3 CPUs, 8438 MiB", and in the guest `nproc` gives 3 and `MemTotal` 8 364 336 kB (8168 MiB: the guest kernel keeps about 270 MiB). `podvm inspect` of the box shows no CPU count and no memory (its `HostConfig` has only `Binds` and `Tmpfs`), so the clause of `inspect` does not hold yet. Remaining: `inspect` of the size of a guest, and the items above.
 
+**Amended (2026-12-10), `inspect` of a guest.** The keeper of a guest writes the `-m` and the `-smp` of the emulator into the record of the machine before the boot (`machine::detach::note_size`, also on the path of a saved state); the record has `cpus` beside `memory_mib`, and a Windows or DOS machine writes its 2 vCPUs. `podvm inspect` of a guest gives docker's `HostConfig.Memory` (bytes) and `HostConfig.NanoCpus`, in the document and in `--format`; a container record keeps no size, so both are null there. The table `inspect_of_a_guest_gives_its_memory_and_cpus` pins it. On a fleet machine with KVM (request #824, under T-2317), a new box on `machine/kvm` printed "size 3 CPUs, 8436 MiB", the guest gave `nproc` 3, and `podvm inspect` gave `"Memory":8845787136,"NanoCpus":3000000000` (8436 MiB, 3 CPUs); `--format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'` printed `8845787136 3000000000`. The clause of `inspect` holds. Remaining: `[caps]` of `~/.config/podvm/config.toml`, the check of swap, zswap and earlyoom (PodUtils/podvm#716), and one vCPU for a utility box.
+
 
 # T-2310: The verbs of a box: up, new, attach, exec, ls, stop, start, rm and the rest
 
@@ -8811,7 +8813,7 @@ As uid 1000 with a range on a fleet machine, `podvm run --rm -u 1234 IMAGE /stat
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8827,8 +8829,12 @@ Count the store QEMU as available where `/dev/kvm` opens and the fetch is possib
 
 ## Decision
 
--
+The second form of the Approach: the ladder of a box counts the pinned store QEMU where the legs found no emulator (a skip with `ENOENT`), and `podvm box` fetches it before the make, not in `run -d`, so that a failed fetch changes the selection and not the make. A QEMU that the legs ran and that failed stays a failure; `PODVM_QEMU` is not counted, as podvm does not know its accelerators. `doctor` predicts the same rung and fetches nothing (the network is not tested, as for `machine_state`). The `selected:` line of `doctor` stays: it is the prediction of `podvm run` with no tier flag, and that run never takes the machine tier (`Selection::choose` of `pod-hostprobe` has no machine rung; the machine tier needs `--podvm-tier=machine`). The fix is podvm's own: `pod-hostprobe` measures what the host has, and the fetch is podvm's (T-1875), so no ask to podcrates.
 
 ## Prove
 
 On a KVM host with no QEMU on PATH, in a fresh `HOME`, `podvm box -- true` takes `machine/kvm` with no `doctor --fetch` first, and `podvm doctor --json` names `machine/kvm` for the box; with a dead proxy the box line names the failed fetch. The table test fails on the old code.
+
+## Done
+
+**Done (2026-12-10).** `crates/podvm/src/boxes/qemu.rs`: `lift` puts the QEMU of a run (`doctor::machine_state::qemu`: the store copy, or a fetch to come where the release pins one for this architecture) in place of the two emulator legs that found no emulator, with the accelerators of the pinned build (`kvm tcg`; the store copy lists `tcg mshv nitro kvm`); a fetch that failed or a host with no pin adds its cause to the reason of the emulator leg. `select::route_for` takes the lift; where the choice is a guest and the store has no QEMU, `podvm box` fetches it with `windows::tools::fetched` (the code and the lines of `run`), and where the fetch fails, the selection runs again on the measured legs. `doctor` lifts the same rows for its `box` lines. The table `a_box_counts_the_store_qemu_that_it_fetches` (14 rows: `/dev/kvm` opens or not; QEMU on PATH, in the store as measured or from a cache before the fetch, fetchable, no pin, a failed fetch, a QEMU that ran and failed; trusted and untrusted) passes, and fails on the old code at row 2 (`Namespace` for a store copy that the cached legs did not see). On a fleet machine (Debian 13, kernel 6.12, 4 CPUs, 12 GiB, KVM; request #824, released) as uid 1000 with a release `podvm` of this tree, no QEMU on PATH and a fresh `HOME`: `podvm doctor --json` gave `machine/kvm` (grade `hardware_vm`, `--podvm-tier=machine`) for each of the eight `box` answers, and `selected` `namespace`; `podvm box --image mirror.gcr.io/library/alpine:3.20 -- sh -c 'nproc; grep MemTotal /proc/meminfo'` with no `doctor --fetch` printed "the store has no QEMU; podvm fetches the static QEMU 11.1.3 ...", then "new box on the rung machine (grade hardware_vm); size 3 CPUs, 8436 MiB", `3` and `MemTotal: 8362296 kB`, exit 0. In a second fresh `HOME` with the image pulled first and `HTTPS_PROXY=http://127.0.0.1:9`: the box printed "the store copy of QEMU: ... could not reach the proxy 127.0.0.1:9 ...", and "new box on the rung namespace (grade cooperative_only); machine/kvm: ... the fetch of the store QEMU failed: ..." (exit 0); `--trust untrusted` exited 79 and `--kernel own` exited 80, each with the failed fetch in the line of `machine/kvm`. Each box was removed with `podvm box rm` (exit 0), and `pgrep -a qemu` was empty after each guest. On the cloud host (root, no `/dev/kvm`): a box keeps the namespace rung with "machine/kvm: open(/dev/kvm, O_RDWR)=ENOENT".

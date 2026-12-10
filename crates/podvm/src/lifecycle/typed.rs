@@ -56,6 +56,9 @@ pub const CONTAINER_INSPECT_FIELDS: &[&str] = &[
     "HostConfig",
     "HostConfig.Binds",
     "HostConfig.Tmpfs",
+    // TODO/cli.md T-2309: the size of a guest of the machine tier.
+    "HostConfig.Memory",
+    "HostConfig.NanoCpus",
     "Tmpfs",
     "Exec.Mode",
     "Exec.Shares",
@@ -95,6 +98,8 @@ const NUMBERS: &[&str] = &[
     "Interpose.Emulated.clone",
     "Interpose.Emulated.procfs",
     "PodLink.Port",
+    "HostConfig.Memory",
+    "HostConfig.NanoCpus",
 ];
 
 /// The fields that are a time or a path, and null where the record has
@@ -224,7 +229,7 @@ pub(super) fn fields(text: &[(&'static str, String)], c: &Container) -> Vec<(&'s
                 "Tmpfs" => json!(crate::run::tmpfs::words(&c.env)), // T-1968
                 // TODO/cli.md T-2108: docker's mounts of the record.
                 "Mounts" => super::mounts::mounts_json(&mounts),
-                "HostConfig" => super::mounts::host_config(&mounts),
+                "HostConfig" => with_size(super::mounts::host_config(&mounts), text),
                 "HostConfig.Binds" => super::mounts::binds_json(&mounts),
                 "HostConfig.Tmpfs" => super::mounts::tmpfs_json(&mounts),
                 k if NUMBERS.contains(&k) => v.parse::<i64>().map_or(Value::Null, Value::from),
@@ -234,6 +239,26 @@ pub(super) fn fields(text: &[(&'static str, String)], c: &Container) -> Vec<(&'s
             (*k, value)
         })
         .collect()
+}
+
+/// docker's `HostConfig` with `Memory` (bytes) and `NanoCpus` of the text
+/// fields: a number, or null where the record has none (TODO/cli.md
+/// T-2309: only a guest of the machine tier keeps its size).
+fn with_size(mut host: Value, text: &[(&'static str, String)]) -> Value {
+    for (key, field) in [
+        ("Memory", "HostConfig.Memory"),
+        ("NanoCpus", "HostConfig.NanoCpus"),
+    ] {
+        let v = text
+            .iter()
+            .find(|(k, _)| *k == field)
+            .and_then(|(_, v)| v.parse::<i64>().ok())
+            .map_or(Value::Null, Value::from);
+        if let Some(o) = host.as_object_mut() {
+            o.insert(key.to_string(), v);
+        }
+    }
+    host
 }
 
 /// The text of `{{.X}}` where it is not the Go text of the value: `.State`

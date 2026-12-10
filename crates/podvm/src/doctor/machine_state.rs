@@ -139,8 +139,8 @@ pub(crate) fn standing(a: &Assessment, q: &Qemu) -> Standing {
 pub(crate) fn fetch_store(report: &mut super::Doctor) -> Option<String> {
     let mut failed = None;
     if pin_for_host().is_some() {
-        if let Err(code) = crate::windows::tools::ensure("doctor") {
-            failed = Some(format!("exit {code}, the line above names the cause"));
+        if let Err(why) = crate::windows::tools::fetched("doctor") {
+            failed = Some(why);
         }
     } else {
         eprintln!("podvm doctor: the store pins no QEMU for this host; --fetch fetches none");

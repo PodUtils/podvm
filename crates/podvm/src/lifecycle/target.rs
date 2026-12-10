@@ -137,6 +137,11 @@ pub(crate) fn fields(
         match *k {
             "LogPath" => *v = log.display().to_string(),
             "RootfsPath" => *v = "-".to_string(),
+            // TODO/cli.md T-2309: the `-m` and `-smp` of the guest.
+            "HostConfig.Memory" => *v = size_word(r.memory_mib.checked_mul(1 << 20)),
+            "HostConfig.NanoCpus" => {
+                *v = size_word(u64::from(r.cpus).checked_mul(1_000_000_000));
+            }
             "Contains" => {
                 *v = "a guest of its own kernel: its keeper ends the emulator".to_string()
             }
@@ -144,6 +149,13 @@ pub(crate) fn fields(
         }
     }
     (c, f)
+}
+
+/// The text of a size of a guest: the number, or a dash where the record
+/// has none (0) or the product does not fit.
+fn size_word(n: Option<u64>) -> String {
+    n.filter(|n| *n > 0 && i64::try_from(*n).is_ok())
+        .map_or_else(|| "-".to_string(), |n| n.to_string())
 }
 
 /// TODO/net.md T-2198: the stream sockets of a running Linux box, where its
@@ -361,5 +373,52 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(view(&old, false).id, "old");
+    }
+
+    /// TODO/cli.md T-2309: `inspect` of a guest gives the size of its
+    /// record as docker's `HostConfig.Memory` (bytes) and
+    /// `HostConfig.NanoCpus`, in the document and in `--format`; a record
+    /// with no size gives null, and a container record gives null too.
+    #[test]
+    fn inspect_of_a_guest_gives_its_memory_and_cpus() {
+        use serde_json::{json, Value};
+        let d = std::env::temp_dir().join(format!("podvm-t2309-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let s = podvm_image::Store::open(&d).unwrap();
+        let gib8 = 8438u64 << 20;
+        // (memory_mib, cpus, Memory, NanoCpus)
+        let table: [(u64, u32, Value, Value); 4] = [
+            (8438, 3, json!(gib8), json!(3_000_000_000u64)),
+            (512, 1, json!(512u64 << 20), json!(1_000_000_000u64)),
+            (4096, 0, json!(4096u64 << 20), Value::Null),
+            (0, 0, Value::Null, Value::Null),
+        ];
+        for (mib, cpus, memory, nano) in table {
+            let r = Record {
+                name: "b".into(),
+                flavor: "linux".into(),
+                memory_mib: mib,
+                cpus,
+                ..Default::default()
+            };
+            let (c, text) = fields(&s, &r);
+            let typed = super::super::typed::fields(&text, &c);
+            let doc = super::super::typed::document(&typed);
+            let row = format!("{mib} MiB, {cpus} CPUs");
+            assert_eq!(doc["HostConfig"]["Memory"], memory, "{row}");
+            assert_eq!(doc["HostConfig"]["NanoCpus"], nano, "{row}");
+            let plain = super::super::typed::plain(&c);
+            for (field, want) in [("Memory", &memory), ("NanoCpus", &nano)] {
+                let t = format!("{{{{json .HostConfig.{field}}}}}");
+                let got = crate::format::render_typed(&t, &typed, &plain).unwrap();
+                assert_eq!(got, want.to_string(), "{row}: {field}");
+            }
+        }
+        // A container record keeps no size.
+        let c = view(&Record::default(), false);
+        let typed = super::super::typed::fields(&super::super::container_fields(&s, &c), &c);
+        let doc = super::super::typed::document(&typed);
+        assert!(doc["HostConfig"]["Memory"].is_null() && doc["HostConfig"]["NanoCpus"].is_null());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

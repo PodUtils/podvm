@@ -299,6 +299,9 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     report.assets = rungs::assets(&facts);
     report.selected = Some(selected);
     // T-2307: the ladder of a box, from the same rows.
+    // T-2317: the ladder of a box counts the store QEMU that a box fetches.
+    let mut findings = findings;
+    crate::boxes::qemu::lift(&mut findings.rows, &qemu);
     let ladder = crate::boxes::rung::ladder(&findings, rungs::outside(&report.rungs));
     report.boxes = crate::boxes::select::answers(&ladder);
     if json {
@@ -456,7 +459,7 @@ fn examine_memfd_exec(chroot_ok: bool, probe: &podvm_enter::memfd::MemfdExec, re
 }
 
 mod ceiling;
-mod machine_state; // TODO/cli.md T-2291
+pub(crate) mod machine_state; // TODO/cli.md T-2291
 use ceiling::*;
 mod json; // TODO/cli.md T-2273
 pub(crate) mod rungs; // TODO/cli.md T-2273

@@ -13,6 +13,7 @@ fn windows_lifecycle_record_round_trips() {
         created: 1_794_700_000,
         lifetime: DEFAULT_LIFETIME_SECS,
         memory_mib: 512,
+        cpus: 2,
         keeper_pid: 41,
         keeper_start: 900,
         emulator_pid: 42,

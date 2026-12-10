@@ -17,6 +17,13 @@ use podvm_windows::tools::{self, Archive, Dest, Member};
 /// The store copy under its root, fetched where it is not complete.
 /// Prints one line before the fetch and one after, on stderr.
 pub(crate) fn ensure(verb: &str) -> Result<PathBuf, i32> {
+    fetched(verb).map_err(|_| EXIT_RUNTIME_ERROR)
+}
+
+/// [`ensure`] with the cause of a failure: the text after `podvm VERB: `
+/// of the line that it printed (TODO/cli.md T-2317: the line of a box
+/// names it).
+pub(crate) fn fetched(verb: &str) -> Result<PathBuf, String> {
     let root = tools::root();
     if tools::complete(&root) {
         return Ok(root);
@@ -33,13 +40,15 @@ pub(crate) fn ensure(verb: &str) -> Result<PathBuf, i32> {
     let done = fetch_all(&part);
     if let Err(why) = done {
         let _ = std::fs::remove_dir_all(&part);
-        eprintln!("podvm {verb}: the store copy of QEMU: {why}");
-        return Err(EXIT_RUNTIME_ERROR);
+        let line = format!("the store copy of QEMU: {why}");
+        eprintln!("podvm {verb}: {line}");
+        return Err(line);
     }
     let _ = std::fs::remove_dir_all(&root);
     std::fs::rename(&part, &root).map_err(|why| {
-        eprintln!("podvm {verb}: {}: {why}", root.display());
-        EXIT_RUNTIME_ERROR
+        let line = format!("{}: {why}", root.display());
+        eprintln!("podvm {verb}: {line}");
+        line
     })?;
     eprintln!(
         "podvm {verb}: the store copy of QEMU {} is in {}",

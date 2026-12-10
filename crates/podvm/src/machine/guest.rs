@@ -446,6 +446,8 @@ pub fn boot(r: &Request) -> i32 {
     arch::err_port(&mut argv, r.arch, serves.virtio_err); // T-2121, T-2269
     loopback::set_nic(&mut argv, r, &qemu); // TODO/machine.md T-2296
     with_cpus(&mut argv, r.cpus);
+    let mib = mem::size(r.verb, r.mem, &initrd, false); // TODO/cli.md T-2309
+    super::detach::note_size(mib, r.cpus.unwrap_or(1).max(1));
     with_balloon(&mut argv, r.arch, balloon);
     if let Err(e) = r.pvm.then(|| pvm_host::adjust_argv(&mut argv)).transpose() {
         let _ = std::fs::remove_dir_all(&dir);

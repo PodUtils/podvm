@@ -239,14 +239,35 @@ impl super::record::Spec {
 /// checks of incus and runsc ([`super::rung::Outside::measure`]), and the
 /// ladder. `Err` is [`EXIT_BELOW_TRUST`] or [`EXIT_OUTSIDE_PROFILE`]
 /// after the lines of the refusal.
+///
+/// T-2317: the ladder counts the pinned store QEMU ([`super::qemu::lift`]).
+/// With `fetch`, a guest whose store copy is not there yet fetches it now,
+/// with the lines of `run`; where the fetch fails, the selection runs again
+/// on the measured legs, with the failure in the reason of the emulator.
 pub fn route_for(
-    findings: &podvm_probe::Findings,
+    findings: &mut podvm_probe::Findings,
     store_root: Option<&std::path::Path>,
     spec: &super::record::Spec,
+    fetch: bool,
 ) -> Result<(Route, Ladder), i32> {
+    use crate::doctor::machine_state::{pin_for_host, qemu};
     let outside = super::rung::Outside::measure(store_root);
-    let ladder = super::rung::ladder(findings, outside);
-    match choose(&ladder, spec.policy()) {
+    let host = crate::qemu_choice::Host::here("PODVM_QEMU", podvm_probe::QEMU);
+    let measured = findings.rows.clone();
+    let q = qemu(&host, pin_for_host(), None);
+    super::qemu::lift(&mut findings.rows, &q);
+    let mut ladder = super::rung::ladder(findings, outside.clone());
+    let mut choice = choose(&ladder, spec.policy());
+    if fetch
+        && super::qemu::fetch_first(&choice, &q)
+        && let Err(why) = crate::windows::tools::fetched("box")
+    {
+        findings.rows = measured;
+        super::qemu::lift(&mut findings.rows, &qemu(&host, None, Some(&why)));
+        ladder = super::rung::ladder(findings, outside);
+        choice = choose(&ladder, spec.policy());
+    }
+    match choice {
         Choice::Take {
             route, degraded, ..
         } => {
@@ -269,7 +290,8 @@ pub fn route_for(
 /// `--allow-degraded` is given, or the profile asks for a kernel of its
 /// own, and the store has no record of the box `name` (a kept box is
 /// checked against its own rung in `keep::ready`). The probe runs now,
-/// as in `podvm doctor`, and reads no cache of the store.
+/// as in `podvm doctor`, and reads no cache of the store. It fetches no
+/// QEMU: a fetch that fails later refuses in the make (T-2317).
 pub fn precheck(name: &str, spec: &super::record::Spec) -> Result<(), i32> {
     let p = spec.policy();
     let trust = p.trust.minimum().is_some() && !p.allow_degraded;
@@ -282,7 +304,7 @@ pub fn precheck(name: &str, spec: &super::record::Spec) -> Result<(), i32> {
     {
         return Ok(());
     }
-    route_for(&podvm_probe::run(), root.as_deref(), spec).map(|_| ())
+    route_for(&mut podvm_probe::run(), root.as_deref(), spec, false).map(|_| ())
 }
 
 /// One `box` row of `podvm doctor`: the rung that a box of `trust` and

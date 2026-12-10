@@ -26,8 +26,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 * `podvm box` is on `main`: T-2307 partial (`--trust`, `--allow-degraded`,
   exit 79, and `doctor` names the rung of a box; the routes of incus and
   runsc remain), T-2312 done (`--kernel own|shared`, `--allow-emulation`,
-  exit 80; proven on a KVM fleet machine, request #822), T-2317 open (a box
-  in a fresh `HOME` does not count the store QEMU that `run` fetches), T-2308
+  exit 80; proven on a KVM fleet machine, request #822), T-2317 done (a box
+  counts and fetches the store QEMU on a KVM host; `inspect` of a guest
+  gives its memory and CPUs), T-2308
   done (the agent-box image of the pinned podos set, about 580 MiB at the
   first box; `--bundle DIR` offline), T-2316 done, T-2309 partial (the size from the host;
   COORD-332, #819, asks podcrates for the reader of the memory), T-2305 done (experiment 521 on KVM), T-2306,
@@ -69,8 +70,9 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 1. Read the gate run of `main` after this handoff. A red run that the
    record does not know is first.
-2. The rest of T-2315 (#806 ask 1), T-2317, and `inspect` of the size of
-   a guest (T-2309).
+2. The rest of T-2315 (#806 ask 1: COORD-333, #823). Take podcrates
+   `v0.93.0` when it is tagged (the retry of `pivot_root` for uid 0, #809
+   ask 2; the frame filter, #796; the writers of `/etc/hosts`, #815).
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
    then T-2131 and T-2301).

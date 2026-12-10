@@ -25,6 +25,7 @@ mod podos_check;
 #[cfg(test)]
 mod podos_tests;
 pub(crate) mod profile; // TODO/cli.md T-2312
+pub(crate) mod qemu; // TODO/cli.md T-2317
 mod record; // TODO/cli.md T-2306
 pub(crate) mod rung;
 pub(crate) mod select; // TODO/cli.md T-2307
@@ -70,8 +71,12 @@ whose isolation grade meets the trust: machine/kvm with
 chroot, userland) with no tier flag. TCG (--podvm-tier=machine with no
 /dev/kvm) needs --allow-emulation. podvm box does not take PVM (no
 route yet), incus (its verbs do not reach an instance yet), runsc (run
--d does not take it) or UML (no launcher). One line on stderr names the
-box, its rung and its isolation grade. The command runs with `podvm
+-d does not take it) or UML (no launcher). Where /dev/kvm opens and the
+host has no QEMU, machine/kvm counts the pinned static QEMU of the
+store, and podvm box fetches it before the guest starts, with the lines
+of `podvm run`; where the fetch fails, the ladder names the failed fetch
+and the box takes the next rung or is refused by its trust or profile.
+One line on stderr names the box, its rung and its isolation grade. The command runs with `podvm
 exec`: -i, and -t where stdin and stdout are terminals.
 
 Trust: trusted (the default) takes each grade. untrusted asks for the

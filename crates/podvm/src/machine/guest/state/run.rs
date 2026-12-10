@@ -304,6 +304,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 balloon: c.balloon,
                 net: super::super::loopback::Net::of(c.qemu, &r.env),
             };
+            crate::machine::detach::note_size(meta.mem_mib << 20, r.cpus.unwrap_or(1).max(1)); // T-2309
             let argv = line(r, c.accel, meta.mem_mib << 20, c.kernel, &paths);
             let warm = Warm {
                 mode: Mode::Load { qmp: qmp.clone() },
@@ -353,6 +354,7 @@ pub fn run(r: &Request, c: &Ctx) -> Outcome {
                 balloon: c.balloon,
                 net: super::super::loopback::Net::of(c.qemu, &r.env),
             };
+            crate::machine::detach::note_size(mem, r.cpus.unwrap_or(1).max(1)); // T-2309
             let argv = line(r, c.accel, mem, c.kernel, &paths);
             let warm = Warm {
                 mode: Mode::Save {

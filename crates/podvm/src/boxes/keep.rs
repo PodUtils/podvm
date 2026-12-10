@@ -236,9 +236,10 @@ fn make(
         eprintln!("podvm box: {e}");
         EXIT_RUNTIME_ERROR
     };
-    let findings = crate::run::probe_cache::findings("box", store);
-    // T-2307: the rung under the trust of the spec, or exit 79.
-    let (route, ladder) = super::select::route_for(&findings, Some(store.root()), spec)?;
+    let mut findings = crate::run::probe_cache::findings("box", store);
+    // T-2307: the rung under the trust of the spec, or exit 79. T-2317:
+    // a guest fetches the store QEMU here, before the provision.
+    let (route, ladder) = super::select::route_for(&mut findings, Some(store.root()), spec, true)?;
     let spec = &sized(spec, route);
     // T-2308: the agent-box image of the pinned podos set, loaded once.
     if spec.image == super::podos::IMAGE {

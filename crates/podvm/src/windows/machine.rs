@@ -23,6 +23,9 @@ const START_WAIT: Duration = Duration::from_secs(20);
 /// QMP `quit` (docker gives 10 s).
 const STOP_GRACE: Duration = Duration::from_secs(10);
 
+/// The vCPUs of a Windows or DOS guest.
+const CPUS: u32 = 2;
+
 /// The plan of the machine in `dir`: each per-machine file is in it.
 fn plan_of(r: &Record, dir: &Path, accel: Accel) -> Plan {
     let (code, _) = super::plan::firmware();
@@ -62,7 +65,7 @@ fn plan_of(r: &Record, dir: &Path, accel: Accel) -> Plan {
         serial: dir.join("serial.log"),
         monitor: machines::socket(&machines::root(), &r.name),
         memory_mib: r.memory_mib,
-        cpus: 2,
+        cpus: CPUS,
         emu_args: Vec::new(),
         options,
     }
@@ -207,6 +210,7 @@ fn create(verb: &str, image: &str, want: &Want) -> Result<String, i32> {
         memory_mib: mem
             .map(|m| m / (1 << 20))
             .unwrap_or(if flavor == "dos" { 512 } else { 4096 }),
+        cpus: CPUS,
         forwards: publish.join(","),
         // A DOS or ValidationOS guest has no NIC: `none` is its state.
         net: if want.net_none && flavor == "desktop" {
