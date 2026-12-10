@@ -61,4 +61,4 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 2. The rest of T-2315 (above), its COORD and the closes.
 3. The rest of the work order of `TODO/PROGRESS.md` (T-2265, T-2269
    criterion 4, T-2219, T-2272 and its children, T-2275, T-2285, T-2286,
-   T-2303, T-2304, then T-2131 and T-2301).
+   T-2303, then T-2131 and T-2301).

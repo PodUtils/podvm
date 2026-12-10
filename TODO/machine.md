@@ -9970,7 +9970,7 @@ On a host with no `/dev/kvm` where `podvm run --podvm-tier=runsc` is refused (a 
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9995,3 +9995,8 @@ Experiment 479 passes in five `kvm.yml` runs (`only=incus`) in a row, with podvm
 **Amended (2026-12-09), pass 1 of 5.** `kvm.yml` run 48362924836 (`only=incus`, `5ee4116`, with the check and the new event of `podvm update --cpus`) passed experiment 479 and experiment 520.
 
 **Amended (2026-12-10), passes 2 and 3 of 5.** `kvm.yml` run 48369075626 (`only=incus`, `ec2fa04`) and run 48452156235 (`only=incus`, `54c61cd`) passed experiment 479 (and experiment 520 in the second). Two more passes in a row remain.
+
+## Done
+
+**Done (2026-12-10).** Experiment 479 passed in five `kvm.yml` runs (`only=incus`) in a row, with podvm alone sending the new events of `podvm update --cpus` (`incus/update_cpu.rs`): runs 48362924836 (`5ee4116`), 48369075626 (`ec2fa04`), 48452156235 (`54c61cd`), 48467157546 (`6c19786`) and 48470472570 (`577dde5`). The experiment keeps its strict poll of 30 s and does not repair the count.
+

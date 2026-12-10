@@ -855,7 +855,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 | [T-2301](machine.md) | P2 | L | none | machine | open | A gVisor systrap rung (`--podvm-tier gvx`) for hosts with no KVM where runsc cannot start |
 | [T-2302](enter.md) | P3 | S | none | machine | done | The incus and machine tiers give a user of the image no `HOME`, and `exec` ignores the user of the run |
 | [T-2303](cli.md) | P2 | S | none | cli | partial | The runsc and unkernel tiers take seven flags of `run` and do not apply them |
-| [T-2304](machine.md) | P3 | S | none | machine | open | Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times |
+| [T-2304](machine.md) | P3 | S | none | machine | done | Experiment 479 sees two CPUs after `limits.cpu=1` of a running incus instance, at times |
 | [T-2305](cli.md) | P2 | M | none | cli | done | `podvm box -- CMD` and `podvm box`: a box that stays, named from the directory |
 | [T-2306](cli.md) | P2 | L | none | cli | partial | The store of a box: the record of its spec, its state and its data |
 | [T-2307](cli.md) | P2 | M | none | cli | partial | The rung of a box and its isolation grade: each rung, `--trust` and exit 79 |
@@ -871,7 +871,7 @@ See [entry closure](RULES.md#5-entry-closure) for their use.
 
 ## Counts
 
-802 entries: 36 open, 61 partial, 8 blocked, 697 done.
+802 entries: 35 open, 61 partial, 8 blocked, 698 done.
 
 Counted from the rows above by
 `./target/x86_64-unknown-linux-musl/release/podvm-count` and asserted
@@ -883,8 +883,8 @@ the gate. A number here that disagrees with the rows cannot reach a commit.
 | P0 | 0 | 0 | 0 | 76 | 76 |
 | P1 | 1 | 23 | 0 | 306 | 330 |
 | P2 | 24 | 33 | 4 | 258 | 319 |
-| P3 | 11 | 5 | 4 | 57 | 77 |
-| **All** | 36 | 61 | 8 | 697 | 802 |
+| P3 | 10 | 5 | 4 | 58 | 77 |
+| **All** | 35 | 61 | 8 | 698 | 802 |
 
 ## Work order
 
