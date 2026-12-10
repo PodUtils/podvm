@@ -3075,7 +3075,7 @@ a second run fetches nothing; `sh scripts/dev/checks.sh` passes.
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -3117,9 +3117,9 @@ The cut belongs to podcrates; podvm keeps its calls of `pod_services::get` until
 400 000 bytes under 9 693 720 on the cloud host, and the tests of the
 callers of `pod_services` pass.
 
-## Blocker
+## Done
 
-`pod-services` links each built-in service where a consumer calls `get`, and the crate is podcrates' code. COORD-298 (PodUtils/podvm#745, `(to podcrates)`) asks for a link of only the services that a consumer reads. Clears when a podcrates tag carries it.
+**Partial (2026-12-10, T-2315).** podcrates `v0.92.0` gives the handles `pod_services::id::NAME` (PodUtils/podvm#745). `35630d160` (branch `t2315`) moves each call of `pod_services::get` in the binary to a handle: `images.rs`, `machine/guest/kernel.rs`, `kernel_arm64.rs`, `kernel_podos.rs`, `qemu_store.rs`, `profile/tools.rs`, `unkernel/bundle.rs`, `unkernel/node.rs`, `assets/static_pkgs.rs` (each caller gives the handle), `run/foreign/emulator.rs`, `lifecycle/emulate.rs` and `runsc/pinned.rs`; the tests keep `all` and `get`, and `podvm-measure` is a binary of its own. No crate of podcrates that the binary links calls `get`, `all`, `of_kind` or `of_party`. The release `podvm` with the three interposer objects (cloud host): 9 705 920 bytes at the bump, 9 320 896 bytes with the handles (-385 024); 9 591 232 at `686def2`. The Prove asks for 9 293 720 or less (400 000 under 9 693 720): 27 176 bytes short, because the binary grew after 2026-12-03 (an estimate: the services that podvm still reads hold the rest). Remaining: `./experiments/110-bloat-delta.sh ci` on the commit, and the call that lowers `CEILING_BYTES` with the measured delta.
 
 # T-2235: Use the shipped v0.87.0 items
 
@@ -3444,7 +3444,7 @@ Proof on the cloud host (x86_64, no `/dev/kvm`): `cargo fmt --all --check` 0; `c
 **Milestone:** none
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -3456,7 +3456,7 @@ The release notes of podcrates are its file docs/releases/v0.92.0.md at the tag 
 
 ## Approach
 
-Bump each `pod-*` dependency to `v0.92.0` and handle each breaking change. Use what each ask of #808 gave and remove podvm's second copy: the handles of `pod_services::id::NAME` and the cut of the services that podvm links (#745, T-2203); the private scratch directory of the probe (#762, `crates/podvm-probe/src/scratch.rs`); the range of `ns_subid` with no range of the launcher (#794, the routes of T-2220 and T-2279); the outcome of the `/proc` step of pod-enter (#806: `isolation::Proc` from the outcome, `run/proc_mount.rs` goes). Take the QEMU pin of #811 and run the Prove of T-2296. Measure the size against the ceiling. Write the COORD issue `(to podcrates)` of the take, and a comment on PodUtils/podcrates#328 with the commit (the section "Takes" asks for it).
+Bump each `pod-*` dependency to `v0.92.0` and handle each breaking change. Use what each ask of #808 gave and remove podvm's second copy: the handles of `pod_services::id::NAME` and the cut of the services that podvm links (#745, T-2203); the private scratch directory of the probe (#762, the module `scratch` of `podvm-probe`); the range of `ns_subid` with no range of the launcher (#794, the routes of T-2220 and T-2279); the outcome of the `/proc` step of pod-enter (#806: `isolation::Proc` from the outcome, `run/proc_mount.rs` goes). Take the QEMU pin of #811 and run the Prove of T-2296. Measure the size against the ceiling. Write the COORD issue `(to podcrates)` of the take, and a comment on PodUtils/podcrates#328 with the commit (the section "Takes" asks for it).
 
 ## Decision
 
@@ -3465,3 +3465,24 @@ Bump each `pod-*` dependency to `v0.92.0` and handle each breaking change. Use w
 ## Prove
 
 The gate of the commit passes with its size step; `podvm doctor` reads `host-loopback` of the store QEMU as accepted; `kvm.yml` (`only=guest`) runs experiment 444 with the store QEMU; #745, #762, #794, #806, #808 and #811 close with the commit as evidence.
+
+## Done
+
+**Partial (2026-12-10).** On branch `t2315` (the lead fills the commits of `main`): `f9ff11484` moves each `pod-*` dependency, both `Cargo.lock` files and `issue-sync.yml` to `v0.92.0` (`7af2aed`); serde, serde_core and serde_derive go to 1.0.230 (crates.io yanked 1.0.229); `adoption/podvm/` of the tag has no patch. `35630d160` takes the handles of `pod-services`. The breaking changes of the notes:
+
+* `pod_enter::Plan` gained `proc` and `userns_range`: each literal adds `ProcMode::Fresh` and `None` (the behaviour before). `Child` gained `proc`, `terminal` and `reap`: podvm builds no `Child`. `NsMount::pid`: podvm builds no `NsMount`.
+* `pod_hostprobe::Settings::scratch`: `None`. `ladder::Assessed::isolation`: `None` in the one test literal.
+* `pod_services::all` gives references: only the tests call it. `pod_release`: `Tool::dir_in` replaces the copy `dir_in` of `unkernel/bundle.rs` (PodUtils/podvm#789 ask 3). podvm's strip of `./` in `static_pkgs::pin` stays: the member path also joins a path of the store.
+* `podos-kernels` is `podos-20261208-22f8048`: the three files of the unkernel bundle keep their SHA-256 and length; the test of the release follows it.
+* `pod-enter` binds the host's `/proc` at `EACCES` too, with no PID namespace: `run/proc_mount.rs::decide` takes the rule (a payload gets the bind at `EPERM` or `EACCES` with no PID namespace, also host root; a PID namespace never binds), so `PODVM_PROC=require` does not stop a run that gets the bind. The table test has the new rows.
+* No other item touches podvm: `pod-relay`, `pod-ws`, `pod-relay-serve`, `pod-derp`, `pod-iroh`, `pod-release::manifest`, `pod-guest::modloop::Fault` have no literal or exhaustive match in podvm.
+
+The asks of #808:
+
+* PodUtils/podvm#745 (T-2203): each `pod_services::get` of the binary is a handle `pod_services::id::NAME`; a wrong id is a build error. The release `podvm` with the three interposer objects (cloud host): 9 591 232 bytes at `686def2`, 9 705 920 at the bump (+114 688), 9 320 896 with the handles (-385 024 against the bump; -270 336 against `686def2`); 929 104 bytes under the ceiling of 10 250 000. The strings of the services that podvm does not read are gone from the binary.
+* PodUtils/podvm#762 (T-2250): the module `scratch` of `podvm-probe` and its sweep are removed; the census makes its nodes in a private directory of `/tmp` and names a node that stays.
+* PodUtils/podvm#811 (T-2296): `podos-qemu` and `podos-qemu-system` are `podos-20261209-fdc1262`. The second table of the store QEMU (`podvm-windows/src/tools.rs`) takes the new release, the archive and the binary of `qemu-system-x86_64`; `qemu-img` and the data keep their pins. `podvm doctor --fetch` on the cloud host first found that the URL macro of that table still named the old release (sha256 mismatch), which the commit fixes; see T-2296 for the doctor line.
+* PodUtils/podvm#794 (T-2220, T-2279): not on the branch. Problem: pod-enter `v0.92.0` nests the lock namespace for `ns_subid`, for a caller of uid 0 of a namespace that maps the ids, and for a join, so the routes of podvm (`launcher::refusal`, the `unlocked` test of `launcher::range_route`, `launcher::ids_after_range`, `run/user_ns.rs::by_interposer` and the `PODVM_IDENTITY` drop) are second guards. Approach: remove them in one commit, then the Prove of T-2279 as uid 1000 with a range (a setuid-root probe prints `euid=1234` for a plain, a `--read-only`, an overlay and a static run), on a fleet machine; the cloud host is root with no range.
+* PodUtils/podvm#806 (T-2285, T-2287): in part. The bind rule is on the branch (above). Problem: pod-enter writes the banner before the fork and gives `Child::proc` after the exec, so the banner and `PODVM_PROC=require` cannot read the outcome, and the probe of `run/proc_mount.rs` stays for them. Approach: (1) set `isolation::Proc` from `Child::proc` for `--report`, `inspect` (the launcher writes it to the record) and the end of a foreground run; (2) for the banner and `require`, either ask podcrates for an outcome before the banner (a pre-fork check or a banner callback), or take `ProcMode::Auto`, which drops the PID namespace on a refused fresh proc (a call of the owner, T-1930). `colab.yml` must run on the commit: a root caller with no PID namespace now gets the bind.
+
+Proof on the cloud host (x86_64, root, no `/dev/kvm`), at the tree of the record commit: `cargo fmt --all --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0; `cargo test --workspace --no-fail-fast` 0 (with the three interposer objects); `cargo test --release -p podvm --test cli_contract` 0; the release `podvm` is 9 320 896 bytes, no PT_INTERP; `podvm doctor --fetch` reads `host-loopback=off` of the store QEMU as accepted (T-2296). A first run of the tests failed 5 tests that pinned the old releases (the unkernel bundle, the store QEMU twice, the table of `podvm-windows`) and one path in the record; the record commit fixes each. Remaining: the gate of the commit with its size step; `colab.yml`; `kvm.yml` (`only=guest`) with experiment 444 and the store QEMU; #794 and #806 as above; the COORD `(to podcrates)` of the take and the comment on PodUtils/podcrates#328.

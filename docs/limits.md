@@ -436,9 +436,9 @@ Read [PROGRESS](../TODO/PROGRESS.md) for current verification.
 - The `/proc` of the namespace rung (T-2285): pod-enter mounts a fresh
   proc on the `/proc` of the image. A host can refuse each fresh proc
   (the AppArmor profile of a Google Colab runtime gives `EACCES`). The
-  bind of the host's `/proc` replaces it only for a payload in a user
-  namespace with no PID namespace, and only at `EPERM` (podcrates
-  `v0.90.0`). Before the entry, `run`, `run -d` and `create` mount a fresh
+  bind of the host's `/proc` replaces it at `EPERM` and at `EACCES` for an
+  entry with no PID namespace; an entry with a PID namespace never binds
+  (podcrates `v0.92.0`, PodUtils/podvm#806). Before the entry, `run`, `run -d` and `create` mount a fresh
   proc in a child with the namespaces of the entry. Where the payload
   would get no `/proc`, the run goes on with one line that names the errno
   and the cause (PodUtils/podvm#798: "behaviour unchanged, plus the

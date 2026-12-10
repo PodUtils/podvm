@@ -7,12 +7,12 @@ start.
 
 ## State
 
-801 entries: 38 open, 59 partial, 9 blocked, 695 done.
+801 entries: 37 open, 61 partial, 8 blocked, 695 done.
 
 * The newest release is `v0.2.0-beta.44` (2026-12-09). [CHANGELOG](../CHANGELOG.md)
   holds what each release ships, with its known gaps. COORD-291 (#738) tells
   podrunner what it delivers.
-* podvm takes the crates of PodUtils/podcrates at `v0.91.0` (T-2297). A change of
+* podvm takes the crates of PodUtils/podcrates at `v0.92.0` (T-2315). A change of
   moved code goes to podcrates as a COORD issue.
 * KVM is free (the owner, 2026-11-09). Probe `/dev/kvm` on the current host.
   `kvm.yml` (T-1682) gives a hosted runner with it, and `arm.yml` a hosted

@@ -8,6 +8,26 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Changed: podcrates `v0.92.0`, 2026-12-10
+
+Record: T-2315 (PodUtils/podcrates#328), partial; T-2203, T-2250, T-2285, T-2296.
+Deployed: not deployed; no version change.
+
+- The store QEMU is the release `podos-20261209-fdc1262` of PodUtils/podos.
+  Its `-netdev user` accepts `host-loopback=off`, so the default NIC of a
+  machine guest no longer reaches the loopback of the host
+  (PodUtils/podvm#811).
+- podvm links only the services of `pod-services` that it reads
+  (`pod_services::id::NAME`, PodUtils/podvm#745). The release `podvm` is
+  270 336 bytes smaller than at `686def2` on the cloud host.
+- The census of `podvm probe` makes its device nodes in a private
+  directory of `/tmp` and names a node that stays; podvm's own sweep of
+  `/tmp` is removed (PodUtils/podvm#762).
+- pod-enter binds the host's `/proc` at `EACCES` too, where the entry has
+  no PID namespace. podvm says "no /proc", and `PODVM_PROC=require` stops
+  the run, only where the payload gets no `/proc` (PodUtils/podvm#806).
+- serde 1.0.230 in the locks.
+
 ### Added: `podvm box logs`, `restart` and `cp`, 2026-12-10
 
 Record: T-2310 (PodUtils/podvm#783), partial.
