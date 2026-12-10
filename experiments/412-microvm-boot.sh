@@ -22,8 +22,11 @@
 #      host's loopback: podvm rewrites `http_proxy` of 127.0.0.1 to the
 #      forward 10.0.2.101 (T-2296), busybox wget goes there, and the proxy
 #      answers with the URL that it got.
+#  5b. the same listener on the host's 127.0.0.1 gives the guest no
+#      answer at 10.0.2.2 (host-loopback=off, T-2296), and the guest
+#      reaches http://example.com.
 #   6. `-v HOSTDIR:/workspace` (T-1723): the guest reads a host file
-#      there, the banner says that the volume is a 9p mount, a file that
+#      there, the banner of --verbose says that the volume is a 9p mount, a file that
 #      the guest writes there is on the host after the run, and `-w` in the
 #      volume works. A second volume with `:ro` refuses a write with EROFS.
 #   7. stderr comes back apart from stdout: `echo out; echo err >&2`
@@ -140,14 +143,28 @@ sleep 1
 timeout 300 "$PB" run --podvm-tier=machine -e "http_proxy=http://127.0.0.1:$PORT" "$ALPINE" \
 	wget -q -O- http://podvm-412.invalid/through-the-proxy >"$WORK/c5.out" 2>"$WORK/c5.err"
 rc=$?
-kill "$pp" 2>/dev/null; wait "$pp" 2>/dev/null
 { echo ""; echo "== 5. the guest network"; echo "exit              $rc"; sed 's/^/  /' "$WORK/c5.out"; grep -v "machine tier: a guest" "$WORK/c5.err" | sed 's/^/  /'; } >>"$REPORT"
 [ "$rc" -eq 0 ] || { note "5: wanted exit 0, got $rc"; fail=1; }
 grep -qx "proxied http://podvm-412.invalid/through-the-proxy" "$WORK/c5.out" || { note "5: the proxy did not answer the guest"; fail=1; }
 
-# Clause 6: a volume is a 9p mount of the host directory (T-1723).
+# Clause 5b: the default NIC does not reach the host's loopback (T-2296,
+# host-loopback=off): the same listener on 127.0.0.1 gives the guest no
+# answer at 10.0.2.2, and the guest still reaches the internet.
+timeout 300 "$PB" run --podvm-tier=machine "$ALPINE" sh -c \
+	"wget -q -T 3 -O- http://10.0.2.2:$PORT/loopback; echo loop=\$?; wget -q -T 20 -O /dev/null http://example.com; echo net=\$?" \
+	>"$WORK/c5b.out" 2>"$WORK/c5b.err"
+rc=$?
+kill "$pp" 2>/dev/null; wait "$pp" 2>/dev/null
+{ echo ""; echo "== 5b. the host's loopback"; echo "exit              $rc"; sed 's/^/  /' "$WORK/c5b.out"; grep -v "machine tier: a guest" "$WORK/c5b.err" | sed 's/^/  /'; } >>"$REPORT"
+[ "$rc" -eq 0 ] || { note "5b: wanted exit 0, got $rc"; fail=1; }
+grep -q "^proxied" "$WORK/c5b.out" && { note "5b: the guest reached the host's loopback at 10.0.2.2"; fail=1; }
+grep -qx "loop=0" "$WORK/c5b.out" && { note "5b: a GET of 10.0.2.2 succeeded"; fail=1; }
+grep -qx "net=0" "$WORK/c5b.out" || { note "5b: the guest did not reach http://example.com"; fail=1; }
+
+# Clause 6: a volume is a 9p mount of the host directory (T-1723). The
+# notice of a 9p volume comes only under --verbose (T-2290).
 mkdir -p "$WORK/ws" "$WORK/ro" && echo host-file >"$WORK/ws/in.txt"
-timeout 300 "$PB" run --podvm-tier=machine -v "$WORK/ws:/workspace" -v "$WORK/ro:/ro:ro" -w /workspace "$ALPINE" \
+timeout 300 "$PB" run --verbose --podvm-tier=machine -v "$WORK/ws:/workspace" -v "$WORK/ro:/ro:ro" -w /workspace "$ALPINE" \
 	sh -c 'cat in.txt; echo guest > out.txt && echo wrote; touch /ro/x 2>&1; true' >"$WORK/c6.out" 2>"$WORK/c6.err"
 rc=$?
 { echo ""; echo "== 6. a volume"; echo "exit              $rc"; sed 's/^/  /' "$WORK/c6.out" "$WORK/c6.err"; } >>"$REPORT"
