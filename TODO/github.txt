@@ -683,7 +683,7 @@
 791 issue closed
 792 issue open
 793 issue open
-794 issue open
+794 issue closed
 795 issue closed
 796 issue open
 797 issue closed

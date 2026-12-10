@@ -690,7 +690,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #791 | COORD-318: podvm takes zig 0.17.1 (to static-pkgs) | closed (2026-12-09: PodUtils/static-pkgs#32 lists the take) | T-2277 |
 | #792 | study, research & learn from https://github.com/urunc-dev/urunc | open | T-2282 |
 | #793 | runsc tier: "starting sandbox: creating process: out of memory" on Google Colab runtimes (AppArmor denies fresh procfs) | open | T-2281, T-2301 |
-| #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | open | T-2279, T-2220 |
+| #794 | COORD-319: pod-enter: a nested lock namespace where the range maps the ids, so a setuid-root file cannot give euid 0 over the mounts (to podcrates) | closed (podcrates `v0.92.0` nests the lock; podvm removed its guards, T-2279 done; a setuid-root probe gives `euid=1234` on a fleet machine as uid 1000 with a range, request #820) | T-2279, T-2220 |
 | #795 | COORD-320: QEMU of podos: an option of -netdev user that sets disable_host_loopback of libslirp (to podos) | closed (2026-12-09: podos-20261208-22f8048 has `host-loopback`; podvm uses it in `86abdc3` and `ac9a40b`, T-2296; the pin of the store QEMU is #811) | T-2283, T-2296 |
 | #796 | COORD-321: a filter of the frames of a guest that refuses the loopback and the addresses of the host on a user-mode network (to podcrates); podcrates gives it an entry (PodUtils/podcrates#323) | open | T-2283 |
 | #797 | COORD-322: pod-enter: the payload of a new session gets the default SIGHUP (to podcrates) | closed (2026-12-09: taken with podcrates `v0.91.0` in `61b597bc`, T-2297; COORD-326, #810) | T-2278 |
