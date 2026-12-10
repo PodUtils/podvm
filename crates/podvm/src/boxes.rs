@@ -25,6 +25,7 @@ mod rung;
 #[cfg(test)]
 mod tests;
 mod verbs; // TODO/cli.md T-2310
+mod verbs_more;
 #[cfg(test)]
 mod verbs_tests;
 
@@ -99,6 +100,9 @@ ENV. A refusal is one line and exit 125, before the store opens.
   stop    stop a box; podvm box start starts it again
   start   start a box
   rm      remove a box and its record
+  logs    print the log of a box (-f, --tail N)
+  restart stop a box and start it again
+  cp      copy a file between the host and a box (NAME:PATH or :PATH)
 
 `podvm box VERB --help` prints the usage of VERB. The help and a bad flag
 make no file.

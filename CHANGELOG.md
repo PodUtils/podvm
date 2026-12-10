@@ -8,6 +8,14 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: `podvm box logs`, `restart` and `cp`, 2026-12-10
+
+- `podvm box logs [NAME] [-f] [--tail N]` runs `podvm logs` for the box;
+  `podvm box restart [NAME]` stops a box that runs and starts it, and
+  clears the reason of a stop by its user; `podvm box cp SRC DST` runs
+  `podvm cp` with one side `NAME:PATH` or `:PATH`, and refuses a box that
+  `podvm box stop` stopped (TODO/cli.md T-2310).
+
 ### Added: `.podvm.toml`, the configuration of a repository for `podvm box`, 2026-12-09
 
 Record: T-2274 (PodUtils/podvm#785), partial.
