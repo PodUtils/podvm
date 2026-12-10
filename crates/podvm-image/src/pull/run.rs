@@ -49,6 +49,11 @@ pub fn pull(
     let endpoint = reference.endpoint().to_string();
     let repository = reference.repository.clone();
 
+    // ---------------------------------------------------------- the manifest
+    let top = client.manifest(&endpoint, &repository, &reference.manifest_selector())?;
+    // TODO/cli.md T-2319 (QA-B45-05): announced after the registry gave the
+    // manifest, as docker does: a name that does not resolve prints no
+    // line of a pull.
     let _ = writeln!(
         out,
         "{}: Pulling from {repository}",
@@ -57,9 +62,6 @@ pub fn pull(
             .clone()
             .unwrap_or_else(|| reference.manifest_selector())
     );
-
-    // ---------------------------------------------------------- the manifest
-    let top = client.manifest(&endpoint, &repository, &reference.manifest_selector())?;
     let parsed = Fetched::parse(&top.bytes, Some(&top.media_type))?;
 
     // ⭐ `resolved` is what the REFERENCE resolved to, and it is the value

@@ -60,9 +60,9 @@ line.
 pub const LS_USAGE: &str = "\
 usage: podvm disk ls [-q]
 
-Lists the disks of the store: NAME, SIZE (bytes), USED (the bytes on the
-host) and IN USE (yes where a run holds the disk). A disk of a PATH is
-not in the list.
+Lists the disks of the store: NAME, SIZE (the size of the disk), USED
+(the space on the host) and IN USE (yes where a run holds the disk). A
+disk of a PATH is not in the list.
 
   -q, --quiet  print the names only
   -h, --help   print this usage and exit 0
@@ -333,24 +333,7 @@ fn ls(root: &Path, quiet: bool) -> i32 {
             return EXIT_RUNTIME_ERROR;
         }
     };
-    let mut text = String::new();
-    if !quiet {
-        text.push_str(&format!(
-            "{:<24} {:>16} {:>16} {}\n",
-            "NAME", "SIZE", "USED", "IN USE"
-        ));
-    }
-    for e in &list {
-        if quiet {
-            text.push_str(&format!("{}\n", e.name));
-        } else {
-            let used = if e.in_use { "yes" } else { "no" };
-            text.push_str(&format!(
-                "{:<24} {:>16} {:>16} {used}\n",
-                e.name, e.size, e.used
-            ));
-        }
-    }
+    let text = listing(&list, quiet);
     match std::io::stdout().write_all(text.as_bytes()) {
         Ok(()) => 0,
         Err(e) => {
@@ -358,6 +341,27 @@ fn ls(root: &Path, quiet: bool) -> i32 {
             EXIT_RUNTIME_ERROR
         }
     }
+}
+
+/// The text of `disk ls`: the names alone with `-q`, else docker's
+/// aligned columns with the sizes of `images` and `system df`
+/// (TODO/cli.md T-2319, QA-B45-07).
+fn listing(list: &[Entry], quiet: bool) -> String {
+    if quiet {
+        return list.iter().map(|e| format!("{}\n", e.name)).collect();
+    }
+    let mut rows = vec![["NAME", "SIZE", "USED", "IN USE"]
+        .map(String::from)
+        .to_vec()];
+    for e in list {
+        rows.push(vec![
+            e.name.clone(),
+            podvm_image::space::mib(e.size),
+            podvm_image::space::mib(e.used),
+            if e.in_use { "yes" } else { "no" }.to_string(),
+        ]);
+    }
+    crate::images::table(&rows)
 }
 
 /// Remove the disk `word` of the store, under its exclusive lock.

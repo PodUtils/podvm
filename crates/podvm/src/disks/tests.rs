@@ -99,6 +99,18 @@ fn a_disk_of_the_store_goes_from_create_to_rm() {
         (list[0].name.as_str(), list[0].size, list[0].in_use),
         ("d1", 64 << 20, false)
     );
+    // TODO/cli.md T-2319 (QA-B45-07): aligned columns with human sizes;
+    // `-q` gives the names alone.
+    let text = listing(&list, false);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("NAME   SIZE  "), "{text}");
+    assert!(lines[1].starts_with("d1     64.0 MiB  "), "{text}");
+    assert_eq!(lines[0].find("USED"), lines[1].find(&used_of(&list[0])));
+    assert!(
+        lines[0].ends_with("   IN USE") && lines[1].ends_with("no"),
+        "{text}"
+    );
+    assert_eq!(listing(&list, true), "d1\n");
     let held = data::lock(&file, true).unwrap().unwrap();
     assert!(entries(&root).unwrap()[0].in_use);
     let e = rm(&root, "d1").unwrap_err();
@@ -111,4 +123,8 @@ fn a_disk_of_the_store_goes_from_create_to_rm() {
     let e = rm(&root, "d1").unwrap_err();
     assert!(e.contains("the store has no disk d1"), "{e}");
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+fn used_of(e: &Entry) -> String {
+    podvm_image::space::mib(e.used)
 }

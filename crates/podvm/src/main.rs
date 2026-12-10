@@ -363,9 +363,9 @@ fn probe(args: &[String]) -> i32 {
     }
 
     let findings = podvm_probe::run();
+    podvm_image::probe_cache::fresh::refresh("probe", &findings); // T-2319: the cache of `box`
     let mut selection = Selection::choose(&findings);
     crate::system::to_entered(&findings, &mut selection);
-
     // ⛔ The rung goes to stdout, the evidence to stderr. A payload's stdout is
     // data to whatever consumes it.
     let mut err = std::io::stderr().lock();

@@ -8840,3 +8840,44 @@ On a KVM host with no QEMU on PATH, in a fresh `HOME`, `podvm box -- true` takes
 ## Done
 
 **Done (2026-12-10).** `crates/podvm/src/boxes/qemu.rs`: `lift` puts the QEMU of a run (`doctor::machine_state::qemu`: the store copy, or a fetch to come where the release pins one for this architecture) in place of the two emulator legs that found no emulator, with the accelerators of the pinned build (`kvm tcg`; the store copy lists `tcg mshv nitro kvm`); a fetch that failed or a host with no pin adds its cause to the reason of the emulator leg. `select::route_for` takes the lift; where the choice is a guest and the store has no QEMU, `podvm box` fetches it with `windows::tools::fetched` (the code and the lines of `run`), and where the fetch fails, the selection runs again on the measured legs. `doctor` lifts the same rows for its `box` lines. The table `a_box_counts_the_store_qemu_that_it_fetches` (14 rows: `/dev/kvm` opens or not; QEMU on PATH, in the store as measured or from a cache before the fetch, fetchable, no pin, a failed fetch, a QEMU that ran and failed; trusted and untrusted) passes, and fails on the old code at row 2 (`Namespace` for a store copy that the cached legs did not see). On a fleet machine (Debian 13, kernel 6.12, 4 CPUs, 12 GiB, KVM; request #824, released) as uid 1000 with a release `podvm` of this tree, no QEMU on PATH and a fresh `HOME`: `podvm doctor --json` gave `machine/kvm` (grade `hardware_vm`, `--podvm-tier=machine`) for each of the eight `box` answers, and `selected` `namespace`; `podvm box --image mirror.gcr.io/library/alpine:3.20 -- sh -c 'nproc; grep MemTotal /proc/meminfo'` with no `doctor --fetch` printed "the store has no QEMU; podvm fetches the static QEMU 11.1.3 ...", then "new box on the rung machine (grade hardware_vm); size 3 CPUs, 8436 MiB", `3` and `MemTotal: 8362296 kB`, exit 0. In a second fresh `HOME` with the image pulled first and `HTTPS_PROXY=http://127.0.0.1:9`: the box printed "the store copy of QEMU: ... could not reach the proxy 127.0.0.1:9 ...", and "new box on the rung namespace (grade cooperative_only); machine/kvm: ... the fetch of the store QEMU failed: ..." (exit 0); `--trust untrusted` exited 79 and `--kernel own` exited 80, each with the failed fetch in the line of `machine/kvm`. Each box was removed with `podvm box rm` (exit 0), and `pgrep -a qemu` was empty after each guest. On the cloud host (root, no `/dev/kvm`): a box keeps the namespace rung with "machine/kvm: open(/dev/kvm, O_RDWR)=ENOENT".
+
+# T-2319: The findings of the eighteenth outside pass (2026-12-10, the candidate `9a072f9`)
+
+**Source:** the eighteenth outside pass (the report of the lead, outside-pass-2026-12-10.md of docs/history); PodUtils/podvm#827
+**Category:** cli
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The pass found no P0 and no P1: two P2 findings and five P3 findings (QA-B45-01 to QA-B45-07, the report). After `usermod -aG kvm` of the caller, `podvm doctor` and `podvm probe` said that `/dev/kvm` opens, but `podvm box --trust untrusted` read `EACCES` from the probe cache and exited 79 (QA-B45-02). `podvm pull` of a name that does not resolve printed `y: Pulling from x` before its error (QA-B45-05). The header of `podvm disk ls` ran together, with sizes in bytes (QA-B45-07).
+
+## Premise
+
+The key of the probe cache (`pod_hostprobe::identity::ConfinementKey`, a crate of podcrates) has no part for the supplementary groups of the caller or the mode of `/dev/kvm`. A new group changes no part of the key, so the cache stayed. `podvm probe` without `--cached` measured and did not write the cache.
+
+## Approach
+
+Add a check of the KVM leg to the cache, in podvm: one `open(2)` of `/dev/kvm`. Where its answer is not the answer of the cache, the probe runs again. Make `podvm probe` write its answer to the cache. Fix QA-B45-05 and QA-B45-07 with a row in an existing test. Record the rest with a reason.
+
+## Decision
+
+The check of the KVM leg is one `open(2)` and not a part of the key: the key is a type of podcrates, and the groups and the mode of the node are two facts where the open is the one answer that the leg reads. A denial of the cache with a reason came after the open (`KVM_CREATE_VM failed`), so it counts as "opened". QA-B45-03: `podvm cp` has no route into a guest of the machine tier; `box cp` refuses such a box with one line that names the directory that the guest shares with the host. A copy through that directory on the host side is a gap (it needs a copy of a tree and of a tar stream on the host). QA-B45-04: the exit code 127 is correct; only the line differs. The fix belongs to the init script of the guest (`machine/guest/init.rs`, at the limit of 500 lines), and it stays open here.
+
+## Prove
+
+Each finding has a disposition in this entry; each fixed one has its test; `sh scripts/dev/checks.sh` passes.
+
+## Done
+
+**Done (2026-12-10).** The dispositions:
+
+- QA-B45-01, not a fault: the bump of the version comes at the release.
+- QA-B45-02, fixed: `probe_cache::resolve` compares the open of `/dev/kvm` now with the row `open(/dev/kvm, O_RDWR)` of the cache, and measures again where they differ, with the reason `the KVM leg changed: ...` (`crates/podvm-image/src/probe_cache/fresh.rs`). `podvm probe` writes its answer to the cache file of its entry. Test: `the_kvm_leg_of_the_cache_holds_only_where_the_open_gives_the_same_answer` (8 rows: `EACCES` then opened, `ENOENT` then opened, opened then `EACCES`, a denial after the open, a skip). Evidence (the cloud host, root, no `/dev/kvm`, a temporary `HOME`): `podvm probe` changed the mtime of `probe.json`; with the row of the cache set to `ok`, `podvm probe --cached` printed `measured now, because the KVM leg changed: open(/dev/kvm, O_RDWR) now gives ENOENT and the cached answer gives ok`, and the next one was served from the cache.
+- QA-B45-03, refused by name, gap recorded (see Decision): `podvm box cp` of a box of the machine tier exits 125 with `the box NAME runs on the machine tier, where podvm cp has no route into the guest; the guest shares DIR with this host at the same path: copy the file into it`. `podvm box cp --help` says so.
+- QA-B45-04, recorded (see Decision).
+- QA-B45-05, fixed: `pull` prints `TAG: Pulling from REPO` after the registry gave the manifest, as docker does. Test: `pull_the_fixture_then_pull_it_again_for_up_to_date` pulls a repository that the fixture does not serve first, and the pull writes no line.
+- QA-B45-06, not a fault: a missing operand is a refusal after the flags parsed, which is exit 1 by the published table (`podvm man`, GLOBAL; `EXIT_CLI_ERROR`) and docker's code for "requires at least 1 argument" (T-2250). 125 is the code of a bad flag. The table `a_missing_operand_and_a_global_flag_get_one_short_answer` holds each verb.
+- QA-B45-07, fixed: `podvm disk ls` prints docker's aligned columns with the sizes of `images` and `system df` (`64.0 MiB`); `-q` prints the names only. Test: `a_disk_of_the_store_goes_from_create_to_rm` checks the columns and `-q`.

@@ -41,7 +41,9 @@ directory (or the box of --name); the other is a path on the host, or `-`
 for a tar stream. A path with a slash before its first colon is a path on
 the host. A box that stopped by itself starts first. A box that podvm box
 stop stopped is refused with exit 125 and the line `start it with:
-podvm box start NAME`.
+podvm box start NAME`. A box of the machine tier is refused with exit
+125: its guest shares the directory of the box with this host, at the
+same path, so copy a file into that directory.
 
   --name NAME    the box of :PATH
   -r, --recursive  copy a directory tree
@@ -120,6 +122,17 @@ pub(super) fn cp(
         return Err(Fail::Code(no_box("cp", name)));
     };
     keep::ready(store, name, &r.dir, &r.spec, Want::Enter).map_err(Fail::Code)?;
+    // TODO/cli.md T-2319 (QA-B45-03): `podvm cp` has no route into a guest
+    // of the machine tier; the guest shares the directory of the box.
+    if keep::find(store, name, &r.dir)?.is_some_and(|k| k.rung == "machine") {
+        return Err(format!(
+            "the box {name} runs on the machine tier, where podvm cp has no route into \
+             the guest; the guest shares {} with this host at the same path: copy the \
+             file into it",
+            r.dir
+        )
+        .into());
+    }
     let mut argv = vec!["cp".to_string()];
     if recursive {
         argv.push("-r".into());

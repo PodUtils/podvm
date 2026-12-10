@@ -28,6 +28,8 @@ use podvm_probe::{identity, report};
 use crate::error::{Error, Result};
 use crate::store::Store;
 
+pub mod fresh; // TODO/cli.md T-2319 (QA-B45-02)
+
 pub const CACHE_FILE: &str = "probe.json";
 
 /// The cache file of a run in a mount namespace of its own (the user
@@ -168,8 +170,9 @@ pub fn resolve(store: &Store) -> Probe {
                         // ⛔ TODO/probe.md T-1746: `run` takes the rows and
                         // `self_exe` from the cache, so an answer of
                         // another build or another path of podvm is the
-                        // answer of another instrument too.
-                        another_build(&text)
+                        // answer of another instrument too. T-2319: and
+                        // the KVM leg, which the key does not cover.
+                        another_build(&text).or_else(|| fresh::kvm_moved(&text))
                     } else if diff == ["interpreter"] {
                         // ⛔ TODO/enter.md T-0506 point 5, and it is a DIFFERENT
                         // sentence: nothing about the confinement moved, the

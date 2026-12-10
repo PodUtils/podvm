@@ -34,6 +34,13 @@ fn pull_the_fixture_then_pull_it_again_for_up_to_date() {
     let policy = Policy::with_insecure(&[fx.endpoint.as_str()]);
     let platform = Platform::host();
 
+    // TODO/cli.md T-2319 (QA-B45-05): a pull that the registry does not
+    // answer with a manifest prints no line of a pull, as docker does.
+    let mut none = Vec::new();
+    let missing = format!("http://{}/nosuch/x:y", fx.endpoint);
+    assert!(pull(&store, &missing, &platform, &policy, &mut none).is_err());
+    assert!(none.is_empty(), "{:?}", String::from_utf8_lossy(&none));
+
     let mut out = Vec::new();
     let pulled = pull(&store, &want, &platform, &policy, &mut out)
         .expect("pull the T-1531 fixture end to end");

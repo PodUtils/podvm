@@ -8,6 +8,21 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Fixed: the findings of the eighteenth outside pass, 2026-12-10
+
+Record: T-2319.
+Deployed: not deployed; no version change.
+
+- The probe cache measures again where `/dev/kvm` now opens and the cache
+  says that it did not, or the reverse (a new group of the caller, a
+  module that loaded). `podvm box` then sees the KVM rung. `podvm probe`
+  writes its answer to the cache.
+- `podvm pull` prints `Pulling from` only after the registry gave the
+  manifest: a name that does not resolve prints its error line only.
+- `podvm disk ls` prints aligned columns with sizes such as `64.0 MiB`.
+- `podvm box cp` of a box of the machine tier exits 125 with one line
+  that names the directory that the guest shares with the host.
+
 ### Added: persistent data disks of the machine tier, 2026-12-10
 
 Record: T-2110 (PodUtils/podvm#712, requirement 1), partial.
