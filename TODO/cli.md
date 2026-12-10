@@ -8404,7 +8404,7 @@ The question of a caller is "which flags work on the tier that this host gives m
 **Milestone:** none
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8427,6 +8427,8 @@ For each of the seven flags on each of the two tiers: apply it where the tier ca
 `podvm run --rm --podvm-tier=runsc --hostname h mirror.gcr.io/library/alpine:3.20 hostname` prints `h` or exits 125 with the line, for each flag and tier; the table has no `d` cell for these flags on runsc and unkernel; the drift test passes.
 
 ## Done
+
+**Done (2026-12-10).** Each clause of the Prove holds on both tiers. runsc: `colab.yml` run 48339040812 (the Amended paragraph below). unkernel, on the cloud host (root, no `/dev/kvm`; `unkernel-oci` from `tools/unkernel-oci` with its npm modules in a temporary copy, `PODVM_UNKERNEL` set; podvm fetched the podos kernel and the static Node.js itself), release `podvm` 0.2.0-beta.44 of `main`: `--hostname h` prints `h` (and `/etc/hosts` has `127.0.0.1 h`), `--add-host foo:10.9.8.7` gives the line `10.9.8.7 foo` in `/etc/hosts`; `--ulimit nofile=512:512` and `--security-opt no-new-privileges` exit 125 with "--podvm-tier=unkernel takes no --ulimit or --security-opt: unkernel-oci does not set the limits or no_new_privs of the payload"; `--label a=b` and `--label-file` exit 125 with "--podvm-tier=unkernel takes no --label or --label-file: the run makes no record to hold them"; `--podvm-volume-base` exits 125 with its line. No flag is dropped. The drift test of the table passes in `cargo test`.
 
 **Partial (2026-12-09).** Each of the 14 pairs is applied or refused by name (exit 125).
 Applied on runsc: `--hostname` (`hostname` of the bundle, `/etc/hostname`
