@@ -711,7 +711,7 @@ Dependabot also opened #756 and #757: #756 landed in `25f5e7de`
 | #812 | A gVisor systrap rung (gvx) for hosts with no KVM where runsc cannot start (Colab-like): measured, and what it needs; PodUtils/static-pkgs#33 (patched `rungvx`), gfire-sigs/gvx#472 to #478 | open | T-2301, T-2281 |
 | #813 | [test machine] requested: the pty tests of T-2299 on an Incus container host, and KVM runs of the machine tier for T-2294 (USER with --podvm-init=image) | closed (released; Destroyed: eph-12091220-ab72, 2026-12-09) | T-2299, T-2294 |
 | #814 | COORD-328: pod_release::manifest lacks boot_requirements and the L1/L2 role names (to podcrates) | open | T-2134 |
-| #815 | COORD-329: a light writer of /etc/hosts and /etc/hostname for a tree (to podcrates) | open | T-2303 |
+| #815 | COORD-329: a light writer of /etc/hosts and /etc/hostname for a tree (to podcrates) | closed (podcrates `v0.93.0` gives `pod_rootfs::net::write_hosts` and `write_hostname`, taken in `f4be33b`: `write_tree` takes them, `hosts_text` removed; COORD-334, #825) | T-2303 |
 
 ## Messages whose title does not start with COORD-NNN
 
@@ -723,7 +723,7 @@ The sessions of other people wrote these messages with a title of their own. The
 | #335 | COORD-092 of Nemo-010: `store_exec` attributes an `EACCES` to the filesystem on a mount that is not noexec (to podcrates) | closed (podcrates@T-569 in podcrates `v0.43.0`, taken in `b0bb87f1`) | coord | none: podcrates@T-569 (PodUtils/podcrates#147)  |
 | #337 | COORD-093 of Nemo-010: the machine-tier refusal runs its legs together, and `probe` prints the verdict twice (to podcrates) | closed (podcrates@T-570 in podcrates `v0.43.0`, taken in `b0bb87f1`) | coord | none: podcrates@T-570 (PodUtils/podcrates#147)  |
 | #816 | [test machine] requested: the blind QA pass of the candidate of v0.2.0-beta.44, as uid 1000 with no checkout | closed (released: the issue closed on 2026-12-09, the machine eph-12091805-3d9b) | request | T-2314 |
-| #817 | COORD-330: two size cuts in podcrates for the release podvm (to podcrates) | open | coord | T-0910 |
+| #817 | COORD-330: two size cuts in podcrates for the release podvm (to podcrates) | closed (podcrates `v0.93.0` holds both cuts, taken in `35f759f`: one body of `flatten`, `ed25519-dalek` 3 and one copy of `curve25519-dalek`; the release binary 32 768 bytes smaller; COORD-334, #825) | coord | T-0910 |
 | #818 | COORD-331: podvm takes podcrates v0.92.0 (to podcrates) | open | coord | T-2315 |
 | #819 | COORD-332: a reader of the memory that a host leaves (to podcrates) | open | coord | T-2309 |
 | #820 | [test machine] requested: T-2279: the nested lock of podcrates v0.92.0 as uid 1000 with a range | closed (released: the issue closed on 2026-12-10) | request | T-2279 |
@@ -731,3 +731,5 @@ The sessions of other people wrote these messages with a title of their own. The
 | #822 | [test machine] requested: KVM halves of T-2307, T-2309 and T-2312 (podvm box on machine/kvm) | closed (released: the issue closed on 2026-12-10) | request | T-2307, T-2309, T-2312 |
 | #823 | COORD-333: pod-enter: the outcome of the /proc step before the banner (to podcrates) | open | coord | T-2285, T-2287, T-2315 |
 | #824 | [test machine] requested: podvm T-2317 and T-2309: a box in a fresh HOME on a KVM host takes machine/kvm with the store QEMU; inspect of a machine box gives its size | closed (released: the issue closed on 2026-12-10) | request | T-2317, T-2309 |
+
+| #825 | COORD-334: podvm takes podcrates v0.93.0 (to podcrates) | open | coord | T-2318 |

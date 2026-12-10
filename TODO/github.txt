@@ -704,9 +704,9 @@
 812 issue open
 813 issue closed
 814 issue open
-815 issue open
+815 issue closed
 816 issue closed
-817 issue open
+817 issue closed
 818 issue open
 819 issue open
 820 issue closed
@@ -714,3 +714,4 @@
 822 issue closed
 823 issue open
 824 issue closed
+825 issue open
