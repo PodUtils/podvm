@@ -8,12 +8,12 @@ Pitfalls that outlast a session are in [development](development.md#pitfalls).
 
 ## State (2026-12-10, midday)
 
-* `v0.2.0-beta.45` is cut on 2026-12-10 from the candidate `9a072f9` (its
-  gate, `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step
-  with 60 binaries and the eighteenth outside pass, T-2319, passed) and its
-  fixes; the version commit dispatches `release.yml`. If the release run
-  did not end green, its fault is the first task. `v0.2.0-beta.44` is the
-  release before it (release run 48391403680).
+* `v0.2.0-beta.45` is the newest release (2026-12-10, release run
+  48538777681, the tag on `1210219`; the nightly run on the tag 48540201143
+  passed). Its gate: the candidate `9a072f9` passed the gate,
+  `workloads.yml`, the nightly trial, `arm.yml`, the uid-1000 step (60
+  binaries) and the eighteenth outside pass (T-2319: no P0, no P1). Each
+  change after it is in the `## Unreleased` sections of `CHANGELOG.md`.
 * podvm takes podcrates `v0.93.0` (T-2318 done) after `v0.92.0` (T-2315 partial, on `main` since
   2026-12-10): the handles of `pod-services` (#745), the scratch of the
   census (#762), the store QEMU with `host-loopback` (#811, T-2296 done:
