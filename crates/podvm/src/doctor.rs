@@ -84,6 +84,9 @@ pub struct Doctor {
     pub boxes: Vec<crate::boxes::select::Answer>,
     /// The standing of the machine tier (T-2291).
     pub machine: Option<machine_state::Standing>,
+    /// The resolved configuration of a box in the current directory and
+    /// its line (TODO/cli.md T-2274, `boxes::layers::report`).
+    pub config: Option<(serde_json::Value, String)>,
 }
 
 impl Doctor {
@@ -182,6 +185,9 @@ impl Doctor {
         }
         for a in &self.boxes {
             out.push_str(&format!("{}\n", a.line()));
+        }
+        if let Some((_, line)) = &self.config {
+            out.push_str(&format!("{line}\n"));
         }
         for f in &self.fixes {
             out.push_str(&format!("fix: {f}\n"));
@@ -304,6 +310,9 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     crate::boxes::qemu::lift(&mut findings.rows, &qemu);
     let ladder = crate::boxes::rung::ladder(&findings, rungs::outside(&report.rungs));
     report.boxes = crate::boxes::select::answers(&ladder);
+    // T-2274: the configuration of a box in this directory.
+    let cwd = std::env::current_dir().and_then(std::fs::canonicalize).ok();
+    report.config = Some(crate::boxes::layers::report(cwd.as_deref()));
     if json {
         use std::io::Write;
         let written = serde_json::to_string_pretty(&report.json(&profile, strict))

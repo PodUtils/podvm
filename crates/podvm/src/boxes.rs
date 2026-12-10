@@ -14,6 +14,7 @@
 //! operand return before podvm opens the store, so they make no file and
 //! no directory (`tests/box_verb.rs`).
 
+mod caps; // TODO/cli.md T-2274
 mod config; // TODO/cli.md T-2274
 mod config_paths;
 #[cfg(test)]
@@ -22,6 +23,7 @@ mod data; // TODO/cli.md T-2306
 #[cfg(test)]
 mod data_tests;
 mod keep;
+pub(crate) mod layers; // TODO/cli.md T-2274
 mod name;
 mod podos; // TODO/cli.md T-2308
 mod podos_check;
@@ -34,10 +36,14 @@ pub(crate) mod rung;
 pub(crate) mod select; // TODO/cli.md T-2307
 #[cfg(test)]
 mod select_tests;
+mod setup; // TODO/cli.md T-2274
 mod size; // TODO/cli.md T-2309
 #[cfg(test)]
 mod tests;
 mod usage;
+mod user; // TODO/cli.md T-2274, T-2309
+#[cfg(test)]
+mod user_tests;
 mod verbs; // TODO/cli.md T-2310
 mod verbs_data;
 mod verbs_more;
@@ -72,6 +78,8 @@ pub struct Args {
     pub allow_emulation: bool,
     /// `--bundle DIR` (TODO/cli.md T-2308).
     pub bundle: Option<String>,
+    /// `--trust-repo` (TODO/cli.md T-2274): run `[setup]` of the file.
+    pub trust_repo: bool,
 }
 
 /// What the arguments ask for.
@@ -191,15 +199,15 @@ pub(super) fn args_of(verb: &str, usage: &str, args: &[String]) -> Result<Option
                     EXIT_FLAG_ERROR
                 })?);
             }
-            "--allow-degraded" | "--allow-emulation" => {
+            "--allow-degraded" | "--allow-emulation" | "--trust-repo" => {
                 if inline.is_some() {
                     eprintln!("podvm {verb}: {flag} takes no value");
                     return Err(EXIT_FLAG_ERROR);
                 }
-                if flag == "--allow-degraded" {
-                    a.allow_degraded = true;
-                } else {
-                    a.allow_emulation = true;
+                match flag {
+                    "--allow-degraded" => a.allow_degraded = true,
+                    "--trust-repo" => a.trust_repo = true,
+                    _ => a.allow_emulation = true,
                 }
             }
             other => return Err(crate::parity::no_arm(verb, other)),
@@ -279,9 +287,16 @@ pub(super) fn take(a: Args, mode: Mode) -> i32 {
             return EXIT_RUNTIME_ERROR;
         }
     };
-    // T-2274: the file is read and checked before the store opens, so a
+    // T-2274: the files are read and checked before the store opens, so a
     // refusal makes no file and no box.
-    let loaded = match config_paths::load(std::path::Path::new(&dir)) {
+    let user = match user::load() {
+        Ok(u) => u.as_ref(),
+        Err(e) => {
+            eprintln!("podvm {verb}: {e}");
+            return EXIT_RUNTIME_ERROR;
+        }
+    };
+    let loaded = match config_paths::load(std::path::Path::new(&dir), user) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("podvm {verb}: {e}");
@@ -291,6 +306,9 @@ pub(super) fn take(a: Args, mode: Mode) -> i32 {
     if let Some(l) = &loaded {
         for note in &l.repo.notes {
             eprintln!("podvm {verb}: {}: {note}", l.file);
+        }
+        if l.repo.setup.is_some() && !(a.trust_repo || l.trusted) {
+            eprintln!("podvm {verb}: {}", setup::not_asked(&l.file));
         }
     }
     let named = a
@@ -347,6 +365,8 @@ pub(super) fn take(a: Args, mode: Mode) -> i32 {
                 trust: want.trust,
                 allow_degraded: want.allow_degraded,
                 profile: want.profile,
+                // T-2274: a call with no opt-in asks for no `[setup]`.
+                setup: kept.setup.clone().filter(|_| want.setup.is_some()),
                 ..kept.clone()
             };
             if let Some(l) = &loaded
@@ -396,6 +416,8 @@ fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
             cpus: l.repo.cpus,
             base: l.base.clone(),
             config: Some(l.file.clone()),
+            // T-2274: `[setup]` only with the opt-in of the caller.
+            setup: l.repo.setup.clone().filter(|_| a.trust_repo || l.trusted),
             ..record::Spec::default()
         },
     };

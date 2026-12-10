@@ -9,9 +9,11 @@
 //!   each key outside the schema is refused by name, as in a profile
 //!   (`profile::values`);
 //! * each key of the schema of the issue that this podvm does not take yet
-//!   ([`LATER`]: `extends`, `[setup]`, `[remote]` and others) is refused by
-//!   name, so that no file gets less than it asks for in silence; a
-//!   `[setup]` thus never runs;
+//!   ([`LATER`]: `[remote]`, `setup.script` and others) is refused by
+//!   name, so that no file gets less than it asks for in silence;
+//! * `[setup]` runs in the box, never on the host, and only with the
+//!   opt-in of the caller (`setup.rs`); `extends` names a profile of the
+//!   user's own file (`user.rs`), never a file of the repository;
 //! * `[caps]` is ignored with one line: a repository cannot set a ceiling
 //!   of the host;
 //! * the image and the name cannot start with `-`, and each value goes to
@@ -38,7 +40,13 @@ pub const MAX_ENV: usize = 256;
 /// The longest value of a variable, an image or a path, in bytes.
 pub const MAX_VALUE: usize = 4096;
 
-const TOP: &[&str] = &["schema", "name", "os", "box", "env", "limits", "caps"];
+/// The keys at the top of a `.podvm.toml`.
+pub const TOP: &[&str] = &[
+    "schema", "name", "extends", "os", "box", "env", "limits", "setup", "caps",
+];
+/// The tables of a layer under the file of a repository: the defaults and
+/// each profile of the user's `config.toml` (`user.rs`).
+pub const LAYER: &[&str] = &["os", "box", "env", "limits"];
 const OS: &[&str] = &["image"];
 const BOX: &[&str] = &[
     "siblings",
@@ -55,9 +63,8 @@ const LIMITS: &[&str] = &["memory", "cpus"];
 /// The keys of the schema of PodUtils/podvm#785 that this podvm does not
 /// take yet (TODO/cli.md T-2274, its remaining clauses).
 pub const LATER: &[&str] = &[
-    "extends",
-    "setup",
     "remote",
+    "setup.script",
     "os.podos",
     "os.digest",
     "os.kernel",
@@ -101,13 +108,27 @@ pub struct Repo {
     pub persist: Option<Vec<String>>,
     /// `box.persist_size`, in bytes.
     pub persist_size: Option<u64>,
+    /// `extends`: the name of a profile of the user's `config.toml`.
+    pub extends: Option<String>,
+    /// `[setup]` (TODO/cli.md T-2274, `setup.rs`): it runs only with the
+    /// opt-in of the caller.
+    pub setup: Option<super::setup::Setup>,
     /// The lines of what podvm ignored.
     pub notes: Vec<String>,
 }
 
 /// Read the bytes of a `.podvm.toml`. `Err` is the line of the refusal,
-/// with no path: the caller puts it first.
+/// with no path: the caller puts it first. The loader reads the table
+/// and its layers (`config_paths::load`); the tests read one file.
+#[cfg(test)]
 pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
+    of_table(&table(bytes)?, TOP, "a .podvm.toml")
+}
+
+/// The table of the bytes of a file of podvm (`.podvm.toml` or the
+/// user's `config.toml`): UTF-8 of at most [`MOST`] bytes, TOML, with
+/// `schema = 1`.
+pub fn table(bytes: &[u8]) -> Result<Table, String> {
     if bytes.len() as u64 > MOST {
         return Err(format!("the file holds more than {MOST} bytes"));
     }
@@ -117,35 +138,42 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
         .parse::<Table>()
         .map_err(|e| format!("no TOML: {}", e.message()))?;
     match t.get("schema") {
-        Some(Value::Integer(SCHEMA)) => {}
-        Some(Value::Integer(n)) => {
-            return Err(format!(
-                "`schema = {n}`: this podvm reads only `schema = {SCHEMA}`"
-            ));
-        }
-        Some(other) => {
-            return Err(format!(
-                "`schema` must be the integer {SCHEMA}, not {}",
-                article(other)
-            ));
-        }
-        None => return Err(format!("the file has no `schema = {SCHEMA}`")),
+        Some(Value::Integer(SCHEMA)) => Ok(t),
+        Some(Value::Integer(n)) => Err(format!(
+            "`schema = {n}`: this podvm reads only `schema = {SCHEMA}`"
+        )),
+        Some(other) => Err(format!(
+            "`schema` must be the integer {SCHEMA}, not {}",
+            article(other)
+        )),
+        None => Err(format!("the file has no `schema = {SCHEMA}`")),
     }
-    later(&t)?;
-    only_in(&t, "", TOP, "a .podvm.toml")?;
+}
+
+/// Read a table of the schema: `top` names the keys it may hold at the
+/// top, and `whole` names it in the line of an unknown key.
+pub fn of_table(t: &Table, top: &[&str], whole: &str) -> Result<Repo, String> {
+    later(t)?;
+    only_in(t, "", top, whole)?;
     let mut r = Repo::default();
-    if t.contains_key("caps") {
+    if t.contains_key("caps") && top == TOP {
         r.notes.push(
             "`[caps]` is ignored: a file of a repository cannot set a ceiling of the host"
                 .to_string(),
         );
     }
-    r.name = string(&t, "", "name")?.map(name).transpose()?;
-    if let Some(os) = want_table(&t, "os")? {
+    r.name = string(t, "", "name")?.map(name).transpose()?;
+    r.extends = string(t, "", "extends")?
+        .map(super::user::profile_name)
+        .transpose()?;
+    r.setup = want_table(t, "setup")?
+        .map(super::setup::parse)
+        .transpose()?;
+    if let Some(os) = want_table(t, "os")? {
         only_in(os, "os", OS, "")?;
         r.image = string(os, "os", "image")?.map(image).transpose()?;
     }
-    if let Some(b) = want_table(&t, "box")? {
+    if let Some(b) = want_table(t, "box")? {
         only_in(b, "box", BOX, "")?;
         r.siblings = bounded(strings(b, "box", "siblings")?, "box.siblings")?
             .into_iter()
@@ -179,13 +207,13 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
         r.siblings.dedup();
         r.mounts.dedup();
     }
-    if let Some(e) = want_table(&t, "env")? {
+    if let Some(e) = want_table(t, "env")? {
         only_in(e, "env", ENV, "")?;
         if let Some(set) = want_table(e, "set")? {
             r.env = env(set)?;
         }
     }
-    if let Some(l) = want_table(&t, "limits")? {
+    if let Some(l) = want_table(t, "limits")? {
         only_in(l, "limits", LIMITS, "")?;
         r.memory = number(l, "limits", "memory", &crate::number::MEMORY)?;
         r.cpus = number(l, "limits", "cpus", &crate::number::CPUS)?;
@@ -352,7 +380,7 @@ fn env(set: &Table) -> Result<Vec<(String, String)>, String> {
 /// A number of `limits` or `box`, a string or an integer, through its
 /// rule of `crate::number` (the rule of `run --memory`, `run --cpus` or
 /// `disk create --size`).
-fn number(
+pub(super) fn number(
     l: &Table,
     table: &str,
     key: &str,
@@ -362,7 +390,7 @@ fn number(
         None => return Ok(None),
         Some(Value::String(s)) => s.clone(),
         Some(Value::Integer(n)) => n.to_string(),
-        Some(Value::Float(f)) if key == "cpus" => f.to_string(),
+        Some(Value::Float(f)) if key.ends_with("cpus") => f.to_string(),
         Some(other) => {
             return Err(format!(
                 "`{table}.{key}` must be a string or a number, not {}",

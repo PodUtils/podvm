@@ -31,10 +31,11 @@ use serde_json::{json, Value};
 /// Schema 4 (T-2312) adds `kernel_policy` and `allow_emulation`; a record
 /// of schema 1 to 3 has the profile `shared` with no emulation. Schema 5
 /// (T-2306) adds `persist`, `persist_size` and `data`; a record of
-/// schema 1 to 4 has no data.
-pub const SCHEMA: u64 = 5;
+/// schema 1 to 4 has no data. Schema 6 (T-2274) adds `setup`; a record of
+/// schema 1 to 5 has none.
+pub const SCHEMA: u64 = 6;
 /// The schemas that this podvm reads.
-const READS: [u64; 5] = [1, 2, 3, 4, SCHEMA];
+const READS: [u64; 6] = [1, 2, 3, 4, 5, SCHEMA];
 /// The largest record that podvm reads, in bytes.
 pub const MOST: u64 = 64 * 1024;
 /// The most files of `boxes/` that `ls` reads.
@@ -100,6 +101,8 @@ pub struct Spec {
     pub persist: Vec<String>,
     /// `box.persist_size`: the bytes of each new data disk.
     pub persist_size: Option<u64>,
+    /// `[setup]` where the caller asked for it at the make (T-2274).
+    pub setup: Option<super::setup::Setup>,
 }
 
 impl Spec {
@@ -159,6 +162,9 @@ impl Record {
             "persist": self.spec.persist,
             "persist_size": self.spec.persist_size,
             "data": self.data.map(super::data::Kind::word),
+            "setup": self.spec.setup.as_ref().map(|s| json!({
+                "run": s.run, "needs": s.needs, "timeout": s.timeout,
+            })),
             "created": self.created,
             "stopped_reason": self.stopped.map(Stopped::word),
         });
@@ -325,11 +331,22 @@ fn extra(v: &Value, dir: &str, shown: &str) -> Result<Spec, String> {
         Some(_) => return Err(format!("{shown}: \"persist\" is not a list")),
     };
     s.persist_size = number("persist_size")?;
+    s.setup = match v.get("setup") {
+        None | Some(Value::Null) => None,
+        Some(o) => Some(setup_of(o).map_err(|e| format!("{shown}: \"setup\" {e}"))?),
+    };
     s.memory = number("memory")?;
     s.cpus = number("cpus_milli")?;
     s.base = text("volume_base")?;
     s.config = text("config")?;
     Ok(s)
+}
+
+/// The `[setup]` of a record, through the checks of `setup::parse`.
+fn setup_of(o: &Value) -> Result<super::setup::Setup, String> {
+    let text = serde_json::from_value::<toml::Table>(o.clone())
+        .map_err(|_| "is not an object of run, needs and timeout".to_string())?;
+    super::setup::parse(&text)
 }
 
 /// The path of the record of `name` under the root of the store.

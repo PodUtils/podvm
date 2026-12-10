@@ -4,9 +4,9 @@
 pub(crate) const USAGE: &str = "\
 usage: podvm box [--name NAME] [--image IMAGE] [--bundle DIR] [--trust TRUST]
                  [--allow-degraded] [--kernel KERNEL] [--allow-emulation]
-                 [-- COMMAND [ARG...]]
+                 [--trust-repo] [-- COMMAND [ARG...]]
        podvm box up | new | attach | ls | stat | exec | stop | start | rm | logs
-                 | restart | cp | volumes | rebuild [OPTIONS]
+                 | restart | cp | volumes | rebuild | provision [OPTIONS]
 
 Runs COMMAND in the box of the current directory, or /bin/sh where no
 COMMAND is given. The exit code is the exit code of COMMAND.
@@ -76,6 +76,7 @@ the boot) returns its own error, and podvm box tries no other rung.
   --allow-emulation
                  admit an emulated guest: tcg, machine/pvm, uml (default:
                  off, or box.allow_emulation of .podvm.toml)
+  --trust-repo   run the [setup] of .podvm.toml in a new box
   -h, --help     print this usage and exit 0
 
 The podos set: the default image comes from the podos release that
@@ -123,13 +124,18 @@ for a guest, a disk for a container) are refused with one line and exit
 
 .podvm.toml: podvm box reads the file in the current directory, or in
 the nearest parent up to the root of the git repository (the first
-directory with .git). Flags go over the file, and the file goes over the
-defaults. The record of the box keeps the spec of its make, and a kept
-box keeps that spec. The file is UTF-8 of at most 64 KiB, and each key
-outside this schema is refused:
+directory with .git). The layers, the highest first: the flags, the
+file, the profiles of its extends chain, the defaults of the user's
+config.toml, the defaults of podvm; [caps] of the user's config.toml
+clamps the size that comes out. A table merges key by key (env.set by
+variable); a list replaces the list below it. The record of the box
+keeps the spec of its make, and a kept box keeps that spec. The file is
+UTF-8 of at most 64 KiB, and each key outside this schema is refused:
 
   schema = 1                     required
   name = \"NAME\"                  the name of the box (--name goes over it)
+  extends = \"PROFILE\"            the [profile.PROFILE] of the user's
+                                 config.toml under the file
   [os] image = \"IMAGE\"           the image (--image goes over it)
   [box] mounts = [\"PATH\"]        paths under the directory of the file
   [box] siblings = [\"NAME\"]      directories beside it; an absent one is
@@ -141,13 +147,50 @@ outside this schema is refused:
   [box] allow_emulation = true   admit an emulated guest
   [box] persist = [\"~\", \"target\"] the data of the box (default [\"~\"])
   [box] persist_size = \"8g\"      the bytes of each new data disk
+  [setup] run = [\"CMD\"]          commands for sh -c in a new box, with
+                                 --trust-repo only
+  [setup] needs = [\"PROG\"]       programs that must be on the PATH of the box
+  [setup] timeout = 600          the seconds of each command (1 to 86400)
 
 Each path binds at the same path. A path with `..`, an absolute path and
 a path through a symbolic link are refused. podvm runs no command of the
-file on the host. [caps] is ignored with a line. extends, [setup],
-[remote] and the other keys of PodUtils/podvm#785 are refused until
-podvm takes them, and so are the variables PODVM_*, LD_*, BASH_ENV and
-ENV. A refusal is one line and exit 125, before the store opens.
+file on the host. [caps] is ignored with a line. [remote], setup.script
+and the other keys of PodUtils/podvm#785 are refused until podvm takes
+them, and so are the variables PODVM_*, LD_*, BASH_ENV and ENV. A
+refusal is one line and exit 125, before the store opens.
+
+[setup] is code of the repository. It runs in the box, never on the
+host, and only with --trust-repo or where setup.trusted_repos of the
+user's config.toml names the directory of the file; else one line says
+that it does not run. It runs once in each new container or guest of the
+box, after the make: each name of needs must be on the PATH, then each
+command of run, in the directory of the box. The output goes to
+boxes/NAME.setup.log in the store (mode 0600, at most 16 MiB of each
+command). A command that fails or that runs longer than its timeout
+gives one line with the command, its exit code and the log, and exit
+125; the make is undone, as on a signal. podvm box provision NAME runs the [setup] of the record
+again; there a failure leaves the box as it is.
+
+The user's config.toml: $XDG_CONFIG_HOME/podvm/config.toml, else
+~/.config/podvm/config.toml. podvm reads it as strictly as .podvm.toml,
+and refuses a link, a file that is not a regular file of this user, and
+a file that others can change:
+
+  schema = 1                     required
+  [caps] max_cpus = 4            the most CPUs of a box (as run --cpus)
+  [caps] max_memory = \"8g\"       the most memory of a box (as run --memory)
+  [setup] trusted_repos = [\"DIR\"] the directories whose [setup] runs
+                                 with no --trust-repo
+  [os], [box], [env], [limits]   the defaults of each box, as in .podvm.toml
+  [profile.NAME]                 a profile: [os], [box], [env], [limits]
+                                 and extends = \"OTHER\"
+
+A value of a box above its cap becomes the cap, with one line; where the
+box has no size, the cap is its limit. A guest takes whole vCPUs and at
+least 256 MiB: a cap under that is refused. A rung with no delegated
+cgroup2 subtree holds no limit, and one line says so. An extends chain
+is at most 8 profiles deep; a cycle and a missing profile are refused.
+podvm doctor --json gives the resolved values and the source of each.
 
   up      make or start the box of the directory; run nothing
   new     make a box with a new name in the directory; run nothing
@@ -163,6 +206,7 @@ ENV. A refusal is one line and exit 125, before the store opens.
   cp      copy a file between the host and a box (NAME:PATH or :PATH)
   volumes list the data of the boxes
   rebuild make the container or guest of a box again, with its data
+  provision run the [setup] of a box again
 
 `podvm box VERB --help` prints the usage of VERB. The help and a bad flag
 make no file.

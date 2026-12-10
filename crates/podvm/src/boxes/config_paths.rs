@@ -26,13 +26,27 @@ use std::path::{Path, PathBuf};
 use pod_beneath::Refusal;
 
 use super::config::{self, Repo, FILE, MOST};
+use super::user::User;
 
-/// A `.podvm.toml` read, checked and placed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A `.podvm.toml` read, checked, merged with the layers of the user's
+/// `config.toml` (`layers.rs`) and placed.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
-    /// The path of the file.
+    /// The path of the `.podvm.toml`, else of the user's `config.toml`.
     pub file: String,
+    /// The path of the `.podvm.toml`, where there is one.
+    pub project: Option<String>,
+    /// The merged values.
     pub repo: Repo,
+    /// Each key and its source (`layers::Resolved::sources`).
+    pub sources: Vec<(String, String)>,
+    /// The names of the `extends` chain.
+    pub chain: Vec<String>,
+    /// The merged table of the layers.
+    pub merged: toml::Table,
+    /// True where `setup.trusted_repos` of the user names the directory
+    /// of the `.podvm.toml`.
+    pub trusted: bool,
     /// Each host path to bind at the same path, after the directory of
     /// the box.
     pub mounts: Vec<String>,
@@ -82,22 +96,42 @@ pub fn read(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Find, read, check and place the `.podvm.toml` of the canonical
-/// directory `dir`. `Ok(None)` where there is none. `Err` is one line
-/// that names the file.
-pub fn load(dir: &Path) -> Result<Option<Loaded>, String> {
-    let Some(path) = find(dir) else {
+/// directory `dir`, over the layers of `user`. `Ok(None)` where there is
+/// no file and the user gives no default. `Err` is one line that names
+/// the file.
+pub fn load(dir: &Path, user: Option<&User>) -> Result<Option<Loaded>, String> {
+    let path = find(dir);
+    if path.is_none() && user.is_none_or(|u| u.defaults.is_empty()) {
         return Ok(None);
+    }
+    let project = match &path {
+        Some(p) => {
+            let shown = p.display().to_string();
+            let named = |e: String| format!("{shown}: {e}");
+            let t = config::table(&read(p).map_err(named)?).map_err(named)?;
+            Some((shown, t))
+        }
+        None => None,
     };
-    let shown = path.display().to_string();
-    let named = |e: String| format!("{shown}: {e}");
-    let repo = config::parse(&read(&path).map_err(named)?).map_err(named)?;
-    let base = path.parent().unwrap_or(Path::new("/"));
-    let (mounts, base) = place(base, &repo).map_err(named)?;
+    let r = super::layers::resolve(user, project.as_ref().map(|(f, t)| (f.as_str(), t)))?;
+    let base = path.as_deref().and_then(Path::parent).unwrap_or(dir);
+    let file = match (&project, user) {
+        (Some((f, _)), _) => f.clone(),
+        (None, Some(u)) => u.file.clone(),
+        (None, None) => String::new(),
+    };
+    let (mounts, vol_base) = place(base, &r.repo).map_err(|e| format!("{file}: {e}"))?;
+    let trusted = path.is_some() && user.is_some_and(|u| u.trusts(base));
     Ok(Some(Loaded {
-        file: shown,
-        repo,
+        file,
+        project: project.map(|(f, _)| f),
+        repo: r.repo,
+        sources: r.sources,
+        chain: r.chain,
+        merged: r.merged,
+        trusted,
         mounts,
-        base,
+        base: vol_base,
     }))
 }
 

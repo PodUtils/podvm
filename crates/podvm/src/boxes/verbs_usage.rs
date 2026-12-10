@@ -60,7 +60,7 @@ directory where none is given. Prints NAME.
 pub(crate) const UP_USAGE: &str = "\
 usage: podvm box up [NAME | --name NAME] [--image IMAGE] [--bundle DIR]
                     [--trust TRUST] [--allow-degraded] [--kernel KERNEL]
-                    [--allow-emulation]
+                    [--allow-emulation] [--trust-repo]
 
 Makes the box of the current directory where the store has none, or
 starts it where it stopped (also where podvm box stop stopped it), as
@@ -81,13 +81,14 @@ NAME. Each flag is the flag of podvm box, and
                  shared or own
   --allow-emulation
                  admit an emulated guest
+  --trust-repo   run the [setup] of .podvm.toml in the new box
   -h, --help     print this usage and exit 0
 ";
 
 pub(crate) const NEW_USAGE: &str = "\
 usage: podvm box new [NAME | --name NAME] [--image IMAGE] [--bundle DIR]
                      [--trust TRUST] [--allow-degraded] [--kernel KERNEL]
-                     [--allow-emulation]
+                     [--allow-emulation] [--trust-repo]
 
 Makes a new box of the current directory with the name NAME, also where
 the directory has a box, then prints NAME. It runs no command. Where
@@ -108,6 +109,7 @@ box by its name. Each flag is the flag of podvm box.
                  shared or own
   --allow-emulation
                  admit an emulated guest
+  --trust-repo   run the [setup] of .podvm.toml in the new box
   -h, --help     print this usage and exit 0
 ";
 
@@ -142,8 +144,26 @@ given. The box needs no start.
   -h, --help   print this usage and exit 0
 ";
 
+pub(crate) const PROVISION_USAGE: &str = "\
+usage: podvm box provision [NAME | --name NAME]
+
+Runs the [setup] of the box NAME again in the box, as at its make: each
+name of setup.needs must be on the PATH of the box, then each command of
+setup.run runs with sh -c in the directory of the box, with the timeout
+of setup.timeout. The output goes to the log of the box
+(boxes/NAME.setup.log in the store, mode 0600, at most 16 MiB of
+each command). The [setup] is the one of the record of the box: podvm
+box --trust-repo wrote it at the make. The box must run. A command that fails gives one
+line with the command, its exit code and the log, exit 125, and the box
+stays as it is. NAME is the box of the current directory where none is
+given. Prints NAME.
+
+  --name NAME  the box NAME
+  -h, --help   print this usage and exit 0
+";
+
 /// The verbs: the word, the usage.
-pub const VERBS: [(&str, &str); 14] = [
+pub const VERBS: [(&str, &str); 15] = [
     ("up", UP_USAGE),
     ("new", NEW_USAGE),
     ("attach", ATTACH_USAGE),
@@ -158,6 +178,7 @@ pub const VERBS: [(&str, &str); 14] = [
     ("cp", CP_USAGE),
     ("volumes", VOLUMES_USAGE),
     ("rebuild", REBUILD_USAGE),
+    ("provision", PROVISION_USAGE),
 ];
 
 /// The usage of the verb `word`, or `None` where box has no such verb.

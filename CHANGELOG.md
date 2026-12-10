@@ -8,6 +8,29 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### The user's `config.toml`, `extends`, `[caps]`, `[setup]` and `podvm box provision`, 2026-12-10
+
+Record: T-2274, T-2309, T-2310.
+Deployed: not deployed; no version change.
+
+`podvm box` reads the user's `config.toml`
+(`$XDG_CONFIG_HOME/podvm/config.toml`, else
+`~/.config/podvm/config.toml`) as strictly as `.podvm.toml`: an unknown
+key, a bad value, a link, a file that others can change and a file over
+64 KiB each give one line and exit 125, and no box is made. Its `[caps]`
+(`max_cpus`, `max_memory`) clamps the size of each box with one line;
+its `[os]`, `[box]`, `[env]` and `[limits]` are the defaults of each box;
+its `[profile.NAME]` tables are the profiles that `extends = "NAME"` of a
+`.podvm.toml` takes (at most 8 deep, no cycle). The order: the flags,
+`.podvm.toml`, the `extends` chain, the user's defaults. `[setup]` of a
+`.podvm.toml` (`run`, `needs`, `timeout`) runs in a new box only with
+`--trust-repo` or a directory of `setup.trusted_repos`; a command that
+fails undoes the make with one line and exit 125. `podvm box provision
+[NAME]` runs the `[setup]` of the record again. The output goes to
+`boxes/NAME.setup.log` (mode 0600). `podvm doctor` prints `box config:`,
+and `--json` has the key `config` with the source of each value. The
+record of a box has schema 6.
+
 ### The isolation grade of a run, `ipv6=off` on the brokered NIC, and the commas of each QEMU value, 2026-12-10
 
 Record: T-2113, T-1959.

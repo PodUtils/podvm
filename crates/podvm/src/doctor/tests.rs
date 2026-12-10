@@ -336,6 +336,7 @@ fn the_json_document_and_the_text_come_from_one_table() {
             "assets",
             "box",
             "checks",
+            "config",
             "exit",
             "fixes",
             "machine_profile",

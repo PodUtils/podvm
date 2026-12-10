@@ -48,6 +48,8 @@ pub enum Verb {
         tail: Option<String>,
     },
     Restart(Option<String>),
+    /// `provision` (TODO/cli.md T-2274): the `[setup]` of the record again.
+    Provision(Option<String>),
     /// `local` is the host side (a path or `-`), `path` the path in the
     /// box; `to_box` is true where the host side is the source.
     Cp {
@@ -180,6 +182,7 @@ pub fn parse(word: &str, args: &[String]) -> Result<Option<Verb>, i32> {
         "start" => Verb::Start(name),
         "logs" => Verb::Logs { name, follow, tail },
         "restart" => Verb::Restart(name),
+        "provision" => Verb::Provision(name),
         "attach" => Verb::Attach(name),
         "stat" => Verb::Stat(name),
         "cp" => return cp_verb(&verb, name, recursive, &ops).map(Some),
@@ -260,6 +263,7 @@ pub fn run(v: Verb) -> i32 {
         Verb::Rebuild { name, .. } => ("rebuild", name.clone()),
         Verb::Logs { name, .. } => ("logs", name.clone()),
         Verb::Restart(n) => ("restart", n.clone()),
+        Verb::Provision(n) => ("provision", n.clone()),
         Verb::Cp { name, .. } => ("cp", name.clone()),
     };
     let name = match name {
@@ -293,6 +297,7 @@ pub fn run(v: Verb) -> i32 {
         Verb::Rebuild { image, .. } => data::rebuild(&store, &name, image.as_deref()),
         Verb::Logs { follow, tail, .. } => more::logs(&store, &name, follow, &tail),
         Verb::Restart(_) => more::restart(&store, &name),
+        Verb::Provision(_) => super::setup::provision(&store, &name),
         Verb::Cp {
             recursive,
             local,

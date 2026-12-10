@@ -128,6 +128,14 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "rebuild", "-h"], 0, ""),
         (&["box", "rebuild", "--image"], 125, "needs a value"),
         (&["box", "rebuild", "--keep-data"], 125, "--keep-data"),
+        // TODO/cli.md T-2274: the opt-in of `[setup]` and `provision`.
+        (&["box", "--trust-repo", "--help"], 0, ""),
+        (&["box", "--trust-repo=1"], 125, "takes no value"),
+        (&["box", "up", "--trust-repo=yes"], 125, "takes no value"),
+        (&["box", "provision", "--help"], 0, ""),
+        (&["box", "provision", "--bogus"], 125, "--bogus"),
+        (&["box", "provision", "--trust-repo"], 125, "--trust-repo"),
+        (&["box", "provision", "b1", "b2"], 1, "one word too many"),
     ];
     for (args, code, word) in cases {
         let o = podvm(&work, &home, None, args);
@@ -152,6 +160,57 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
             assert!(text(&o.stdout).starts_with(&usage), "{args:?}");
         }
         assert_eq!(tree(&home), vec![work.display().to_string()], "{args:?}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// TODO/cli.md T-2274: a user's `config.toml` that podvm refuses gives
+/// one line and exit 125, and makes no file, as does a `.podvm.toml` whose
+/// `extends` names no profile.
+#[test]
+fn a_refused_config_toml_makes_no_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = std::env::temp_dir().join(format!("podvm-t2274-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let work = home.join("work");
+    let conf = home.join(".config/podvm");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&conf).unwrap();
+    let file = conf.join("config.toml");
+    // (the user's file, its mode, the .podvm.toml, a word of the line)
+    let cases: &[(&str, u32, &str, &str)] = &[
+        ("schema = 1\nfoo = 1\n", 0o600, "", "unknown key `foo`"),
+        (
+            "schema = 1\n[caps]\nmax_cpus = 0\n",
+            0o600,
+            "",
+            "`caps.max_cpus`",
+        ),
+        ("schema = 1\n", 0o666, "", "chmod go-w"),
+        (
+            "schema = 1\n",
+            0o600,
+            "schema = 1\nextends = \"gone\"\n",
+            "[profile.gone]",
+        ),
+    ];
+    for (user, mode, project, word) in cases {
+        std::fs::write(&file, user).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(*mode)).unwrap();
+        if !project.is_empty() {
+            std::fs::write(work.join(".podvm.toml"), project).unwrap();
+        }
+        let before = tree(&home);
+        let o = podvm(&work, &home, None, &["box", "--", "true"]);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(125), "{user}: {err}");
+        assert!(
+            err.contains(word) && err.lines().count() == 1,
+            "{user}: {err}"
+        );
+        assert!(o.stdout.is_empty(), "{user}");
+        assert_eq!(tree(&home), before, "{user}");
+        let _ = std::fs::remove_file(work.join(".podvm.toml"));
     }
     let _ = std::fs::remove_dir_all(&home);
 }

@@ -35,6 +35,8 @@ impl Doctor {
             "selected": self.selected.as_ref().map(|s| json!({"rung": s.rung, "why": s.why})),
             // T-2307: the rung of a box for each trust, from `box::select`.
             "box": self.boxes.iter().map(|a| a.json()).collect::<Vec<_>>(),
+            // T-2274: the configuration of a box, the source of each value.
+            "config": self.config.as_ref().map(|(doc, _)| doc.clone()),
             "rungs": self.rungs.iter().map(|r| row("rung", r)).collect::<Vec<_>>(),
             "assets": self.assets.iter().map(|r| row("asset", r)).collect::<Vec<_>>(),
             "checks": self.checks.iter().map(|c| json!({

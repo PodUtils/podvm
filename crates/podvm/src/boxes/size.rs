@@ -59,7 +59,7 @@ pub enum Size {
     None(String),
 }
 
-fn mib(b: u64) -> u64 {
+pub fn mib(b: u64) -> u64 {
     b >> 20
 }
 
@@ -191,9 +191,15 @@ pub fn delegated() -> bool {
 }
 
 /// The spec of a new box with the size of the host for each limit that it
-/// does not hold (TODO/cli.md T-2309). One line on stderr where the rung
-/// cannot hold the size.
-pub fn sized(spec: &super::record::Spec, route: super::rung::Route) -> super::record::Spec {
+/// does not hold (TODO/cli.md T-2309), clamped by `[caps]` of the user's
+/// `config.toml` (T-2274). One line on stderr where the rung cannot hold
+/// the size, and one for each clamp. `Err` is the line of a user's file
+/// that podvm refuses, or of a cap under the least size of a guest.
+pub fn sized(
+    spec: &super::record::Spec,
+    route: super::rung::Route,
+) -> Result<super::record::Spec, String> {
+    let user = super::user::load().as_ref().map_err(Clone::clone)?;
     let place = match route {
         super::rung::Route::Machine => Place::Guest,
         super::rung::Route::Host => Place::Native {
@@ -213,7 +219,16 @@ pub fn sized(spec: &super::record::Spec, route: super::rung::Route) -> super::re
         }
         Size::None(why) => eprintln!("podvm box: {why}"),
     }
-    out
+    let Some(u) = user else {
+        return Ok(out);
+    };
+    let (cpus, memory, lines) = super::caps::clamp(out.cpus, out.memory, u.caps, place, &u.file)?;
+    for l in lines {
+        eprintln!("podvm box: {l}");
+    }
+    out.cpus = cpus;
+    out.memory = memory;
+    Ok(out)
 }
 
 #[cfg(test)]

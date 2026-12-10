@@ -88,6 +88,7 @@ pub(super) fn rm(store: &podvm_image::Store, name: &str, keep_data: bool) -> Res
         remove(root, name).map_err(|e| format!("{e}; the record of the box stays"))?;
     }
     record::remove(root, name)?;
+    super::setup::forget(root, name);
     println!("{name}");
     Ok(())
 }

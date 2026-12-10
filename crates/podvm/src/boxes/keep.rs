@@ -228,7 +228,7 @@ fn make(
     // T-2307: the rung under the trust of the spec, or exit 79. T-2317:
     // a guest fetches the store QEMU here, before the provision.
     let (route, ladder) = super::select::route_for(&mut findings, Some(store.root()), spec, true)?;
-    let spec = &size::sized(spec, route);
+    let spec = &size::sized(spec, route).map_err(fail)?;
     // T-2308: the agent-box image of the pinned podos set, loaded once.
     if spec.image == super::podos::IMAGE {
         super::podos::ready(store).map_err(fail)?;
@@ -277,6 +277,10 @@ fn make(
             |_| move || drop(record::remove(&root, &gone)),
         )
         .map_err(fail)?;
+    // T-2274: `[setup]` of the opt-in; a failure undoes the make.
+    if let Some(s) = &spec.setup {
+        super::setup::at_make(store.root(), name, dir, s).map_err(fail)?;
+    }
     guard.commit();
     Ok((kept, ladder, spec.clone()))
 }

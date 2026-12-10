@@ -165,6 +165,15 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
         (s(&["--kernel", "mine"]), Err(flag)),
         (s(&["--kernel"]), Err(flag)),
         (s(&["--allow-emulation=yes"]), Err(flag)),
+        // T-2274: the opt-in of `[setup]`.
+        (
+            s(&["--trust-repo"]),
+            Ok(Parsed::Run(Args {
+                trust_repo: true,
+                ..Args::default()
+            })),
+        ),
+        (s(&["--trust-repo=yes"]), Err(flag)),
         // T-2308: the bundle of the podos set.
         (
             s(&["--bundle", "/b", "--", "true"]),

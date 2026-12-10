@@ -182,6 +182,14 @@ fn the_parse_of_each_verb_takes_its_rows_and_refuses_the_rest() {
         ("restart", s(&["b1"]), Ok(Some(Verb::Restart(n("b1"))))),
         ("restart", s(&["-f"]), Err(flag)),
         ("restart", s(&["b1", "b2"]), Err(cli)),
+        ("provision", s(&[]), Ok(Some(Verb::Provision(None)))),
+        (
+            "provision",
+            s(&["--name", "b1"]),
+            Ok(Some(Verb::Provision(n("b1")))),
+        ),
+        ("provision", s(&["--trust-repo"]), Err(flag)),
+        ("provision", s(&["b1", "b2"]), Err(cli)),
         (
             "cp",
             s(&[":/etc/os-release", "./x"]),
@@ -329,8 +337,19 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let good = rec(Some(Stopped::User)).text();
     // (the change of the text, a word of the refusal)
     let cases: &[(&str, &str, &str)] = &[
-        ("\"schema\": 5", "\"schema\": 6", "schema 6"),
-        ("\"schema\": 5", "\"schema\": \"5\"", "no number \"schema\""),
+        ("\"schema\": 6", "\"schema\": 7", "schema 7"),
+        ("\"schema\": 6", "\"schema\": \"6\"", "no number \"schema\""),
+        // T-2274: the `[setup]` of the box.
+        (
+            "\"setup\": null",
+            "\"setup\": 1",
+            "\"setup\" is not an object",
+        ),
+        (
+            "\"setup\": null",
+            "\"setup\": {\"run\": [\" \"]}",
+            "a command of 1 to",
+        ),
         // T-2306: the data of the box.
         (
             "\"data\": null",
@@ -435,6 +454,11 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
         },
         persist: vec!["~".into(), "~/.cargo".into(), "target".into()],
         persist_size: Some(1 << 30),
+        setup: Some(super::setup::Setup {
+            run: vec!["make".into(), "echo 'a b'".into()],
+            needs: vec!["git".into()],
+            timeout: 30,
+        }),
     };
     full.data = Some(super::data::Kind::Disk);
     assert_eq!(Record::parse(&full.text(), "box-p-abc123", "f"), Ok(full));

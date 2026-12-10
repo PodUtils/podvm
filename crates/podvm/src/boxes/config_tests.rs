@@ -29,11 +29,16 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
         ("foo = 1", "unknown key `foo`: a .podvm.toml takes"),
         ("[box]\nmount = []", "unknown key `box.mount`"),
         ("[net]\ntailnet = true", "unknown key `net`"),
-        (
-            "[setup]\nrun = \"make\"",
-            "`setup` is a key of PodUtils/podvm#785",
-        ),
-        ("extends = \"workspace\"", "`extends` is a key"),
+        // The `[setup]` and `extends` of this part.
+        ("[setup]\nscript = \"s.sh\"", "`setup.script` is a key"),
+        ("[setup]\nrun = 1", "must be a string or an array"),
+        ("[setup]\nrun = [\" \"]", "a command of 1 to"),
+        ("[setup]\nneeds = [\"-x\"]", "the name of a program"),
+        ("[setup]\ntimeout = 0", "`setup.timeout` must be from 1"),
+        ("[setup]\nfoo = 1", "unknown key `setup.foo`"),
+        ("[setup]\ntimeout = 9", "holds no `run`"),
+        ("extends = \"../x\"", "the name of a profile takes"),
+        ("extends = 1", "must be a string"),
         ("[remote]\nssh_target = \"h\"", "`remote` is a key"),
         ("[box]\nttl = \"8h\"", "`box.ttl` is a key"),
         ("[box]\ntrust = \"none\"", "`box.trust` takes"),
@@ -125,7 +130,7 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
 
 #[test]
 fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
-    let text = "schema = 1\nname = \"b1\"\n[os]\nimage = \"alpine:3\"\n[box]\n\
+    let text = "schema = 1\nname = \"b1\"\nextends = \"dev\"\n[setup]\nrun = [\"make\"]\nneeds = [\"make\"]\ntimeout = 30\n[os]\nimage = \"alpine:3\"\n[box]\n\
                 siblings = [\"podcrates\"]\nmounts = [\"./sub/\", \".\"]\n\
                 trust = \"untrusted\"\nkernel_policy = \"own\"\nallow_emulation = true\n\
                 persist = [\"~/.cargo\", \"target\"]\npersist_size = \"1g\"\n[env.set]\nX = \"hi\"\nA = \"\"\n[limits]\nmemory = \"1g\"\ncpus = 1.5\n\
@@ -146,6 +151,12 @@ fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
             allow_emulation: Some(true),
             persist: Some(vec!["~/.cargo".into(), "target".into()]),
             persist_size: Some(1 << 30),
+            extends: Some("dev".into()),
+            setup: Some(super::setup::Setup {
+                run: vec!["make".into()],
+                needs: vec!["make".into()],
+                timeout: 30,
+            }),
             notes: vec![
                 "`[caps]` is ignored: a file of a repository cannot set a ceiling of the host"
                     .into()
@@ -260,7 +271,7 @@ fn the_file_is_found_up_to_the_root_of_the_repository_and_never_through_a_link()
     )
     .unwrap();
     assert_eq!(find(&deep), Some(deep.join(".podvm.toml")));
-    let e = load(&deep).unwrap_err();
+    let e = load(&deep, None).unwrap_err();
     assert!(
         e.starts_with(&format!("{}: ", deep.join(".podvm.toml").display())),
         "{e}"
@@ -272,15 +283,15 @@ fn the_file_is_found_up_to_the_root_of_the_repository_and_never_through_a_link()
     std::fs::write(&secret, "schema = 1\n").unwrap();
     std::fs::remove_file(&file).unwrap();
     symlink(&secret, &file).unwrap();
-    let e = load(&deep).unwrap_err();
+    let e = load(&deep, None).unwrap_err();
     assert!(e.contains("is a symbolic link"), "{e}");
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
-    let e = load(&deep).unwrap_err();
+    let e = load(&deep, None).unwrap_err();
     assert!(e.contains("not a regular file"), "{e}");
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, "schema = 1\n[os]\nimage = \"alpine:3\"\n").unwrap();
-    let l = load(&deep).unwrap().unwrap();
+    let l = load(&deep, None).unwrap().unwrap();
     assert_eq!(l.repo.image.as_deref(), Some("alpine:3"));
     assert_eq!(l.file, file.display().to_string());
     for d in [&t.top, &t.out] {
