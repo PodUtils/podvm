@@ -1,25 +1,14 @@
-//! TODO/cli.md T-2305: the rung of a new box, from the ladder of the rungs
-//! of a box of `pod-hostprobe` (podcrates `v0.91.0`, GitHub #309, the call
-//! C1734 of podcrates): podvm writes no second selection.
+//! TODO/cli.md T-2305, T-2307: the rung of a new box, from the ladder of
+//! the rungs of a box of `pod-hostprobe` (podcrates `v0.92.0`, GitHub #309,
+//! the call C1734 of podcrates): podvm writes no second assessment.
 //!
-//! This part drives two routes: `run -d --podvm-tier=machine` where the
-//! rung `machine/kvm` is available, and `run -d` with no tier flag (the
-//! rung that `podvm run` takes on this host) for each other host. It never
-//! takes TCG or PVM: an emulated guest is an opt-in of the profile of
-//! T-2312 (`allow_emulation`). incus, runsc and UML wait for T-2307; the
-//! ladder reads them as not probed.
+//! The facts of incus, runsc and User Mode Linux come from the rows of
+//! `podvm doctor` ([`Outside`]), so `doctor` and `box` read one ladder;
+//! `select.rs` gives the rung of a box from it, for `doctor --json` and
+//! for `podvm box`.
 
 use pod_hostprobe::ladder::{Facts, Found, Grade, Ladder, Rung};
 use pod_hostprobe::{kvm, pvm};
-
-/// The rungs that a new box can take now, in no order: the rank of the
-/// ladder orders them.
-pub const DRIVEN: [Rung; 4] = [
-    Rung::MachineKvm,
-    Rung::Namespace,
-    Rung::OverlayChroot,
-    Rung::Userland,
-];
 
 /// The route of a new box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,23 +19,60 @@ pub enum Route {
     Host,
 }
 
-/// The route of the first available rung of [`DRIVEN`], in the order of
-/// the rank of `l`. [`Route::Host`] where none is available: `run` then
-/// refuses with its own line.
-pub fn route(l: &Ladder) -> Route {
-    match l
-        .rungs
-        .iter()
-        .find(|a| a.available && DRIVEN.contains(&a.rung))
-    {
-        Some(a) if a.rung == Rung::MachineKvm => Route::Machine,
-        _ => Route::Host,
+impl Route {
+    /// The flags of `run -d` that enter the route.
+    pub fn flags(self) -> &'static [&'static str] {
+        match self {
+            Route::Machine => &["--podvm-tier=machine"],
+            Route::Host => &[],
+        }
     }
 }
 
+/// The facts of the rungs that no row of the probe measures: incus,
+/// runsc and UML. `doctor` gives them from its rows; `podvm box` measures
+/// them with the same functions ([`Outside::measure`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outside {
+    pub incus: Found,
+    pub runsc: Found,
+    pub uml: Found,
+}
+
+impl Outside {
+    /// The facts of this host, from the checks of the rows of `doctor`:
+    /// an incusd that answers on its socket, and the runsc checks (user
+    /// namespaces in their bound, `PODVM_RUNSC` or PATH, the pinned gVisor
+    /// in the store at `store_root`). It reads and fetches nothing else.
+    pub fn measure(store_root: Option<&std::path::Path>) -> Outside {
+        use crate::doctor::rungs;
+        Outside {
+            incus: rungs::incus_row(Some(&rungs::incus_check())).found(),
+            runsc: rungs::runsc_row(
+                &rungs::bounded(
+                    "the check of user namespaces",
+                    rungs::BOUND,
+                    crate::runsc::user_namespaces,
+                ),
+                &crate::runsc::local(),
+                &rungs::runsc_pinned(store_root),
+            )
+            .found(),
+            uml: uml(),
+        }
+    }
+}
+
+/// UML: podvm has no launcher of a User Mode Linux kernel.
+pub fn uml() -> Found {
+    Found::No(
+        "podvm has no launcher of User Mode Linux: no tier of podvm run enters it".to_string(),
+    )
+}
+
 /// The ladder of this host, from `findings` (the cache of the probe), the
-/// backend of `/dev/kvm` and the two settings of the PVM tier.
-pub fn ladder(findings: &podvm_probe::Findings) -> Ladder {
+/// backend of `/dev/kvm`, the two settings of the PVM tier and `outside`.
+pub fn ladder(findings: &podvm_probe::Findings, outside: Outside) -> Ladder {
     let names = pvm::Names {
         kernel: podvm_probe::pvm_host::KERNEL_VAR,
         modules: podvm_probe::pvm_host::MODULES_VAR,
@@ -61,9 +87,9 @@ pub fn ladder(findings: &podvm_probe::Findings) -> Ladder {
         backend: kvm::backend(),
         pvm: &route,
         pvm_names: names,
-        incus: Found::NotProbed,
-        runsc: Found::NotProbed,
-        uml: Found::NotProbed,
+        incus: outside.incus,
+        runsc: outside.runsc,
+        uml: outside.uml,
     };
     Ladder::of(&facts, None)
 }

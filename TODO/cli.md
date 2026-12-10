@@ -8569,7 +8569,7 @@ The record holds what a box has now: `schema`, `name`, `dir`, `image`, `rung` (t
 **Milestone:** none
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8585,11 +8585,15 @@ Fill `Found` for incus, runsc and UML from the probes that `doctor` already runs
 
 ## Decision
 
--
+`--trust` takes `trusted` (the default, the behaviour of T-2305) and `untrusted`; `box.trust` of `.podvm.toml` gives it too, and the flag goes over the file. `untrusted` asks for the grade `isolated_container` or stronger, so it never takes `cooperative_only`. A box takes the first rung in the order of the rank that is available, that it can drive, and whose grade meets the trust (`boxes/select.rs`, `choose`). It drives `machine/kvm` (`--podvm-tier=machine`) and the rungs of `run` (namespace, chroot, userland: no tier flag). It does not take TCG or PVM (an opt-in of T-2312), runsc (`run -d` refuses `--podvm-tier=runsc`: a foreground run only, T-1729), incus (the verbs of a box do not reach an instance of incus yet) or UML (podvm has no launcher); each has its reason in a refusal. podvm never takes a weaker kernel, an emulated guest or a weaker trust to find a rung. Where no rung meets the trust, the box exits 79 (`EXIT_BELOW_TRUST` of `podvm_probe::exit`, the case `below-trust`) with one line for each rung at or above the minimum, its grade and its reason, before the store opens, so no file is made; `--allow-degraded` takes the strongest rung that a box drives, with one line that names the gap. A kept box whose grade is below the trust of the call exits 79 too, before a start. The record has schema 3 (`trust`, `allow_degraded`); a record of schema 1 or 2 is trusted. The facts of incus and runsc for the ladder are the rows of `doctor` (`rungs::incus_row`, `rungs::runsc_row`, `Row::found`: a row that is not tested is not available), so `doctor` and `box` read one ladder (`boxes/rung.rs`, `ladder`, `Outside`).
 
 ## Prove
 
 A table test of the selection (the facts, the minimum, the rung or the refusal); on the cloud host `podvm box --trust untrusted -- true` exits 79 with the reason of each stronger rung; `podvm doctor --json` and the line of `podvm box` name the same rung.
+
+## Done
+
+**Partial (2026-12-10).** The selection, the trust and exit 79. `podvm doctor` gives one line for each trust (`box trusted:`, `box untrusted:`) and the key `box` of `--json` (trust, rung, grade, flags, refusal), from `select::answers` on the ladder of its own rows; `podvm box` takes its rung from `select::choose` on the same ladder. The parse takes `--trust` and `--allow-degraded` (a row of `parity::TABLE`, the usage and the manual), and `.podvm.toml` takes `box.trust`. Exit 79 is in the exit table (`system info --format '{{json .ExitCodes}}'`), in the manual (GLOBAL) and in the codes of `tests/cli_contract.rs`. Tests: `the_rung_of_a_box_meets_its_trust_or_the_box_is_refused` (11 cases: the facts, the trust, `--allow-degraded`, the rung or the refusal with its lines, and the lines of `doctor`), `a_kept_box_below_the_trust_of_the_call_is_refused` (7 cases), the parse table with the new flags, the record table with `trust` and `allow_degraded`, the `.podvm.toml` table with `box.trust`, `the_json_document_and_the_text_come_from_one_table` with the key `box`, the zero-mutation table of `tests/box_verb.rs` with 4 more cases, and a kept box of the grade `cooperative_only` that exits 79 under `--trust untrusted` and runs with `--allow-degraded`. Evidence (the cloud host, root, no `/dev/kvm`, no QEMU, the release build of this change, a new `HOME` and `TMPDIR`): `podvm box --trust untrusted -- true` exited 79 with one line for each of machine/kvm, machine/pvm, tcg, incus, runsc and uml, each with its grade and reason, and `HOME` and `TMPDIR` stayed empty; `podvm doctor --json` gave `box` trusted `namespace` (`cooperative_only`, no flags) and untrusted refused with the same six reasons, and the text gave the same two lines; `podvm box -- true` then printed `new box on the rung namespace (grade cooperative_only)`; `--trust untrusted` on that kept box exited 79, and `--trust untrusted --allow-degraded` exited 0 with the line of the gap; a `.podvm.toml` with `trust = "untrusted"` exited 79 and made no box, and `--allow-degraded` there made a box whose record has schema 3, `trust` untrusted and `allow_degraded` true; `podvm box rm` removed each box, and no process stayed. Remaining: incus as a route of a box (`run -d --podvm-tier=incus`, and `exec`, `stop`, `start`, `rm`, `logs` and `cp` of a box with `--podvm-tier incus`); runsc where `run -d` takes it; the run on a KVM host (both trusts take `machine/kvm`).
 
 # T-2308: The podos set of a box: fetch, check and cache one pinned set
 

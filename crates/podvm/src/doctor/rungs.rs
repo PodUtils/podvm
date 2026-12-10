@@ -22,8 +22,8 @@ use podvm_probe::Findings;
 mod machine_assets;
 mod tiers;
 pub use machine_assets::MachineAssets;
-pub use tiers::assets;
-use tiers::{machine_rows, runsc};
+use tiers::machine_rows;
+pub use tiers::{assets, runsc_row};
 
 /// The bound of one probe that doctor runs beside the probe set.
 pub const BOUND: std::time::Duration = std::time::Duration::from_secs(10);
@@ -107,6 +107,18 @@ impl Row {
     fn with(mut self, key: &'static str, value: impl Into<String>) -> Row {
         self.evidence.push((key, value.into()));
         self
+    }
+
+    /// The fact of the ladder of a box (TODO/cli.md T-2307): a row that
+    /// is not tested is not available, with its reason.
+    pub fn found(&self) -> pod_hostprobe::ladder::Found {
+        use pod_hostprobe::ladder::Found;
+        let why = self.reason.clone().unwrap_or_default();
+        match self.available {
+            Avail::Yes => Found::Yes(self.name.to_string()),
+            Avail::No => Found::No(why),
+            Avail::NotTested => Found::No(format!("not tested: {why}")),
+        }
     }
 
     /// The line of the text output. The JSON gives the same three facts.
@@ -224,12 +236,6 @@ pub fn measure<'a>(
             .find_map(|f| f.strip_prefix(&prefix).map(str::to_string));
         (c.status, c.detail.clone(), fix)
     });
-    let runsc_pinned = crate::runsc::pinned::tool().map(|t| {
-        let held = store_root
-            .map(|r| crate::runsc::pinned::held(&crate::runsc::pinned::store_dir(r), &t))
-            .unwrap_or(false);
-        (t.version.clone(), held)
-    });
     Facts {
         findings,
         assessed,
@@ -243,7 +249,7 @@ pub fn measure<'a>(
             crate::runsc::user_namespaces,
         ),
         runsc_local: crate::runsc::local(),
-        runsc_pinned,
+        runsc_pinned: runsc_pinned(store_root),
         native_static,
         incus,
         machine: report.machine.clone().unwrap_or_else(|| {
@@ -254,6 +260,66 @@ pub fn measure<'a>(
             crate::interpose::object(crate::interpose::Libc::Gnu).is_some(),
             crate::interpose::object(crate::interpose::Libc::Musl).is_some(),
         ),
+    }
+}
+
+/// The pinned gVisor: its version, and whether the store at `store_root`
+/// holds a copy. A read, no fetch.
+pub fn runsc_pinned(store_root: Option<&std::path::Path>) -> Result<(String, bool), String> {
+    crate::runsc::pinned::tool().map(|t| {
+        let held = store_root
+            .map(|r| crate::runsc::pinned::held(&crate::runsc::pinned::store_dir(r), &t))
+            .unwrap_or(false);
+        (t.version.clone(), held)
+    })
+}
+
+/// The check of the incus tier: an incusd that answers on its socket
+/// (`PODVM_INCUS_SOCKET`, else `INCUS_DIR`, else the system daemon), as
+/// (status, detail, fix). The scope group and `podvm box` read it.
+pub fn incus_check() -> (super::Status, String, Option<String>) {
+    let sock = crate::incus::run::socket_path();
+    match std::os::unix::net::UnixStream::connect(&sock) {
+        Ok(_) => (
+            super::Status::Ok,
+            format!("an incusd answers at {}", sock.display()),
+            None,
+        ),
+        Err(e) => (
+            super::Status::Missing,
+            format!("no incusd answers at {}: {e}", sock.display()),
+            Some(
+                "start an incusd as in docs/incus.md (route A), or set INCUS_DIR \
+                 (TODO/machine.md T-1718)"
+                    .into(),
+            ),
+        ),
+    }
+}
+
+/// The row of incus from its check ([`incus_check`]); `None` where the
+/// check did not run.
+pub fn incus_row(check: Option<&(super::Status, String, Option<String>)>) -> Row {
+    match check {
+        Some((super::Status::Ok, d, _)) => Row::yes("incus").with("socket", d.clone()),
+        Some((_, d, fix)) => Row::no("incus", d.clone(), fix.clone()),
+        None => Row::untested("incus", "the scope check did not run".into()),
+    }
+}
+
+/// The facts of incus, runsc and UML for the ladder of a box, from the
+/// rows of `rows` (TODO/cli.md T-2307): one source for `doctor` and `box`.
+pub fn outside(rows: &[Row]) -> crate::boxes::rung::Outside {
+    let found = |name: &str| {
+        rows.iter().find(|r| r.name == name).map_or_else(
+            || pod_hostprobe::ladder::Found::No(format!("doctor has no row {name}")),
+            Row::found,
+        )
+    };
+    crate::boxes::rung::Outside {
+        incus: found("incus"),
+        runsc: found("runsc"),
+        uml: crate::boxes::rung::uml(),
     }
 }
 
@@ -397,15 +463,10 @@ pub fn rows(x: &Facts, selection: &Selection, entered: &str) -> Vec<Row> {
         None => Row::untested("native-static", "the scope check did not run".into()),
     });
 
-    v.push(runsc(x));
+    v.push(runsc_row(&x.runsc_userns, &x.runsc_local, &x.runsc_pinned));
     v.extend(machine_rows(x));
-
     // incus: an incusd that answers on its socket.
-    v.push(match &x.incus {
-        Some((super::Status::Ok, d, _)) => Row::yes("incus").with("socket", d.clone()),
-        Some((_, d, fix)) => Row::no("incus", d.clone(), fix.clone()),
-        None => Row::untested("incus", "the scope check did not run".into()),
-    });
+    v.push(incus_row(x.incus.as_ref()));
     debug_assert!(v.iter().map(|r| r.name).eq(RUNGS.iter().copied()));
     v
 }

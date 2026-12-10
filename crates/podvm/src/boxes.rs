@@ -21,7 +21,10 @@ mod config_tests;
 mod keep;
 mod name;
 mod record; // TODO/cli.md T-2306
-mod rung;
+pub(crate) mod rung;
+pub(crate) mod select; // TODO/cli.md T-2307
+#[cfg(test)]
+mod select_tests;
 mod size; // TODO/cli.md T-2309
 #[cfg(test)]
 mod tests;
@@ -39,7 +42,8 @@ use podvm_image::error::{EXIT_CLI_ERROR, EXIT_FLAG_ERROR, EXIT_RUNTIME_ERROR};
 pub const DEFAULT_IMAGE: &str = "mirror.gcr.io/library/debian:trixie-slim";
 
 pub(crate) const USAGE: &str = "\
-usage: podvm box [--name NAME] [--image IMAGE] [-- COMMAND [ARG...]]
+usage: podvm box [--name NAME] [--image IMAGE] [--trust TRUST] [--allow-degraded]
+                 [-- COMMAND [ARG...]]
        podvm box ls | exec | stop | start | rm [OPTIONS]
 
 Runs COMMAND in the box of the current directory, or /bin/sh where no
@@ -52,16 +56,37 @@ same directory takes the same box, and starts it again where it stopped.
 
 The first podvm box makes the box with `podvm run -d`: the image, the
 directory at the same path (-v DIR:DIR), and the directory as the
-working directory. It takes the machine tier where the rung machine/kvm
-is available (`podvm doctor` shows it), else the rung that `podvm run`
-takes. One line on stderr names the box, its rung and its isolation
-grade. The command runs with `podvm exec`: -i, and -t where stdin and
-stdout are terminals.
+working directory. The rung is the first rung of the ladder of the
+host (`podvm doctor` names it on the lines `box trusted:` and `box
+untrusted:`) that is available, that podvm box takes and whose isolation
+grade meets the trust: machine/kvm with --podvm-tier=machine, else the
+rung that `podvm run` takes (namespace, chroot, userland) with no tier
+flag. podvm box does not take TCG or PVM (an opt-in of TODO/cli.md
+T-2312), incus (its verbs do not reach an instance yet), runsc (run -d
+does not take it) or UML (no launcher). One line on stderr names the
+box, its rung and its isolation grade. The command runs with `podvm
+exec`: -i, and -t where stdin and stdout are terminals.
+
+Trust: trusted (the default) takes each grade. untrusted asks for the
+grade isolated_container or stronger (hardware_vm, unknown_vm, pvm_vm,
+emulated_vm, isolated_container), never cooperative_only. Where no rung
+that podvm box takes meets it, podvm box exits 79 with one line for each
+stronger rung, its grade and why it is not available, and makes no box
+and no file. --allow-degraded takes the strongest rung that podvm box
+takes, with one line that names the gap; the record keeps it. A kept
+box whose grade is below the trust of the call exits 79 too. The grade,
+the trust and the transport are independent: podvm never takes a weaker
+kernel or an emulated guest to find a rung.
 
   --name NAME    the box NAME, not the name from the directory
   --image IMAGE  the image of a new box (default:
                  mirror.gcr.io/library/debian:trixie-slim); a kept box
                  keeps its image. The image needs sh and sleep.
+  --trust TRUST  trusted or untrusted (default: trusted, or box.trust of
+                 .podvm.toml)
+  --allow-degraded
+                 take a rung below the trust, with one line, in place of
+                 exit 79
   -h, --help     print this usage and exit 0
 
 The store keeps a record of each box: its directory, its image, its
@@ -88,6 +113,7 @@ outside this schema is refused:
                                  left out with a line
   [env.set] NAME = \"VALUE\"       the environment of the box
   [limits] memory, cpus          as run --memory and --cpus
+  [box] trust = \"untrusted\"      the trust (--trust goes over it)
 
 Each path binds at the same path. A path with `..`, an absolute path and
 a path through a symbolic link are refused. podvm runs no command of the
@@ -116,6 +142,9 @@ pub struct Args {
     pub image: Option<String>,
     /// The command; empty for a shell.
     pub cmd: Vec<String>,
+    /// `--trust` (TODO/cli.md T-2307).
+    pub trust: Option<select::Trust>,
+    pub allow_degraded: bool,
 }
 
 /// What the arguments ask for.
@@ -179,6 +208,20 @@ pub fn parse(args: &[String]) -> Result<Parsed, i32> {
                     return Err(EXIT_FLAG_ERROR);
                 }
                 a.image = Some(v);
+            }
+            "--trust" => {
+                let v = value()?;
+                a.trust = Some(select::Trust::of_word(&v).ok_or_else(|| {
+                    eprintln!("podvm box: --trust takes trusted or untrusted, not {v:?}");
+                    EXIT_FLAG_ERROR
+                })?);
+            }
+            "--allow-degraded" => {
+                if inline.is_some() {
+                    eprintln!("podvm box: --allow-degraded takes no value");
+                    return Err(EXIT_FLAG_ERROR);
+                }
+                a.allow_degraded = true;
             }
             other => return Err(crate::parity::no_arm("box", other)),
         }
@@ -246,6 +289,11 @@ pub fn main(args: &[String]) -> i32 {
         .or_else(|| loaded.as_ref().and_then(|l| l.repo.name.clone()))
         .unwrap_or(from_dir);
     let want = spec_of(&a, loaded.as_ref());
+    // T-2307: a refusal of the trust makes no file: it comes before the
+    // store opens, where the store has no record of the box.
+    if let Err(code) = select::precheck(&name, &want) {
+        return code;
+    }
     let store = match podvm_image::open_store() {
         Ok(s) => s,
         Err(e) => {
@@ -259,10 +307,21 @@ pub fn main(args: &[String]) -> i32 {
         Ok(Some(r)) => {
             let kept = record::Spec {
                 image: a.image.clone().unwrap_or(r.spec.image),
+                // T-2307: the trust of this call, else the trust of the make.
+                trust: a
+                    .trust
+                    .or(loaded.as_ref().and_then(|l| l.repo.trust))
+                    .unwrap_or(r.spec.trust),
+                allow_degraded: a.allow_degraded || r.spec.allow_degraded,
                 ..r.spec
             };
+            let same = record::Spec {
+                trust: want.trust,
+                allow_degraded: want.allow_degraded,
+                ..kept.clone()
+            };
             if let Some(l) = &loaded
-                && kept != want
+                && same != want
             {
                 eprintln!(
                     "podvm box: the box {name} keeps the spec of its make, and {} now asks \
@@ -289,7 +348,7 @@ fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
         .clone()
         .or_else(|| loaded.and_then(|l| l.repo.image.clone()))
         .unwrap_or_else(|| DEFAULT_IMAGE.to_string());
-    match loaded {
+    let spec = match loaded {
         None => record::Spec::of_image(&image),
         Some(l) => record::Spec {
             image,
@@ -299,6 +358,15 @@ fn spec_of(a: &Args, loaded: Option<&config_paths::Loaded>) -> record::Spec {
             cpus: l.repo.cpus,
             base: l.base.clone(),
             config: Some(l.file.clone()),
+            ..record::Spec::default()
         },
+    };
+    record::Spec {
+        trust: a
+            .trust
+            .or(loaded.and_then(|l| l.repo.trust))
+            .unwrap_or_default(),
+        allow_degraded: a.allow_degraded,
+        ..spec
     }
 }

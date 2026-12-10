@@ -24,6 +24,13 @@ usage: podvm doctor [--strict] [--json] [--fetch] [store_exec]
   this host, as `system info` does. A row is a prediction of this
   process's context; a run checks again (TODO/cli.md T-2273).
 
+  The lines `box trusted:` and `box untrusted:` name the rung that a new
+  `podvm box` takes with each trust, its isolation grade and the flags of
+  `podvm run -d` that enter it, or the refusal (exit 79 of podvm box)
+  with each stronger rung and its reason. podvm box reads the same
+  ladder: the rows above give the facts of incus and runsc (TODO/cli.md
+  T-2307).
+
   The last line, `machine profile:`, has three states, and the JSON key
   `machine_state` gives the same word (TODO/cli.md T-2291):
     available   a QEMU of the run is there: PODVM_QEMU, the store copy or
@@ -52,9 +59,11 @@ usage: podvm doctor [--strict] [--json] [--fetch] [store_exec]
                those pieces need no network at that run.
   --strict     exit 1 on a MISSING of the scope group as well.
   --json       print one JSON document on stdout, from the same table as
-               the text, with the keys schema (1), selected, rungs,
-               assets, checks, fixes, unmeasured, machine_profile,
-               machine_state and exit. Each rung and asset has rung or asset, available
+               the text, with the keys schema (1), selected, box,
+               rungs, assets, checks, fixes, unmeasured, machine_profile,
+               machine_state and exit. box has one object for each trust
+               (trust, rung, grade, flags, refusal). Each rung and asset
+               has rung or asset, available
                (true, false or not_tested), reason, fix and evidence.
                Other lines go to stderr. The exit code is the code of
                the text mode.

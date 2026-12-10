@@ -246,19 +246,9 @@ fn emulate(report: &mut Doctor) {
 
 /// The incus tier: an incusd that answers on its socket.
 fn incus(report: &mut Doctor) {
-    let sock = std::env::var_os("PODVM_INCUS_SOCKET")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("INCUS_DIR").map(|d| std::path::Path::new(&d).join("unix.socket"))
-        })
-        .unwrap_or_else(|| "/var/lib/incus/unix.socket".into());
-    match std::os::unix::net::UnixStream::connect(&sock) {
-        Ok(_) => report.ok("scope.incus", format!("an incusd answers at {}", sock.display())),
-        Err(e) => report.missing(
-            "scope.incus",
-            format!("no incusd answers at {}: {e}", sock.display()),
-            "start an incusd as in docs/incus.md (route A), or set INCUS_DIR (TODO/machine.md T-1718)".into(),
-        ),
+    match super::rungs::incus_check() {
+        (super::Status::Ok, d, _) => report.ok("scope.incus", d),
+        (_, d, fix) => report.missing("scope.incus", d, fix.unwrap_or_default()),
     }
 }
 

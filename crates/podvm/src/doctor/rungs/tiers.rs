@@ -4,14 +4,19 @@
 
 use super::*;
 
-/// The runsc rung: a user namespace and a runsc program.
-pub(super) fn runsc(x: &Facts) -> Row {
-    let pinned = match &x.runsc_pinned {
+/// The runsc rung: a user namespace and a runsc program. `podvm box`
+/// reads its fact of runsc from this row (TODO/cli.md T-2307).
+pub fn runsc_row(
+    userns: &Result<Result<(), String>, String>,
+    local: &Result<Option<std::path::PathBuf>, String>,
+    pinned_of: &Result<(String, bool), String>,
+) -> Row {
+    let pinned = match pinned_of {
         Ok((ver, true)) => format!("gVisor {ver} is in the store (checked at each use)"),
         Ok((ver, false)) => format!("gVisor {ver} is pinned and not in the store"),
         Err(e) => format!("no pin: {e}"),
     };
-    let row = match (&x.runsc_userns, &x.runsc_local) {
+    let row = match (userns, local) {
         (Err(e), _) => Row::untested("runsc", e.clone()),
         (Ok(Err(e)), _) => Row::no("runsc", e.clone(), Some(USERNS_FIX.into())),
         (Ok(Ok(())), Err(e)) => Row::no(
@@ -23,7 +28,7 @@ pub(super) fn runsc(x: &Facts) -> Row {
             )),
         ),
         (Ok(Ok(())), Ok(Some(p))) => Row::yes("runsc").with("runsc", p.display().to_string()),
-        (Ok(Ok(())), Ok(None)) => match &x.runsc_pinned {
+        (Ok(Ok(())), Ok(None)) => match pinned_of {
             Ok((_, true)) => Row::yes("runsc"),
             _ => Row::untested(
                 "runsc",

@@ -80,6 +80,8 @@ pub struct Doctor {
     pub assets: Vec<rungs::Row>,
     /// The rung that a default `podvm run` enters.
     pub selected: Option<rungs::Selected>,
+    /// The rung of a box for each trust (TODO/cli.md T-2307).
+    pub boxes: Vec<crate::boxes::select::Answer>,
     /// The standing of the machine tier (T-2291).
     pub machine: Option<machine_state::Standing>,
 }
@@ -177,6 +179,9 @@ impl Doctor {
         }
         if let Some(s) = &self.selected {
             out.push_str(&format!("selected: {} ({})\n", s.rung, s.why.join("; ")));
+        }
+        for a in &self.boxes {
+            out.push_str(&format!("{}\n", a.line()));
         }
         for f in &self.fixes {
             out.push_str(&format!("fix: {f}\n"));
@@ -293,6 +298,9 @@ pub fn doctor(verb: &str, args: &[String]) -> i32 {
     report.rungs = rungs::rows(&facts, &selection, selected.rung);
     report.assets = rungs::assets(&facts);
     report.selected = Some(selected);
+    // T-2307: the ladder of a box, from the same rows.
+    let ladder = crate::boxes::rung::ladder(&findings, rungs::outside(&report.rungs));
+    report.boxes = crate::boxes::select::answers(&ladder);
     if json {
         use std::io::Write;
         let written = serde_json::to_string_pretty(&report.json(&profile, strict))
@@ -348,46 +356,6 @@ fn examine_store_mode(
     }
 }
 
-/// TODO/image.md T-1418. The `store_exec` row alone: whether files
-/// created under the store execute.
-///
-/// `yes` (0) runs the entry on; `no` (1) carries the probe's detail,
-/// which names the directory and the `$PODVM_STORE` remedy; a probe
-/// that cannot run (2) names its path and never reads as "no".
-fn store_exec_row() -> i32 {
-    let store = match podvm_image::open_store() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("podvm doctor: {e}");
-            return 2;
-        }
-    };
-    store_exec_row_at(store.root())
-}
-
-/// The pure-addressable half of [`store_exec_row`], over a directory
-/// rather than the process store, so tests drive it without touching
-/// process-global state.
-fn store_exec_row_at(dir: &std::path::Path) -> i32 {
-    match podvm_image::exec_probe::probe_store_exec(dir) {
-        Ok(probe) => {
-            println!(
-                "store_exec: {}: {}",
-                if probe.ok { "yes" } else { "no" },
-                probe.detail
-            );
-            if probe.ok {
-                0
-            } else {
-                1
-            }
-        }
-        Err(e) => {
-            eprintln!("podvm doctor: the store exec probe could not run: {e}");
-            2
-        }
-    }
-}
 ///
 /// Every machine leg as a check line: required legs fail with one fix
 /// each, kvm and tun note their absence under TCG, the rest report.
@@ -491,8 +459,10 @@ mod ceiling;
 mod machine_state; // TODO/cli.md T-2291
 use ceiling::*;
 mod json; // TODO/cli.md T-2273
-mod rungs; // TODO/cli.md T-2273
+pub(crate) mod rungs; // TODO/cli.md T-2273
 mod scope;
+mod store_exec; // TODO/image.md T-1418
+use store_exec::*;
 
 #[cfg(test)]
 mod tests;

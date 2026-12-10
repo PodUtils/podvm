@@ -8,6 +8,25 @@ They describe their recorded revision, not the current build.
 
 ## Unreleased
 
+### Added: the trust of a box and exit 79, 2026-12-10
+
+Record: T-2307 (PodUtils/podvm#783), partial; T-2272, T-2273, T-2274.
+Deployed: not deployed; no version change.
+
+- `podvm box --trust untrusted` (or `trust = "untrusted"` in `[box]` of
+  `.podvm.toml`) asks for the isolation grade `isolated_container` or
+  stronger. Where no rung that a box takes has it, `podvm box` exits 79
+  with one line for each stronger rung, its grade and why it is not
+  available, and makes no box and no file. `--allow-degraded` takes the
+  strongest rung with one line that names the gap. A kept box below the
+  trust of the call exits 79 too. The default stays `trusted`.
+- `podvm doctor` names the rung that a new box takes for each trust (the
+  lines `box trusted:` and `box untrusted:`, the key `box` of `--json`),
+  from the same ladder as `podvm box`. The facts of incus and runsc in
+  that ladder are the rows of `doctor`.
+- Exit 79 is in the exit table (`system info --format
+  '{{json .ExitCodes}}'`, the case `below-trust`) and in the manual.
+
 ### Fixed: a setuid-root file of an image gives no euid 0 in a run with the range, 2026-12-10
 
 Record: T-2279 (PodUtils/podvm#794), done; T-2220.

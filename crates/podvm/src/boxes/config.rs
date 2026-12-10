@@ -40,7 +40,7 @@ pub const MAX_VALUE: usize = 4096;
 
 const TOP: &[&str] = &["schema", "name", "os", "box", "env", "limits", "caps"];
 const OS: &[&str] = &["image"];
-const BOX: &[&str] = &["siblings", "mounts"];
+const BOX: &[&str] = &["siblings", "mounts", "trust"];
 const ENV: &[&str] = &["set"];
 const LIMITS: &[&str] = &["memory", "cpus"];
 
@@ -59,7 +59,6 @@ pub const LATER: &[&str] = &[
     "box.ttl",
     "box.idle_timeout",
     "box.workspace_mode",
-    "box.trust",
     "box.ports",
     "box.url_command",
 ];
@@ -84,6 +83,9 @@ pub struct Repo {
     pub memory: Option<u64>,
     /// `limits.cpus`, in thousandths of a CPU.
     pub cpus: Option<u64>,
+    /// `box.trust` (TODO/cli.md T-2307): a file can ask for `untrusted`;
+    /// `--trust` goes over it.
+    pub trust: Option<super::select::Trust>,
     /// The lines of what podvm ignored.
     pub notes: Vec<String>,
 }
@@ -138,6 +140,13 @@ pub fn parse(bytes: &[u8]) -> Result<Repo, String> {
             .into_iter()
             .map(|m| mount(&m))
             .collect::<Result<_, _>>()?;
+        r.trust = string(b, "box", "trust")?
+            .map(|w| {
+                super::select::Trust::of_word(&w).ok_or_else(|| {
+                    format!("`box.trust` takes \"trusted\" or \"untrusted\", not {w:?}")
+                })
+            })
+            .transpose()?;
         r.siblings.dedup();
         r.mounts.dedup();
     }

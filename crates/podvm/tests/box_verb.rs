@@ -9,6 +9,8 @@
 //!    `start`, `rm`, `logs`, `restart` and `cp` read the record of the box, `exec` refuses a box
 //!    that `podvm box stop` stopped, and a start that fails leaves a
 //!    record whose next line is true.
+//! 4. TODO/cli.md T-2307: `--trust untrusted` on a kept box of the grade
+//!    `cooperative_only` exits 79, and `--allow-degraded` runs it.
 
 mod host_image;
 use host_image::text;
@@ -68,6 +70,11 @@ fn the_help_and_a_refusal_of_box_make_no_file() {
         (&["box", "--name", "bad/name"], 125, "--name takes"),
         (&["box", "--image="], 125, "--image"),
         (&["box", "up"], 1, "no verb of box"),
+        // TODO/cli.md T-2307: the trust.
+        (&["box", "--trust", "untrusted", "--help"], 0, ""),
+        (&["box", "--trust", "maybe"], 125, "--trust takes"),
+        (&["box", "--trust"], 125, "needs a value"),
+        (&["box", "--allow-degraded=1"], 125, "takes no value"),
         // TODO/cli.md T-2310: each verb of the box.
         (&["box", "ls", "--help"], 0, ""),
         (&["box", "ls", "--bogus"], 125, "--bogus"),
@@ -137,6 +144,13 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
         let args: Vec<&str> = image.iter().chain(cmd).copied().collect();
         podvm(&work, &dir, Some(&store), &args)
     };
+    let run_with = |flags: &[&str], cmd: &[&str]| {
+        let mut args = vec!["box", "--image", IMAGE];
+        args.extend(flags);
+        args.push("--");
+        args.extend(cmd);
+        podvm(&work, &dir, Some(&store), &args)
+    };
     let first = run(&["sh", "-c", "exit 7"]);
     let err = text(&first.stderr);
     if first.status.code() == Some(125) && err.contains("podvm run -d of the box") {
@@ -154,6 +168,8 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
         .next()
         .unwrap()
         .to_string();
+    // A failed assert below leaves no box behind (its process included).
+    let _gone = Gone(store.clone(), name.clone());
     // The second box: the same name, a kept box, the directory at its path.
     let second = run(&["sh", "-c", "pwd; cat marker"]);
     let err2 = text(&second.stderr);
@@ -163,6 +179,21 @@ fn a_second_box_in_one_directory_takes_the_same_box() {
         "{err2}"
     );
     assert_eq!(text(&second.stdout), format!("{}\nseen\n", work.display()));
+    // TODO/cli.md T-2307: a kept box below the trust of the call runs no
+    // command (exit 79), and --allow-degraded runs it with a line.
+    if line.contains("(grade cooperative_only)") {
+        let below = run_with(&["--trust", "untrusted"], &["sh", "-c", "exit 0"]);
+        let e = text(&below.stderr);
+        assert_eq!(below.status.code(), Some(79), "{e}");
+        assert!(e.contains("asks for the grade isolated_container"), "{e}");
+        let taken = run_with(
+            &["--trust", "untrusted", "--allow-degraded"],
+            &["sh", "-c", "exit 0"],
+        );
+        let e = text(&taken.stderr);
+        assert_eq!(taken.status.code(), Some(0), "{e}");
+        assert!(e.contains("--allow-degraded: the box"), "{e}");
+    }
     let ps = host_image::podvm(&store, &["ps", "-a", "--format", "{{.Names}}"]);
     let names: Vec<String> = text(&ps.stdout).lines().map(str::to_string).collect();
     assert_eq!(names, vec![name.clone()], "{}", text(&ps.stderr));

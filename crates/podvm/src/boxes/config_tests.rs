@@ -36,6 +36,8 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
         ("extends = \"workspace\"", "`extends` is a key"),
         ("[remote]\nssh_target = \"h\"", "`remote` is a key"),
         ("[box]\nttl = \"8h\"", "`box.ttl` is a key"),
+        ("[box]\ntrust = \"none\"", "`box.trust` takes"),
+        ("[box]\ntrust = 1", "`box.trust` must be a string"),
         ("[os]\npodos = \"agent-box:dev\"", "`os.podos` is a key"),
         ("[box]\nmounts = [\"/etc\"]", "is absolute"),
         ("[box]\nmounts = [\"../x\"]", "holds `..`"),
@@ -99,7 +101,7 @@ fn the_text_of_a_podvm_toml_is_refused_by_one_rule_for_each_fault() {
 fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
     let text = "schema = 1\nname = \"b1\"\n[os]\nimage = \"alpine:3\"\n[box]\n\
                 siblings = [\"podcrates\"]\nmounts = [\"./sub/\", \".\"]\n\
-                [env.set]\nX = \"hi\"\nA = \"\"\n[limits]\nmemory = \"1g\"\ncpus = 1.5\n\
+                trust = \"untrusted\"\n[env.set]\nX = \"hi\"\nA = \"\"\n[limits]\nmemory = \"1g\"\ncpus = 1.5\n\
                 [caps]\nmax_cpus = 64\n";
     let r = parse(text.as_bytes()).unwrap();
     assert_eq!(
@@ -112,6 +114,7 @@ fn a_podvm_toml_gives_its_tables_and_caps_is_only_a_line() {
             env: vec![("A".into(), String::new()), ("X".into(), "hi".into())],
             memory: Some(1 << 30),
             cpus: Some(1500),
+            trust: Some(super::select::Trust::Untrusted),
             notes: vec![
                 "`[caps]` is ignored: a file of a repository cannot set a ceiling of the host"
                     .into()

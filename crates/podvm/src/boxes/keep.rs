@@ -231,10 +231,11 @@ fn make(
         EXIT_RUNTIME_ERROR
     };
     let findings = crate::run::probe_cache::findings("box", store);
-    let ladder = rung::ladder(&findings);
-    let spec = &sized(spec, rung::route(&ladder));
+    // T-2307: the rung under the trust of the spec, or exit 79.
+    let (route, ladder) = super::select::route_for(&findings, Some(store.root()), spec)?;
+    let spec = &sized(spec, route);
     let guard = Provision::start().map_err(|e| fail(format!("the guard of the make: {e}")))?;
-    let argv = make_argv(name, dir, spec, rung::route(&ladder));
+    let argv = make_argv(name, dir, spec, route);
     let gone = name.to_string();
     let code = guard
         .make(
@@ -310,6 +311,17 @@ pub fn ready(
         );
         return Err(EXIT_RUNTIME_ERROR);
     }
+    // T-2307: a kept box under the trust of this call; a stopped guest
+    // gets a new one below, and `make` checks that.
+    if new.is_none() && (kept.running || kept.rung != "machine") {
+        match super::select::check_kept(name, &kept.rung, kept.grade.as_deref(), spec.policy()) {
+            Ok(line) => line.into_iter().for_each(|l| eprintln!("podvm box: {l}")),
+            Err(l) => {
+                eprintln!("podvm box: {l}");
+                return Err(super::select::EXIT_BELOW_TRUST);
+            }
+        }
+    }
     if !kept.running {
         if want == Want::Enter
             && rec
@@ -327,9 +339,12 @@ pub fn ready(
             record::write(root, r).map_err(fail)?;
         }
         if kept.rung == "machine" {
-            let again_spec = match &rec {
-                Some(r) => r.spec.clone(),
-                None => Spec::of_image(&kept.image),
+            let again_spec = Spec {
+                trust: spec.trust,
+                allow_degraded: spec.allow_degraded,
+                ..rec
+                    .as_ref()
+                    .map_or_else(|| Spec::of_image(&kept.image), |r| r.spec.clone())
             };
             let (k, ladder, sized) = again(store, name, dir, &again_spec)?;
             size_words = size::words(sized.cpus, sized.memory);

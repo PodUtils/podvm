@@ -218,8 +218,16 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
     let good = rec(Some(Stopped::User)).text();
     // (the change of the text, a word of the refusal)
     let cases: &[(&str, &str, &str)] = &[
-        ("\"schema\": 2", "\"schema\": 3", "schema 3"),
-        ("\"schema\": 2", "\"schema\": \"2\"", "no number \"schema\""),
+        ("\"schema\": 3", "\"schema\": 4", "schema 4"),
+        ("\"schema\": 3", "\"schema\": \"3\"", "no number \"schema\""),
+        // T-2307: the trust of the box.
+        ("\"trusted\"", "\"none\"", "\"trust\" is \"none\""),
+        ("\"trusted\"", "1", "\"trust\" is not text"),
+        (
+            "\"allow_degraded\": false",
+            "\"allow_degraded\": 1",
+            "not true or false",
+        ),
         ("\"user\"", "\"later\"", "\"later\""),
         ("\"user\"", "7", "is not text"),
         ("\"img:1\"", "null", "no text \"image\""),
@@ -273,6 +281,8 @@ fn the_record_of_a_box_reads_back_and_refuses_what_it_does_not_know() {
         cpus: Some(1500),
         base: Some("/w".into()),
         config: Some("/w/p/.podvm.toml".into()),
+        trust: super::select::Trust::Untrusted,
+        allow_degraded: true,
     };
     assert_eq!(Record::parse(&full.text(), "box-p-abc123", "f"), Ok(full));
     // A record of schema 1 (T-2305) reads as a spec of its image alone.

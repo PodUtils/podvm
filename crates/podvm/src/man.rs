@@ -202,7 +202,8 @@ fn global(out: &mut String) {
          Installed as docker or podman, this binary takes the same verbs under either of those \
          names.\n\
          A refusal from a verb's flag parser exits {}; a refusal after the flags parsed exits {}; \
-         a payload's exit code is its own, 128+N for a signal. The full table is data: podvm \
+         a payload's exit code is its own, 128+N for a signal; podvm box exits {} where its trust \
+         asks for an isolation grade that no rung of the host gives. The full table is data: podvm \
          system info --format '{{{{json .ExitCodes}}}}'.\n\
          podvm never prompts: a missing input is a refusal naming what is missing.\n\
          Answers go to stdout; diagnostics go to stderr. The progress lines of pull go to \
@@ -211,6 +212,7 @@ fn global(out: &mut String) {
         short_h_text(),
         podvm_probe::exit::EXIT_FLAG_ERROR,
         podvm_probe::exit::EXIT_CLI_ERROR,
+        podvm_probe::exit::EXIT_BELOW_TRUST,
     ));
 }
 

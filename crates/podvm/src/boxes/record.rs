@@ -25,10 +25,11 @@ use serde_json::{json, Value};
 
 /// The schema that this podvm writes. Schema 2 (T-2274) adds the binds,
 /// the environment and the limits of a `.podvm.toml`; podvm reads a
-/// record of schema 1 as one with none of them.
-pub const SCHEMA: u64 = 2;
+/// record of schema 1 as one with none of them. Schema 3 (T-2307) adds
+/// `trust` and `allow_degraded`; a record of schema 1 or 2 is trusted.
+pub const SCHEMA: u64 = 3;
 /// The schemas that this podvm reads.
-const READS: [u64; 2] = [1, SCHEMA];
+const READS: [u64; 3] = [1, 2, SCHEMA];
 /// The largest record that podvm reads, in bytes.
 pub const MOST: u64 = 64 * 1024;
 /// The most files of `boxes/` that `ls` reads.
@@ -83,6 +84,11 @@ pub struct Spec {
     pub base: Option<String>,
     /// The `.podvm.toml` that gave the spec.
     pub config: Option<String>,
+    /// The trust of the box (TODO/cli.md T-2307).
+    pub trust: super::select::Trust,
+    /// `--allow-degraded` at the make: the box takes a rung below its
+    /// trust, with one line at each entry.
+    pub allow_degraded: bool,
 }
 
 impl Spec {
@@ -133,6 +139,8 @@ impl Record {
             "cpus_milli": self.spec.cpus,
             "volume_base": self.spec.base,
             "config": self.spec.config,
+            "trust": self.spec.trust.word(),
+            "allow_degraded": self.spec.allow_degraded,
             "created": self.created,
             "stopped_reason": self.stopped.map(Stopped::word),
         });
@@ -148,7 +156,7 @@ impl Record {
             Some(n) => {
                 return Err(format!(
                     "{shown}: the record has schema {n}, and this podvm reads only schema 1 \
-                     and {SCHEMA}; another podvm wrote it"
+                     to {SCHEMA}; another podvm wrote it"
                 ));
             }
             None => return Err(format!("{shown}: the record has no number \"schema\"")),
@@ -256,6 +264,18 @@ fn extra(v: &Value, dir: &str, shown: &str) -> Result<Spec, String> {
             Some(Value::String(t)) if Path::new(t).is_absolute() => Ok(Some(t.clone())),
             Some(_) => Err(format!("{shown}: \"{key}\" is not an absolute path")),
         }
+    };
+    s.trust = match v.get("trust") {
+        None | Some(Value::Null) => super::select::Trust::Trusted,
+        Some(Value::String(w)) => super::select::Trust::of_word(w).ok_or_else(|| {
+            format!("{shown}: \"trust\" is {w:?}, and podvm knows trusted and untrusted")
+        })?,
+        Some(_) => return Err(format!("{shown}: \"trust\" is not text")),
+    };
+    s.allow_degraded = match v.get("allow_degraded") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(format!("{shown}: \"allow_degraded\" is not true or false")),
     };
     s.memory = number("memory")?;
     s.cpus = number("cpus_milli")?;

@@ -314,6 +314,9 @@ fn the_json_document_and_the_text_come_from_one_table() {
             rung: "userland",
             why: vec!["because".into()],
         });
+        // T-2307: the rung of a box, from the facts of the same rows.
+        let ladder = crate::boxes::rung::ladder(&f, rungs::outside(&d.rungs));
+        d.boxes = crate::boxes::select::answers(&ladder);
         assert_eq!((d.exit_code(false), d.exit_code(true)), before, "{case}");
         let doc = d.json("tcg", false);
         let text = d.render("tcg");
@@ -325,6 +328,7 @@ fn the_json_document_and_the_text_come_from_one_table() {
             .collect();
         let mut want_top = vec![
             "assets",
+            "box",
             "checks",
             "exit",
             "fixes",
@@ -341,6 +345,11 @@ fn the_json_document_and_the_text_come_from_one_table() {
         assert_eq!(got_top, want_top, "{case}");
         assert_eq!(doc["schema"], 1, "{case}");
         assert_eq!(doc["selected"]["rung"], "userland", "{case}");
+        for (a, j) in d.boxes.iter().zip(doc["box"].as_array().unwrap()) {
+            assert_eq!(j, &a.json(), "{case}");
+            assert!(text.lines().any(|l| l == a.line()), "{case}: {text}");
+        }
+        assert_eq!(doc["box"].as_array().map(Vec::len), Some(2), "{case}");
         assert!(
             text.contains("\nselected: userland (because)\n"),
             "{case}: {text}"

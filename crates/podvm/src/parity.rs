@@ -17,9 +17,8 @@
 //! ⭐ The posture is `dockless`'s, at
 //! `references/ylang-ylang__dockless/tree/dockless/run.py:129-160`: it refuses
 //! `run --name` up front because the engine beneath it cannot honour it, rather
-//! than accepting the flag and losing it. ⛔ dockless carries no licence
-//! statement of any kind ([`TODO/reference-map.md`](../../../TODO/reference-map.md)),
-//! so the posture is adopted as a design and no line of it is copied.
+//! than accepting the flag and losing it. ⛔ dockless carries no licence statement of any
+//! kind ([`TODO/reference-map.md`](../../../TODO/reference-map.md)): the posture is a design, and no line of it is copied.
 //! ⚠ Its other half is worth keeping too: where it cannot determine the target
 //! it says the guardrail itself is degraded and continues. A guard that goes
 //! quiet is worse than one that says it went quiet.
@@ -95,6 +94,7 @@ pub const TABLE: &[Row] = &[
     Row { verb: "box", flag: Option::None, status: Native, note: "podvm's own: runs a command (or /bin/sh) in the box of the current directory, a container that stays, named box-SLUG-HASH from the path; the first call makes it with run -d on the machine tier where machine/kvm is available, else on the rung of run, a later call takes it again, and refuses a box that box stop stopped; the exit code is the command's, and the help and a bad flag make no file; the store keeps a record of each box, and a signal during the make removes the box and its record (TODO/cli.md T-2305, T-2306); the .podvm.toml of the directory or of a parent up to the git root gives the name, the image, the binds under the repository and beside it (each opened with no link and no .. above its base), the environment and the limits, a key outside the schema is refused, [caps] is ignored, and a refusal makes no box (TODO/cli.md T-2274)" },
     Row { verb: "box", flag: Some("--name"), status: Native, note: "the name of the box, in place of the name from the directory" },
     Row { verb: "box", flag: Some("--image"), status: Native, note: "the image of a new box; a kept box keeps its image" },
+    Row { verb: "box", flag: Some("--trust, --allow-degraded"), status: Native, note: "the trust of the box, trusted (default) or untrusted (the grade isolated_container or stronger); where no rung that a box takes meets it, exit 79 with each stronger rung and its reason, and no box; --allow-degraded takes the strongest rung with a line (TODO/cli.md T-2307)" },
     Row { verb: "box", flag: Some("-h, --help"), status: Native, note: "prints this verb's usage and exits 0" },
     Row { verb: "box ls", flag: Option::None, status: Native, note: "podvm's own: lists the boxes from their records in the store, not each container: the name, the state (running, stopped, stopped (user), missing), the rung, the image and the directory (TODO/cli.md T-2306, T-2310)" },
     Row { verb: "box ls", flag: Some("-q, --quiet"), status: Native, note: "the names of the boxes only" },

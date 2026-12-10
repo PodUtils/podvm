@@ -62,6 +62,12 @@ pub const EXIT_CANNOT_INVOKE: i32 = 126;
 /// The command was not found.
 pub const EXIT_NOT_FOUND: i32 = 127;
 
+/// `podvm box` refused: the trust of the box asks for an isolation grade
+/// that no rung of this host that the box can take gives, and no box was
+/// made (TODO/cli.md T-2307, PodUtils/podvm#783). podvm's own code, not a
+/// case of docker's table.
+pub const EXIT_BELOW_TRUST: i32 = 79;
+
 /// A bound of podvm ended the command: 128 + SIGTERM, as a shell reports a
 /// process that SIGTERM ended (`podvm notebook --kill-after`, TODO/cli.md
 /// T-1660). Not a case of docker's table below.
@@ -111,6 +117,13 @@ pub const CASES: &[(&str, i32, &str)] = &[
          arguments and environment are too large (E2BIG)",
     ),
     ("not-found", EXIT_NOT_FOUND, "the command was not found"),
+    (
+        "below-trust",
+        EXIT_BELOW_TRUST,
+        "podvm box: the trust of the box (--trust untrusted, or trust of \
+         .podvm.toml) asks for an isolation grade that no rung of this host \
+         gives, and --allow-degraded is not given; no box is made",
+    ),
     (
         "no-arguments",
         0,
@@ -170,6 +183,7 @@ mod tests {
             EXIT_RUNTIME_ERROR,
             EXIT_CANNOT_INVOKE,
             EXIT_NOT_FOUND,
+            EXIT_BELOW_TRUST,
         ] {
             assert!(
                 CASES.iter().any(|(_, code, _)| *code == c),
@@ -195,9 +209,10 @@ mod tests {
     /// T-1528 (`330-exit-codes.sh`). The drive compares fourteen case names
     /// against the codes this table serves; what is pinned here is the
     /// table's own name inventory, so a dropped or renamed case breaks here
-    /// rather than as a disagreement on a host with an engine.
+    /// rather than as a disagreement on a host with an engine. The drive
+    /// reads six; `below-trust` is podvm's own (T-2307).
     #[test]
-    fn the_case_name_set_is_exactly_the_six_the_drive_reads() {
+    fn the_case_name_set_is_the_six_the_drive_reads_and_below_trust() {
         let names: Vec<&str> = CASES.iter().map(|(k, ..)| *k).collect();
         assert_eq!(
             names,
@@ -207,6 +222,7 @@ mod tests {
                 "runtime-error",
                 "cannot-invoke",
                 "not-found",
+                "below-trust",
                 "no-arguments"
             ]
         );

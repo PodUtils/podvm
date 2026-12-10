@@ -6,7 +6,15 @@ use std::path::Path;
 use super::keep::{binds, enter_argv, machine_binds, make_argv};
 use super::name::{of_dir, refusal, slug};
 use super::record::Spec;
-use super::rung::{banner, grade, route, Route};
+use super::rung::{banner, grade, Route};
+
+/// The route of a box with the default trust on `l` (TODO/cli.md T-2307).
+fn route(l: &pod_hostprobe::ladder::Ladder) -> Route {
+    match super::select::choose(l, super::select::Policy::default()) {
+        super::select::Choice::Take { route, .. } => route,
+        super::select::Choice::Refuse(_) => Route::Host,
+    }
+}
 use super::{parse, Args, Parsed};
 
 fn s(v: &[&str]) -> Vec<String> {
@@ -79,6 +87,7 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
             name: name.map(str::to_string),
             image: image.map(str::to_string),
             cmd: s(cmd),
+            ..Args::default()
         }))
     };
     let flag = podvm_image::error::EXIT_FLAG_ERROR;
@@ -115,6 +124,26 @@ fn the_parse_of_box_takes_its_rows_and_refuses_the_rest() {
         (s(&["--name", "bad/name"]), Err(flag)),
         (s(&["--name="]), Err(flag)),
         (s(&["--image="]), Err(flag)),
+        // T-2307: the trust and --allow-degraded.
+        (
+            s(&["--trust", "untrusted", "--allow-degraded", "--", "true"]),
+            Ok(Parsed::Run(Args {
+                cmd: s(&["true"]),
+                trust: Some(super::select::Trust::Untrusted),
+                allow_degraded: true,
+                ..Args::default()
+            })),
+        ),
+        (
+            s(&["--trust=trusted"]),
+            Ok(Parsed::Run(Args {
+                trust: Some(super::select::Trust::Trusted),
+                ..Args::default()
+            })),
+        ),
+        (s(&["--trust", "maybe"]), Err(flag)),
+        (s(&["--trust"]), Err(flag)),
+        (s(&["--allow-degraded=1"]), Err(flag)),
         (s(&["up"]), Err(cli)),
         (s(&["true"]), Err(cli)),
         (s(&["-"]), Err(cli)),
@@ -157,6 +186,7 @@ fn the_argv_of_each_step_is_a_verb_of_podvm() {
         cpus: Some(1500),
         base: Some("/w".into()),
         config: Some("/w/p/.podvm.toml".into()),
+        ..Spec::default()
     };
     let full = make_argv("b", "/w/p", &spec, Route::Host);
     assert_eq!(

@@ -1,0 +1,327 @@
+//! TODO/cli.md T-2307 (PodUtils/podvm#783, requirement 2): the rung of a
+//! box from the ladder of `pod-hostprobe`, under the trust of the box.
+//!
+//! One function, [`choose`], gives the rung for `podvm box` and for the
+//! `box` rows of `podvm doctor`, so the two name the same rung.
+//!
+//! ⛔ The grade, the trust and the transport are independent (the comment
+//! of 2026-12-07 on #783): podvm never takes an emulated guest, a weaker
+//! kernel or a weaker trust to find a rung. Where the trust asks for a
+//! grade that no rung that a box can take gives, the box is refused with
+//! [`EXIT_BELOW_TRUST`] and one line for each stronger rung, unless the
+//! caller gives `--allow-degraded`.
+
+use pod_hostprobe::ladder::{Assessed, Grade, Ladder, Rung};
+pub use podvm_probe::exit::EXIT_BELOW_TRUST;
+
+use super::rung::Route;
+
+/// The trust of the payload of a box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Trust {
+    /// The payload is the user's own: each grade holds (the default, the
+    /// behaviour of T-2305).
+    #[default]
+    Trusted,
+    /// The payload can be hostile: the box needs a boundary that holds
+    /// against it, `isolated_container` or stronger.
+    Untrusted,
+}
+
+impl Trust {
+    pub const ALL: [Trust; 2] = [Trust::Trusted, Trust::Untrusted];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Trust::Trusted => "trusted",
+            Trust::Untrusted => "untrusted",
+        }
+    }
+
+    pub fn of_word(w: &str) -> Option<Trust> {
+        Trust::ALL.into_iter().find(|t| t.word() == w)
+    }
+
+    /// The weakest grade that the trust takes; `None`: each grade.
+    pub fn minimum(self) -> Option<Grade> {
+        match self {
+            Trust::Trusted => None,
+            Trust::Untrusted => Some(Grade::IsolatedContainer),
+        }
+    }
+}
+
+/// The trust of one call, and whether the caller takes a weaker rung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Policy {
+    pub trust: Trust,
+    /// `--allow-degraded`: take the strongest rung that a box can take
+    /// where none meets the trust, with one line that says so.
+    pub allow_degraded: bool,
+}
+
+/// The route of a box on `rung`, or why `podvm box` does not take it.
+pub fn route_of(rung: Rung) -> Result<Route, &'static str> {
+    match rung {
+        Rung::MachineKvm => Ok(Route::Machine),
+        Rung::Namespace | Rung::OverlayChroot | Rung::Userland => Ok(Route::Host),
+        Rung::MachinePvm | Rung::Tcg => Err(
+            "an emulated guest is an opt-in of the profile of TODO/cli.md T-2312 \
+             (allow_emulation), and podvm box does not take it",
+        ),
+        Rung::Incus => Err(
+            "the verbs of a box (exec, stop, start, rm) do not reach an instance of incus \
+             yet (TODO/cli.md T-2307)",
+        ),
+        Rung::Runsc => Err(
+            "podvm run -d does not take --podvm-tier=runsc: the runsc tier serves a \
+             foreground run only (TODO/enter.md T-1729)",
+        ),
+        Rung::Uml => Err("podvm has no launcher of User Mode Linux"),
+    }
+}
+
+/// The answer of [`choose`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    /// Make the box on `route`. `rung` and `grade` are `None` where no
+    /// rung of the ladder is available to a box: `run -d` then decides,
+    /// and refuses with its own line. `degraded` is the line of a rung
+    /// below the trust that `--allow-degraded` took.
+    Take {
+        rung: Option<Rung>,
+        grade: Option<Grade>,
+        route: Route,
+        degraded: Option<String>,
+    },
+    /// No box: the lines of the refusal, one for each stronger rung.
+    Refuse(Vec<String>),
+}
+
+/// The line of one rung that is stronger than the box can take.
+fn why_not(a: &Assessed) -> String {
+    let why = match (a.available, route_of(a.rung)) {
+        (false, _) => format!(
+            "not available: {}",
+            a.reason.as_deref().unwrap_or("no reason")
+        ),
+        (true, Err(why)) => format!("available, and {why}"),
+        (true, Ok(_)) => "available".to_string(),
+    };
+    format!("{} ({}): {why}", a.rung.word(), a.isolation_grade.word())
+}
+
+/// The rung of a box on the ladder `l` under `p`: the first rung in the
+/// order of the rank that is available, that a box can take
+/// ([`route_of`]) and whose grade meets the minimum of the trust.
+pub fn choose(l: &Ladder, p: Policy) -> Choice {
+    let open: Vec<(&Assessed, Route)> = l
+        .rungs
+        .iter()
+        .filter(|a| a.available)
+        .filter_map(|a| route_of(a.rung).ok().map(|r| (a, r)))
+        .collect();
+    let take = |c: Option<&(&Assessed, Route)>, degraded| Choice::Take {
+        rung: c.map(|(a, _)| a.rung),
+        grade: c.map(|(a, _)| a.isolation_grade),
+        route: c.map_or(Route::Host, |(_, r)| *r),
+        degraded,
+    };
+    let Some(min) = p.trust.minimum() else {
+        return take(open.first(), None);
+    };
+    if let Some(c) = open.iter().find(|(a, _)| a.isolation_grade.meets(min)) {
+        return take(Some(c), None);
+    }
+    let stronger: Vec<String> = l
+        .rungs
+        .iter()
+        .filter(|a| a.isolation_grade.meets(min))
+        .map(why_not)
+        .collect();
+    if p.allow_degraded {
+        let line = format!(
+            "--allow-degraded: no rung at or above {} that a box can take ({}); the box \
+             takes a weaker rung",
+            min.word(),
+            stronger.join("; ")
+        );
+        return take(open.first(), Some(line));
+    }
+    let mut lines = vec![format!(
+        "the trust {} asks for the grade {} or stronger, and no rung of this host that a box \
+         can take has it; no box is made (exit {EXIT_BELOW_TRUST}). Give --allow-degraded to \
+         take a weaker rung. The stronger rungs:",
+        p.trust.word(),
+        min.word()
+    )];
+    lines.extend(stronger.into_iter().map(|s| format!("  {s}")));
+    Choice::Refuse(lines)
+}
+
+/// The check of a kept box, whose grade is `grade` (the word of its
+/// record; `None` where the record names none) on the rung `rung`.
+/// `Err`: the line of the refusal. `Ok(Some)`: the line of a weaker rung
+/// that `--allow-degraded` took.
+pub fn check_kept(
+    name: &str,
+    rung: &str,
+    grade: Option<&str>,
+    p: Policy,
+) -> Result<Option<String>, String> {
+    let Some(min) = p.trust.minimum() else {
+        return Ok(None);
+    };
+    if grade.and_then(Grade::of_word).is_some_and(|g| g.meets(min)) {
+        return Ok(None);
+    }
+    let what = format!(
+        "the box {name} is on the rung {rung} (grade {}), and the trust {} asks for the \
+         grade {} or stronger",
+        grade.filter(|g| !g.is_empty()).unwrap_or("-"),
+        p.trust.word(),
+        min.word()
+    );
+    if p.allow_degraded {
+        return Ok(Some(format!("--allow-degraded: {what}")));
+    }
+    Err(format!(
+        "{what}; no command runs (exit {EXIT_BELOW_TRUST}). Give --allow-degraded, or \
+         remove the box with podvm box rm {name}, so that the next podvm box makes it on a \
+         rung that the trust takes"
+    ))
+}
+
+impl super::record::Spec {
+    /// The policy of the box of this spec.
+    pub fn policy(&self) -> Policy {
+        Policy {
+            trust: self.trust,
+            allow_degraded: self.allow_degraded,
+        }
+    }
+}
+
+/// The route of a new box of `spec` on the ladder of `findings` and of the
+/// checks of incus and runsc ([`super::rung::Outside::measure`]), and the
+/// ladder. `Err` is [`EXIT_BELOW_TRUST`] after the lines of the refusal.
+pub fn route_for(
+    findings: &podvm_probe::Findings,
+    store_root: Option<&std::path::Path>,
+    spec: &super::record::Spec,
+) -> Result<(Route, Ladder), i32> {
+    let outside = super::rung::Outside::measure(store_root);
+    let ladder = super::rung::ladder(findings, outside);
+    match choose(&ladder, spec.policy()) {
+        Choice::Take {
+            route, degraded, ..
+        } => {
+            if let Some(l) = degraded {
+                eprintln!("podvm box: {l}");
+            }
+            Ok((route, ladder))
+        }
+        Choice::Refuse(lines) => {
+            for l in &lines {
+                eprintln!("podvm box: {l}");
+            }
+            Err(EXIT_BELOW_TRUST)
+        }
+    }
+}
+
+/// The refusal of a trust before the store opens, so that it makes no
+/// file: where the trust has a minimum, no `--allow-degraded` is given,
+/// and the store has no record of the box `name` (a kept box is checked
+/// against its own grade in `keep::ready`). The probe runs now, as in
+/// `podvm doctor`, and reads no cache of the store.
+pub fn precheck(name: &str, spec: &super::record::Spec) -> Result<(), i32> {
+    let p = spec.policy();
+    if p.trust.minimum().is_none() || p.allow_degraded {
+        return Ok(());
+    }
+    let root = podvm_image::default_root().ok();
+    if let Some(r) = &root
+        && !matches!(super::record::read(r, name), Ok(None))
+    {
+        return Ok(());
+    }
+    route_for(&podvm_probe::run(), root.as_deref(), spec).map(|_| ())
+}
+
+/// One `box` row of `podvm doctor`: the rung that a box of `trust` takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub trust: Trust,
+    pub choice: Choice,
+}
+
+/// The answer of each trust, with no `--allow-degraded`.
+pub fn answers(l: &Ladder) -> Vec<Answer> {
+    Trust::ALL
+        .into_iter()
+        .map(|trust| Answer {
+            trust,
+            choice: choose(
+                l,
+                Policy {
+                    trust,
+                    allow_degraded: false,
+                },
+            ),
+        })
+        .collect()
+}
+
+impl Answer {
+    /// The line of the text output of `doctor`; the JSON has the same
+    /// facts.
+    pub fn line(&self) -> String {
+        let head = format!("box {}", self.trust.word());
+        match &self.choice {
+            Choice::Take {
+                rung, grade, route, ..
+            } => format!(
+                "{head}: {} (grade {}); podvm run -d {}",
+                rung.map_or("-", Rung::word),
+                grade.map_or("-", Grade::word),
+                match route.flags() {
+                    [] => "with no tier flag".to_string(),
+                    f => f.join(" "),
+                }
+            ),
+            Choice::Refuse(lines) => format!(
+                "{head}: refused (exit {EXIT_BELOW_TRUST}): {}",
+                lines
+                    .iter()
+                    .skip(1)
+                    .map(|l| l.trim())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
+        }
+    }
+
+    /// The object of `doctor --json`.
+    pub fn json(&self) -> serde_json::Value {
+        use serde_json::json;
+        match &self.choice {
+            Choice::Take {
+                rung, grade, route, ..
+            } => json!({
+                "trust": self.trust.word(),
+                "rung": rung.map(Rung::word),
+                "grade": grade.map(Grade::word),
+                "flags": route.flags(),
+                "refusal": null,
+            }),
+            Choice::Refuse(lines) => json!({
+                "trust": self.trust.word(),
+                "rung": null,
+                "grade": null,
+                "flags": null,
+                "refusal": lines.iter().skip(1).map(|l| l.trim()).collect::<Vec<_>>(),
+            }),
+        }
+    }
+}
